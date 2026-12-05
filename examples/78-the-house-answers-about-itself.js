@@ -75,7 +75,7 @@ check(
 )
 
 const pi = await house('select record from entries limit 1')
-const keys = await house(`select record from documents where kind = '"arbe.keys"'`)
+const keys = await house(`select record from documents where kind = 'arbe.keys'`)
 const counted = await house('select count(*) from entries')
 const index = await house('select block from arbe_messages_fts_data')
 const write = await house(`delete from arbe_threads where id = ${id}`)

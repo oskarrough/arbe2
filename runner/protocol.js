@@ -117,6 +117,7 @@ const FS = [
 	'appendFile',
 	'truncateFile',
 	'flushFile',
+	'flushDir',
 	'renameFile',
 	'fileInfo',
 	'listDir',

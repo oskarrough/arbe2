@@ -36,7 +36,7 @@ import { stepText } from '../lib/util.js'
 /** The projector's logic: raise it with any change to what a row holds, so `projection.version` names what wrote the file */
 const LOGIC = 6
 /** The one version of Pi's tables this reads */
-const PI_SCHEMA = 2
+const PI_SCHEMA = 3
 const DAY = 86_400_000
 
 const SCHEMA = `
@@ -293,7 +293,7 @@ const version = createHash('sha256').update(`${LOGIC}\n${SCHEMA}`).digest('hex')
 /** Null where Pi has no time yet, as for a task it hasn't started */
 const iso = (ms) => (ms === undefined || ms === null ? null : new Date(ms).toISOString())
 const whole = (count) => Math.round(count ?? 0)
-const quoted = (kinds) => kinds.map((kind) => `'"${kind}"'`).join(', ')
+const quoted = (kinds) => kinds.map((kind) => `'${kind}'`).join(', ')
 
 const MESSAGE = 'arbe.message'
 const ROUTE = 'arbe.route'
@@ -812,7 +812,7 @@ const documentsOf = (pi, kinds) =>
 		.all()
 		.map(({ kind, owner, revision, content }) => {
 			if (revision !== 'base') throw new Error(`Pi holds a ${kind} document as changes, not whole`)
-			return { kind: JSON.parse(kind), owner, value: JSON.parse(content) }
+			return { kind, owner, value: JSON.parse(content) }
 		})
 const conversationsOf = (pi) =>
 	pi
@@ -844,7 +844,7 @@ function snapshot(pi) {
 			...all(
 				`select id, conversation_id as conversationId, status, record ->> '$.startedAt' as startedAt,
 					record ->> '$.endedAt' as endedAt, record ->> '$.state.outcome.status' as outcome
-				from tasks where kind = '"${GENERATION}"'`,
+				from tasks where kind = '${GENERATION}'`,
 			).map(({ status, outcome, endedAt, ...task }) => ({
 				...task,
 				kind: GENERATION,
@@ -1029,7 +1029,7 @@ const FACTS = `
 create temp table pi_thread as
 select documents.owner_id as id, revisions.content as doc
 from documents documents join document_revisions revisions on revisions.document_id = documents.id
-where documents.kind = '"${THREAD}"' and documents.retired_at is null
+where documents.kind = '${THREAD}' and documents.retired_at is null
 	and revisions.seq = (select max(seq) from document_revisions where document_id = documents.id);
 create temp table pi_message as
 select id, conversation_id as thread_id, record ->> '$.data.author' as author, record ->> '$.data.createdAt' as at,
@@ -1088,11 +1088,11 @@ union all select 'asks', pi_message.id, 'not whom Pi says it asks' from pi_messa
 			(select record -> '$.data.to' from entries where id = pi_route.id), pi_message.asked, '[]')) order by value))
 union all select 'trail', id, 'missing' from entries where json_extract(record, '$.kind') = '${TRAIL}' and id not in (select id from arbe_trail)
 union all select 'trail', id, 'not in Pi' from arbe_trail where id not in (select id from entries)
-union all select 'runs', arbe_runs.id, 'not a Deliver task in Pi' from arbe_runs where id not in (select id from tasks where kind = '"${DELIVER}"')
+union all select 'runs', arbe_runs.id, 'not a Deliver task in Pi' from arbe_runs where id not in (select id from tasks where kind = '${DELIVER}')
 union all select 'runs', tasks.id, 'missing' from tasks tasks
-	where kind = '"${DELIVER}"' and id not in (select id from arbe_runs)
+	where kind = '${DELIVER}' and id not in (select id from arbe_runs)
 		and exists (select 1 from submissions where conversation_id = tasks.record ->> '$.input.agent'
-			and request_id = '"' || (tasks.record ->> '$.input.admit') || '"')
+			and request_id = tasks.record ->> '$.input.admit')
 union all select 'runs', arbe_runs.id, 'ended in one, not in the other' from arbe_runs join tasks using (id)
 	where (arbe_runs.status in ('waiting', 'running')) != (tasks.status != 'terminal')
 union all select 'runs', arbe_runs.id, 'answer' from arbe_runs
@@ -1107,12 +1107,12 @@ union all select 'runs', arbe_runs.id, 'turn is not the one that wrote its answe
 	where arbe_runs.turn_id is not (select turn from pi_call where id = submissions.record ->> '$.answer')
 union all select 'runs', arbe_runs.id, 'input' from arbe_runs
 	where arbe_runs.submission_id is not (select id from submissions where conversation_id = arbe_runs.conversation_id
-		and request_id = '"' || arbe_runs.admit_id || '"')
+		and request_id = arbe_runs.admit_id)
 union all select 'run_messages', arbe_runs.id, 'not the messages its admission took' from arbe_runs
 	where (select coalesce(json_group_array(message_id), '[]') from (select message_id from arbe_run_messages where run_id = arbe_runs.id order by message_id))
 		is not (select coalesce(json_group_array(value), '[]') from (select value from json_each(coalesce(
 			(select record -> '$.state.outcome.result.held' from tasks where id = arbe_runs.admit_id), '[]')) order by value))
-union all select 'turns', id, 'missing' from tasks where kind = '"${GENERATION}"' and id not in (select id from arbe_turns)
+union all select 'turns', id, 'missing' from tasks where kind = '${GENERATION}' and id not in (select id from arbe_turns)
 union all select 'turns', id, 'not in Pi' from arbe_turns where id not in (select id from tasks)
 union all select 'turns', arbe_turns.id, 'ended in one, running in the other' from arbe_turns join tasks using (id)
 	where (arbe_turns.status = 'running') != (tasks.status != 'terminal')
@@ -1122,7 +1122,7 @@ union all select 'spend', arbe_spend.entry_id, 'turn or cost' from arbe_spend jo
 	where arbe_spend.turn_id is not pi_call.turn or abs(arbe_spend.cost - coalesce(pi_call.cost, 0)) > 1e-9
 union all select 'spend', documents.owner_id, 'a module''s calls or cost' from documents documents
 	join document_revisions revisions on revisions.document_id = documents.id
-	where documents.kind = '"${USAGE}"' and documents.retired_at is null
+	where documents.kind = '${USAGE}' and documents.retired_at is null
 		and revisions.seq = (select max(seq) from document_revisions where document_id = documents.id)
 		and (select json_array(coalesce(sum(calls), 0), round(coalesce(sum(cost), 0), 6)) from arbe_spend
 				where thread_id = documents.owner_id and entry_id is null)
@@ -1145,7 +1145,7 @@ union all select 'bots', null, 'differs' where
 	(select coalesce(json_group_object(home_id, name), '{}') from (select * from arbe_bots order by home_id))
 	is not (select coalesce(json_group_object(key, value ->> '$.name'), '{}') from (select key, value from documents documents
 		join document_revisions revisions on revisions.document_id = documents.id, json_each(revisions.content)
-		where documents.kind = '"${BOTS}"' and documents.retired_at is null and value ->> '$.forgotten' is null
+		where documents.kind = '${BOTS}' and documents.retired_at is null and value ->> '$.forgotten' is null
 			and revisions.seq = (select max(seq) from document_revisions where document_id = documents.id) order by cast(key as integer)))
 union all select 'messages', null, 'the search index holds another number of them'
 	where (select count(*) from arbe_messages) != (select count(*) from arbe_messages_fts_docsize)
