@@ -26,7 +26,7 @@
  * on (current). From its time coming until that run is posted its key is expired, so it takes none: it's firing. A webhook task, paused, refuses events.
  *
  * A task `after` thread N sleeps on Happened, runs once and ends; `after` is the trigger `{idle: N}` (triggerOf), a state:
- * true already on set or on start, the task runs at once (already). A task `when` a house event happens (lib/util.js
+ * true already on set or on start, the task runs at once (already). A task `when` a house event happens (client/events.js
  * EVENTS) sleeps on Happened `happened`, then `happened-N` (happenedKey), and runs with the event beside its
  * instructions, once, or again each time with `count` or `until`. `{event, thread}` is one thread, `{event, under}` a
  * thread and every thread below it, neither the whole house, which only a task with a script may wait for, so no model
@@ -52,7 +52,6 @@ import {
 	AGENT,
 	background,
 	collect,
-	EVENTS as HOUSE_EVENTS,
 	eventText,
 	finished,
 	keyOf,
@@ -63,14 +62,16 @@ import { defaultTitle } from '../client/title.js'
 import {
 	clockTime,
 	dayNumbers,
-	DAYS,
+	daysText,
 	duration,
 	instant,
+	listed,
 	lastRun,
 	nextRun,
 	span,
 } from '../client/clock.js'
-import { EVENTS, Hooked, issue } from './hooks.js'
+import { EVENTS as HOUSE_EVENTS, happening, OUTSIDE } from '../client/events.js'
+import { Hooked, issue } from './hooks.js'
 import { ScriptRun, MOST, outcomeOf } from './script.js'
 
 export const on = true
@@ -90,7 +91,7 @@ const firstLine = (text) => String(text).split(/\r?\n/)[0].slice(0, 200)
  */
 
 /**
- * A house event a task waits for, by kind (lib/util.js EVENTS): in one `thread`, `under` one and every thread below it,
+ * A house event a task waits for, by kind (client/events.js EVENTS): in one `thread`, `under` one and every thread below it,
  * or anywhere; a runner's by its name
  * @typedef {{ event: string, thread?: number, under?: number, runner?: string }} When
  */
@@ -149,26 +150,10 @@ function zone(timeZone) {
 
 /** What a request says about when: the fields scheduleOf reads */
 const WHEN = ['in', 'at', 'every', 'times', 'days', 'after', 'when', 'on', 'until', 'count']
-/** Each house event a thread has, in words */
-const HAPPENS = {
-	failed: 'a run fails',
-	answered: 'an agent answers',
-	created: 'a thread is created',
-	archived: 'a thread is archived',
-	asked: 'an agent asks a person',
-	'question-answered': 'a person answers a question',
-}
-
-/** `when` in words: when vps comes online, when a run fails under thread 12 */
-const happening = ({ event, thread, under, runner }) =>
-	runner !== undefined
-		? `when ${runner} ${event === 'online' ? 'comes online' : 'goes offline'}`
-		: `when ${HAPPENS[event]} ${thread !== undefined ? `in thread ${thread}` : under !== undefined ? `under thread ${under}` : 'anywhere in the house'}`
-
 /** Whether a task waits for an event anywhere in the house, which only a task with a script may */
 const anywhere = ({ when }) =>
 	when !== undefined &&
-	HOUSE_EVENTS[when.event] === 'thread' &&
+	HOUSE_EVENTS[when.event]?.of === 'thread' &&
 	when.thread === undefined &&
 	when.under === undefined
 
@@ -225,7 +210,7 @@ async function startOf(asked, { core, hooks, threadId, now }) {
 	}
 	if (asked.on !== undefined) {
 		if (!hooks) throw new Error('A task on an event needs hooks on')
-		if (!(asked.on in EVENTS)) throw new Error('on is push, ci or hook')
+		if (!(asked.on in OUTSIDE)) throw new Error('on is push, ci or hook')
 		only(['on'], 'on runs on events, at no time: leave the time out')
 		return { on: asked.on }
 	}
@@ -239,7 +224,7 @@ async function startOf(asked, { core, hooks, threadId, now }) {
 				`when takes event, and thread, under or runner; not ${Object.keys(rest).join(', ')}`,
 			)
 		if (!Object.hasOwn(HOUSE_EVENTS, event)) throw new Error(`when's event is one of ${kinds}`)
-		if (HOUSE_EVENTS[event] === 'runner') {
+		if (HOUSE_EVENTS[event].of === 'runner') {
 			if (thread !== undefined || under !== undefined)
 				throw new Error(`${event} is a runner's: give runner, not a thread`)
 			if (typeof runner !== 'string' || !(runner in (await core.known())))
@@ -297,7 +282,7 @@ async function startOf(asked, { core, hooks, threadId, now }) {
 const Happened = defineSignal({
 	name: 'arbe.happened',
 	version: 1,
-	// The event a `when` task runs on, as lib/util.js EVENTS has it; nothing for `after`
+	// The event a `when` task runs on, as client/events.js EVENTS has it; nothing for `after`
 	schema: unknown(),
 })
 /** Pause (with a note why), resume or run now, on the next `control-N` key the task sleeps on */
@@ -1103,13 +1088,13 @@ export function server(core) {
 	/** When an agent's task runs, in words, as the schedule tool answers */
 	const scheduleText = (schedule) =>
 		(schedule.on !== undefined
-			? `on ${EVENTS[schedule.on]}`
+			? `on ${OUTSIDE[schedule.on]}`
 			: schedule.after !== undefined
 				? `after thread ${schedule.after}`
 				: schedule.when !== undefined
-					? happening(schedule.when)
+					? happening(schedule.when, (id) => `thread ${id}`)
 					: schedule.times
-						? `${schedule.days ? schedule.days.map((day) => DAYS[day]).join(', ') : 'daily'} at ${schedule.times.join(' and ')} ${schedule.timeZone}`
+						? `${daysText(schedule.days)} at ${listed(schedule.times)} ${schedule.timeZone}`
 						: schedule.every
 							? `every ${span(schedule.every)} from ${new Date(schedule.at).toISOString()}`
 							: `at ${new Date(schedule.at).toISOString()}`) +
@@ -1398,7 +1383,7 @@ export function server(core) {
 			throw new Error(
 				was.schedule.on === undefined
 					? "A task by time or happening can't start listening for events; schedule a new one"
-					: `A task on ${EVENTS[was.schedule.on]} keeps listening for that; schedule a new one for anything else`,
+					: `A task on ${OUTSIDE[was.schedule.on]} keeps listening for that; schedule a new one for anything else`,
 			)
 		const to =
 			body.to !== undefined && was.to !== undefined ? await core.address(body.to) : undefined
@@ -1569,7 +1554,7 @@ export function server(core) {
 		/** A house event in a thread, as its trail says */
 		entryStored: (entry) => {
 			const step = entry.kind === 'arbe.trail' ? /** @type {any} */ (entry.data) : undefined
-			if (HOUSE_EVENTS[step?.kind] !== 'thread') return
+			if (HOUSE_EVENTS[step?.kind]?.of !== 'thread') return
 			happened(
 				(trigger, task) =>
 					trigger.event === step.kind && inScope(trigger, step.thread) && !ownRun(step, task),

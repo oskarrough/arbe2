@@ -199,7 +199,8 @@ client/                  the web client, Solid 2, no build (README.md there)
   hover-card.js          HoverCard, HoverFrame, cards: one card frame that glides beside the hovered row, fine pointers only
   schedule.js            ScheduledTaskList (grouped by thread, folded past three), TaskLine, ThreadTasks, OfflineRunner, TaskForm (its timeline), openTaskForm,
                          Ring, LastRun, Controls, ScheduledTaskSet, ScheduledRun
-  clock.js               when a scheduled task runs, shared with the server: nextRun, runsAfter, lastRun, wall, instant, dayNumbers; duration for schedules and CLI wait deadlines
+  clock.js               when a scheduled task runs, shared with the server: nextRun, runsAfter, lastRun, wall, instant, dayNumbers, daysText, listed; duration for schedules and CLI wait deadlines
+  events.js              house events (EVENTS) and outside events (OUTSIDE) with their words, and happening, shared with the server
   jump.js                Jump (Cmd-K), openJump, go; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms; Settings and Scheduled tasks open through settings.js `openSettings` and schedule.js `openScheduled`
   theme.js               Auto/Light/Dark, chosen from Cmd-K's Choose theme: theme, chooseTheme, THEMES
   usage.js               Usage, Mix, Days, ThreadUsage
@@ -270,7 +271,7 @@ Where a feature lives:
 - Inbox: modules/inbox.js serves shared questions. In server/server.js, threadRow/unreadOf put a reader's unread answer or failure on the `threads` feed and markRead clears it. client/server.js combines the feeds for client/inbox.js, the badge in client/thread-list.js and Jump, and the open questions above a thread's composer.
 - Pi session files: modules/pi-sessions.js, protocol.js serveRunner and RUNNER_FILES, cli.js `import`.
 - Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/script.js, util.js said, client schedule.js and clock.js, time.js `ahead`.
-- A schedule in words: schedule.js `scheduleText` (what the `schedule` tool answers an agent), client schedule.js `whenOf`/`repeatOf`/`nextOf` (the task list), `calledWhen` (the chat row a schedule call leaves, read back from the tool's answer by `resolvedOf`).
+- A schedule in words: schedule.js `scheduleText` (what the `schedule` tool answers an agent), client schedule.js `whenOf`/`repeatOf`/`nextOf` (the task list), `calledWhen` (the chat row a schedule call leaves, read back from the tool's answer by `resolvedOf`); the words they share are client/events.js and clock.js `daysText`.
 - Settings and modules: modules.js, server.js saveSettings/restart, settings.js, sections.js (the section list, search and phone list-then-page).
 - Threads side by side: client server.js followThread/besideKey/openBeside, `columns`.
 - Menus on rows, the title pill and messages: menu.js withMenu (the popover, or desktop.js desktopMenu in arbe desktop), thread-list.js threadMenu (a bot's home's too, the same on its row, title and Cmd-K), thread.js messageMenu.
@@ -299,4 +300,4 @@ Build from these; a new panel, row or button takes its sibling's markup and clas
 - Tool calls: run.js `Turn`, `Exchange`, `Call`, `StepDetails`; `li.turn`, `.steps`, `.tool`, `.said`, `.exchange`.
 - Composer: composer.js `Composer`, `.thread form`, `.bar`, `.icon`, `.pick`, `.stop`, `ul.images`.
 - Small parts: sure.js `Sure`, busy.js `Busy`, notice.js `Notice`, dot.js `Dot`, edit-in-place.js `EditInPlace`.
-- House events: lib/util.js EVENTS, eventText; schedule.js `when` (startOf, signalHappened, inScope, ownRun, houseWide, happenedKey); server.js `events` feed view (heardRunner, inEvents) and the startup conversions of old `when` (oldWhens) and checks to scripts (convertScripts); cli.js events; inbox.js's `asked` trail step.
+- House events: client/events.js EVENTS (kinds, whose, words), lib/util.js eventText; schedule.js `when` (startOf, signalHappened, inScope, ownRun, houseWide, happenedKey); server.js `events` feed view (heardRunner, inEvents) and the startup conversions of old `when` (oldWhens) and checks to scripts (convertScripts); cli.js events; inbox.js's `asked` trail step.

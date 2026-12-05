@@ -31,15 +31,17 @@ import { ahead } from './time.js'
 import { report } from './notice.js'
 import { showMessage } from './thread.js'
 import { runnersWith } from './runner.js'
-import { DAYS as DAY_KEYS, dayNumbers, runsAfter, span } from './clock.js'
+import {
+	DAYS as DAY_KEYS,
+	DAY_NAMES,
+	dayNumbers,
+	daysText,
+	listed,
+	runsAfter,
+	span,
+} from './clock.js'
+import { EVENTS, happening as happeningIn, OUTSIDE } from './events.js'
 
-/** What a task can run `on`, as the server's hooks.js says it */
-const EVENTS = {
-	push: 'each GitHub push',
-	ci: 'each failed GitHub CI run',
-	hook: 'each call to its hook',
-}
-const DAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays']
 const HERE = Intl.DateTimeFormat().resolvedOptions().timeZone
 const NEWLINE = String.fromCharCode(10)
 const firstLine = (text) => (text ?? '').split(/\r?\n/)[0]
@@ -58,46 +60,20 @@ const countdown = (at) => {
 	return ahead(at)
 }
 
-/** 09:00, 12:00 and 17:30 */
-const listed = (words) =>
-	words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : (words[0] ?? '')
-
-/** Which days a clock schedule runs on: daily, weekdays, weekends, Mondays, or Mon, Wed and Fri */
-const daysOf = (days) => {
-	if (!days || days.length === 7) return 'daily'
-	const key = days.join('')
-	if (key === '12345') return 'weekdays'
-	if (key === '06') return 'weekends'
-	if (days.length === 1) return DAYS[days[0]]
-	return listed(days.map((day) => DAYS[day].slice(0, 3)))
-}
-
 /** The house events the form offers, as the server's schedule.js `when` takes them; an agent can wait for the rest */
-const HAPPENINGS = {
-	online: { runner: true, label: 'When a runner comes online' },
-	offline: { runner: true, label: 'When a runner goes offline' },
-	failed: { label: 'When a thread fails' },
-	answered: { label: 'When a thread answers' },
-}
+const HAPPENINGS = Object.fromEntries(
+	['online', 'offline', 'failed', 'answered'].map((event) => {
+		const { of, does } = EVENTS[event]
+		return [event, { runner: of === 'runner', label: `When a ${of} ${does}` }]
+	}),
+)
 /** An event the form can't set as it is, an agent's: anywhere in the house, or one it doesn't offer; kept on edit */
 const keptWhen = (when) =>
 	!(when.event in HAPPENINGS) ||
 	(when.thread === undefined && when.under === undefined && when.runner === undefined)
 
-/** Each house event in a thread, in words */
-const HAPPENS = {
-	failed: 'fails',
-	answered: 'answers',
-	created: 'gets a new thread',
-	archived: 'is archived',
-	asked: 'asks you something',
-	'question-answered': 'has a question answered',
-}
 /** when vps comes online, when Deploy fails, when anything under Deploy answers */
-const happening = ({ event, thread, under, runner }) =>
-	runner !== undefined
-		? `when ${runner} ${event === 'online' ? 'comes online' : 'goes offline'}`
-		: `when ${thread !== undefined ? titleOf(thread) : under !== undefined ? `anything under ${titleOf(under)}` : 'any thread'} ${HAPPENS[event] ?? event}`
+const happening = (when) => happeningIn(when, titleOf)
 
 /** How it ends, if it does: until 18:00, 3 runs */
 const endOf = (schedule) =>
@@ -111,13 +87,13 @@ const endOf = (schedule) =>
 /** How a schedule repeats, or what it waits for, and when it ends */
 const repeatOf = (schedule) => [startOf(schedule), endOf(schedule)].filter(Boolean).join(', ')
 const startOf = (schedule) => {
-	if (schedule.on !== undefined) return `on ${EVENTS[schedule.on]}`
+	if (schedule.on !== undefined) return `on ${OUTSIDE[schedule.on]}`
 	if (schedule.after !== undefined) return `once ${titleOf(schedule.after)} is done`
 	if (schedule.when !== undefined) return happening(schedule.when)
 	if (schedule.every) return `every ${span(schedule.every)}`
 	if (!schedule.times) return 'once'
 	const zone = schedule.timeZone === HERE ? '' : ` ${schedule.timeZone}`
-	return `${daysOf(schedule.days)} at ${listed(schedule.times)}${zone}`
+	return `${daysText(schedule.days)} at ${listed(schedule.times)}${zone}`
 }
 
 /** When it runs next and how it repeats: in 8m, daily at 09:00; paused, why, then how it repeats */
@@ -328,18 +304,6 @@ function Controls(props) {
 	`
 }
 
-/** Words for what an event task waits for, short enough for the when column */
-const WAITS = {
-	online: 'online',
-	offline: 'offline',
-	failed: 'on fail',
-	answered: 'on answer',
-	created: 'on new',
-	archived: 'on archive',
-	asked: 'on ask',
-	'question-answered': 'on reply',
-}
-
 /** When it runs next, for a timetable's column: in 12m within the hour, then 09:00 or Tue 09:00; paused, or what it waits for */
 const nextOf = (task) => {
 	if (task.pausedByFailure) return 'script failed'
@@ -348,7 +312,7 @@ const nextOf = (task) => {
 	if (task.at === undefined) {
 		if (schedule.on !== undefined) return `on ${schedule.on}`
 		if (schedule.after !== undefined) return 'after'
-		if (schedule.when !== undefined) return WAITS[schedule.when.event] ?? 'waiting'
+		if (schedule.when !== undefined) return EVENTS[schedule.when.event]?.short ?? 'waiting'
 		return 'waiting'
 	}
 	return task.at - now() < 3_600_000 ? countdown(task.at) : runLabel(task.at)
@@ -891,7 +855,7 @@ function TaskForm(props) {
 					<option value="after">${() => `Once ${titleOf(schedule.after)} is done`}</option>
 				<//>
 				<${Show} when=${() => (task ? schedule.on !== undefined : hooks())}>
-					<option value="on">${`On ${EVENTS[schedule.on ?? 'hook']}`}</option>
+					<option value="on">${`On ${OUTSIDE[schedule.on ?? 'hook']}`}</option>
 				<//>
 				<${Show} when=${() => schedule.when && keptWhen(schedule.when)}>
 					<option value="kept">${() => happening(schedule.when)}</option>
@@ -985,7 +949,7 @@ function TaskForm(props) {
 								type="button"
 								class="ghost small"
 								aria-pressed=${() => String(days().includes(day))}
-								aria-label=${DAYS[day].slice(0, -1)}
+								aria-label=${DAY_NAMES[day].slice(0, -1)}
 								onClick=${(_event) => toggleDay(day)}
 							>
 								${DAY_KEYS[day].slice(0, 2).replace(/^./, (first) => first.toUpperCase())}
@@ -1305,34 +1269,18 @@ const dated = (iso) => {
 	return `${day}, ${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`
 }
 
-/** The outside events a task can run `on`, in the chat's words */
-const OUTSIDE = {
-	push: 'after each GitHub push',
-	ci: 'after each failed GitHub CI run',
-	hook: 'whenever its hook is called',
-}
-
 /** Days as the schedule tool takes them, mon or 1 or Monday, in a list or a string: Sunday 0, each once, in week order */
 const weekdaysOf = (days) => [...new Set(dayNumbers(days))].sort()
 
 /** When a schedule call's task runs, in plain words: in 5m, on Mondays and Fridays at 09:00, every 2h starting Thu 3 Dec, 09:00 */
 const calledWhen = (args, settled) => {
-	if (args.on !== undefined) return OUTSIDE[args.on] ?? `on ${args.on}`
+	if (args.on !== undefined) return `on ${OUTSIDE[args.on] ?? args.on}`
 	if (args.after !== undefined) return `once “${titleOf(args.after)}” is done`
 	if (args.when !== undefined) return happening(args.when)
 	if (args.times) {
 		const days = args.days === undefined ? [] : weekdaysOf(args.days)
-		const key = days.join('')
-		const on =
-			!days.length || days.length === 7
-				? 'daily'
-				: key === '12345'
-					? 'on weekdays'
-					: key === '06'
-						? 'on weekends'
-						: `on ${listed(days.map((day) => DAYS[day] ?? '?'))}`
 		const zone = settled.zone && settled.zone !== HERE ? ` ${settled.zone} time` : ''
-		return `${on} at ${listed([args.times].flat())}${zone}`
+		return `${daysText(days)} at ${listed([args.times].flat())}${zone}`
 	}
 	const start = settled.at ? dated(settled.at) : args.at
 	if (args.every)

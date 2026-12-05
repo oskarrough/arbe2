@@ -89,6 +89,7 @@ import {
 import { DEFAULT_VOICE } from '../modules/bots.js'
 import { isReply } from '../client/reply.js'
 import { addressOf } from '../client/address.js'
+import { EVENTS } from '../client/events.js'
 import { WebSocketServer } from 'ws'
 import { marked } from 'marked'
 import {
@@ -110,7 +111,6 @@ import {
 	directorTimes,
 	PAUSED,
 	stepText,
-	EVENTS,
 	eventText,
 	errorLine,
 	plainError,
@@ -5390,7 +5390,7 @@ const inEvents = (event, query) => {
 /** How many events a view keeps for whoever subscribes next */
 const EVENTS_KEPT = 200
 /**
- * The house's events as they happen (lib/util.js EVENTS): each `{id, kind, at, text, thread?, entry?, runner?, …}`,
+ * The house's events as they happen (client/events.js EVENTS): each `{id, kind, at, text, thread?, entry?, runner?, …}`,
  * the newest EVENTS_KEPT kept, from when the view was first asked for. A thread's come from its trail; a runner's only
  * to the whole house's view.
  */
@@ -5416,7 +5416,7 @@ feed.define('events', {
 	match: (change, _param, state) =>
 		change.type === 'entry' &&
 		change.value.kind === TRAIL &&
-		EVENTS[/** @type {any} */ (change.value.data).kind] === 'thread' &&
+		EVENTS[/** @type {any} */ (change.value.data).kind]?.of === 'thread' &&
 		inEvents(change.value.data, state.query) && [change.value.id],
 })
 

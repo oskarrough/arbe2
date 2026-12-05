@@ -26,11 +26,6 @@ import { defineDoc, defineSignal } from '@earendil-works/pi-durable'
 
 export const on = false
 
-export const EVENTS = {
-	push: 'each GitHub push',
-	ci: 'each failed GitHub CI run',
-	hook: 'each call to its hook',
-}
 /** What a hook's signal looks like now; a hook issued under another refuses every call and has to be set again */
 const GENERATION = 3
 /**

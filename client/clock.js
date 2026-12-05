@@ -4,6 +4,28 @@
  */
 
 export const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+export const DAY_NAMES = [
+	'Sundays',
+	'Mondays',
+	'Tuesdays',
+	'Wednesdays',
+	'Thursdays',
+	'Fridays',
+	'Saturdays',
+]
+
+/** 09:00, 12:00 and 17:30 */
+export const listed = (words) =>
+	words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : (words[0] ?? '')
+
+/** Which days a clock schedule runs on: daily, on weekdays, on weekends, on Mondays and Fridays */
+export const daysText = (days) => {
+	if (!days?.length || days.length === 7) return 'daily'
+	const key = days.join('')
+	if (key === '12345') return 'on weekdays'
+	if (key === '06') return 'on weekends'
+	return `on ${listed(days.map((day) => DAY_NAMES[day] ?? '?'))}`
+}
 
 const formats = {}
 /** The moment the day holding `ms` began on `timeZone`'s clock */
