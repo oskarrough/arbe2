@@ -108,7 +108,11 @@ function brief(idle) {
 	const { replies, finished } = inboxUnread()
 	const answered = replies.length
 	const done = finished.length
-	const working = threadRows().open.filter((row) => row.status === 'working').length
+	const working = threadRows().open.filter(
+		(row) =>
+			row.status === 'working' ||
+			(row.kind === 'question' && row.agents.some((agent) => agent.status === 'working')),
+	).length
 	return [
 		waiting
 			? `${count(waiting)} ${waiting === 1 ? 'thing is' : 'things are'} waiting on you.`
