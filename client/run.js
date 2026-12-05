@@ -37,9 +37,7 @@ export function Turn(props) {
 			const step = handedStep(all[0], props.thread, entries[props.thread] ?? [])
 			return step ? [step, ...all.slice(1)] : all.slice(1)
 		},
-		// The 'handed' branch rebuilds its first step fresh every run, from any unrelated message landing in the
-		// thread, even when what it says (in, text) comes out the same; without this, every subscriber (now(),
-		// calls(), summed()) redoes its own work on every one of those too.
+		// An unrelated message can rebuild the handed step without changing its text.
 		{
 			equals: (a, b) =>
 				a.length === b.length &&
@@ -56,15 +54,15 @@ export function Turn(props) {
 			return `waiting for ${props.agent.to?.runner ?? 'its runner'} to come online`
 		return messageText(live()?.message) ? 'writing' : 'thinking'
 	}
-	const calls = () => steps().filter((step) => step.name)
 	/** A closed turn's summary, worked out when its steps change; an equal string updates nothing */
-	const summed = createMemo(() => (props.live ? '' : summary({ ...props.turn, steps: steps() })))
+	const summed = createMemo(() => (props.live ? '' : summary(props.turn, steps())))
 	const line = () => {
 		if (!props.live) return summed()
 		const start = props.turn?.start
+		const calls = steps().filter((step) => step.name).length
 		return [
 			now(),
-			calls().length && plural(calls().length, 'step'),
+			calls && plural(calls, 'step'),
 			start && clock() - start >= 1000 && seconds(clock() - start),
 		]
 			.filter(Boolean)
@@ -96,7 +94,7 @@ export function Turn(props) {
 					<small><span class="now">${line}</span></small>
 				</summary>
 				<${Show} when=${() => open() && single()}>
-					<${Whole} step=${single} />
+					<${StepDetails} step=${single} />
 				<//>
 				<${Show} when=${() => open() && !single()}>
 					<ol
@@ -196,7 +194,6 @@ export function Activity(props) {
 export function Exchange(props) {
 	const row = () => props.row
 	const sent = () => !!row().ask
-	const otherTint = () => tintOf(row().otherHome)
 	const reply = () => row().entry && row().voice === 'sent'
 	const answer = () => (reply() ? row().entry.data : row().answer?.data)
 	const here = () => (sent() ? row().agent?.name : answer()?.author)
@@ -226,11 +223,11 @@ export function Exchange(props) {
 			.join(' · ')
 	}
 	const local = () => [here(), hereTint()]
-	const remote = () => [row().otherAuthor, otherTint()]
+	const remote = () => [row().otherAuthor, tintOf(row().otherHome)]
 	const asker = () => (sent() ? local() : remote())
 	const answerer = () => (sent() ? remote() : local())
 	const lastLocal = () => sent() !== !!answer()
-	const Who = (who, pulse = () => false) =>
+	const whoLabel = (who, pulse = () => false) =>
 		html`<span class=${() => ({ who: true, working: pulse() })} style=${() => who()[1]}
 			>${() => shortLabel(who()[0])}</span
 		>`
@@ -238,9 +235,9 @@ export function Exchange(props) {
 		<details>
 			<summary title=${tooltip}>
 				<span class="byline">
-					<${Show} when=${lastLocal}>${Who(local)}<//>
+					<${Show} when=${lastLocal}>${whoLabel(local)}<//>
 					<${Show} when=${() => row().otherAuthor}>
-						<${Show} when=${lastLocal}>${' to '}<//>${Who(remote, working)}${' · '}
+						<${Show} when=${lastLocal}>${' to '}<//>${whoLabel(remote, working)}${' · '}
 					<//>
 					<${ThreadLink} id=${() => row().otherThread}>${() => row().otherLabel}<//>
 				</span>
@@ -250,20 +247,19 @@ export function Exchange(props) {
 			</summary>
 			<div class="talk">
 				<${For} each=${questions}
-					>${(asked) => html`
-						${Who(asker)}
-						<div><${Body} data=${() => asked} /><${Images} images=${() => asked.images} /></div>
-					`}<//
+					>${(asked) => html` ${whoLabel(asker)} <${ExchangeMessage} data=${() => asked} /> `}<//
 				>
 				>
-				<${Show} when=${answer}>
-					${Who(answerer)}
-					<div><${Body} data=${answer} /><${Images} images=${() => answer().images} /></div>
-				<//>
+				<${Show} when=${answer}> ${whoLabel(answerer)} <${ExchangeMessage} data=${answer} /> <//>
 			</div>
 		</details>
 	`
 }
+
+const ExchangeMessage = (props) =>
+	html`<div>
+		<${Body} data=${() => props.data} /><${Images} images=${() => props.data.images} />
+	</div>`
 
 function Call(props) {
 	const result = () => props.step.result
@@ -288,14 +284,14 @@ function Call(props) {
 						>${() => (props.step.name ? JSON.stringify(props.step.args) : (props.step.in ?? props.step.text ?? ''))}</span
 					>
 				</summary>
-				<${Show} when=${open}><${Whole} step=${() => props.step} /><//>
+				<${Show} when=${open}><${StepDetails} step=${() => props.step} /><//>
 			</details>
 		</li>
 	`
 }
 
 /** What an opened step holds, one fold in: a call's input and result as code, a thought or note as plain grey text */
-const Whole = (props) => html`
+const StepDetails = (props) => html`
 	<div class="whole">
 		<${Show}
 			when=${() => props.step.name}
@@ -353,8 +349,8 @@ function handedStep(step, thread, messages) {
 }
 
 /** What a turn did, in a few words; its asks have their own lines */
-function summary(turn) {
-	const tools = turn.steps.filter((step) => step.name)
+function summary(turn, steps) {
+	const tools = steps.filter((step) => step.name)
 	const edited = [
 		...new Set(
 			tools
@@ -478,11 +474,12 @@ export function turnsOf(conversation) {
 	for (const entry of conversations[conversation] ?? []) {
 		const message = entry.model?.[0]
 		if (entry.kind === 'arbe.delivery') {
+			const held = entry.data?.held ?? []
 			turns.push({
 				key: `${conversation}:${entry.id}`,
 				delivery: entry.id,
-				held: entry.data?.held ?? [],
-				after: Math.max(0, ...(entry.data?.held ?? [])),
+				held,
+				after: Math.max(0, ...held),
 				start: message?.timestamp,
 				end: message?.timestamp,
 				steps: [
@@ -490,7 +487,7 @@ export function turnsOf(conversation) {
 						key: `${entry.id}:handed`,
 						label: 'handed',
 						text: typeof message?.content === 'string' ? message.content : messageText(message),
-						held: entry.data?.held ?? [],
+						held,
 					},
 				],
 			})
@@ -718,13 +715,11 @@ export const PlainStep = (props) => html`
 /** Each send's answer, looked up by the thread it asked */
 export function answersIn(messages) {
 	const byThread = new Map()
-	for (const entry of messages)
-		if (entry.data.from && entry.data.re)
-			byThread.set(entry.data.from, [...(byThread.get(entry.data.from) ?? []), entry])
-	return (step) =>
-		askedThread(step) &&
-		step.result &&
-		!step.result.error &&
-		!answered(step) &&
-		byThread.get(askedThread(step))?.find((entry) => entry.id > step.result.at)
+	for (const entry of messages) {
+		const thread = entry.data.from
+		if (!thread || !entry.data.re) continue
+		if (!byThread.has(thread)) byThread.set(thread, [])
+		byThread.get(thread).push(entry)
+	}
+	return (thread, after) => byThread.get(thread)?.find((entry) => entry.id > after)
 }

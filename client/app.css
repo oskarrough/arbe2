@@ -704,13 +704,17 @@ button.note-toggle {
 				white-space: nowrap;
 			}
 
-			&.mine {
-				margin-left: auto;
+			&.mine,
+			&.person {
 				width: fit-content;
 				max-width: min(85%, 32rem);
 				padding: var(--space-3) var(--space-4);
 				border-radius: var(--radius-large);
 				background: var(--tint);
+			}
+
+			&.mine {
+				margin-left: auto;
 
 				/* Not read by any agent yet, so still yours to take back: an outline with no fill, filling in the moment one reads it */
 				&.waiting {
@@ -718,15 +722,6 @@ button.note-toggle {
 					outline: 1px dashed color-mix(in srgb, CanvasText 28%, Canvas);
 					outline-offset: -1px;
 				}
-			}
-
-			/* Another person's message: a bubble like yours, on the left, their name at its top, as group chats do */
-			&.person {
-				width: fit-content;
-				max-width: min(85%, 32rem);
-				padding: var(--space-3) var(--space-4);
-				border-radius: var(--radius-large);
-				background: var(--tint);
 			}
 
 			/* An agent's question for a person: tinted while it waits on someone, plain once someone has written */
@@ -885,7 +880,6 @@ button.note-toggle {
 						}
 					}
 
-					/* A scheduled run's instructions and what an outside event brought, as they came */
 					/* Opened, the whole message starts where its first line was, in the same grey, so nothing moves */
 					> details > .whole {
 						padding-left: var(--fold);
@@ -902,11 +896,6 @@ button.note-toggle {
 
 					.whole > p {
 						white-space: pre-wrap;
-					}
-
-					/* Its images stay out of the fold, under its first line */
-					> div.images {
-						padding-left: var(--fold);
 					}
 				}
 

@@ -143,23 +143,21 @@ export function Thread(props) {
 	/** Each message's position in the thread, from 0, as memory and the recap count them */
 	const positions = createMemo(() => new Map(messages().map((entry, at) => [entry.id, at])))
 	/** In a bot's home, the threads others asked it in: it's their one agent, and they started outside its family. A room has more than one. */
-	let lastAskedHere = []
-	// `threadRows` rebuilds its whole array when any thread's row changes, not just these; its own rows keep their
-	// identity when untouched, so filtering usually gives back the very set already shown: keep that one array.
-	const askedHere = createMemo(() => {
-		const bot = homeBot(props.id)
-		if (!bot) return []
-		const family = new Set(familyOf(props.id).map((member) => member.id))
-		const next = threadRows().open.filter(
-			(other) =>
-				other.parent !== null &&
-				!family.has(other.id) &&
-				other.agents.length === 1 &&
-				other.agents[0].name === bot.name,
-		)
-		if (sameItems(lastAskedHere, next)) return lastAskedHere
-		return (lastAskedHere = next)
-	})
+	const askedHere = createMemo(
+		() => {
+			const bot = homeBot(props.id)
+			if (!bot) return []
+			const family = new Set(familyOf(props.id).map((member) => member.id))
+			return threadRows().open.filter(
+				(other) =>
+					other.parent !== null &&
+					!family.has(other.id) &&
+					other.agents.length === 1 &&
+					other.agents[0].name === bot.name,
+			)
+		},
+		{ equals: sameItems },
+	)
 	// Fetched once, and again while unanswered each time the asked thread's status moves, as it does when the answer lands:
 	// every thread that moved in one read
 	createEffect(
@@ -279,14 +277,6 @@ export function Thread(props) {
 					.filter((time) => time !== undefined)
 				return times.length ? Math.min(...times) : undefined
 			}
-			// An answer to an ask line shows in it; one with no line stays a message
-			const answers = new Set(
-				turns.flatMap((row) => (row.turn ? row.turn.steps.map((step) => answerOf(step)?.id) : [])),
-			)
-			const shown = all.filter(
-				(entry) =>
-					!answers.has(entry.id) && !entry.data.withdrawn && entry.data.withdraws === undefined,
-			)
 			// Your message sent while an agent works waits for it to pick it up, and until then you can take it back
 			const working = agents.some((agent) => doing[props.id]?.[agent.conversation]?.run)
 			const handedUpTo = Math.max(
@@ -296,7 +286,7 @@ export function Thread(props) {
 					...(doing[props.id]?.[agent.conversation]?.delivery?.held ?? []),
 				]),
 			)
-			const waiting = ({ id, sending, voice, data }) =>
+			const waiting = ({ id, sending, voice }) =>
 				working && !sending && id > handedUpTo && voice === 'mine'
 			// What a turn changed beyond itself, each on its own row after it: an ask, with its answer, or a bot rewriting itself
 			const asksAndChanges = turns
@@ -315,12 +305,7 @@ export function Thread(props) {
 								at,
 								time,
 							}
-						const answer = answerOf(step) || undefined
-						const back =
-							answer &&
-							perConversation(row.agent.conversation)
-								.turns()
-								.find((turn) => turn.held.includes(answer.id))?.start
+						const answer = answerOf(otherThread, step.result.at)
 						const otherAuthor =
 							answer?.data.author ??
 							homeBot(otherThread)?.name ??
@@ -336,7 +321,6 @@ export function Thread(props) {
 							ask: step,
 							agent: row.agent,
 							answer,
-							back,
 							at: answer ? answer.id : at,
 							time,
 							voice: 'sent',
@@ -348,16 +332,24 @@ export function Thread(props) {
 					}),
 				)
 			// Asks to one thread that one answer settled are one row, at the first ask, holding every ask in order
-			const settled = new Map()
+			const exchangeByAnswer = new Map()
 			const lasting = asksAndChanges.filter((row) => {
-				const first = row.ask && row.answer && settled.get(row.answer.id)
+				if (!row.ask || !row.answer) return true
+				const first = exchangeByAnswer.get(row.answer.id)
 				if (!first) {
-					if (row.ask && row.answer) settled.set(row.answer.id, row)
+					exchangeByAnswer.set(row.answer.id, row)
 					return true
 				}
-				first.asks = [...(first.asks ?? [first.ask]), row.ask]
+				;(first.asks ??= [first.ask]).push(row.ask)
 				return false
 			})
+			// An answer with an exchange row does not need a separate message.
+			const shown = all.filter(
+				(entry) =>
+					!exchangeByAnswer.has(entry.id) &&
+					!entry.data.withdrawn &&
+					entry.data.withdraws === undefined,
+			)
 			const forkMap = forks()
 			const received = new Map(
 				shown.filter((entry) => entry.voice === 'received').map((entry) => [entry.id, entry]),
@@ -374,31 +366,6 @@ export function Thread(props) {
 					replies.get(entry.id).push(question)
 				}
 			}
-			const shapeEntry = (entry, threadId) => ({
-				entry,
-				home: props.id,
-				...(threadId !== props.id && { thread: threadId }),
-				at: entry.id,
-				time: timeOf(entry),
-				voice: entry.voice,
-				speaker: entry.speaker,
-				name: entry.showName ? entry.speaker : undefined,
-				to: entry.to,
-				otherAuthor: entry.otherAuthor,
-				otherHome:
-					entry.otherAuthor === undefined
-						? undefined
-						: (homeOf((replies.get(entry.id)?.[0] ?? entry).data) ??
-							homeBot(entry.otherThread)?.home),
-				incoming: replies.get(entry.id),
-				otherThread: entry.otherThread,
-				otherLabel: entry.otherLabel,
-				clamp: entry.clamp,
-				failed: entry.failed,
-				picked: entry.picked,
-				pickedNobody: entry.pickedNobody,
-				forks: forkMap.get(`${threadId} ${entry.id}`),
-			})
 			// A question from another thread and the bot's answer to it, one row: where the question came in, then where the
 			// answer went out
 			const asked = askedHere().flatMap((other) => {
@@ -450,7 +417,27 @@ export function Thread(props) {
 				.filter((entry) => !paired.has(entry.id))
 				.map((entry) => ({
 					key: entry.sentAt != null ? `local:${entry.sentAt}` : entry.id,
-					...shapeEntry(entry, props.id),
+					entry,
+					at: entry.id,
+					time: timeOf(entry),
+					voice: entry.voice,
+					speaker: entry.speaker,
+					name: entry.showName ? entry.speaker : undefined,
+					to: entry.to,
+					otherAuthor: entry.otherAuthor,
+					otherHome:
+						entry.otherAuthor === undefined
+							? undefined
+							: (homeOf((replies.get(entry.id)?.[0] ?? entry).data) ??
+								homeBot(entry.otherThread)?.home),
+					incoming: replies.get(entry.id),
+					otherThread: entry.otherThread,
+					otherLabel: entry.otherLabel,
+					clamp: entry.clamp,
+					failed: entry.failed,
+					picked: entry.picked,
+					pickedNobody: entry.pickedNobody,
+					forks: forkMap.get(`${props.id} ${entry.id}`),
 					...asks.get(entry.id),
 					waiting: waiting(entry),
 					// A person's answer names the questions it answers
@@ -592,11 +579,10 @@ export function Thread(props) {
 	const rowOf = (entry) =>
 		rows.find(
 			(row) =>
-				!row.thread &&
-				(row.entry?.id === entry ||
-					row.answer?.id === entry ||
-					row.question?.id === entry ||
-					row.incoming?.some((question) => question.id === entry)),
+				row.entry?.id === entry ||
+				row.answer?.id === entry ||
+				row.question?.id === entry ||
+				row.incoming?.some((question) => question.id === entry),
 		)
 	/** The thread's open questions, as the inbox has them, for the strip above the composer */
 	const asking = createMemo(() => inboxQuestions.filter((item) => item.thread === props.id), {
@@ -1051,15 +1037,9 @@ export function Thread(props) {
 							<${Switch}
 								fallback=${() => html`
 									<${Message}
-										time=${() => row().time}
-										thread=${() => row().thread ?? props.id}
-										entry=${() => row().entry}
-										at=${() =>
-											earlier[props.id] || row().thread
-												? undefined
-												: positions().get(row().entry.id)}
-										row=${() => row()}
-										waiting=${() => row().waiting}
+										thread=${() => props.id}
+										at=${() => (earlier[props.id] ? undefined : positions().get(row().entry.id))}
+										row=${row}
 									/>
 								`}
 							>
@@ -1204,54 +1184,48 @@ export const Name = (props) => html`
 
 /** One message as the thread's projection describes it: its `row` says whose voice, which name to show and to whom */
 function Message(props) {
+	const row = () => props.row
+	const entry = () => row().entry
 	const arriving = untrack(
-		() => props.entry.sentAt != null && performance.now() - props.entry.sentAt < 1000,
+		() => entry().sentAt != null && performance.now() - entry().sentAt < 1000,
 	)
-	const data = () => props.entry.data
-	const forkHere = busy(() => fork(props.thread, props.entry.id))
-	const withdraw = busy(() =>
-		api(`/api/threads/${props.thread}/withdraw`, { entry: props.entry.id }),
-	)
+	const data = () => entry().data
+	const forkHere = busy(() => fork(props.thread, entry().id))
+	const withdraw = busy(() => api(`/api/threads/${props.thread}/withdraw`, { entry: entry().id }))
 	/** Its menu: the selection, else the whole message, quoted or copied, its fork, and its story */
 	const messageMenu = (element) => {
 		const text = selectedIn(element) || data().body || ''
-		// Into the composer on screen, the column's, as the Quote button does: a bot's home shows its side questions' answers too
-		const column = Number(
-			element.closest('article.thread[data-thread]')?.dataset.thread ?? props.thread,
-		)
+		const thread = props.thread
 		return [
-			text.trim() ? { label: 'Quote', run: () => appendQuote(column, text) } : null,
+			text.trim() ? { label: 'Quote', run: () => appendQuote(thread, text) } : null,
 			text.trim() ? { label: 'Copy', run: () => copyText(text) } : null,
-			props.entry.sending
+			entry().sending
 				? null
-				: { label: 'Copy link', run: () => copyText(messageHref(props.thread, props.entry.id)) },
+				: { label: 'Copy link', run: () => copyText(messageHref(props.thread, entry().id)) },
 			null,
-			props.entry.sending || props.waiting
+			entry().sending || row().waiting ? null : { label: 'Fork from here', run: () => forkHere() },
+			entry().sending
 				? null
-				: { label: 'Fork from here', run: () => forkHere() },
-			props.entry.sending
-				? null
-				: { label: 'What happened', run: () => openSide(props.thread, 'story', props.entry.id) },
+				: { label: 'What happened', run: () => openSide(props.thread, 'story', entry().id) },
 		]
 	}
-	const row = () => props.row
 	const crossed = () => ['sent', 'received'].includes(row().voice)
 	return html`
 		<li
 			data-message=${() => props.at}
-			data-entry=${() => props.entry.id}
+			data-entry=${() => entry().id}
 			ref=${withMenu((element, target) =>
 				// An image or a link keeps the browser's own menu: Copy image, Copy link
 				target.closest('img, a[href]') ? undefined : messageMenu(element),
 			)}
 			class=${() => ({
 				sending: arriving,
-				handed: litIn(props.thread, props.entry.id),
+				handed: litIn(props.thread, entry().id),
 				exchange: crossed(),
 				failed: row().failed,
 				mine: row().voice === 'mine',
 				person: row().voice === 'said' && isPerson(row().speaker),
-				waiting: props.waiting,
+				waiting: row().waiting,
 				same: row().voice === 'said' && !row().name && !row().asks,
 				question: !!row().asks,
 				open: row().asks === 'open',
@@ -1325,7 +1299,7 @@ function Message(props) {
 					<//>
 				`}<//
 			>
-			<${Show} when=${() => props.waiting}>
+			<${Show} when=${() => row().waiting}>
 				<button
 					class="ghost small fork withdraw"
 					aria-label="Take back this message"
@@ -1338,10 +1312,10 @@ function Message(props) {
 			<//>
 			<div class="foot">
 				<${Stamp}
-					time=${() => props.time}
+					time=${() => row().time}
 					note=${() => (row().pickedNobody ? `Director picked nobody: ${row().picked}` : undefined)}
 				/>
-				<${Show} when=${() => !props.entry.sending && !props.waiting}>
+				<${Show} when=${() => !entry().sending && !row().waiting}>
 					<button
 						class="ghost small fork"
 						title="A new thread from this message"

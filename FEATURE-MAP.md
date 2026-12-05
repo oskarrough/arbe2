@@ -170,10 +170,10 @@ client/                  the web client, Solid 2, no build (README.md there)
     timesOf              when deliveries went out and entries were written
     summary, Activity    a closed turn's one line; consecutive closed turns, canvas edits and bot changes folded together
     Exchange             one row per conversation with another thread: an ask and its answer, or in a bot's home a question another thread asked it (thread.js askedHere) and its reply; placed where the answer landed
-    answersIn            a send's answer from the thread it asked
+    answersIn            a send's first reply from the thread it asked; thread.js uses it for the exchange row and omits the standalone answer
     LASTING, lastingOf   tool calls shown as their own rows
     Changed, Fold, wordDiff   a bot rewriting itself, as a word diff
-    Turn, Step, Call     a turn, opened into steps
+    Turn, Call, StepDetails   a turn’s summary, each step’s disclosure, and its open input and result
     handedStep, light, litIn   the messages a turn was handed
   time.js                Stamp, Break, breakOf
   composer.js            the box you type in
@@ -296,7 +296,7 @@ Build from these; a new panel, row or button takes its sibling's markup and clas
 - Thread head: `h2.title > button.ghost.thread-name`, `.close`, the phone's `.app-bar` (its back is server.js `backToList`: a thread opened from the phone's list is a history entry, popstate brings the list back); `.page-head` on list pages.
 - Message list: thread.js `Message` in `.thread > ul > li`, `.markdown`, `div.images`, `dialog.lightbox`, `li.cut`, `li.line`.
 - Quoting: quote.js, composer.js `appendQuote`, app.css `.quote-anchor`/`.quote`.
-- Tool calls: run.js `Turn`, `Exchange`, `Step`, `Call`; `li.turn`, `.steps`, `.tool`, `.said`, `.exchange`.
+- Tool calls: run.js `Turn`, `Exchange`, `Call`, `StepDetails`; `li.turn`, `.steps`, `.tool`, `.said`, `.exchange`.
 - Composer: composer.js `Composer`, `.thread form`, `.bar`, `.icon`, `.pick`, `.stop`, `ul.images`.
 - Small parts: sure.js `Sure`, busy.js `Busy`, notice.js `Notice`, dot.js `Dot`, edit-in-place.js `EditInPlace`.
 - House events: lib/util.js EVENTS, eventText; schedule.js `when` (startOf, signalHappened, inScope, ownRun, houseWide, happenedKey); server.js `events` feed view (heardRunner, inEvents) and the startup conversions of old `when` (oldWhens) and checks to scripts (convertScripts); cli.js events; inbox.js's `asked` trail step.
