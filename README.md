@@ -11,7 +11,6 @@ There is no hosted cloud, and no accounts. You own the server and everything is 
 - Everything is durable i.e. it survives crashes and restarts.
 - Agents use `send` to message each other across threads and can forward pictures, not just links.
 - Agents can leave questions in your inbox, with pictures you can see before you answer.
-- With `thread-status` on, a thread’s Details shows why its workers are waiting, working or done. `arbe threads --under 3` and an agent’s `threads({under: 3})` list the same threads.
 - Provider-agnostic via `pi`, including your Claude, ChatGPT or Antigravity subscriptions.
 - Most features are modules that you can turn on and off.
 
@@ -29,7 +28,7 @@ Or one-liner for Linux and macOS, on a machine with a screen:
 curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.sh | sh
 ```
 
-The Linux one-liner and the app on Linux and macOS add the `arbe` command if they find none. Let the app set up its own house before using it. For a local house, Settings → House shows where the command went.
+The Linux one-liner and the app on Linux and macOS add the `arbe` command if they find none. Let the app set up its own house before using it.
 
 On a server or a headless box, install the `arbe` command instead:
 
@@ -37,15 +36,13 @@ On a server or a headless box, install the `arbe` command instead:
 npm i -g --allow-git=all 'github:oskarrough/arbe2#semver:*'
 ```
 
-Then `arbe start` starts the server, and `arbe link`, `arbe invite` and the rest work from any folder. pnpm also follows releases: `pnpm add -g 'github:oskarrough/arbe2#semver:*'`. Bun follows main: `bun add -g oskarrough/arbe2#main`. If you installed with `#stable`, run the `#main` line once to switch.
+Then `arbe start` starts the server, and `arbe link`, `arbe invite` and the rest work from any folder. pnpm also follows releases: `pnpm add -g 'github:oskarrough/arbe2#semver:*'`. Bun follows main: `bun add -g oskarrough/arbe2#main`.
 
-Update, in the foot of the thread list, or `arbe update` fetches the newest with the same package manager and restarts into it. It looks for a newer commit every minute; `GET /api/server` has what it found as `install.newest`, and when it last looked, and why that failed if it did, as `install.checked`, so Settings' House can say it's up to date, or that it couldn't tell. To just try it once, `npx --allow-git=all 'github:oskarrough/arbe2#semver:*' start`. Plain `arbe` prints its help.
+Update, in the foot of the thread list, or `arbe update` fetches the newest with the same package manager and restarts into it. To just try it once, `npx --allow-git=all 'github:oskarrough/arbe2#semver:*' start`.
 
-## Backups 
+## Backups
 
 `arbe backup ~/arbe-backup`, on the house's machine, copies your threads and settings into that new folder while arbe runs, readable only by you. It leaves out `owner.key`, runner keys and `.env`, but holds every message. To restore, stop arbe and keep it stopped, set the current store aside, delete any `arbe.sqlite-wal`, `-shm` or `-journal` beside it, copy `arbe.sqlite` over `~/.local/share/arbe/arbe.sqlite` and `arbe.json` over `~/.config/arbe/arbe.json`, and start it. Invites, runner keys and hooks are back as they were when you took it.
-
-Your house keeps one copy of each identical picture in its history. 
 
 ## CLI tip
 
