@@ -2647,7 +2647,7 @@ async function outcome(threadId, agent, settled, mine) {
 			settled.detail?.message ??
 			(typeof settled.detail === 'string' ? settled.detail : settled.reason)
 		if (settings)
-			failure = `gave no answer: ${plainError(detail, settings, 'run', threadId).message}`
+			failure = `gave no answer: ${(await plainError(detail, settings, 'run', threadId, runners)).message}`
 		else {
 			console.error(`thread ${threadId} run:`, settled.reason, settled.detail)
 			failure = `gave no answer: ${errorLine(detail)}`

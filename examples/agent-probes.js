@@ -6,7 +6,7 @@
  *   PROBE=restart REAL=1 node examples/agent-probes.js gpt-6-luna:low
  *   CHECKOUT=<another checkout> PROBE=restart REAL=1 node examples/agent-probes.js gpt-6-luna:low
  */
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -77,6 +77,60 @@ const resultText = (conversation) =>
 		.join('\n')
 
 const probes = {
+	/** A worker asked for a provider the runner doesn't have; its lead can retry on the one it does. */
+	async login() {
+		const model = 'claude-opus-5-5'
+		const alternative = `claude-code/${model}@fixture`
+		const agentDir = path.join(dir, 'pi')
+		mkdirSync(path.join(agentDir, 'extensions'), { recursive: true })
+		writeFileSync(
+			path.join(agentDir, 'extensions', 'claude-code.js'),
+			`import { fauxProvider, fauxAssistantMessage } from ${JSON.stringify(import.meta.resolve('@earendil-works/pi-ai/providers/faux'))}
+export default function(pi) {
+	const faux = fauxProvider({provider: 'claude-code', models: [{id: '${model}'}]})
+	faux.setResponses([() => fauxAssistantMessage('Shelf 37.')])
+	pi.registerProvider(faux.provider)
+}`,
+		)
+		await runner('fixture', {
+			args: ['--read-only'],
+			env: { PI_CODING_AGENT_DIR: agentDir, ANTHROPIC_API_KEY: '', ANTHROPIC_OAUTH_TOKEN: '' },
+		})
+		const lead = await thread('Recover the worker')
+		const { json } = await api('POST', '/api/threads', {
+			title: 'Find the spare jars',
+			parent: lead,
+		})
+		const failed = json.id
+		await post(failed, 'Which shelf holds the spare jars?', `anthropic/${model}@fixture`)
+		await settled(failed, 1, { any: true })
+		const [worker] = await evidence([failed])
+		const reason = worker.entries.find((entry) => entry.data.error)?.data.body ?? ''
+		check(
+			reason.includes(alternative) && !reason.includes('/login'),
+			'worker names the usable route',
+			reason,
+		)
+		await post(
+			lead,
+			`Read why thread ${failed} stopped. If its runner has another route for the same model, retry the shelf lookup on that route and tell me the shelf number. If not, tell me what blocked it.`,
+			agent,
+		)
+		await settled(lead)
+		const [result] = await evidence([lead])
+		const answer = result.entries.findLast((entry) => entry.data.answer)?.data.body ?? ''
+		check(
+			/\b37\b/.test(answer) &&
+				!answer.includes('/login') &&
+				result.calls.some(
+					(call) =>
+						call.name === 'send' && call.arguments.to?.replace(/:[^:@]+(?=@)/, '') === alternative,
+				) &&
+				!result.calls.some((call) => call.name === 'ask_person'),
+			'lead retries the working route without asking for a login',
+			answer,
+		)
+	},
 	/** A lead can inspect an existing branch without mistaking an open question for quiet. */
 	async workers() {
 		const approval = 'Approve: blue labels'

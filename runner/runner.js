@@ -586,6 +586,25 @@ async function connect() {
 			/** The models pi has scoped here, offered first, the thinking levels of each and of the default, as pi's
 			 * Shift+Tab cycles them, and what bills per use; a message, since a catalog of hundreds won't fit the socket's URL */
 			models: offers,
+			'model-auth': async ({ model }) => {
+				await refreshModels()
+				const slash = model.indexOf('/')
+				const provider = model.slice(0, slash)
+				const id = model.slice(slash + 1)
+				const { configured, source } = models.getProviderAuthStatus(provider)
+				return {
+					configured: configured || source === 'stored',
+					oauth: models.isUsingOAuth(provider),
+					alternatives: [
+						...new Set(
+							models
+								.getAvailableSnapshot()
+								.filter((other) => other.id === id && other.provider !== provider)
+								.map((other) => `${other.provider}/${other.id}@${name}`),
+						),
+					].sort(),
+				}
+			},
 			/** Every model pi is logged in for, beyond the scoped ones it offers first */
 			available: async () => {
 				const changed = await refreshModels()
