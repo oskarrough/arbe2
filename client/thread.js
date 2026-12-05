@@ -60,26 +60,23 @@ import { authorLabel, doing, setDoing, shortLabel, unmarked } from './agent.js'
 import {
 	Activity,
 	answersIn,
-	askedThread,
 	conversations,
 	cutOf,
 	Exchange,
 	heardAgents,
-	lastingOf,
 	litIn,
 	newestCut,
 	timesOf,
 	Turn,
 	turnsOf,
 } from './run.js'
-import { Break, breakOf, Stamp } from './time.js'
+import { Break, Stamp } from './time.js'
 import { appendQuote, Composer } from './composer.js'
 import { selectedIn } from './desktop.js'
 import { copyText } from './copy-text.js'
 import { MoreButton, withMenu } from './menu.js'
 import { threadMenu } from './thread-list.js'
 import { Dot } from './dot.js'
-import { isReply } from './reply.js'
 import { ImportPiSession } from './pi-sessions.js'
 import { report } from './notice.js'
 import { Busy, busy } from './busy.js'
@@ -89,23 +86,12 @@ import { messageDiagrams } from './mermaid.js'
 import { SideToggle, openSide, sideOf, toggleSide } from './side.js'
 import { NotesRow, noteToggle } from '../modules/notes/client.js'
 import { ScheduledRun, ScheduledTaskSet } from './schedule.js'
+import { Gap, PIPELINE, sink, stageOn } from './sink.js'
+import { runStages, storedRows } from './rows.js'
 
 /** Same items, same order, by reference: lets a `.filter`/`.map` that recomputes on an unrelated change keep the
  * array it last returned, instead of a fresh-but-equal one that reruns every reader of it. */
 const sameItems = (a, b) => a.length === b.length && a.every((item, i) => item === b[i])
-
-/** A plain turn keeps its own disclosure. A stretch of housekeeping gets one above its original rows. */
-function activityRow(activity) {
-	const first = activity[0]
-	if (activity.length === 1 && first.turn) return first
-	return {
-		key: `activity:${first.key}`,
-		at: first.at,
-		time: first.time,
-		agent: activity.every((row) => row.agent === first.agent) ? first.agent : undefined,
-		activity,
-	}
-}
 
 /** A folded summary's text, without the literal <summary> wrapper tags some memories still carry */
 const stripSummaryTag = (text) =>
@@ -241,32 +227,6 @@ export function Thread(props) {
 		() => {
 			const all = messages()
 			const agents = thread()?.agents ?? []
-			const turns = agents.flatMap((agent) => {
-				const live = doing[props.id]?.[agent.conversation]
-				const turns = perConversation(agent.conversation)
-					.turns()
-					.map((turn) => ({
-						key: turn.key,
-						agent,
-						turn,
-						at: turn.after + 0.5,
-						time: turn.start,
-						live: !!live?.run && live.delivery?.id === turn.delivery,
-					}))
-				// Asked while its runner is offline, before any delivery
-				if (agent.status === 'blocked' && !live?.run)
-					turns.push({
-						key: `${agent.conversation}:waiting`,
-						agent,
-						at: (all.at(-1)?.id ?? 0) + 0.5,
-						live: true,
-					})
-				// A turn that only answered is its answer
-				return turns.filter(
-					(row) => row.live || !row.turn || row.turn.steps.some((step) => step.label !== 'handed'),
-				)
-			})
-			const answerOf = answersIn(all)
 			/** When a message was written: its own time, else, from before messages carried one, when its agent answered it or was asked by it */
 			const timeOf = (entry) => {
 				if (entry.data.createdAt) return Date.parse(entry.data.createdAt)
@@ -277,238 +237,36 @@ export function Thread(props) {
 					.filter((time) => time !== undefined)
 				return times.length ? Math.min(...times) : undefined
 			}
-			// Your message sent while an agent works waits for it to pick it up, and until then you can take it back
-			const working = agents.some((agent) => doing[props.id]?.[agent.conversation]?.run)
-			const handedUpTo = Math.max(
-				-1,
-				...agents.flatMap((agent) => [
-					...(perConversation(agent.conversation).turns().at(-1)?.held ?? []),
-					...(doing[props.id]?.[agent.conversation]?.delivery?.held ?? []),
-				]),
-			)
-			const waiting = ({ id, sending, voice }) =>
-				working && !sending && id > handedUpTo && voice === 'mine'
-			// What a turn changed beyond itself, each on its own row after it: an ask, with its answer, or a bot rewriting itself
-			const asksAndChanges = turns
-				.filter((row) => row.turn)
-				.flatMap((row) =>
-					lastingOf(row.turn.steps).map((step, index) => {
-						const at = row.at + (index + 1) / 1000
-						const time = step.result.time
-						const otherThread = askedThread(step)
-						if (!otherThread)
-							return {
-								key: `${row.key}:${step.name}:${step.key}`,
-								[{ canvas_act: 'drew', notes: 'noted', schedule: 'scheduled' }[step.name] ??
-								'changed']: step,
-								agent: row.agent,
-								at,
-								time,
-							}
-						const answer = answerOf(otherThread, step.result.at)
-						const otherAuthor =
-							answer?.data.author ??
-							homeBot(otherThread)?.name ??
-							threadOf(otherThread)?.agents?.[0]?.name ??
-							step.args.to ??
-							''
-						const otherHome = answer
-							? homeOf(answer.data)
-							: (homeBot(otherThread)?.home ?? threadOf(otherThread)?.agents?.[0]?.to?.home)
-						// Answered, it sits where the answer came in, so what its agent says next follows it
-						return {
-							key: `${row.key}:ask:${step.key}`,
-							ask: step,
-							agent: row.agent,
-							answer,
-							at: answer ? answer.id : at,
-							time,
-							voice: 'sent',
-							otherAuthor,
-							otherHome,
-							otherThread,
-							otherLabel: titleOf(otherThread),
-						}
-					}),
-				)
-			// Asks to one thread that one answer settled are one row, at the first ask, holding every ask in order
-			const exchangeByAnswer = new Map()
-			const lasting = asksAndChanges.filter((row) => {
-				if (!row.ask || !row.answer) return true
-				const first = exchangeByAnswer.get(row.answer.id)
-				if (!first) {
-					exchangeByAnswer.set(row.answer.id, row)
-					return true
-				}
-				;(first.asks ??= [first.ask]).push(row.ask)
-				return false
-			})
-			// An answer with an exchange row does not need a separate message.
-			const shown = all.filter(
-				(entry) =>
-					!exchangeByAnswer.has(entry.id) &&
-					!entry.data.withdrawn &&
-					entry.data.withdraws === undefined,
-			)
-			const forkMap = forks()
-			const received = new Map(
-				shown.filter((entry) => entry.voice === 'received').map((entry) => [entry.id, entry]),
-			)
-			const replies = new Map()
-			const paired = new Set()
-			for (const entry of shown) {
-				if (entry.voice !== 'sent') continue
-				for (const id of entry.data.re ?? []) {
-					const question = received.get(id)
-					if (!question || question.otherThread !== entry.otherThread || paired.has(id)) continue
-					paired.add(id)
-					if (!replies.has(entry.id)) replies.set(entry.id, [])
-					replies.get(entry.id).push(question)
-				}
-			}
-			// A question from another thread and the bot's answer to it, one row: where the question came in, then where the
-			// answer went out
-			const asked = askedHere().flatMap((other) => {
-				const got = questions[other.id]
-				if (!got) return []
-				const otherAuthor = got.question.speaker ?? got.question.data.author
-				const question = {
-					key: `asked:${other.id}`,
-					asked: other.id,
-					question: got.question,
-					answer: got.answer,
-					at: got.answer?.id ?? got.question.id,
-					time: timeOf(got.question),
-					voice: 'received',
-					otherAuthor,
-					otherHome: homeOf(got.question.data),
-					otherThread: other.id,
-					otherLabel: other.title,
-				}
-				return [question]
-			})
-			// An agent's question for a person: open until a person answers it by name or it's dismissed, as the inbox has
-			// it; else answered by whoever answered it first, or withdrawn by its asker, whose message says why
-			const answeredBy = new Map()
-			const withdrawnFor = new Map()
-			for (const entry of all)
-				if (entry.data.withdraws !== undefined)
-					withdrawnFor.set(entry.data.withdraws, entry.data.body)
-				else if (isReply(entry.data))
-					for (const asked of entry.data.re ?? [])
-						if (!answeredBy.has(asked)) answeredBy.set(asked, entry.data.author)
-			const dismissed = new Set(thread()?.dismissed ?? [])
-			const asks = new Map()
-			const named = new Map()
-			for (const entry of all) {
-				if (entry.data.waitingOnPerson !== true) continue
-				named.set(entry.id, questionName(entry.data.body))
-				const by = answeredBy.get(entry.id)
-				asks.set(
-					entry.id,
-					withdrawnFor.has(entry.id)
-						? { asks: 'withdrawn', withdrawnFor: withdrawnFor.get(entry.id) }
-						: by
-							? { asks: 'answered', answeredBy: by }
-							: { asks: dismissed.has(entry.id) ? 'asked' : 'open' },
-				)
-			}
-			const said = shown
-				.filter((entry) => !paired.has(entry.id))
-				.map((entry) => ({
-					key: entry.sentAt != null ? `local:${entry.sentAt}` : entry.id,
-					entry,
-					at: entry.id,
-					time: timeOf(entry),
-					voice: entry.voice,
-					speaker: entry.speaker,
-					name: entry.showName ? entry.speaker : undefined,
-					to: entry.to,
-					otherAuthor: entry.otherAuthor,
-					otherHome:
-						entry.otherAuthor === undefined
-							? undefined
-							: (homeOf((replies.get(entry.id)?.[0] ?? entry).data) ??
-								homeBot(entry.otherThread)?.home),
-					incoming: replies.get(entry.id),
-					otherThread: entry.otherThread,
-					otherLabel: entry.otherLabel,
-					clamp: entry.clamp,
-					failed: entry.failed,
-					picked: entry.picked,
-					pickedNobody: entry.pickedNobody,
-					forks: forkMap.get(`${props.id} ${entry.id}`),
-					...asks.get(entry.id),
-					waiting: waiting(entry),
-					// A person's answer names the questions it answers
-					answering: isReply(entry.data)
-						? (entry.data.re ?? []).map((id) => named.get(id)).filter(Boolean)
-						: undefined,
-				}))
-			// One cut line, the newest compaction's; what the agent reads as lines folds into them, unless opened from it
 			const newest = cut()
-			const folded = newest && !unfolded() ? newest : null
-			// Only what lies among the messages on screen; older rows come with their page
-			const shows = (row) => row.at >= start() && !(folded && row.at < folded.at)
-			const lines = folded ? folded.lines.map((line) => ({ ...line, line: true })) : []
-			const sorted = [
-				...said.filter(shows),
-				...turns.filter(shows),
-				...lasting.filter(shows),
-				...asked.filter(shows),
-				...lines,
-				...(newest ? [newest] : []),
-			].sort((one, other) => one.at - other.at)
-			// Fold adjacent housekeeping without moving it past a message or hiding a running turn.
-			const rows = []
-			let activity = []
-			for (const row of sorted) {
-				if (row.drew || row.changed || (row.turn && !row.live)) activity.push(row)
-				else {
-					if (activity.length) rows.push(activityRow(activity))
-					activity = []
-					rows.push(row)
-				}
+			const from = start()
+			const ctx = {
+				id: props.id,
+				messages: all,
+				agents,
+				doing: doing[props.id],
+				turnsOf: (conversation) => perConversation(conversation).turns(),
+				timeOf,
+				forks: forks(),
+				answerOf: answersIn(all),
+				askedHere: askedHere(),
+				questions,
+				dismissed: thread()?.dismissed ?? [],
+				cut: newest,
+				unfolded: unfolded(),
+				// Only what lies among the messages on screen; older rows come with their page
+				inPage: (row) => row.at >= from,
+				home: homeBot(props.id),
 			}
-			if (activity.length) rows.push(activityRow(activity))
-			// Local day/hour breaks, plus hoisting a message's break/name onto the agent turn right above it
-			let before, lastSpeaker
-			for (const [index, row] of rows.entries()) {
-				if (row.entry) {
-					row.break = breakOf(before?.time, row.time)
-					before = row
-					if (row.break && row.voice === 'said' && row.speaker) row.name = row.speaker
-					const prev = rows[index - 1]
-					if (
-						(prev?.turn || prev?.live || prev?.activity) &&
-						prev.agent &&
-						prev.agent.name === row.speaker
-					) {
-						if (row.break) [prev.break, row.break] = [row.break, undefined]
-						if (row.name) [prev.name, row.name] = [row.name, undefined]
-					}
-					lastSpeaker = ['sent', 'received', 'run'].includes(row.voice)
-						? undefined
-						: row.voice === 'mine'
-							? lastSpeaker
-							: row.speaker
-				} else if (row.turn || row.live || row.activity) {
-					const next = rows[index + 1]
-					if (!(next?.entry && next.speaker === row.agent?.name)) {
-						if (row.agent?.name && row.agent.name !== lastSpeaker) row.name = row.agent.name
-						if (row.agent?.name) lastSpeaker = row.agent.name
-					}
-				}
-			}
+			const rows = runStages(storedRows(ctx), ctx, PIPELINE, stageOn, sink.seams)
 			// A row that didn't change is handed back as the same object, so the diff skips it and an update costs the rows it touched
 			const next = new Map()
 			const keep = (row) => {
 				const before = built.get(row.key)
-				if (row.activity) {
-					row.activity = row.activity.map(keep)
-					if (before?.activity && sameItems(row.activity, before.activity))
-						row.activity = before.activity
-				}
+				for (const field of ['activity', 'group', 'gap'])
+					if (row[field]) {
+						row[field] = row[field].map(keep)
+						if (before?.[field] && sameItems(row[field], before[field])) row[field] = before[field]
+					}
 				const same =
 					before &&
 					Object.keys(row).length === Object.keys(before).length &&
@@ -576,14 +334,13 @@ export function Thread(props) {
 	)
 	const [viewing, setViewing] = createSignal(null)
 	/** A message's own row, if it has one here rather than inside an ask line or folded into memory */
-	const rowOf = (entry) =>
-		rows.find(
-			(row) =>
-				row.entry?.id === entry ||
-				row.answer?.id === entry ||
-				row.question?.id === entry ||
-				row.incoming?.some((question) => question.id === entry),
-		)
+	const holds = (row, entry) =>
+		row.entry?.id === entry ||
+		row.answer?.id === entry ||
+		row.question?.id === entry ||
+		row.incoming?.some((question) => question.id === entry) ||
+		!!(row.group ?? row.gap)?.some((one) => holds(one, entry))
+	const rowOf = (entry) => rows.find((row) => holds(row, entry))
 	/** The thread's open questions, as the inbox has them, for the strip above the composer */
 	const asking = createMemo(() => inboxQuestions.filter((item) => item.thread === props.id), {
 		equals: sameItems,
@@ -946,6 +703,104 @@ export function Thread(props) {
 		})
 		changes.observe(list, { childList: true })
 	}
+	/** One row as the thread shows it; a folded gap shows its own rows with it */
+	const renderRow = (row) => html`
+		<${Show} when=${() => row().seams}>
+			<li class="seam mute"><small>${() => row().seams.join(' · ')}</small></li>
+		<//>
+		<${Show} when=${() => row().break}>
+			<${Break} kind=${() => row().break} time=${() => row().time} />
+		<//>
+		<${Switch}
+			fallback=${() => html`
+				<${Message}
+					thread=${() => props.id}
+					at=${() => (earlier[props.id] ? undefined : positions().get(row().entry.id))}
+					row=${row}
+				/>
+			`}
+		>
+			<${Match} when=${() => row().gap}>
+				<${Gap} row=${row} renderRow=${renderRow} />
+			<//>
+			<${Match} when=${() => row().cut}>
+				<li class="cut mute">
+					<button type="button" onClick=${() => setUnfolded((on) => !on)}>
+						${() =>
+							(unfolded() ? 'fold again: ' : 'unfold: ') +
+							(row().memory
+								? 'above here the agent reads the memory lines'
+								: 'above here the agent reads a summary')}
+					</button>
+				</li>
+			<//>
+			<${Match} when=${() => row().line}>
+				<li class="line" title=${() => `messages ${row().at} to ${row().at + row().n - 1}`}>
+					<details>
+						<summary
+							onClick=${() => {
+								if (row().text.includes('not summarized yet'))
+									api(`/api/threads/${props.id}/memory?zoom=${row().at},${row().n}`).then(
+										(opened) =>
+											setOpenedGaps((all) => {
+												all[row().key] =
+													opened.message ?? opened.lines.map((line) => line.text).join('\n')
+											}),
+									)
+							}}
+						>
+							<small>${() => firstLine(row().text)}</small>
+						</summary>
+						<div
+							class="body markdown"
+							innerHTML=${() => markdown(stripSummaryTag(openedGaps[row().key] ?? (row().text.includes('not summarized yet') ? 'Opening…' : row().text)), links)}
+						/>
+					</details>
+				</li>
+			<//>
+			<${Match} when=${() => row().noted}>
+				<${NotesRow}
+					step=${() => row().noted}
+					agent=${() => row().agent}
+					thread=${() => props.id}
+				/>
+			<//>
+			<${Match} when=${() => row().voice === 'run'}>
+				<${ScheduledRun} data=${() => row().entry.data} entry=${() => row().entry.id} />
+			<//>
+			<${Match} when=${() => row().scheduled}>
+				<${ScheduledTaskSet} step=${() => row().scheduled} agent=${() => row().agent} />
+			<//>
+			<${Match} when=${() => row().activity}>
+				<${Activity}
+					thread=${() => props.id}
+					rows=${() => row().activity}
+					name=${() => row().name}
+					agent=${() => row().agent}
+				/>
+			<//>
+			<${Match} when=${() => row().ask || row().asked || row().group}>
+				<li
+					class=${() => ({ exchange: true, handed: litIn(props.id, row().answer?.id) })}
+					data-entry=${() => {
+						const last = row().group?.at(-1) ?? row()
+						return last.answer?.id ?? last.question?.id ?? last.entry?.id
+					}}
+				>
+					<${Exchange} thread=${() => props.id} row=${() => row()} />
+				</li>
+			<//>
+			<${Match} when=${() => row().turn || row().live}>
+				<${Turn}
+					thread=${() => props.id}
+					agent=${() => row().agent}
+					turn=${() => row().turn}
+					live=${() => row().live}
+					name=${() => row().name}
+				/>
+			<//>
+		<//>
+	`
 	return html`
 		<article
 			ref=${(element) => lightboxes.set(element, (image) => setViewing(image))}
@@ -1029,100 +884,7 @@ export function Thread(props) {
 							>
 						</li>
 					<//>
-					<${For} each=${onScreen} keyed=${(row) => row.key}
-						>${(row) => html`
-							<${Show} when=${() => row().break}>
-								<${Break} kind=${() => row().break} time=${() => row().time} />
-							<//>
-							<${Switch}
-								fallback=${() => html`
-									<${Message}
-										thread=${() => props.id}
-										at=${() => (earlier[props.id] ? undefined : positions().get(row().entry.id))}
-										row=${row}
-									/>
-								`}
-							>
-								<${Match} when=${() => row().cut}>
-									<li class="cut mute">
-										<button type="button" onClick=${() => setUnfolded((on) => !on)}>
-											${() =>
-												(unfolded() ? 'fold again: ' : 'unfold: ') +
-												(row().memory
-													? 'above here the agent reads the memory lines'
-													: 'above here the agent reads a summary')}
-										</button>
-									</li>
-								<//>
-								<${Match} when=${() => row().line}>
-									<li
-										class="line"
-										title=${() => `messages ${row().at} to ${row().at + row().n - 1}`}
-									>
-										<details>
-											<summary
-												onClick=${() => {
-													if (row().text.includes('not summarized yet'))
-														api(`/api/threads/${props.id}/memory?zoom=${row().at},${row().n}`).then(
-															(opened) =>
-																setOpenedGaps((all) => {
-																	all[row().key] =
-																		opened.message ??
-																		opened.lines.map((line) => line.text).join('\n')
-																}),
-														)
-												}}
-											>
-												<small>${() => firstLine(row().text)}</small>
-											</summary>
-											<div
-												class="body markdown"
-												innerHTML=${() => markdown(stripSummaryTag(openedGaps[row().key] ?? (row().text.includes('not summarized yet') ? 'Opening…' : row().text)), links)}
-											/>
-										</details>
-									</li>
-								<//>
-								<${Match} when=${() => row().noted}>
-									<${NotesRow}
-										step=${() => row().noted}
-										agent=${() => row().agent}
-										thread=${() => props.id}
-									/>
-								<//>
-								<${Match} when=${() => row().voice === 'run'}>
-									<${ScheduledRun} data=${() => row().entry.data} entry=${() => row().entry.id} />
-								<//>
-								<${Match} when=${() => row().scheduled}>
-									<${ScheduledTaskSet} step=${() => row().scheduled} agent=${() => row().agent} />
-								<//>
-								<${Match} when=${() => row().activity}>
-									<${Activity}
-										thread=${() => props.id}
-										rows=${() => row().activity}
-										name=${() => row().name}
-										agent=${() => row().agent}
-									/>
-								<//>
-								<${Match} when=${() => row().ask || row().asked}>
-									<li
-										class=${() => ({ exchange: true, handed: litIn(props.id, row().answer?.id) })}
-										data-entry=${() => row().answer?.id ?? row().question?.id}
-									>
-										<${Exchange} thread=${() => props.id} row=${() => row()} />
-									</li>
-								<//>
-								<${Match} when=${() => row().turn || row().live}>
-									<${Turn}
-										thread=${() => props.id}
-										agent=${() => row().agent}
-										turn=${() => row().turn}
-										live=${() => row().live}
-										name=${() => row().name}
-									/>
-								<//>
-							<//>
-						`}<//
-					>
+					<${For} each=${onScreen} keyed=${(row) => row.key}>${renderRow}<//>
 					<li class="room" aria-hidden="true" ref=${(el) => (room = el)}></li>
 				</ul>
 			<//>

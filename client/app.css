@@ -4332,3 +4332,93 @@ body.resizing {
 		user-select: none;
 	}
 }
+
+/* Sandbox: the row pipeline's switches, shown with ?sink. Goes when the stages settle. */
+.sink {
+	position: fixed;
+	bottom: calc(var(--space-5) * 2);
+	left: var(--space-3);
+	z-index: 50;
+	max-width: min(24rem, calc(100vw - 2 * var(--space-3)));
+	max-height: calc(100dvh - 6rem);
+	overflow-y: auto;
+	padding: var(--space-1) var(--space-2);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-large);
+	background: Canvas;
+	box-shadow: 0 12px 40px rgb(0 0 0 / 0.12);
+	font-size: var(--text-ui);
+	color: var(--mute);
+
+	> summary {
+		padding-inline: var(--space-1);
+	}
+
+	> ol {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+
+		> li > small {
+			display: block;
+			padding: 0 var(--space-2) var(--space-2) calc(var(--space-2) + 1.75rem + var(--space-2));
+			font-size: var(--text-small);
+			line-height: var(--text-small-line);
+		}
+	}
+
+	.switch {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		width: 100%;
+		padding-inline: var(--space-2) var(--space-3);
+		border-radius: var(--radius);
+		color: var(--ink);
+	}
+
+	> .foot {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		border-top: 1px solid var(--line);
+		padding-top: var(--space-1);
+
+		> .switch {
+			width: auto;
+			flex: 1;
+		}
+	}
+}
+
+.thread > ul > li.seam {
+	margin: var(--space-2) 0 0;
+	color: var(--pick);
+
+	+ li {
+		margin-top: 0;
+	}
+
+	> small {
+		margin: 0;
+		font-size: 11px;
+	}
+}
+
+/* Arrows: which way the latest message went, then the thread; the model small, once */
+.thread > ul .exchange > details > summary > .byline {
+	> .arrow {
+		margin-right: 0.5ch;
+		color: var(--ink);
+	}
+
+	> :is(.count, .by) {
+		margin-left: 1ch;
+		color: var(--mute);
+	}
+
+	> .by {
+		font-size: 0.9em;
+		opacity: 0.8;
+	}
+}

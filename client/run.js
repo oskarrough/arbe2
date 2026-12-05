@@ -190,30 +190,53 @@ export function Activity(props) {
 	`
 }
 
-/** One row per exchange: closed, the latest message; open, both sides with each name above its words. */
+/** One exchange row's two sides: who asked, who answered, and what each said */
+function sidesOf(row, thread) {
+	const sent = !!row.ask
+	const reply = !!(row.entry && row.voice === 'sent')
+	const answer = reply ? row.entry.data : row.answer?.data
+	const local = [
+		sent ? row.agent?.name : answer?.author,
+		tintOf(sent ? row.agent?.to?.home : (homeOf(answer) ?? thread)),
+	]
+	const remote = [row.otherAuthor, tintOf(row.otherHome)]
+	return {
+		sent,
+		reply,
+		answer,
+		questions: sent
+			? (row.asks ?? [row.ask]).map((ask) => ask.args)
+			: reply
+				? (row.incoming ?? []).map((entry) => entry.data)
+				: [(row.question ?? row.entry).data],
+		local,
+		remote,
+		asker: sent ? local : remote,
+		answerer: sent ? remote : local,
+		lastLocal: sent !== !!answer,
+	}
+}
+
+/**
+ * One row per exchange: closed, the latest message; open, both sides with each name above its words. A group holds
+ * every exchange with one thread in a stretch, and reads as its latest.
+ */
 export function Exchange(props) {
-	const row = () => props.row
-	const sent = () => !!row().ask
-	const reply = () => row().entry && row().voice === 'sent'
-	const answer = () => (reply() ? row().entry.data : row().answer?.data)
-	const here = () => (sent() ? row().agent?.name : answer()?.author)
-	const hereTint = () => tintOf(sent() ? row().agent?.to?.home : (homeOf(answer()) ?? props.thread))
-	const questions = () =>
-		sent()
-			? (row().asks ?? [row().ask]).map((ask) => ask.args)
-			: reply()
-				? (row().incoming ?? []).map((entry) => entry.data)
-				: [(row().question ?? row().entry).data]
-	const status = () => threadOf(sent() ? row().otherThread : props.thread)?.status
+	const members = () => props.row.group ?? [props.row]
+	const row = () => members().at(-1)
+	const side = createMemo(() => sidesOf(row(), props.thread))
+	const answer = () => side().answer
+	const questions = () => side().questions
+	const status = () => threadOf(side().sent ? row().otherThread : props.thread)?.status
 	const working = () => !answer() && ['working', 'blocked'].includes(status())
 	const failed = () => row().failed || (!answer() && status() === 'error')
 	const took = () => {
-		const start = sent() ? row().ask.result?.time : Date.parse(questions()[0]?.createdAt)
+		const start = side().sent ? row().ask.result?.time : Date.parse(questions()[0]?.createdAt)
 		const end = answer() && Date.parse(answer().createdAt)
 		return start && end && end - start >= 1000 ? seconds(end - start) : ''
 	}
 	const tooltip = () => {
-		const fromHere = sent() || (reply() && !row().incoming?.length)
+		const fromHere = side().sent || (side().reply && !row().incoming?.length)
 		return [
 			`${fromHere ? 'to' : 'from'} ${row().otherAuthor || row().otherLabel} in thread ${row().otherThread}`,
 			took() && `answered in ${took()}`,
@@ -222,11 +245,16 @@ export function Exchange(props) {
 			.filter(Boolean)
 			.join(' · ')
 	}
-	const local = () => [here(), hereTint()]
-	const remote = () => [row().otherAuthor, tintOf(row().otherHome)]
-	const asker = () => (sent() ? local() : remote())
-	const answerer = () => (sent() ? remote() : local())
-	const lastLocal = () => sent() !== !!answer()
+	/** Every message in order, each with who said it */
+	const talk = createMemo(() =>
+		members().flatMap((member) => {
+			const sides = sidesOf(member, props.thread)
+			return [
+				...sides.questions.map((data) => ({ who: sides.asker, data })),
+				...(sides.answer ? [{ who: sides.answerer, data: sides.answer }] : []),
+			]
+		}),
+	)
 	const whoLabel = (who, pulse = () => false) =>
 		html`<span class=${() => ({ who: true, working: pulse() })} style=${() => who()[1]}
 			>${() => shortLabel(who()[0])}</span
@@ -234,26 +262,51 @@ export function Exchange(props) {
 	return html`
 		<details>
 			<summary title=${tooltip}>
-				<span class="byline">
-					<${Show} when=${lastLocal}>${whoLabel(local)}<//>
-					<${Show} when=${() => row().otherAuthor}>
-						<${Show} when=${lastLocal}>${' to '}<//>${whoLabel(remote, working)}${' · '}
-					<//>
-					<${ThreadLink} id=${() => row().otherThread}>${() => row().otherLabel}<//>
-				</span>
+				<${Show}
+					when=${() => props.row.arrowed}
+					fallback=${html`
+						<span class="byline">
+							<${Show} when=${() => side().lastLocal}>${whoLabel(() => side().local)}<//>
+							<${Show} when=${() => row().otherAuthor}>
+								<${Show} when=${() => side().lastLocal}>${' to '}<//>${whoLabel(
+									() => side().remote,
+									working,
+								)}${' · '}
+							<//>
+							<${ThreadLink} id=${() => row().otherThread}>${() => row().otherLabel}<//>
+							<${Show} when=${() => props.row.group && (props.row.sentOnly || props.row.count > 1)}>
+								<span class="count">${() => countOf(props.row)}</span>
+							<//>
+						</span>
+					`}
+				>
+					<span class="byline arrowed">
+						<span
+							class=${() => ({ arrow: true, working: working() })}
+							title=${() => (side().lastLocal ? 'sent out' : 'came back')}
+							>${() => (side().lastLocal ? '→' : '←')}</span
+						><${ThreadLink} id=${() => row().otherThread}>${() => row().otherLabel}<//>
+						<${Show} when=${() => props.row.group && (props.row.sentOnly || props.row.count > 1)}>
+							<span class="count">${() => countOf(props.row)}</span>
+						<//>
+						<${Show} when=${() => props.row.arrowWho}>
+							<span class="by">${() => shortLabel(props.row.arrowWho)}</span>
+						<//>
+					</span>
+				<//>
 				<span class="last"
 					>${() => ((answer() ?? questions().at(-1)).body ?? '').replace(/\s+/g, ' ')}</span
 				>
 			</summary>
 			<div class="talk">
-				<${For} each=${questions}
-					>${(asked) => html` ${whoLabel(asker)} <${ExchangeMessage} data=${() => asked} /> `}<//
+				<${For} each=${talk}
+					>${(said) => html` ${whoLabel(() => said.who)} <${ExchangeMessage} data=${() => said.data} /> `}<//
 				>
-				<${Show} when=${answer}> ${whoLabel(answerer)} <${ExchangeMessage} data=${answer} /> <//>
 			</div>
 		</details>
 	`
 }
+const countOf = (group) => (group.sentOnly ? 'sent' : plural(group.count, 'message'))
 
 const ExchangeMessage = (props) =>
 	html`<div>
