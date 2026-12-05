@@ -1,17 +1,6 @@
 /**
- * Agents can leave a question for a person; it waits on them while the agent goes on with its own work. A thread can
- * hold several at once, each open until a person answers it, with a message that names it in `re`, or dismisses it. A
- * person's other messages in the thread leave it open, and so does every agent's message, the asker's or another's,
- * and a scheduled task's run posted in a person's name. Every open question also lists in one inbox, answered from
- * there. On by default; MODULES=-inbox turns it off.
- *
- * `GET /api/inbox` answers the open questions, newest first, one item each: `{thread, kind: 'question', question,
- * asker}`, `question` being the `ask_person` message as the thread holds it and `asker` the conversation of the agent
- * that asked, whom an answer goes to. The agent that asked can also take one back (`ask_person {withdraw}`, once the
- * answer reached it another way). Everyone sees them; the trail says who answered, dismissed or withdrew each. The
- * failed runs and unread answers the inbox lists under them are the thread list's own, each row's `unread`.
- * `POST /api/threads/:id/inbox {dismiss: <message id>}` closes that question without answering it, if it's still open
- * (else it answers `{dismissed: null}`). The thread keeps its dismissed questions' ids, so every device agrees.
+ * Agents can leave a question for a person; it waits on them while the agent goes on with its own work.
+ * The `inbox` feed and `/api/inbox` list shared questions only. Failures and unread answers come from `threads`.
  */
 import { num, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
@@ -61,7 +50,7 @@ export function server(core) {
 		execute: async ({ body, withdraw, question }, api, context) => {
 			if (withdraw !== undefined && body !== undefined)
 				throw new Error('Give a body to ask, or withdraw to take a question back, not both')
-			if (withdraw !== undefined) return unask(withdraw, question, api)
+			if (withdraw !== undefined) return withdrawQuestion(withdraw, question, api)
 			if (!body?.trim()) throw new Error('body is required')
 			const request = `ask_person ${api.taskId}`
 			const saved = await core.receipt(request, 'ask_person')
@@ -105,32 +94,20 @@ export function server(core) {
 		},
 	})
 
-	/** A question's inbox item: it, and the conversation of the agent that asked, whom an answer from the inbox goes to */
-	async function questionItem(thread, row, question) {
-		const key = await core.writerKey(row, question.data)
-		const asker = (key && row.agents[key]?.conversation) ?? null
-		return {
-			thread,
-			kind: 'question',
-			question: addressed(thread, question),
-			asker,
-		}
-	}
-
-	/**
-	 * Takes back one of the thread's open questions the agent calling asked, `question` or else its newest: a message
-	 * that `withdraws` it, which closes it as an answer would, and a trail step that says who withdrew it and why, never
-	 * that it was answered.
-	 */
-	async function unask(why, question, api) {
-		if (!why.trim()) throw new Error('withdraw says why, in a few words')
+	async function withdrawQuestion(why, question, api) {
+		const reason = why.trim()
+		if (!reason) throw new Error('withdraw says why, in a few words')
 		const { thread, key } = await core.home(api.conversationId)
 		const author = writtenTo(await core.agentOf(api.conversationId, key))
 		const row = await core.thread(thread)
 		const open = await openQuestions(thread, row)
-		const mine = []
-		for (const one of open) if ((await core.writerKey(row, one.data)) === key) mine.push(one)
-		const found = question === undefined ? mine.at(-1) : mine.find((one) => one.id === question)
+		let found
+		for (const entry of open)
+			if (
+				(await core.writerKey(row, entry.data)) === key &&
+				(question === undefined || entry.id === question)
+			)
+				found = entry
 		return core.once(`ask_person ${api.taskId}`, 'ask_person', async (tx) => {
 			if (!found)
 				throw new Error(
@@ -143,7 +120,7 @@ export function server(core) {
 				thread,
 				{
 					author,
-					body: why.trim(),
+					body: reason,
 					withdraws: found.id,
 					conversation: api.conversationId,
 				},
@@ -151,7 +128,7 @@ export function server(core) {
 			)
 			await core.trailed(tx, thread, found.id, 'question-withdrawn', {
 				by: author,
-				why: why.trim(),
+				why: reason,
 			})
 			return {
 				output: [
@@ -164,35 +141,41 @@ export function server(core) {
 		})
 	}
 
-	/** A thread's open questions, oldest first; an archived one holds none */
-	async function itemsOf(thread) {
+	async function questionItemsOf(thread) {
 		const row = await core.thread(thread)
 		if (!row || row.hidden) return []
 		const facts = await core.factsOf(thread)
-		const questions = !facts || facts.question ? await openQuestions(thread, row) : []
-		return Promise.all(questions.map((question) => questionItem(thread, row, question)))
+		if (facts && !facts.question) return []
+		const questions = await openQuestions(thread, row)
+		return Promise.all(
+			questions.map(async (question) => {
+				const key = await core.writerKey(row, question.data)
+				return {
+					thread,
+					kind: 'question',
+					question: addressed(thread, question),
+					asker: (key && row.agents[key]?.conversation) ?? null,
+				}
+			}),
+		)
 	}
+	const questionItems = async (threads) => (await Promise.all(threads.map(questionItemsOf))).flat()
 	const time = (item) => item.question.data.createdAt ?? ''
-	/** A question is its own row, in each thread that shows it, a fork too */
+	/** A fork has its own row for a question it inherited. */
 	const keyOf = (item) => `question ${item.thread} ${item.question.id}`
-
-	/** Every thread's, newest first */
-	const list = async () =>
-		(await Promise.all(core.threadIds().map(itemsOf)))
-			.flat()
-			.sort((a, b) => (time(a) < time(b) ? 1 : -1))
+	const listQuestions = async () =>
+		(await questionItems(core.threadIds())).sort((left, right) =>
+			time(left) < time(right) ? 1 : -1,
+		)
 	core.feed.define('inbox', {
 		keyOf,
-		all: list,
-		/** A touched thread's items, and nothing under the keys it had before but those */
+		all: listQuestions,
 		rows: async (threads, _reader, _param, _query, state) => {
 			const touched = new Set(threads)
-			const items = (await Promise.all(threads.map(itemsOf))).flat()
-			const now = new Map(items.map((item) => [keyOf(item), item]))
-			const gone = [...state.rows.entries()]
-				.filter(([key, { row }]) => touched.has(row.thread) && !now.has(key))
-				.map(([key]) => [key, null])
-			return [...now, ...gone]
+			const rows = new Map((await questionItems(threads)).map((item) => [keyOf(item), item]))
+			for (const [key, { row }] of state.rows)
+				if (touched.has(row.thread) && !rows.has(key)) rows.set(key, null)
+			return rows
 		},
 		match: core.threadMatch,
 	})
@@ -200,33 +183,25 @@ export function server(core) {
 	async function serve(threadId, _query, body, reader) {
 		if (threadId === undefined) {
 			if (body !== undefined) throw new Error('Dismiss a question in its thread')
-			return list()
+			return listQuestions()
 		}
-		if (!Number.isInteger(body?.dismiss)) throw new Error('dismiss is the question message id')
+		const dismiss = body?.dismiss
+		if (!Number.isInteger(dismiss)) throw new Error('dismiss is the question message id')
 		await core.conversation(threadId)
 		const open = (await openQuestions(threadId, await core.thread(threadId))).some(
-			(question) => question.id === body.dismiss,
+			(question) => question.id === dismiss,
 		)
-		return core.once(
-			core.scopedKey(`dismiss ${threadId}`, body.key),
-			`dismiss ${threadId}`,
-			async (tx) => {
-				const row = await core.threadIn(tx, threadId)
-				if (!open || row.dismissed.includes(body.dismiss)) return { dismissed: null }
-				row.dismissed.push(body.dismiss)
-				await core.trailed(tx, threadId, body.dismiss, 'question-dismissed', {
-					by: reader,
-				})
-				return { dismissed: body.dismiss }
-			},
-		)
+		const request = `dismiss ${threadId}`
+		return core.once(core.scopedKey(request, body.key), request, async (tx) => {
+			const row = await core.threadIn(tx, threadId)
+			if (!open || row.dismissed.includes(dismiss)) return { dismissed: null }
+			row.dismissed.push(dismiss)
+			await core.trailed(tx, threadId, dismiss, 'question-dismissed', { by: reader })
+			return { dismissed: dismiss }
+		})
 	}
 
-	/**
-	 * The thread's open questions, oldest first: each `ask_person` message no person has answered (isReply, naming it in
-	 * `re`), its asker didn't withdraw (`withdraws`), and none dismissed. Read from the thread's messages kept in
-	 * memory, newest first, so an answer is seen before its question.
-	 */
+	/** Scan newest first so we see an answer or withdrawal before its question. */
 	async function openQuestions(id, row) {
 		const answered = new Set()
 		const open = []
@@ -253,7 +228,6 @@ export function server(core) {
 					where reply.to_id = asked.id and answer.thread_id = asked.thread_id and answer.kind in ('said', 'withdrew'))`,
 		).map((row) => row.id)
 
-	/** A person's answer: the trail says who answered each question it names */
 	async function posted(tx, threadId, entry) {
 		if (!isReply(entry.data)) return
 		for (const asked of entry.data.re ?? [])

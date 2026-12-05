@@ -3724,19 +3724,8 @@ body.resizing {
 		}
 	}
 
-	/* A question's name is what you act on, so it's the ink; its thread follows, muted. */
-	> ul > li.question > .line {
-		> button.in {
-			color: var(--ink);
-		}
-
-		> a {
-			color: var(--mute);
-		}
-	}
-
-	/* A reply to you is read like a question: its words in ink, its thread muted. */
-	> ul > li.reply > .line {
+	/* Questions and replies put the words first; other answers put the thread first. */
+	> ul > li:is(.question, .reply) > .line {
 		> button.in {
 			color: var(--ink);
 		}

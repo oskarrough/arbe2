@@ -15,7 +15,7 @@ import {
 	feedView,
 	forkedFrom,
 	homeBot,
-	inbox,
+	inboxQuestions,
 	newThreadTools,
 	people,
 	renameThread,
@@ -156,7 +156,9 @@ export function DetailsPage(props) {
 			(thread) => parentOf(thread.id),
 		)
 		const reasons = new Map(statusRows().map((row) => [row.id, row.reason]))
-		const questions = new Map(inbox.toReversed().map((item) => [item.thread, item.question]))
+		const questions = new Map(
+			inboxQuestions.toReversed().map((item) => [item.thread, item.question]),
+		)
 		const under = (thread, level) => {
 			const reason = reasons.get(thread.id)
 			const state = stateOf(thread)

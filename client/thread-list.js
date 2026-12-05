@@ -1,4 +1,4 @@
-/** The same thread row in the list, its family, and a bot's other threads; with search on, its field above them; its foot opens the inbox, and offers a reload once arbe has changed since the page loaded. */
+/** The same thread row in the list, its family, and a bot's other threads. */
 import html from '@solidjs/html'
 import { homeShort } from './folder.js'
 import { Icon } from './icons.js'
@@ -15,8 +15,8 @@ import {
 	fork,
 	homeBot,
 	hrefOf,
-	waits,
-	inbox,
+	inboxWaits,
+	inboxQuestions,
 	api,
 	openInbox,
 	openThread,
@@ -54,8 +54,7 @@ const [archivedPage, setArchivedPage] = createSignal(false)
 export { setArchivedPage }
 
 export function ThreadList() {
-	/** The newest open question's name, as the inbox shows it, for under the Inbox row */
-	const newestAsk = createMemo(() => questionName(inbox[0]?.question.data.body))
+	const newestQuestion = createMemo(() => questionName(inboxQuestions[0]?.question.data.body))
 	const archivedTitles = createMemo(
 		() => new Map(threadRows().archived.map((row) => [row.id, row.title])),
 	)
@@ -102,8 +101,11 @@ export function ThreadList() {
 									class="row"
 									aria-current=${() => (page().kind === 'inbox' ? 'page' : undefined)}
 									aria-pressed=${() => (onPhone() ? undefined : String(page().kind === 'inbox'))}
-									aria-label=${() => (waits() ? `Inbox, ${waits()} waiting` : 'Inbox')}
-									aria-describedby=${() => (newestAsk() ? 'inbox-ask' : undefined)}
+									aria-label=${() => {
+										const waiting = inboxWaits()
+										return waiting ? `Inbox, ${waiting} waiting` : 'Inbox'
+									}}
+									aria-describedby=${() => (newestQuestion() ? 'inbox-ask' : undefined)}
 									onClick=${(_e) => {
 										setArchivedPage(false)
 										if (!onPhone() && page().kind === 'inbox') openThread(current())
@@ -112,11 +114,11 @@ export function ThreadList() {
 								>
 									<span class="plus" aria-hidden="true"></span>
 									Inbox
-									<${Show} when=${waits}>
-										<small class="pill" aria-hidden="true">${waits}</small>
+									<${Show} when=${inboxWaits}>
+										<small class="pill" aria-hidden="true">${inboxWaits}</small>
 									<//>
-									<${Show} when=${newestAsk}>
-										<small class="ask" id="inbox-ask">${newestAsk}</small>
+									<${Show} when=${newestQuestion}>
+										<small class="ask" id="inbox-ask">${newestQuestion}</small>
 									<//>
 								</button>
 							</li>

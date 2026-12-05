@@ -122,7 +122,7 @@ modules/                 one file each, or a folder with its server.js and clien
     float.js             the note out of the column: floatNote, dockNote, pinNote, placeOf (kept whole in the window), track
                          (drag and resize); per thread in localStorage `notes-float`, the pin in `notes-pinned`
     client.js            Notes page (edit, save, replace, toggle, clear), last seen revision and change tint; Line, addNotes, NotesRow; noteToggle in both thread headers
-  inbox.js               `ask_person` (and its `withdraw`: unask), openQuestions (a thread's, from its messages), unanswered (from the `arbe_` tables), itemsOf (a thread's open questions), list, the `inbox` feed a question at a time; serve (GET /api/inbox, dismissals); posted (the trail's question-answered)
+  inbox.js               `ask_person` and withdrawQuestion; openQuestions (from a thread's messages), unanswered (from the `arbe_` tables), questionItemsOf and listQuestions (the `inbox` feed and GET /api/inbox); serve (dismissals); posted (the trail's question-answered)
   schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (sleepOn, sleepUntil, endOf,
                          onward, Control, Hooked, Happened, triggerOf), run, whomToAsk, scheduleOf, startOf, firstRun, signalHappened, already, runIfAlready,
                          runner, uninvited, entryStored, live (tasks by Pi status), taskList (the API's list), taskForChange, cancel, control, scriptAgentKey, tellPaused, scriptOf, stillGoing (the overlap skip), steps (end, next, onward, post), the `scripted` phase; serve
@@ -153,7 +153,8 @@ client/                  the web client, Solid 2, no build (README.md there)
   shut-out.js            ShutOut: the page a browser or window the house doesn't let in gets, why, a field for the invite link, and where one comes from
   from-ade.js            this device's `ade.…` localStorage keys moved to `arbe.…` before anything reads them
   server.js              the server as the client sees it: api, write, the one socket, restart and restarting (reload once it's back), in-memory feed store (`subscribeView` with its `heard`, `feedView`, `feedItem`, `caughtUp`),
-                         actions (`archiveThread`, `renameThread`, `dismiss`, `forgetBot`, `revokeRunner`), threadOf, familyOf, forksIn, current, page, openThread, fork, earlier, loadEarlier, sending, me
+                         actions (`archiveThread`, `renameThread`, `dismissQuestion`, `markRead`, `forgetBot`, `revokeRunner`), threadOf, familyOf, forksIn, current, page, openThread, fork, earlier, loadEarlier, sending, me
+                         inboxQuestions (`inbox` feed), inboxUnread (`threads` feed, split into replies, failures and Finished), inboxWaits (badge count)
   request-key.js         requestKey, a random UUID for writes and draft pages, including over plain HTTP
   copy-text.js           copyText, the copy buttons and menus, including over plain HTTP
   thread.js              one thread on screen
@@ -202,7 +203,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   jump.js                Jump (Cmd-K), openJump, go; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms; Settings and Scheduled tasks open through settings.js `openSettings` and schedule.js `openScheduled`
   theme.js               Auto/Light/Dark, chosen from Cmd-K's Choose theme: theme, chooseTheme, THEMES
   usage.js               Usage, Mix, Days, ThreadUsage
-  inbox.js               Inbox, brief, questionName, Question (a line, opened one at a time to the body and a composer that answers it), Failed, Finished, Meta, RecapLine
+  inbox.js               Inbox, brief, InboxQuestion (questionName from markdown.js, one open at a time with its answer composer), FailedRun, UnreadAnswer, InboxMeta, RecapLine
   reply.js               isReply: a person's own message, the one kind whose `re` answers an agent's question, shared with the server
   checkouts.js           CheckoutChoice (the picker's main or its own), CheckoutDetails (a thread's details); newThreadCheckout is in server.js
   thread-details.js      DetailsPage: threads as pieces (pieces, stateOf, URGENCY, PieceItem: your move first, the question under it, live branches visible, quiet branches folded), scheduled, then Settings and Usage folded, for a thread and a bot's home
@@ -266,7 +267,7 @@ Where a feature lives:
 - Forks: server.js forkThread, client server.js fork, thread.js Message (forked →) and Thread (forked from).
 - Status dots and questions: server.js status/questionWaits/busiest/concerns (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestions, client reply.js isReply; a person's answer: server.js sendEntry/answering (`re`), questionsAnswered and lib/util.js said (what the agent reads); old stores: server.js convertQuestions; in its thread, thread.js rows `asks`, Message, and `.notice.asks` above the composer (Answer sets the composer's `re`).
 - Thread status: modules/thread-status/server.js `threadStatusList` (scoped API and feed), modules/thread-status/lines.js `statusReason`/`statusLine`; talk.js `threads({under})`, cli.js `threads --under`, client thread-details.js `pieces`. server.js `latestRun` (trail) and schedule.js `waitsAfter` give reasons that don't belong to the unread dot.
-- Inbox: modules/inbox.js (questions), client inbox.js, server.js inbox/unread/failures/waits/dismiss/markRead/page, thread-list.js; failures and unread answers are server.js threadRow's `unread`.
+- Inbox: modules/inbox.js serves shared questions. In server/server.js, threadRow/unreadOf put a reader's unread answer or failure on the `threads` feed and markRead clears it. client/server.js combines the feeds for client/inbox.js, the badge in client/thread-list.js and Jump, and the open questions above a thread's composer.
 - Pi session files: modules/pi-sessions.js, protocol.js serveRunner and RUNNER_FILES, cli.js `import`.
 - Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/script.js, util.js said, client schedule.js and clock.js, time.js `ahead`.
 - A schedule in words: schedule.js `scheduleText` (what the `schedule` tool answers an agent), client schedule.js `whenOf`/`repeatOf`/`nextOf` (the task list), `calledWhen` (the chat row a schedule call leaves, read back from the tool's answer by `resolvedOf`).

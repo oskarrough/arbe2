@@ -1,14 +1,4 @@
-/**
- * The inbox: what needs you, in the threads' place. It opens with one sentence: how much waits on you, how much
- * finished, how much still works. Then what waits: every open question agents asked with `ask_person`, shared by
- * everyone on the server, one line each, its name (the question's first line), its thread and when; a tap opens it
- * whole, one at a time: who asked, the thread's recap line, the rest of the question as the thread shows it, and the
- * thread's own composer under it, which answers that question, or Dismiss, which closes it unanswered. Then answers
- * to something a person said there you haven't read, as when you answered a question with one of your own, then runs that
- * failed in threads you wrote in. Under those, what finished: an answer you haven't read is one line, its thread and
- * how the answer starts, which a tap opens in its thread, at the answer. Failures and answers are the thread list's
- * own, each row's `unread`: opening the thread clears one, and dismissing a failure marks it read, for you alone.
- */
+/** Open questions from `inbox`, and unread replies, failures and answers from `threads`. */
 import html from '@solidjs/html'
 import { createSignal, For, Show, untrack } from 'solid-js'
 import {
@@ -18,21 +8,20 @@ import {
 	isPerson,
 	tintOf,
 	current,
-	dismiss,
-	failures,
+	dismissQuestion,
 	feedItem,
-	followThread,
-	hrefOf,
-	inbox,
+	inboxQuestionKey,
+	inboxQuestions,
+	inboxTitle,
+	inboxUnread,
+	inboxWaits,
 	markRead,
 	openThread,
 	server,
 	threadRows,
 	titleOf,
-	unread,
-	waits,
 } from './server.js'
-import { Body, Clamp, Images, links, showMessage } from './thread.js'
+import { Body, Clamp, Images, links, showMessage, ThreadLink } from './thread.js'
 import { authorLabel } from './agent.js'
 import { Composer } from './composer.js'
 import { topicsOf } from './recap.js'
@@ -42,16 +31,11 @@ import { Stamp } from './time.js'
 import { Icon } from './icons.js'
 import { Dot } from './dot.js'
 
-/** The open threads with an answer you haven't read to something a person said: the conversation you're in, at the top */
-const replies = () => unread().filter((row) => row.unread.toPerson && !row.unread.failed)
-/** The open threads with any other answer you haven't read */
-const finished = () => unread().filter((row) => !row.unread.toPerson && !row.unread.failed)
-
-/** The question open in the inbox, by its thread and message id: one at a time */
-const [opened, setOpened] = createSignal(null)
+const [openQuestionKey, setOpenQuestionKey] = createSignal(null)
 
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
 const count = (number) => WORDS[number] ?? String(number)
+const timestamp = ({ createdAt }) => createdAt && Date.parse(createdAt)
 
 const IDLE_WORKING = [
 	'Nothing is waiting on you.',
@@ -119,11 +103,11 @@ function idleLines() {
 	return { working: pick(IDLE_WORKING, 'working'), quiet: pick(IDLE_QUIET, 'quiet') }
 }
 
-/** The page in a sentence, as a colleague would say it */
 function brief(idle) {
-	const waiting = waits()
-	const answered = replies().length
-	const done = finished().length
+	const waiting = inboxWaits()
+	const { replies, finished } = inboxUnread()
+	const answered = replies.length
+	const done = finished.length
 	const working = threadRows().open.filter((row) => row.status === 'working').length
 	return [
 		waiting
@@ -146,7 +130,7 @@ export function Inbox() {
 			<header>
 				<h2 class="title">
 					<button type="button" class="ghost thread-name">
-						<span>${() => (waits() ? `Inbox ${waits()}` : 'Inbox')}</span>
+						<span>${inboxTitle}</span>
 					</button>
 				</h2>
 				<button
@@ -162,53 +146,45 @@ export function Inbox() {
 			<ul>
 				<li class="room"><${Notice} /></li>
 				<li class="brief">${() => brief(idle)}</li>
-				<${For} each=${() => inbox} keyed=${(item) => `${item.thread} ${item.question.id}`}>
-					${(item) => html`<${Question} item=${item} />`}
+				<${For} each=${() => inboxQuestions} keyed=${inboxQuestionKey}>
+					${(item) => html`<${InboxQuestion} item=${item} />`}
 				<//>
-				<${For} each=${replies} keyed=${(row) => row.id}>
-					${(row) => html`<${Finished} row=${row} reply />`}
+				<${For} each=${() => inboxUnread().replies} keyed=${(row) => row.id}>
+					${(row) => html`<${UnreadAnswer} row=${row} reply />`}
 				<//>
-				<${For} each=${failures} keyed=${(row) => row.id}>
-					${(row) => html`<${Failed} row=${row} />`}
+				<${For} each=${() => inboxUnread().failures} keyed=${(row) => row.id}>
+					${(row) => html`<${FailedRun} row=${row} />`}
 				<//>
-				<${Show} when=${() => finished().length}>
+				<${Show} when=${() => inboxUnread().finished.length}>
 					<li class="band"><h3>Finished</h3></li>
 				<//>
-				<${For} each=${finished} keyed=${(row) => row.id}>
-					${(row) => html`<${Finished} row=${row} />`}
+				<${For} each=${() => inboxUnread().finished} keyed=${(row) => row.id}>
+					${(row) => html`<${UnreadAnswer} row=${row} />`}
 				<//>
 			</ul>
 		</article>
 	`
 }
 
-/** An item's first line: its thread as the link that opens it, who, when, and the way to put it aside; under a row,
- * which already names the thread and when, only who */
-function Meta(props) {
-	const thread = untrack(() => props.thread)
+function InboxMeta(props) {
 	return html`
 		<small class="meta">
 			${() => props.children}
-			<${Show} when=${() => !props.row}>
+			<${Show} when=${() => props.thread}>
 				<span class="title"
-					><a
-						class="thread-link"
-						href=${hrefOf(thread)}
-						onClick=${(event) => followThread(event, thread)}
-						>${() => titleOf(thread)}</a
-					>,</span
+					><${ThreadLink} id=${() => props.thread}>${() => titleOf(props.thread)}<//>,</span
 				> <//
 			><span
 				title=${() => props.data.author}
 				style=${() => tintOf(homeOf(props.data)) || (isPerson(props.data.author) ? colorOf(props.data.author) : '')}
 				>${() => authorLabel(props.data.author)}</span
-			>${() => props.says ?? ''}<${Show} when=${() => !props.row}
-				>${', '}<${Stamp} time=${() => props.data.createdAt && Date.parse(props.data.createdAt)}
+			>${() => props.says}<${Show} when=${() => props.thread}
+				>${', '}<${Stamp} time=${() => timestamp(props.data)}
 			/><//>
 			<button
 				type="button"
 				class="ghost small dismiss"
-				title=${() => props.dismiss}
+				title=${() => props.dismissTitle}
 				onClick=${() => props.onDismiss().catch(report)}
 			>
 				Dismiss
@@ -217,15 +193,13 @@ function Meta(props) {
 	`
 }
 
-/** One question as a line, its name, thread and when; a tap opens it whole: who asked, the recap's line, the rest of
- * the question, then your answer */
-function Question(props) {
+function InboxQuestion(props) {
 	const thread = untrack(() => props.item.thread)
 	const id = untrack(() => props.item.question.id)
 	const data = () => props.item.question.data
 	const name = () => questionName(data().body) || 'A question'
-	const key = `${thread} ${id}`
-	const open = () => opened() === key
+	const key = untrack(() => inboxQuestionKey(props.item))
+	const open = () => openQuestionKey() === key
 	return html`
 		<li class=${() => ({ question: true, open: open() })} data-thread=${thread} data-question=${id}>
 			<div class="line">
@@ -235,26 +209,19 @@ function Question(props) {
 					class="ghost in"
 					title=${() => (open() ? 'Fold the question' : 'Open the question')}
 					aria-expanded=${() => String(open())}
-					onClick=${() => setOpened((was) => (was === key ? null : key))}
+					onClick=${() => setOpenQuestionKey((was) => (was === key ? null : key))}
 				>
 					${name}
 				</button>
-				<a
-					class="thread-link"
-					href=${hrefOf(thread)}
-					onClick=${(event) => followThread(event, thread)}
-					>${() => titleOf(thread)}</a
-				>
-				<small><${Stamp} time=${() => data().createdAt && Date.parse(data().createdAt)} /></small>
+				<${ThreadLink} id=${thread}>${() => titleOf(thread)}<//>
+				<small><${Stamp} time=${() => timestamp(data())} /></small>
 			</div>
 			<${Show} when=${open}>
-				<${Meta}
-					thread=${thread}
-					onDismiss=${(_e) => dismiss(props.item)}
+				<${InboxMeta}
+					onDismiss=${(_e) => dismissQuestion(props.item)}
 					data=${data}
-					row
 					says=" asks"
-					dismiss="Close this question without answering it"
+					dismissTitle="Close this question without answering it"
 				/>
 				<${Show} when=${() => server().modules.includes('recap')}>
 					<${RecapLine} thread=${thread} />
@@ -275,42 +242,35 @@ function Question(props) {
 	`
 }
 
-/** A failed run in a thread you wrote in: its dot, thread, who, when, and how the error starts; opening the thread clears it */
-function Failed(props) {
+function FailedRun(props) {
 	const thread = untrack(() => props.row.id)
-	/** An error is shown as the words it is, never as Markdown */
-	const data = () => ({ ...props.row.unread, body: props.row.unread.opening, error: true })
+	const failure = () => props.row.unread
 	return html`
 		<li class="question" data-thread=${thread}>
-			<${Meta}
+			<${InboxMeta}
 				thread=${thread}
 				onDismiss=${(_e) => markRead(thread)}
-				data=${data}
+				data=${failure}
 				says=" failed"
-				dismiss="Mark it read"
+				dismissTitle="Mark it read"
 			>
 				<${Dot} state="error" />
 			<//>
-			<${Clamp}><${Body} data=${data} /><//>
+			<${Clamp}
+				><${Body} data=${() => ({ ...failure(), body: failure().opening, error: true })}
+			/><//>
 		</li>
 	`
 }
 
-/** An answer you haven't read, in a thread you wrote in, on one line: its thread, how the answer starts, and when; a tap
- * on the line opens the thread at the answer. One to something a person said (`reply`) reads in ink, as a question does */
-function Finished(props) {
+function UnreadAnswer(props) {
 	const thread = untrack(() => props.row.id)
 	const answer = () => props.row.unread
 	return html`
 		<li class=${() => ({ finished: true, reply: Boolean(props.reply) })} data-thread=${thread}>
 			<div class="line">
 				<${Dot} state="done" />
-				<a
-					class="thread-link"
-					href=${hrefOf(thread)}
-					onClick=${(event) => followThread(event, thread)}
-					>${() => titleOf(thread)}</a
-				>
+				<${ThreadLink} id=${thread}>${() => titleOf(thread)}<//>
 				<button
 					type="button"
 					class="ghost in"
@@ -319,9 +279,7 @@ function Finished(props) {
 				>
 					${() => answer().opening.replace(/\s+/g, ' ').trim() || 'An answer with no words'}
 				</button>
-				<small
-					><${Stamp} time=${() => answer().createdAt && Date.parse(answer().createdAt)}
-				/></small>
+				<small><${Stamp} time=${() => timestamp(answer())} /></small>
 			</div>
 		</li>
 	`

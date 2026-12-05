@@ -10,7 +10,7 @@ import {
 	current,
 	drawer,
 	tintOf,
-	waits,
+	inboxTitle,
 	page,
 	params,
 	server,
@@ -152,7 +152,7 @@ function Client() {
 								<span
 									>${() => {
 										const here = page()
-										if (here.kind === 'inbox') return `Inbox${waits() ? ` ${waits()}` : ''}`
+										if (here.kind === 'inbox') return inboxTitle()
 										if (here.kind === 'search') return `Search: ${here.query}`
 										if (here.kind === 'usage') return 'Usage'
 										return current() ? titleOf(current()) : 'New thread'

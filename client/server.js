@@ -329,6 +329,10 @@ export function drawer(which) {
 	)
 }
 
+/** A fork has its own row for a question it inherited. The store also asks for keys of nested values. */
+export const inboxQuestionKey = (item) =>
+	item.question && `question ${item.thread} ${item.question.id}`
+
 export const {
 	threads,
 	archivedThreads,
@@ -339,9 +343,9 @@ export const {
 	changes,
 	bots,
 	sidebarReady,
-	inbox,
-	unread,
-	dismiss,
+	inboxQuestions,
+	inboxUnread,
+	dismissQuestion,
 	markRead,
 	threadOf,
 	homeOf,
@@ -549,9 +553,6 @@ export const {
 			)
 		},
 	)
-	/** A question is its own inbox row, in each thread that shows it; the store asks this of what's nested in one too */
-	const inboxKey = (item) => item.question && `question ${item.thread} ${item.question.id}`
-	const newestAsked = (left, right) => right.question.id - left.question.id
 	const byNewest = (left, right) => right.id - left.id
 	const openSub = subscribeView('threads', { sort: byNewest })
 	// The sidebar waits for bots, so they're asked for before the archive and the runners
@@ -586,21 +587,25 @@ export const {
 		for (const name of untrack(sidebarViews))
 			if (!views.get(name)?.arrived()) sendSocket({ sub: name })
 	}, 2000)
-	/** Every open question, newest first */
-	const [inbox, setOptimisticInbox] = viewStore(
-		subscribeView('inbox', { sort: newestAsked }),
-		inboxKey,
+	const [inboxQuestions, setInboxQuestions] = viewStore(
+		subscribeView('inbox', { sort: (left, right) => right.question.id - left.question.id }),
+		inboxQuestionKey,
 	)
-	/** The open threads with an answer or failure you haven't read, newest first: the rest of what the inbox lists */
-	const unread = createMemo(() =>
-		threadRows()
+	/** The Inbox groups the thread list's unread rows, newest first in each group. */
+	const inboxUnread = createMemo(() => {
+		const groups = { replies: [], failures: [], finished: [] }
+		const unread = threadRows()
 			.open.filter((row) => row.unread)
-			.sort((left, right) => right.unread.id - left.unread.id),
-	)
-	/** Closes a question for everyone without an answer */
-	const dismiss = action(function* (item) {
-		const key = inboxKey(item)
-		setOptimisticInbox((rows) => rows.filter((row) => inboxKey(row) !== key))
+			.sort((left, right) => right.unread.id - left.unread.id)
+		for (const row of unread) {
+			const { failed, toPerson } = row.unread
+			groups[failed ? 'failures' : toPerson ? 'replies' : 'finished'].push(row)
+		}
+		return groups
+	})
+	const dismissQuestion = action(function* (item) {
+		const key = inboxQuestionKey(item)
+		setInboxQuestions((rows) => rows.filter((row) => inboxQuestionKey(row) !== key))
 		const { seq, boot } = yield write(`/api/threads/${item.thread}/inbox`, {
 			dismiss: item.question.id,
 		})
@@ -849,9 +854,9 @@ export const {
 		changes,
 		bots,
 		sidebarReady,
-		inbox,
-		unread,
-		dismiss,
+		inboxQuestions,
+		inboxUnread,
+		dismissQuestion,
 		markRead,
 		threadOf,
 		homeOf,
@@ -880,11 +885,12 @@ export const {
 export const askerOf = (item) =>
 	threadOf(item.thread)?.agents.find((agent) => agent.conversation === item.asker)?.to
 
-/** The open threads whose last run failed where you wrote, newest first */
-export const failures = () => unread().filter((row) => row.unread.failed)
-
-/** How many things stop until you act: open questions and failed runs; never unread answers */
-export const waits = () => inbox.length + failures().length
+/** The Inbox badge counts open questions and failed runs, not unread answers. */
+export const inboxWaits = () => inboxQuestions.length + inboxUnread().failures.length
+export const inboxTitle = () => {
+	const waiting = inboxWaits()
+	return waiting ? `Inbox ${waiting}` : 'Inbox'
+}
 
 /** Subscribe to a dynamic view while `nameOf()` returns a view name; releases when it changes or disposes */
 export function feedView(nameOf, options) {

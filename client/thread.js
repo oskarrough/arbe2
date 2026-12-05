@@ -50,7 +50,7 @@ import {
 	caughtUp,
 	subscribeView,
 	threadOf,
-	inbox,
+	inboxQuestions,
 	askerOf,
 	besideKey,
 	openBeside,
@@ -599,7 +599,7 @@ export function Thread(props) {
 					row.incoming?.some((question) => question.id === entry)),
 		)
 	/** The thread's open questions, as the inbox has them, for the strip above the composer */
-	const asking = createMemo(() => inbox.filter((item) => item.thread === props.id), {
+	const asking = createMemo(() => inboxQuestions.filter((item) => item.thread === props.id), {
 		equals: sameItems,
 	})
 	/** The question the composer answers, picked from the strip, while it's still open */

@@ -18,7 +18,7 @@ import {
 	colorOf,
 	current,
 	drawer,
-	waits,
+	inboxWaits,
 	openInbox,
 	openBeside,
 	openSearch,
@@ -168,7 +168,7 @@ export function Jump() {
 			},
 			on('inbox') && {
 				label: 'Inbox',
-				note: waits() ? String(waits()) : '',
+				note: String(inboxWaits() || ''),
 				run: openInbox,
 			},
 			!phone() && { label: listLabel(), note: listKey, run: toggleList },
