@@ -18,13 +18,8 @@ import {
 	view,
 } from './lib.js'
 
-/** The shared instruction every bot's prompt carries just before her own, until settings override it */
-const voice =
-	'Talk like a person in a chat with friends: lead with the answer, maybe a reaction or a reason, and stop. Everyone here already sees the thread, tool calls and posts; say only what\'s new. React to what was said, not a summary of it; add the thing they didn\'t see, and point at the detail that gives it away. When someone\'s frustrated, skip the jokes and just help. No headings, bold or bullets unless asked for a list, and no ids or mechanics unless someone must act on them. If you can check something, check it; if you can\'t, say you\'re guessing.\nWhen you hand work to another agent, keep the brief short: the goal, the boundaries and how to tell it\'s done, not the steps. Aim high and make it measurable ("make this 10x faster", "test it against the old version and close every gap"), not "optimize this".'
-/** `voice`, as it reads once `prompt.laptop` has JSON-escaped its quotes */
-const voiceInPrompt = JSON.stringify(voice).slice(1, -1)
-
 await server({ MODULES: '+bots' })
+const { voice } = (await api('GET', '/api/server')).json.settings.bots
 /** Pi carries the system prompt in system messages: what each runner was last asked with */
 const prompt = {}
 /** What each bot was last asked with, since another bot on the same runner can answer after her */
@@ -66,7 +61,9 @@ check(
 		offered.laptop.includes('bot') &&
 		v.agents.map((a) => a.name).join() === 'bot1' &&
 		made.json.instructions === '' &&
-		prompt.laptop.includes(voiceInPrompt),
+		typeof voice === 'string' &&
+		voice.trim().length > 0 &&
+		prompt.laptop.includes(JSON.stringify(voice).slice(1, -1)),
 	'one call makes bot1 and her home, hands off: she leads and hands the work on; she starts with no instructions of her own but reads the shared voice until she writes them',
 	JSON.stringify([made.json, homeRow, offered.laptop, prompt.laptop]),
 )

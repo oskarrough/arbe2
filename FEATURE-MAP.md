@@ -260,6 +260,7 @@ Where a feature lives:
 - Canvas: modules/canvas/, server.js upgrade, side.js.
 - Notes: modules/notes/, side.js, composer.js note (Alt+Enter), system.js `floating` (notes floating over the threads), thread.js and run.js LASTING for its row.
 - Memory and compaction: modules/memory.js, server.js compact, agent-memory.js, thread.js rows, run.js cutOf.
+- Shared bot instructions: `DEFAULT_VOICE` in `modules/bots.js`. Settings → Bots saves the house's own version as `bots.voice`; Pi's global `AGENTS.md` is separate.
 - Bots: modules/bots.js, bot.js, composer.js PickerBot, client server.js homeBot/botAgent/colorOf, an author's colour by its bot's home homeOf/tintOf, settings.js. A person's colour and bubble: client server.js isPerson/hueOf, thread.js Message.
 - Runners and keys: runner/protocol.js, runner/runner.js, runner/box.js, server.js mintKey/revoke/upgrade, client runner.js.
 - Forks: server.js forkThread, client server.js fork, thread.js Message (forked →) and Thread (forked from).
