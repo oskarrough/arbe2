@@ -304,22 +304,6 @@ const Happened = defineSignal({
 const Control = defineSignal({
 	name: 'arbe.scheduled-task-control',
 	version: 3,
-	// Version 1 edits named a `when`'s event as its key, `{failed: 12}`; version 2 edits called a script a `check`
-	migrate: (value) => {
-		let edit = /** @type {any} */ (value)?.edit
-		if (!edit) return /** @type {any} */ (value)
-		if (edit.check !== undefined) {
-			const { check, ...rest } = edit
-			edit = { ...rest, script: check }
-		}
-		const when = edit.schedule?.when
-		const [kind] = when ? Object.keys(when) : []
-		if (['online', 'offline', 'failed', 'answered'].includes(kind)) {
-			const where = kind === 'online' || kind === 'offline' ? 'runner' : 'thread'
-			edit = { ...edit, schedule: { ...edit.schedule, when: { event: kind, [where]: when[kind] } } }
-		}
-		return /** @type {any} */ ({ .../** @type {any} */ (value), edit })
-	},
 	schema: obj({
 		paused: opt(bool()),
 		note: opt(str()),
