@@ -249,7 +249,6 @@ export function Exchange(props) {
 				<${For} each=${questions}
 					>${(asked) => html` ${whoLabel(asker)} <${ExchangeMessage} data=${() => asked} /> `}<//
 				>
-				>
 				<${Show} when=${answer}> ${whoLabel(answerer)} <${ExchangeMessage} data=${answer} /> <//>
 			</div>
 		</details>
