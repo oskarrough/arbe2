@@ -124,10 +124,10 @@ modules/                 one file each, or a folder with its server.js and clien
     client.js            Notes page (edit, save, replace, toggle, clear), last seen revision and change tint; Line, addNotes, NotesRow; noteToggle in both thread headers
   inbox.js               `ask_person` (and its `withdraw`: unask), openQuestions (a thread's, from its messages), unanswered (from the `arbe_` tables), itemsOf (a thread's open questions), list, the `inbox` feed a question at a time; serve (GET /api/inbox, dismissals); posted (the trail's question-answered)
   schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (sleepOn, sleepUntil, endOf,
-                         onward, Control, Hooked, Happened, triggerOf), run, scheduleOf, startOf, firstRun, signalHappened, already, runner, uninvited,
-                         entryStored, pending, taskForChange, cancel, control, scriptAgentKey, tellPaused, scriptOf, stillGoing (the overlap skip), steps (end, next, onward, post), the `scripted` phase; serve
+                         onward, Control, Hooked, Happened, triggerOf), run, whomToAsk, scheduleOf, startOf, firstRun, signalHappened, already, runIfAlready,
+                         runner, uninvited, entryStored, live (tasks by Pi status), taskList (the API's list), taskForChange, cancel, control, scriptAgentKey, tellPaused, scriptOf, stillGoing (the overlap skip), steps (end, next, onward, post), the `scripted` phase; serve
   script.js              a scheduled task's script: ScriptRun, Said doc, the `scheduled_script` tool (Code Mode with post, done
-                         and keep as globals), outcomeOf, the hook that keeps it from `schedule`
+                         and keep as globals, scriptGlobal), scriptRunIdOf (a call id's ScriptRun id), outcomeOf, the hook that keeps it from `schedule`
   hooks.js               outside events for scheduled tasks: Hook doc, issue, webhook, admit, PROBES, RATE, github,
                          fact, SHAPES, LIFETIME, GENERATION, stale; serve
   web-search.js          `web_search`
@@ -198,7 +198,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   hover-card.js          HoverCard, HoverFrame, cards: one card frame that glides beside the hovered row, fine pointers only
   schedule.js            ScheduledTaskList (grouped by thread, folded past three), TaskLine, ThreadTasks, OfflineRunner, TaskForm (its timeline), openTaskForm,
                          Ring, LastRun, Controls, ScheduledTaskSet, ScheduledRun
-  clock.js               when a scheduled task runs, shared with the server: nextRun, runsAfter, lastRun, wall, instant
+  clock.js               when a scheduled task runs, shared with the server: nextRun, runsAfter, lastRun, wall, instant, dayNumbers
   jump.js                Jump (Cmd-K), openJump, go; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms; Settings and Scheduled tasks open through settings.js `openSettings` and schedule.js `openScheduled`
   theme.js               Auto/Light/Dark, chosen from Cmd-K's Choose theme: theme, chooseTheme, THEMES
   usage.js               Usage, Mix, Days, ThreadUsage
@@ -269,6 +269,7 @@ Where a feature lives:
 - Inbox: modules/inbox.js (questions), client inbox.js, server.js inbox/unread/failures/waits/dismiss/markRead/page, thread-list.js; failures and unread answers are server.js threadRow's `unread`.
 - Pi session files: modules/pi-sessions.js, protocol.js serveRunner and RUNNER_FILES, cli.js `import`.
 - Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/script.js, util.js said, client schedule.js and clock.js, time.js `ahead`.
+- A schedule in words: schedule.js `scheduleText` (what the `schedule` tool answers an agent), client schedule.js `whenOf`/`repeatOf`/`nextOf` (the task list), `calledWhen` (the chat row a schedule call leaves, read back from the tool's answer by `resolvedOf`).
 - Settings and modules: modules.js, server.js saveSettings/restart, settings.js, sections.js (the section list, search and phone list-then-page).
 - Threads side by side: client server.js followThread/besideKey/openBeside, `columns`.
 - Menus on rows, the title pill and messages: menu.js withMenu (the popover, or desktop.js desktopMenu in arbe desktop), thread-list.js threadMenu (a bot's home's too, the same on its row, title and Cmd-K), thread.js messageMenu.

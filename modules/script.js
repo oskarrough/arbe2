@@ -50,13 +50,17 @@ const Said = defineDoc({
 
 /** A script's call is `script-<ScriptRun id>/1`, and every call it makes is under it */
 const callOf = (taskId) => `script-${taskId}`
-const scriptOf = (callId) => Number(/^script-(\d+)(?:\/|$)/.exec(callId ?? '')?.[1]) || undefined
+const scriptRunIdOf = (callId) =>
+	Number(/^script-(\d+)(?:\/|$)/.exec(callId ?? '')?.[1]) || undefined
 
 /** A script's call to one of its own globals, written to its ScriptRun's Said doc */
-const global = (name, write) => ({
+const scriptGlobal = (name, write) => ({
 	name,
 	execute: async (args, api, context) => {
-		await api.commit(async (tx) => write(await tx.doc(Said, scriptOf(api.callId)), args), context)
+		await api.commit(
+			async (tx) => write(await tx.doc(Said, scriptRunIdOf(api.callId)), args),
+			context,
+		)
 		return null
 	},
 })
@@ -161,15 +165,15 @@ export function server(core) {
 	const codemode = createCodemodeTool({
 		sandbox: new CodemodeSandbox({ memoryLimitBytes: 64 * 1024 * 1024 }),
 		globals: [
-			global('arbe_post', (doc, text) => {
+			scriptGlobal('arbe_post', (doc, text) => {
 				const said = String(text ?? '').trim()
 				if (!said) throw new Error('post takes the text this run asks with')
 				doc.post = sized(said, 'post')
 			}),
-			global('arbe_done', (doc) => {
+			scriptGlobal('arbe_done', (doc) => {
 				doc.done = true
 			}),
-			global('arbe_keep', (doc, value) => {
+			scriptGlobal('arbe_keep', (doc, value) => {
 				doc.state = sized(json(value), 'keep')
 			}),
 		],
@@ -191,9 +195,9 @@ export function server(core) {
 				hook(ToolTask, {
 					beforeTool: (call) => {
 						const parent = call.parent?.callId
-						if (call.name === TOOL && !(parent && scriptOf(parent) && !parent.includes('/')))
+						if (call.name === TOOL && !(parent && scriptRunIdOf(parent) && !parent.includes('/')))
 							return { block: 'Only a scheduled task runs its script' }
-						if (call.name === 'schedule' && scriptOf(parent))
+						if (call.name === 'schedule' && scriptRunIdOf(parent))
 							return { block: "A script can't schedule tasks" }
 						return {}
 					},

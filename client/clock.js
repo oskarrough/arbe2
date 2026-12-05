@@ -56,6 +56,17 @@ export function clockTime(text) {
 	return [Number(match[1]), Number(match[2])]
 }
 
+/** Days as the schedule tool takes them, `mon`, `Monday` or 1, in a list or a string, as numbers from Sunday 0; -1 for one it can't read */
+export const dayNumbers = (days) =>
+	(Array.isArray(days)
+		? days
+		: String(days)
+				.split(/[\s,]+/)
+				.filter(Boolean)
+	).map((day) =>
+		/^\d$/.test(String(day)) ? Number(day) : DAYS.indexOf(String(day).slice(0, 3).toLowerCase()),
+	)
+
 /** A schedule's first run after `after`, or undefined when it has none by time */
 export function nextRun(schedule, after) {
 	if (schedule.times) {

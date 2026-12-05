@@ -31,7 +31,7 @@ import { ahead } from './time.js'
 import { report } from './notice.js'
 import { showMessage } from './thread.js'
 import { runnersWith } from './runner.js'
-import { DAYS as DAY_KEYS, runsAfter, span } from './clock.js'
+import { DAYS as DAY_KEYS, dayNumbers, runsAfter, span } from './clock.js'
 
 /** What a task can run `on`, as the server's hooks.js says it */
 const EVENTS = {
@@ -41,6 +41,8 @@ const EVENTS = {
 }
 const DAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays']
 const HERE = Intl.DateTimeFormat().resolvedOptions().timeZone
+const NEWLINE = String.fromCharCode(10)
+const firstLine = (text) => (text ?? '').split(/\r?\n/)[0]
 
 /** A clock for the countdowns and rings, a second at a time */
 const [now, setNow] = createSignal(Date.now())
@@ -361,9 +363,6 @@ const whoOf = (task) =>
 		.map(shortLabel)
 		.join(', ')
 
-/** Its instructions' first line; the row's ellipsis cuts the rest */
-const firstWords = (task) => firstLine(task.instructions)
-
 /**
  * A task as one line of a timetable: its ring, when it runs next, the first words of its instructions. Clicked, it
  * opens in place: the whole instructions, how it repeats, its last run, and edit, run now, pause and ×.
@@ -398,7 +397,7 @@ function TaskLine(props) {
 				>
 				<span class="when">${() => nextOf(props.task)}</span>
 				<span class="words"
-					>${() => (open() ? props.task.instructions : firstWords(props.task))}</span
+					>${() => (open() ? props.task.instructions : firstLine(props.task.instructions))}</span
 				>
 			</button>
 			<${Show} when=${open}>
@@ -728,11 +727,11 @@ function TaskForm(props) {
 	const [times, setTimes] = createSignal(schedule.times ?? ['09:00'])
 	const [runner, setRunner] = createSignal(initial.runner)
 	const [watched, setWatched] = createSignal(initial.watched)
-	/** Whether it repeats, so it can end: never, `until` a time, or after `count` runs */
 	/** Whether it waits for an event anywhere in the house, which the form keeps as it is rather than offer a thread */
 	const houseWide = () => kind() === 'kept'
 	/** Whether it waits for a house event, which runs once unless it ends later */
 	const waitsForEvent = () => kind() in HAPPENINGS || kind() === 'kept'
+	/** Whether it repeats, so it can end: never, `until` a time, or after `count` runs */
 	const repeats = () => ['every', 'days', 'on', ...Object.keys(HAPPENINGS), 'kept'].includes(kind())
 	const [ends, setEnds] = createSignal(
 		schedule.count !== undefined ? 'count' : schedule.until !== undefined ? 'until' : 'never',
@@ -1306,7 +1305,7 @@ const dated = (iso) => {
 	return `${day}, ${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`
 }
 
-/** What a task `when` waits for, in the chat's words: one already true runs at once */
+/** The outside events a task can run `on`, in the chat's words */
 const OUTSIDE = {
 	push: 'after each GitHub push',
 	ci: 'after each failed GitHub CI run',
@@ -1314,21 +1313,7 @@ const OUTSIDE = {
 }
 
 /** Days as the schedule tool takes them, mon or 1 or Monday, in a list or a string: Sunday 0, each once, in week order */
-const weekdaysOf = (days) =>
-	[
-		...new Set(
-			(Array.isArray(days)
-				? days
-				: String(days)
-						.split(/[\s,]+/)
-						.filter(Boolean)
-			).map((day) =>
-				/^\d$/.test(String(day))
-					? Number(day)
-					: DAY_KEYS.indexOf(String(day).slice(0, 3).toLowerCase()),
-			),
-		),
-	].sort()
+const weekdaysOf = (days) => [...new Set(dayNumbers(days))].sort()
 
 /** When a schedule call's task runs, in plain words: in 5m, on Mondays and Fridays at 09:00, every 2h starting Thu 3 Dec, 09:00 */
 const calledWhen = (args, settled) => {
@@ -1393,5 +1378,3 @@ export const ScheduledRun = (props) => {
 		<//>
 	`
 }
-const NEWLINE = String.fromCharCode(10)
-const firstLine = (text) => (text ?? '').split(/\r?\n/)[0]

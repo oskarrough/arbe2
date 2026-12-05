@@ -60,7 +60,7 @@ import {
 	writtenTo,
 } from '../lib/util.js'
 import { defaultTitle } from '../client/title.js'
-import { clockTime, DAYS, instant, lastRun, nextRun, span } from '../client/clock.js'
+import { clockTime, dayNumbers, DAYS, instant, lastRun, nextRun, span } from '../client/clock.js'
 import { EVENTS, Hooked, issue } from './hooks.js'
 import { ScriptRun, MOST, outcomeOf } from './script.js'
 
@@ -71,6 +71,9 @@ const UNITS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }
 const EVERY = 60_000
 /** The server's own time zone, which an agent's clock times are in */
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
+
+const json = (value) => JSON.parse(JSON.stringify(value))
+const firstLine = (text) => String(text).split(/\r?\n/)[0].slice(0, 200)
 
 /** `90s`, `5m`, `1h30m`, `2d` → milliseconds */
 function duration(text, name) {
@@ -106,14 +109,7 @@ function following(schedule, at, now) {
 
 /** Weekdays, `mon` or 1, Sunday 0, in week order */
 function weekdays(days) {
-	const list = Array.isArray(days)
-		? days
-		: String(days)
-				.split(/[\s,]+/)
-				.filter(Boolean)
-	const index = list.map((day) =>
-		/^\d$/.test(String(day)) ? Number(day) : DAYS.indexOf(String(day).slice(0, 3).toLowerCase()),
-	)
+	const index = dayNumbers(days)
 	if (!index.length || index.some((day) => day < 0 || day > 6))
 		throw new Error('days is a list of mon … sun')
 	return [...new Set(index)].sort()
@@ -192,8 +188,8 @@ const happenedKey = ({ n = 0, g = 0 }) =>
  * A schedule from what a person or an agent asked: `in` or `at` once; `every` from `at`, or after `in` or `every`;
  * `times` on `days` (every day if left out) in `timeZone`; `after` a thread; `when` something happens; `on` an event.
  * One that repeats can end `until` a time (or a duration from now) or after `count` runs.
+ * @returns {Promise<Schedule>}
  */
-/** @returns {Promise<Schedule>} */
 async function scheduleOf(asked, { core, hooks, threadId, now = Date.now() }) {
 	const { until, count, ...rest } = asked
 	const schedule = await startOf(rest, { core, hooks, threadId, now })
@@ -223,8 +219,10 @@ async function scheduleOf(asked, { core, hooks, threadId, now = Date.now() }) {
 	return { ...schedule, ...ending }
 }
 
-/** When a task starts, from what was asked, without its end */
-/** @returns {Promise<Schedule>} */
+/**
+ * When a task starts, from what was asked, without its end
+ * @returns {Promise<Schedule>}
+ */
 async function startOf(asked, { core, hooks, threadId, now }) {
 	const given = WHEN.filter((name) => asked[name] !== undefined)
 	const only = (allowed, message) => {
@@ -399,26 +397,31 @@ export const SCHEDULED_TASK = 'arbe.scheduled-task'
 export function server(core) {
 	const hooks = core.modulesOn.includes('hooks')
 	const scripting = core.modulesOn.includes('script')
-	/** Scheduled tasks in one thread or all, `sleeping` or not yet (`pending`); those already cancelled are gone */
-	const sleeping = async (threadId, status = 'sleeping') =>
-		(
-			await core.tasks({
-				...(threadId === undefined ? {} : { conversationId: threadId }),
-				kind: ScheduledTask.definition.name,
-				status,
-			})
-		).filter((record) => !record.abortRequested)
+	/** Scheduled tasks in one thread or all, in any of these Pi task statuses; those being cancelled are left out */
+	// One status after another, in the order given: a task moving between two statuses mid-scan is caught as before
+	const live = async (threadId, ...statuses) => {
+		const found = []
+		for (const status of statuses)
+			found.push(
+				...(await core.tasks({
+					...(threadId === undefined ? {} : { conversationId: threadId }),
+					kind: ScheduledTask.definition.name,
+					status,
+				})),
+			)
+		return found.filter((record) => !record.abortRequested)
+	}
 
 	/**
 	 * The thread's scheduled tasks, or the whole house's, the soonest first, then the paused and those waiting on a thread
 	 * or an event: `{id, thread, schedule, at?, from?, paused?, pausedByFailure?, note?, runs, ran?, instructions, by, agent?, bot?, to?}`.
 	 * `at` is its next run, `from` where the wait for it began: the run before, or when a one-off was set. `runs` are
 	 * its last few, oldest first, each `{at, thread, entry}` or `{at, skipped}`, why it was skipped; `ran`, for one
-	 * that ends after a `count`, how many it has run; `note` why it's paused.
+	 * that ends after a `count`, how many it has run; `note` why it's paused; `script`, if it runs one first.
 	 */
-	async function pending(threadId) {
+	async function taskList(threadId) {
 		const homes = await core.homes()
-		const listed = [...(await sleeping(threadId)), ...(await sleeping(threadId, 'waiting'))]
+		const listed = await live(threadId, 'sleeping', 'waiting')
 		const names = new Map(
 			await Promise.all(
 				listed.map(async ({ id, input, state }) => {
@@ -467,15 +470,10 @@ export function server(core) {
 	}
 
 	/** Each task still to run, sleeping or not yet, with what it waits on now */
-	async function waiting() {
+	async function stillToRun() {
 		// A task just set may not sleep yet; Pi keeps a signal that comes first
 		// One whose script runs waits on its next key already, so an event meanwhile waits for it there
-		return [
-			...(await sleeping()),
-			...(await sleeping(undefined, 'pending')),
-			...(await sleeping(undefined, 'waiting')),
-			...(await sleeping(undefined, 'running')),
-		].map((record) => {
+		return (await live(undefined, 'sleeping', 'pending', 'waiting', 'running')).map((record) => {
 			const checkpoint = /** @type {any} */ (record.state).checkpoint ?? {}
 			const input = current(record.input, checkpoint)
 			return {
@@ -494,7 +492,7 @@ export function server(core) {
 	 */
 	async function signalHappened(holds, event = undefined, only = undefined) {
 		const seen = new Set()
-		for (const task of await waiting()) {
+		for (const task of await stillToRun()) {
 			if (seen.has(task.id) || (only !== undefined && task.id !== only)) continue
 			seen.add(task.id)
 			const trigger = triggerOf(task.schedule)
@@ -566,6 +564,16 @@ export function server(core) {
 		}
 	}
 
+	const over = (record) => !record || record.state.status === 'terminal' || record.abortRequested
+	const hasEnded = (id) =>
+		Object.assign(new Error(`Scheduled task ${id} has ended`), { status: 409 })
+
+	/** Once `schedule` is in task `id`'s checkpoint and `done` holds, it runs at once if what it waits for already holds */
+	const runIfAlready = (id, schedule, done = undefined) => {
+		if (triggerOf(schedule))
+			void landed(id, schedule, done).then(() => happened(already, undefined, id))
+	}
+
 	/** A task runs as whoever set it. An agent may only cancel its own conversation’s tasks. */
 	async function taskForChange(threadId, id, by, conversation = undefined) {
 		const record = await core.task(id)
@@ -602,10 +610,6 @@ export function server(core) {
 		return outcome?.result?.fired ? { fired: id } : { ended: id }
 	}
 
-	const over = (record) => !record || record.state.status === 'terminal' || record.abortRequested
-	const hasEnded = (id) =>
-		Object.assign(new Error(`Scheduled task ${id} has ended`), { status: 409 })
-
 	/**
 	 * Pauses one, with an optional note why, resumes it, runs it now or edits it: `{accepted}` once it has the word. It
 	 * acts in its next phase, and the trail says what it did. Firing, it has no key to take one until its run is posted.
@@ -641,7 +645,7 @@ export function server(core) {
 	 * new thread's agent; or, in its own thread, the recipients it carries (everyone there by default), resolved fresh
 	 * each run, so the director never guesses for it
 	 */
-	async function recipients(threadId, input, signal) {
+	async function whomToAsk(threadId, input, signal) {
 		if (input.conversation !== undefined) return {}
 		if (input.to !== undefined) return { to: [await core.address(input.to, signal)] }
 		if (input.bot !== undefined) {
@@ -777,9 +781,6 @@ export function server(core) {
 		return { thread: threadId, entry, to }
 	}
 
-	const json = (value) => JSON.parse(JSON.stringify(value))
-	const firstLine = (text) => String(text).split(/\r?\n/)[0].slice(0, 200)
-
 	/**
 	 * What a run of task `id` does once it knows what to: `end` it with a step in the trail; go on as `then` says with
 	 * its runs (`next`: sleep on `{sleep}`, or `{end}` after a one-off); `onward`, unless that run was its last, its
@@ -803,7 +804,7 @@ export function server(core) {
 			return { ...state, checkpoint: { ...state.checkpoint, ran: count } }
 		}
 		const post = async (event, then, found = undefined) => {
-			const asked = await recipients(threadId, input, rt.signal).catch((error) => {
+			const asked = await whomToAsk(threadId, input, rt.signal).catch((error) => {
 				rt.report(error)
 				return null
 			})
@@ -1102,8 +1103,8 @@ export function server(core) {
 			)
 	}
 
-	/** How an agent's task runs, in words */
-	const when = (schedule) =>
+	/** When an agent's task runs, in words, as the schedule tool answers */
+	const scheduleText = (schedule) =>
 		(schedule.on !== undefined
 			? `on ${EVENTS[schedule.on]}`
 			: schedule.after !== undefined
@@ -1235,13 +1236,13 @@ export function server(core) {
 				schedule: planned,
 				...(script ? { script } : {}),
 			})
-			const others = (await pending(at.thread)).filter((one) => one.id !== id)
+			const others = (await taskList(at.thread)).filter((one) => one.id !== id)
 			return {
 				output: [
 					{
 						type: 'text',
 						text: [
-							`Scheduled task ${id}, ${when(planned)}. Your instructions come back here as a message.`,
+							`Scheduled task ${id}, ${scheduleText(planned)}. Your instructions come back here as a message.`,
 							...(planned.on === undefined
 								? []
 								: [
@@ -1252,7 +1253,7 @@ export function server(core) {
 										'Other scheduled tasks here:',
 										...others.map(
 											(one) =>
-												`- ${one.id} ${when(one.schedule)}${one.paused ? ', paused' : ''}: ${one.instructions}`,
+												`- ${one.id} ${scheduleText(one.schedule)}${one.paused ? ', paused' : ''}: ${one.instructions}`,
 										),
 									]
 								: []),
@@ -1291,8 +1292,7 @@ export function server(core) {
 	 * about it
 	 */
 	async function placed(body) {
-		const places = ['bot', 'thread', 'to'].filter((place) => body[place] !== undefined)
-		if (places.length !== 1)
+		if (placesIn(body).length !== 1)
 			throw new Error('A task runs in one of: a bot, a thread, or `to` a new thread each run')
 		if (body.bot !== undefined) {
 			const homes = await core.homes()
@@ -1319,7 +1319,9 @@ export function server(core) {
 		return { id, thread: threadId }
 	}
 
-	/** Instructions from a request, trimmed; required */
+	/** Which of a task's places, `bot`, `thread` or `to`, a request names */
+	const placesIn = (body) => ['bot', 'thread', 'to'].filter((place) => body[place] !== undefined)
+
 	/**
 	 * A script from a request, trimmed: `''` removes one on an edit; refused without script on, too long, or for a task
 	 * that starts a new thread each run, which has no agent to run it as
@@ -1338,6 +1340,7 @@ export function server(core) {
 		return script
 	}
 
+	/** Instructions from a request, trimmed; required */
 	const instructionsOf = (body) => {
 		const instructions = typeof body.instructions === 'string' ? body.instructions.trim() : ''
 		if (!instructions) throw new Error('instructions is required')
@@ -1371,17 +1374,13 @@ export function server(core) {
 	 */
 	async function edit(threadId, id, body, user) {
 		const record = await taskForChange(threadId, id, user)
-		const { checkpoint } = /** @type {any} */ (record.state)
-		if (record.state.status === 'terminal' || record.abortRequested)
-			throw Object.assign(new Error(`Scheduled task ${id} has ended`), {
-				status: 409,
-			})
-		const was = current(record.input, checkpoint)
+		if (over(record)) throw hasEnded(id)
+		const was = current(record.input, /** @type {any} */ (record.state).checkpoint)
 		const instructions = body.instructions === undefined ? undefined : instructionsOf(body)
 		const schedule = WHEN.some((name) => body[name] !== undefined)
 			? await scheduleOf(body, { core, hooks, threadId: record.conversationId })
 			: undefined
-		const places = ['bot', 'thread', 'to'].filter((place) => body[place] !== undefined)
+		const places = placesIn(body)
 		if (places.length && was.conversation !== undefined)
 			throw new Error("An agent's task runs in its own thread")
 		const staying =
@@ -1426,8 +1425,7 @@ export function server(core) {
 			},
 			user,
 		)
-		if (schedule && triggerOf(schedule))
-			void landed(id, schedule).then(() => happened(already, undefined, id))
+		if (schedule) runIfAlready(id, schedule)
 		return accepted
 	}
 
@@ -1437,7 +1435,7 @@ export function server(core) {
 	 */
 	async function serve(threadId, _query, body, user) {
 		if (threadId !== undefined) await core.conversation(threadId)
-		if (body === undefined) return pending(threadId)
+		if (body === undefined) return taskList(threadId)
 		if (body.edit !== undefined) {
 			if (!Number.isInteger(body.edit)) throw new Error("edit is the task's id")
 			return edit(threadId, body.edit, body, user)
@@ -1446,38 +1444,29 @@ export function server(core) {
 			if (threadId !== undefined) body = { ...body, thread: threadId }
 			return create(body, user)
 		}
-		for (const action of ['cancel', 'pause', 'resume', 'run'])
-			if (body[action] !== undefined) {
-				if (!Number.isInteger(body[action])) throw new Error(`${action} is the task's id`)
-				if (action === 'cancel') return cancel(threadId, body.cancel, user)
-				if (action === 'run') return control(threadId, body.run, { run: true }, user)
-				const note = typeof body.note === 'string' ? body.note.trim().slice(0, 200) : ''
-				const was = action === 'resume' && (await core.task(body.resume))
-				const wasPaused = Boolean(/** @type {any} */ (was && was.state)?.checkpoint?.paused)
-				const accepted = await control(
-					threadId,
-					body[action],
-					{
-						paused: action === 'pause',
-						...(action === 'pause' && note ? { note } : {}),
-					},
-					user,
-				)
-				// A state it waits for, a thread idle or a runner online, that came true while it was paused runs it now
-				if (action === 'resume' && wasPaused) {
-					const record = await core.task(body.resume)
-					const schedule =
-						record && current(record.input, /** @type {any} */ (record.state).checkpoint).schedule
-					if (schedule && triggerOf(schedule))
-						void landed(body.resume, schedule, (checkpoint) => !checkpoint?.paused).then(() =>
-							happened(already, undefined, body.resume),
-						)
-				}
-				return accepted
-			}
-		throw new Error(
-			'POST cancel, pause, resume, run or edit with a task id, or instructions for a new task',
-		)
+		const action = ['cancel', 'pause', 'resume', 'run'].find((name) => body[name] !== undefined)
+		if (action === undefined)
+			throw new Error(
+				'POST cancel, pause, resume, run or edit with a task id, or instructions for a new task',
+			)
+		const id = body[action]
+		if (!Number.isInteger(id)) throw new Error(`${action} is the task's id`)
+		if (action === 'cancel') return cancel(threadId, id, user)
+		if (action === 'run') return control(threadId, id, { run: true }, user)
+		if (action === 'pause') {
+			const note = typeof body.note === 'string' ? body.note.trim().slice(0, 200) : ''
+			return control(threadId, id, { paused: true, ...(note ? { note } : {}) }, user)
+		}
+		const wasPaused = Boolean(/** @type {any} */ ((await core.task(id))?.state)?.checkpoint?.paused)
+		const accepted = await control(threadId, id, { paused: false }, user)
+		// A state it waits for, a thread idle or a runner online, that came true while it was paused runs it now
+		if (wasPaused) {
+			const record = await core.task(id)
+			const schedule =
+				record && current(record.input, /** @type {any} */ (record.state).checkpoint).schedule
+			if (schedule) runIfAlready(id, schedule, (checkpoint) => !checkpoint?.paused)
+		}
+		return accepted
 	}
 
 	/**
@@ -1504,7 +1493,7 @@ export function server(core) {
 
 	core.feed.define('schedule', {
 		keyOf: (task) => task.id,
-		all: () => pending(undefined),
+		all: () => taskList(undefined),
 		match: (change) => {
 			if (change.type === 'task') return change.value.kind === ScheduledTask.definition.name
 			if (change.type === 'document') return change.record.kind === 'arbe.thread'
@@ -1513,7 +1502,7 @@ export function server(core) {
 	})
 	core.feed.define('schedule/', {
 		keyOf: (task) => task.id,
-		all: (_viewer, param) => pending(Number(param)),
+		all: (_viewer, param) => taskList(Number(param)),
 		match: (change, param) =>
 			change.type === 'task' &&
 			change.value.kind === ScheduledTask.definition.name &&
@@ -1526,7 +1515,7 @@ export function server(core) {
 		/** Explicit waits for another thread, not a guess from an unanswered message. */
 		async waitsAfter(ids) {
 			const waits = new Map()
-			for (const record of await sleeping()) {
+			for (const record of await live(undefined, 'sleeping')) {
 				if (!ids.has(record.conversationId)) continue
 				const checkpoint = /** @type {any} */ (record.state).checkpoint
 				const { after } = current(record.input, checkpoint).schedule
@@ -1549,11 +1538,9 @@ export function server(core) {
 		ended: (threadId) => happened((trigger) => trigger.idle === threadId && already(trigger)),
 		/** Someone was put out of the house: the tasks that run as them end */
 		uninvited: async (name) => {
-			const theirs = [
-				...(await sleeping()),
-				...(await sleeping(undefined, 'waiting')),
-				...(await sleeping(undefined, 'pending')),
-			].filter((record) => record.input.conversation === undefined && record.input.by === name)
+			const theirs = (await live(undefined, 'sleeping', 'waiting', 'pending')).filter(
+				(record) => record.input.conversation === undefined && record.input.by === name,
+			)
 			for (const { id } of theirs)
 				if ((await core.abortTask(id)) === 'marked') await core.waitForTask(id)
 		},
