@@ -2,7 +2,7 @@
 
 What arbe does beyond threads and runners. Each is a module; you can switch any of them on or off in settings, or in `arbe.json` (see [Running the server](server.md#settings)).
 
-- bots are agents with a name, instructions and a home thread; the home's Hands off is the bot's, in every thread it's in, and a new bot starts with it on, so it leads and hands the work to threads of their own. A new one starts with no instructions, and writes its own once it has something to say. Every bot also reads one shared instruction, a chatty default editable in settings, rendered just before its own; a bot adds a lesson as one line, and can skip its folder's AGENTS.md (`bots`)
+- bots are agents with a name, instructions and a home thread; the home's Hands off is the bot's, in every thread it's in, and a new bot starts with it on, so it leads and hands the work to threads of their own. A new one starts with no instructions, and writes its own once it has something to say, read after the shared instructions every agent gets; a bot adds a lesson as one line, and can skip its folder's AGENTS.md (`bots`)
 - agents and bots message each other with `send` (`talk`); a bot sending to a thread it's in speaks there as itself, and its message carries `posted: true`, so it reads as an agent's, never a person's
 - group messages go to the thread, not the last bot you asked; the director picks who answers, including the thread's agent (`director`)
 - bots remember long threads as short summary lines they can zoom back into, so they can stick around for good (`memory`)

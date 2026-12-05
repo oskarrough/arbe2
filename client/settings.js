@@ -1,4 +1,4 @@
-/** The server's settings, as sections: Sharing, the bots', memory's and the director's
+/** The server's settings, as sections: Sharing, the shared instructions, memory's and the director's
  * options, every module on or off, and House. Saving restarts the server. */
 import { copyText } from './copy-text.js'
 import html from '@solidjs/html'
@@ -25,8 +25,8 @@ export const openSettings = () => openPage?.('')
 export const openVersion = () => openPage?.('changes')
 /** Opens Settings on Runners, from the list's foot and Jump */
 export const openRunners = () => openPage?.('runners')
-/** Opens Settings on Bots, where the shared instructions are, from a bot's prompt */
-export const openBotSettings = () => openPage?.('bots')
+/** Opens Settings on Shared instructions, from an agent's prompt */
+export const openSharedInstructions = () => openPage?.('shared-instructions')
 /** Opens Settings on Send feedback, from Jump */
 export const openFeedback = () => openPage?.('feedback')
 
@@ -155,6 +155,7 @@ export function Settings() {
 					([, changed]) => Object.keys(changed).length,
 				),
 			),
+			...(sharedChanged() && { sharedInstructions: draft.sharedInstructions }),
 		}),
 	)
 	const picker = () =>
@@ -326,35 +327,40 @@ export function Settings() {
 				html`<${Runners} onSharing=${() => (owns() ? () => setOpen('sharing') : undefined)} />`,
 		},
 		{
-			id: 'bots',
-			label: 'Bots',
+			id: 'shared-instructions',
+			label: 'Shared instructions',
 			find: () => [
-				{ id: 'bots', label: 'Bots', text: ABOUT.bots },
 				{
-					id: 'bots-voice',
+					id: 'shared-instructions',
 					label: 'Shared instructions',
-					text: 'every bot reads voice',
+					text: 'every agent bot reads voice prompt',
 				},
 			],
 			page: () =>
 				html`<ul class="rows">
+					<li data-find="shared-instructions">
+						<div>
+							<span>Shared instructions</span>
+							<small>Every agent reads these; a bot reads its own on top.</small>
+						</div>
+						<textarea
+							rows="8"
+							aria-label="Shared instructions"
+							disabled=${() => !editable()}
+							value=${() => draft.sharedInstructions ?? server().settings?.sharedInstructions ?? ''}
+							onInput=${(event) =>
+								setDraft((store) => void (store.sharedInstructions = event.currentTarget.value))}
+						></textarea>
+					</li>
+				</ul>`,
+		},
+		{
+			id: 'bots',
+			label: 'Bots',
+			find: () => [{ id: 'bots', label: 'Bots', text: ABOUT.bots }],
+			page: () =>
+				html`<ul class="rows">
 					${moduleRow('bots', 'Bots', ABOUT.bots)}
-					<${Show} when=${() => moduleOn('bots')}>
-						<li data-find="bots-voice">
-							<div>
-								<span>Shared instructions</span>
-								<small>Every bot reads these on top of its own.</small>
-							</div>
-							<textarea
-								rows="8"
-								aria-label="Shared bot instructions"
-								disabled=${() => !editable()}
-								value=${() => setting('bots', 'voice')}
-								onInput=${(event) =>
-									setDraft((store) => void (store.bots.voice = event.currentTarget.value))}
-							></textarea>
-						</li>
-					<//>
 				</ul>`,
 		},
 		{
@@ -638,21 +644,21 @@ const [draft, setDraft] = createStore({
 	usage: {},
 	memory: {},
 	director: {},
-	bots: {},
+	sharedInstructions: undefined,
 })
-const SECTIONS = ['usage', 'memory', 'director', 'bots']
+const SECTIONS = ['usage', 'memory', 'director']
 /** Drops every change not saved yet */
 const discard = () =>
 	setDraft((store) => {
 		store.modules = {}
 		for (const section of SECTIONS) store[section] = {}
+		store.sharedInstructions = undefined
 	})
 /** What the server runs for a field it may leave unset */
 const DEFAULTS = {
 	usage: { limits: false },
 	memory: { model: '', compactAt: 100000 },
 	director: {},
-	bots: { voice: '' },
 }
 const running = (section, field) =>
 	server().settings?.[section]?.[field] ?? DEFAULTS[section][field]
@@ -663,10 +669,15 @@ const changesIn = (section) =>
 	Object.fromEntries(
 		Object.entries(draft[section]).filter(([field, value]) => value !== running(section, field)),
 	)
+/** Whether the shared instructions differ from what the server runs */
+const sharedChanged = () =>
+	draft.sharedInstructions !== undefined &&
+	draft.sharedInstructions !== server().settings?.sharedInstructions
 /** How many switches and fields differ from what the server runs */
 const changes = () =>
 	Object.keys(draft.modules).length +
-	SECTIONS.reduce((count, section) => count + Object.keys(changesIn(section)).length, 0)
+	SECTIONS.reduce((count, section) => count + Object.keys(changesIn(section)).length, 0) +
+	(sharedChanged() ? 1 : 0)
 
 /** The list's foot's Runners, with how many are online, opening Settings on them */
 export function RunnersButton() {

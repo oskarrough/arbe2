@@ -1,7 +1,17 @@
 /** MODULES=+bots: the instructions an agent's last request ran on, section by section with who adds each, a mid-thread
  * change marked where it happened, and its tools; a later compaction or a fork that hasn't answered doesn't change it */
 import { getCurrentSystemPrompt, getCurrentTools } from '@earendil-works/pi-ai/utils/transcript'
-import { answered, api, check, done, sendEntry, say, scriptedRunner, server } from './lib.js'
+import {
+	answered,
+	api,
+	check,
+	createThread,
+	done,
+	sendEntry,
+	say,
+	scriptedRunner,
+	server,
+} from './lib.js'
 
 await server({ MODULES: '+bots' })
 /** The system prompt and tools in effect for the model's last request, as Pi replays them */
@@ -39,6 +49,33 @@ check(
 	) && told.sections.some((section) => section.key === 'instructions' && section.from === 'arbe'),
 	"each section says who adds it: the bot's own instructions come from bots, the thread's from arbe",
 	JSON.stringify(told.sections.map(({ key, from }) => [key, from])),
+)
+
+// The shared instructions reach every agent once, a bot's and a plain thread's alike
+const { sharedInstructions } = (await api('GET', '/api/server')).json.settings
+const plain = await createThread('plain')
+await sendEntry(plain, 'hi', 'echo/echo@laptop')
+await answered(plain)
+const plainTold = await prompt(
+	(await api('GET', `/api/threads/${plain}`)).json.agents[0].conversation,
+)
+const times = (sections) =>
+	sections
+		.map((section) => section.text)
+		.join(' ')
+		.split(sharedInstructions).length - 1
+check(
+	typeof sharedInstructions === 'string' &&
+		sharedInstructions.trim().length > 0 &&
+		[told, plainTold].every(
+			({ sections }) =>
+				times(sections) === 1 &&
+				sections.some(
+					(section) => section.key === 'shared-instructions' && section.from === 'arbe',
+				),
+		),
+	'the shared instructions reach a bot and a plain thread agent alike, once each, from arbe',
+	JSON.stringify([sharedInstructions, told.sections, plainTold.sections]),
 )
 
 await api('POST', '/api/bots', { name: 'bot1', instructions: 'Answer like a parrot.' })

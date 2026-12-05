@@ -242,7 +242,7 @@ A bot is its home thread: `home` is its id, and its name a label. `rename` gives
 
 `GET /api/bots` gives each bot an `answeredAt`: an ISO time, the newest message anywhere she answered (not only her home), or `null` if she never has.
 
-A new bot starts with empty `instructions`; it writes its own with the `bot` tool, or you can set them directly. `append` adds one line to its instructions rather than replacing them, the same way the `bot` tool's `append` does. `projectContext: false` drops its folder's AGENTS.md from its prompt, keeping its skills; leave it out or send `true` to restore it. Every bot also reads one shared instruction, `bots.voice`, rendered just before its own: a chatty default until someone edits it in settings or `POST /api/settings {bots: {voice}}`, empty for none. `GET /api/server`'s `settings.bots.voice` gives the text in effect, default included.
+A new bot starts with empty `instructions`; it writes its own with the `bot` tool, or you can set them directly. `append` adds one line to its instructions rather than replacing them, the same way the `bot` tool's `append` does. `projectContext: false` drops its folder's AGENTS.md from its prompt, keeping its skills; leave it out or send `true` to restore it. Every agent, a bot or not, also reads the house's shared instructions, `sharedInstructions`, a bot before its own: a chatty default until someone edits it in settings or `POST /api/settings {sharedInstructions}`, empty for none. `GET /api/server`'s `settings.sharedInstructions` gives the text in effect, default included.
 
 With `recap` on:
 

@@ -86,7 +86,6 @@ import {
 	withHouseFolder,
 	dockerBridge,
 } from './modules.js'
-import { DEFAULT_VOICE } from '../modules/bots.js'
 import { isReply } from '../client/reply.js'
 import { addressOf } from '../client/address.js'
 import { EVENTS } from '../client/events.js'
@@ -2455,6 +2454,10 @@ async function offerHomesTheirTool() {
 	})
 }
 
+/** The shared instructions a house reads until its owner writes its own */
+const DEFAULT_SHARED_INSTRUCTIONS =
+	"Talk like a person in a chat with friends: lead with the answer, maybe a reaction or a reason, and stop. Everyone here already sees the thread, tool calls and posts; say only what's new. React to what was said, not a summary of it; add the thing they didn't see, and point at the detail that gives it away. When someone's frustrated, skip the jokes and just help. No headings, bold or bullets unless asked for a list, and no ids or mechanics unless someone must act on them. If you can check something, check it; if you can't, say you're guessing.\nWhen you hand work to another thread, give it the goal, what's already settled and done, the boundaries and how to tell it's done, not the steps. Aim high and make it measurable (\"make this 10x faster\", \"test it against the old version and close every gap\"), not \"optimize this\"."
+
 /** What an agent is told it is; a bot's name is in the bots module's section, which follows a rename */
 const instructions = (key, threadId, tools) => {
 	const missing = withheld(tools)
@@ -4381,7 +4384,25 @@ if (settings.config.modules?.some?.((name) => renamedModule(name) !== name)) {
 	settings.config.modules = settings.config.modules.map(renamedModule)
 	writeFileSync(settings.file, `${JSON.stringify(settings.config, null, '\t')}\n`)
 }
+// The bots' shared voice is every agent's shared instructions now: a house's own text moves over as it was, once,
+// with the file as it was beside it
+if (settings.config.bots && 'voice' in settings.config.bots) {
+	copyFileSync(settings.file, `${settings.file}.before-shared-instructions`)
+	const { voice, ...bots } = settings.config.bots
+	settings.config.sharedInstructions = voice
+	if (Object.keys(bots).length) settings.config.bots = bots
+	else delete settings.config.bots
+	writeFileSync(settings.file, `${JSON.stringify(settings.config, null, '\t')}\n`)
+}
 core.config = settings.config
+/** What every agent reads, a bot before its own instructions: arbe.json's `sharedInstructions`, empty for none */
+const sharedInstructions = settings.config.sharedInstructions ?? DEFAULT_SHARED_INSTRUCTIONS
+registry.install(
+	defineExtension({
+		name: 'arbe.shared-instructions',
+		sections: [section('shared-instructions', () => sharedInstructions, { tag: false })],
+	}),
+)
 /** The owner's name, as their messages are signed: `owner` in arbe.json, else their login on this machine. Set it to
  * the name their history has, and it stays theirs. */
 const owner = ownerName(settings.config.owner ?? os.userInfo().username)
@@ -4561,6 +4582,7 @@ async function promptOf(id) {
 	const from = new Map([
 		['instructions', 'arbe'],
 		['codemode', 'arbe'],
+		['shared-instructions', 'arbe'],
 		...modules.flatMap((module) =>
 			(module.extension?.sections ?? []).map((section) => [section.key, module.name]),
 		),
@@ -4616,6 +4638,8 @@ async function serverInfo(viewer) {
 		work: await harness.inspect(context),
 		settings: {
 			owner,
+			/** The text in effect, default included */
+			sharedInstructions,
 			memory: {
 				model: settings.config.memory?.model ?? '',
 				compactAt: compactAt ?? null,
@@ -6200,10 +6224,17 @@ async function upgrade(req, raw, head, serve = false) {
 /**
  * Writes arbe.json and restarts to take it up: in place where the runtime can (same terminal, same process),
  * else it stops and says so. `modules` maps a name to on or off; memory's `model` empty means each thread's agent, and
- * the director's a small model on each thread's runner; the director's `jev` is kept only as false. `bots.voice` empty means no shared instruction; equal to
- * DEFAULT_VOICE it's left out of arbe.json, since that's what every bot reads without one.
+ * the director's a small model on each thread's runner; the director's `jev` is kept only as false. `sharedInstructions` empty means none; equal to
+ * DEFAULT_SHARED_INSTRUCTIONS it's left out of arbe.json, since that's what every agent reads without it.
  */
-async function saveSettings({ modules: wanted = {}, usage, memory, director, bots, owner: name }) {
+async function saveSettings({
+	modules: wanted = {},
+	usage,
+	memory,
+	director,
+	sharedInstructions: shared,
+	owner: name,
+}) {
 	const known = [
 		...Object.keys(defaults),
 		...customModules.map((entry) => path.basename(entry, '.js')),
@@ -6267,9 +6298,10 @@ async function saveSettings({ modules: wanted = {}, usage, memory, director, bot
 		if (name === '') delete next.owner
 		else next.owner = ownerName(name)
 	}
-	if (bots !== undefined) {
-		if (typeof bots.voice !== 'string') throw new Error('bots voice is text')
-		put('bots', 'voice', bots.voice, bots.voice === DEFAULT_VOICE)
+	if (shared !== undefined) {
+		if (typeof shared !== 'string') throw new Error('sharedInstructions is text')
+		if (shared === DEFAULT_SHARED_INSTRUCTIONS) delete next.sharedInstructions
+		else next.sharedInstructions = shared
 	}
 	writeFileSync(settings.file, `${JSON.stringify(next, null, '\t')}\n`)
 	return { saved: settings.file, ...restartSoon('settings saved') }

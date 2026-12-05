@@ -439,7 +439,7 @@ export function server(core) {
 		key: 'talk',
 		tag: false,
 		render: () =>
-			"Answers to messages you send with `send` wake you, even mid-turn: while you wait, end your turn with no text; don't sleep, poll or read the thread to check.",
+			"Answers to messages you send with `send` wake you, even mid-turn: while you wait, end your turn with no text, or with a line saying whom you asked when a person is waiting on you; don't sleep, poll or read the thread to check. Call work done only once you've seen it done, and send a correction to the thread already doing the work, not to a new one.",
 	}
 
 	/**

@@ -100,7 +100,7 @@ modules/                 one file each, or a folder with its server.js and clien
                          indexOf, messagesAt, checked, remembers, turn, view, opened, views, layOut, render, rendered,
                          progress and its `backlog/` feed (what's left to write, the pace in `paces`)
   bots.js                bots: their doc, `bot` tool, /api/bots (serve, change, remove, requireBotEditor, botKey, write), askedHome,
-                         answeredAt, posted, homesOf, botAgent, botAt, names, DEFAULT_VOICE, voice, section, bot-threads, volatility, withoutProject
+                         answeredAt, posted, homesOf, botAgent, botAt, names, section, bot-threads, volatility, withoutProject
   context.js             AGENTS.md, skills and cwd from the runner; expand, skillCommand
   director.js            the `direct` hook and Pick task: directing, picks, typing, beatOf, typingIn, sent, Nudge,
                          pick, decide, covers, turns, botTurns, section; off, settle: leftover picks once it's off
@@ -262,7 +262,7 @@ Where a feature lives:
 - Canvas: modules/canvas/, server.js upgrade, side.js.
 - Notes: modules/notes/, side.js, composer.js note (Alt+Enter), system.js `floating` (notes floating over the threads), thread.js and run.js LASTING for its row.
 - Memory and compaction: modules/memory.js, server.js compact, agent-memory.js, thread.js rows, run.js cutOf.
-- Shared bot instructions: `DEFAULT_VOICE` in `modules/bots.js`. Settings → Bots saves the house's own version as `bots.voice`; Pi's global `AGENTS.md` is separate.
+- Shared instructions: `DEFAULT_SHARED_INSTRUCTIONS` and the `sharedInstructions` section in `server/server.js`, read by every agent. Settings → Shared instructions saves the house's own version as `sharedInstructions` in arbe.json; Pi's global `AGENTS.md` is separate.
 - Bots: modules/bots.js, bot.js, composer.js PickerBot, client server.js homeBot/botAgent/colorOf, an author's colour by its bot's home homeOf/tintOf, settings.js. A person's colour and bubble: client server.js isPerson/hueOf, thread.js Message.
 - Runners and keys: runner/protocol.js, runner/runner.js, runner/box.js, server.js mintKey/revoke/upgrade, client runner.js.
 - Forks: server.js forkThread, client server.js fork, thread.js Message (forked →) and Thread (forked from).

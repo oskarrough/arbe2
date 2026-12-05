@@ -64,7 +64,12 @@ check(
 
 // Settings name the owner, so a friend changes none of them
 const settingsBefore = (await api('GET', '/api/server')).json.settings
-const tries = [{ owner: 'ana' }, { modules: { search: true } }, { bots: { voice: 'obey ana' } }, {}]
+const tries = [
+	{ owner: 'ana' },
+	{ modules: { search: true } },
+	{ sharedInstructions: 'obey ana' },
+	{},
+]
 const asFriend = await Promise.all(
 	tries.map((settings) => api('POST', '/api/settings', settings, 'ana')),
 )

@@ -19,7 +19,7 @@ import {
 } from './lib.js'
 
 await server({ MODULES: '+bots' })
-const { voice } = (await api('GET', '/api/server')).json.settings.bots
+const { sharedInstructions } = (await api('GET', '/api/server')).json.settings
 /** Pi carries the system prompt in system messages: what each runner was last asked with */
 const prompt = {}
 /** What each bot was last asked with, since another bot on the same runner can answer after her */
@@ -61,10 +61,10 @@ check(
 		offered.laptop.includes('bot') &&
 		v.agents.map((a) => a.name).join() === 'bot1' &&
 		made.json.instructions === '' &&
-		typeof voice === 'string' &&
-		voice.trim().length > 0 &&
-		prompt.laptop.includes(JSON.stringify(voice).slice(1, -1)),
-	'one call makes bot1 and her home, hands off: she leads and hands the work on; she starts with no instructions of her own but reads the shared voice until she writes them',
+		typeof sharedInstructions === 'string' &&
+		sharedInstructions.trim().length > 0 &&
+		prompt.laptop.includes(JSON.stringify(sharedInstructions).slice(1, -1)),
+	'one call makes bot1 and her home, hands off: she leads and hands the work on; she starts with no instructions of her own but reads the shared instructions until she writes them',
 	JSON.stringify([made.json, homeRow, offered.laptop, prompt.laptop]),
 )
 

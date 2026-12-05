@@ -26,7 +26,6 @@ import {
 	paint,
 	runners,
 	saveBot,
-	server,
 	threadOf,
 	threadRows,
 	write,
@@ -42,7 +41,7 @@ import { Busy, busy } from './busy.js'
 import { threadMenu } from './thread-list.js'
 import { cards, HoverCard } from './hover-card.js'
 import { agoNow } from './time.js'
-import { openBotSettings } from './settings.js'
+import { openSharedInstructions } from './settings.js'
 
 const botFamily = (bot) => new Set(familyOf(bot.home).map((member) => member.id))
 
@@ -334,7 +333,8 @@ function BotCard(props) {
 const SECTION_LABELS = {
 	instructions: 'Arbe, about the thread',
 	codemode: 'Arbe, about scripts',
-	bot: 'Shared and own instructions',
+	'shared-instructions': 'Shared instructions',
+	bot: 'Its own instructions and who it is',
 	'bot-threads': 'Its other threads and bots',
 	project: 'AGENTS.md, skills and folder',
 }
@@ -348,36 +348,27 @@ const when = (time) => {
 /** The project section's parts, which pi reads as separate things: AGENTS.md files, skills, the folder */
 const PROJECT_PARTS = { project_context: 'AGENTS.md', skills: 'Skills', cwd: 'Folder' }
 /**
- * The bot section's parts, as the bots module writes it: the shared instructions, its own, then who it is. Cut where
- * today's shared and own instructions are found in it as written; a part that changed since stays with the rest.
+ * The bot section's parts, as the bots module writes it: its own instructions, then who it is. Cut where today's own
+ * instructions are found in it as written; if they changed since, it stays whole.
  */
 function botParts(section, bot) {
-	const voice = server().settings?.bots?.voice ?? ''
-	const parts = []
-	let rest = section.text
-	const take = (text, label, open = false) => {
-		const cut = rest.startsWith('<bot>\n') && !parts.length ? '<bot>\n'.length : 0
-		if (!text || !rest.startsWith(`${text}\n\n`, cut)) return false
-		parts.push({ ...section, label, open, text: rest.slice(0, cut + text.length) })
-		rest = rest.slice(cut + text.length + 2)
-		return true
-	}
-	if (take(voice, 'Shared instructions') && take(bot?.instructions, 'Its own instructions', true))
-		return [...parts, { ...section, label: 'Arbe, who it is', text: rest }]
+	const cut = section.text.startsWith('<bot>\n') ? '<bot>\n'.length : 0
+	const own = bot?.instructions
+	if (!own || !section.text.startsWith(`${own}\n\n`, cut)) return [{ ...section, open: true }]
 	return [
-		...parts,
 		{
 			...section,
-			label: parts.length ? 'Its own instructions and who it is' : undefined,
+			label: 'Its own instructions',
 			open: true,
-			text: rest,
+			text: section.text.slice(0, cut + own.length),
 		},
+		{ ...section, label: 'Arbe, who it is', text: section.text.slice(cut + own.length + 2) },
 	]
 }
 
 /**
  * The sections as shown: the project one cut into its parts, each with its own label, as long as they rejoin into
- * its text exactly; the bot's into shared, own and who it is; otherwise whole
+ * its text exactly; the bot's into its own instructions and who it is; otherwise whole
  */
 const shownSections = (sections, bot) =>
 	sections.flatMap((section) => {
@@ -421,18 +412,15 @@ export function Prompt(props) {
 					fallback=${html`<p class="mute">Nothing yet. It shows here after the first answer.</p>`}
 				>
 					<p class="mute">
-						From its last turn, ${() => when(told().at)}.
-						<${Show} when=${() => props.bot}>
-							Shared instructions are in
-							<a
-								href="#"
-								onClick=${(event) => {
-									event.preventDefault()
-									openBotSettings()
-								}}
-								>Settings</a
-							>.
-						<//>
+						From its last turn, ${() => when(told().at)}. Shared instructions are in
+						<a
+							href="#"
+							onClick=${(event) => {
+								event.preventDefault()
+								openSharedInstructions()
+							}}
+							>Settings</a
+						>.
 					</p>
 					<${For} each=${() => shownSections(told().sections, props.bot)}
 						>${(section) => html`

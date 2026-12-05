@@ -10,7 +10,7 @@
 - **Thread**: what people, one agent and any bots write to each other.
 - **Hands off**: a thread's switch that stops its agents from editing files or running commands. In a bot's home it holds for that bot wherever it answers.
 - **Bot**: one agent in many threads, with a home thread, which is its id, a name, which is a label it can change, the agent it joins as, and instructions. Only bots have names.
-- **Shared instructions** (voice): the instructions every bot reads before its own. Change them for the house in Settings → Bots.
+- **Shared instructions**: what every agent in the house reads, plain thread agents and bots alike; a bot reads its own on top. Change them in Settings → Shared instructions.
 - **Member**: a bot in a thread for good, added on purpose with the model picker or the thread's details. The director picks among members. A bot's list of threads holds those it's a member of.
 - **Visitor**: a bot a message asked by opening with its @name, which answers in the thread without becoming a member. Replies with no @ go back to it as to anyone asked last. An @name later in a message, a bot's answer's too, only refers to the bot and asks no one.
 - **Checkout**: a working copy of a repo. A thread works in its folder's main checkout, or with `checkouts` on, in its own: a jj workspace or git worktree named after it.

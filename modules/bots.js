@@ -10,9 +10,6 @@ import { AGENT, agentTo, writtenTo } from '../lib/util.js'
 
 export const on = true
 
-export const DEFAULT_VOICE =
-	'Talk like a person in a chat with friends: lead with the answer, maybe a reaction or a reason, and stop. Everyone here already sees the thread, tool calls and posts; say only what\'s new. React to what was said, not a summary of it; add the thing they didn\'t see, and point at the detail that gives it away. When someone\'s frustrated, skip the jokes and just help. No headings, bold or bullets unless asked for a list, and no ids or mechanics unless someone must act on them. If you can check something, check it; if you can\'t, say you\'re guessing.\nWhen you hand work to another agent, keep the brief short: the goal, the boundaries and how to tell it\'s done, not the steps. Aim high and make it measurable ("make this 10x faster", "test it against the old version and close every gap"), not "optimize this".'
-
 const Bots = defineDoc({
 	kind: 'arbe.bots',
 	version: 1,
@@ -91,8 +88,6 @@ export function server(core) {
 			return false
 		},
 	})
-
-	const voice = core.config?.bots?.voice ?? DEFAULT_VOICE
 
 	async function valid(name) {
 		if (typeof name !== 'string' || !/^[\w.-]{1,40}$/.test(name))
@@ -354,7 +349,6 @@ export function server(core) {
 			if (!bot) return undefined
 			const home = at.thread === bot.home
 			return [
-				voice,
 				bot.instructions ||
 					(home
 						? "You're new: you have no instructions yet. Find out with the person here who you are, and write it down with your bot tool."
@@ -415,7 +409,6 @@ export function server(core) {
 		botNames,
 		homesOf,
 		names,
-		settings: { voice },
 		extension: defineExtension({
 			name: 'arbe.bots',
 			tools: [bot],
