@@ -219,7 +219,7 @@ export const fetchNewest = (install) =>
  * install failed, or to nothing. An install by npm, pnpm or bun has no lockfile or no `node_modules/.pnpm` of its
  * own: its packages are its installer's to keep. bin.js runs it before anything that needs a package, so this file imports only Node's.
  */
-export function installed(root, when) {
+export function installed(root, when, notice = console.log) {
 	if (!existsSync(path.join(root, 'pnpm-lock.yaml'))) return Promise.resolve()
 	if (!existsSync(path.join(root, 'node_modules/.pnpm'))) return Promise.resolve()
 	const read = (file) => {
@@ -230,7 +230,7 @@ export function installed(root, when) {
 		}
 	}
 	if (read('pnpm-lock.yaml') === read('node_modules/.pnpm/lock.yaml')) return Promise.resolve()
-	console.log(`${when}: the lockfile changed; running pnpm install first`)
+	notice(`${when}: the lockfile changed; running pnpm install first`)
 	return new Promise((resolve) =>
 		execFile(
 			'pnpm',

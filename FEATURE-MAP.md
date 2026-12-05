@@ -89,7 +89,7 @@ runner/
   protocol.js            the runner protocol: createRunners (server), serveRunner (runner, keeps Claude Code prompt updates in place after tool redefinitions), runnerProvider, remoteEnv
 cli/
   house.js               `arbe house create|ls|remove`: the houses on this machine, each a folder under houses/; `arbe start -d` and `arbe stop`
-  cli.js                 the API from a terminal; `thread` (start), a thread working in this shell's folder on a runner on this machine, its link printed; `link`, the owner's browser link (POST /api/link), --qr as a QR code (qr); `update` (POST /api/update); `runners`
+  cli.js                 the API from a terminal; `send` JSON receipts, `show` for `read` and `wait` JSON lines, `waitThread` for the feed; `thread` (start), a thread working in this shell's folder on a runner on this machine, its link printed; `link`, the owner's browser link (POST /api/link), --qr as a QR code (qr); `update` (POST /api/update); `runners`
 lib/
   util.js                shared helpers: serveLine (a named house's Serve line takes its own https port), errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, summoned, keyOf, speaker, said,
                          written, byAgent, finished, background, collect, firstIn, complete (module model calls), stepText
@@ -198,7 +198,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   hover-card.js          HoverCard, HoverFrame, cards: one card frame that glides beside the hovered row, fine pointers only
   schedule.js            ScheduledTaskList (grouped by thread, folded past three), TaskLine, ThreadTasks, OfflineRunner, TaskForm (its timeline), openTaskForm,
                          Ring, LastRun, Controls, ScheduledTaskSet, ScheduledRun
-  clock.js               when a scheduled task runs, shared with the server: nextRun, runsAfter, lastRun, wall, instant, dayNumbers
+  clock.js               when a scheduled task runs, shared with the server: nextRun, runsAfter, lastRun, wall, instant, dayNumbers; duration for schedules and CLI wait deadlines
   jump.js                Jump (Cmd-K), openJump, go; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms; Settings and Scheduled tasks open through settings.js `openSettings` and schedule.js `openScheduled`
   theme.js               Auto/Light/Dark, chosen from Cmd-K's Choose theme: theme, chooseTheme, THEMES
   usage.js               Usage, Mix, Days, ThreadUsage

@@ -50,6 +50,21 @@ In a terminal, `arbe thread fix the login bug` starts a thread whose agent works
 
 > Note, arbe requires that you have [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) logged in to a model provider (`npm i -g @earendil-works/pi-coding-agent`, `pi`, `/login`). The apps aren't signed yet, so Windows and macOS [warn the first time](desktop/README.md#unsigned-for-now).
 
+## Send work from a script
+
+On a house with a runner called `desk`, this script sends work, prints the thread link, then waits up to ten minutes for the answer:
+
+```bash
+set -eo pipefail
+sent=$(arbe send --json --to desk 'Reply with just the word ready.')
+jq -r '.link' <<<"$sent"
+arbe wait "$(jq -r '.thread' <<<"$sent")" --for 10m --json | jq -r '.data.body'
+```
+
+`send --json` returns immediately with `thread`, `link` and `address`, including when you send to an existing `--thread`. Pass the address (`thread/message`) to `arbe read --json` to read exactly what you sent. `read --json` and `wait --json` print one message per line as `{id, data}`, with the author in `data.author` and text in `data.body`.
+
+These three commands exit 0 on success, 3 for a missing thread, message or runner, and 4 if the house is unreachable or refuses access. `wait --for` exits 124 when time runs out; the work continues. Without `--for`, it waits indefinitely. Other errors exit 1.
+
 ## More
 
 - [Running the server](docs/server.md): other machines, friends, several houses on one machine, settings, where your data lives

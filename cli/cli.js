@@ -1,5 +1,6 @@
 /** The API from a terminal */
 import { agentTo, errorLine, unreachable } from '../lib/util.js'
+import { duration } from '../client/clock.js'
 import { defaultTitle } from '../client/title.js'
 import { addressOf } from '../client/address.js'
 import { statusLine } from '../modules/thread-status/lines.js'
@@ -29,6 +30,7 @@ const usage = `arbe [--server url | --house name] <command>
                    --title t     the new thread's title (the message's start by default)
                    --steer       join the answer being written
                    --no-wait     send and return
+                   --json        return immediately with {thread, link, address} for the sent message
   thread <message> start a thread whose agent works in this shell's folder, and print its link.
                    It runs on a runner on this machine, outside a box, on that runner's default model;
                    opening @s ask those bots instead, as in the page
@@ -36,12 +38,18 @@ const usage = `arbe [--server url | --house name] <command>
                    below N are waiting, working, or done (thread-status module)
   read <thread>    a thread's newest 50 messages, or its --last N, those --after id, or --all;
                    read <thread/message>, a message's number alone or its link: that message whole
+                   --json prints one {id, data} per message (data.author and data.body)
   trail <thread>   what happened in it, step by step, or only to one --message id
   events           what happens in the house from now, one line each, until Ctrl-C: a run failing, an
                    agent answering, a thread made or archived, a question asked or answered, a runner
                    coming online or going offline; --thread N in one thread, --under N in it and every
                    thread below it, --json one object a line
   wait <thread>    wait until its agents are done, then print the answers to the latest ask, or all --after id
+                   --json as for read; --for 10m stops waiting after ten minutes, not the work
+                   (90s, 5m, 1h30m or 2d; at most 24d)
+
+  send/read/wait exit 0 on success, 3 for a missing thread, message or runner, 4 if the house cannot be
+                   reached or refuses access, 124 when --for expires; other errors exit 1
   runners          every runner holding a key: online, offline, outdated or updating, its machine,
                    runner version and models. An outdated runner updates itself once it's idle
   update           the owner: fetch the newest release, or on a global install the newest of
@@ -110,6 +118,7 @@ const {
 	last: { type: 'string' },
 	all: { type: 'boolean' },
 	after: { type: 'string' },
+	for: { type: 'string' },
 	message: { type: 'string' },
 	under: { type: 'string' },
 	json: { type: 'boolean' },
@@ -125,19 +134,32 @@ const ownerKey = process.env.ARBE_OWNER_KEY || (localServer(flags.server) ? owne
 const auth = ownerKey ? { authorization: `Bearer ${ownerKey}` } : {}
 const socketTo = () => new WebSocket(`${flags.server.replace(/^http/, 'ws')}/ws`, { headers: auth })
 
+/** @returns {never} */
+function disconnected(error) {
+	throw Object.assign(error, { exitCode: 4 })
+}
+
 async function api(method, route, body) {
 	const res = await fetch(flags.server + route, {
 		method,
 		headers: { 'content-type': 'application/json', ...auth },
 		body: body && JSON.stringify(body),
-	})
-	const json = await res.json()
-	if (res.status === 401 && !ownerKey)
-		throw new Error(
-			`${json.error}. From another machine, set ARBE_OWNER_KEY to the key in the link \`arbe link\` prints on the house's machine.`,
-		)
-	if (!res.ok) throw new Error(json.error ?? res.statusText)
-	return json
+	}).catch(disconnected)
+	if (res.ok)
+		return res.json().catch((error) => {
+			if (error instanceof SyntaxError) throw error
+			return disconnected(error)
+		})
+	const { error } = await res.json().catch(() => ({}))
+	const message = error ?? res.statusText
+	throw Object.assign(
+		new Error(
+			res.status === 401 && !ownerKey
+				? `${message}. From another machine, set ARBE_OWNER_KEY to the key in the link \`arbe link\` prints on the house's machine.`
+				: message,
+		),
+		{ exitCode: res.status === 404 ? 3 : [401, 403, 421].includes(res.status) ? 4 : 1 },
+	)
 }
 
 function agent(name) {
@@ -152,6 +174,7 @@ function agent(name) {
 }
 
 function show({ id, data: message }) {
+	if (flags.json) return console.log(JSON.stringify({ id, data: message }))
 	console.log(
 		`#${id} ${message.author}${message.to ? ` → ${message.to.join(', ')}` : ''}${message.from ? ` (from thread ${message.from})` : ''}\n${message.withdrawn ? `(taken back by ${message.author})` : message.body}\n`,
 	)
@@ -161,12 +184,13 @@ function show({ id, data: message }) {
 async function waitThread(frames, id, minSeq, onFrame = (_row, _messages) => false) {
 	let row = null
 	for (;;) {
-		const next = await frames.next()
-		if (next.done) throw new Error('Server disconnected while waiting')
+		const next = await frames.next().catch(disconnected)
+		if (next.done) disconnected(new Error('Server disconnected while waiting'))
 		const frame = JSON.parse(String(next.value[0]))
 		if (frame.view !== `thread/${id}`) continue
 		const put = frame.put ?? []
 		row = put.find((item) => item.key === 'thread')?.row ?? row
+		if (frame.reset && !row) throw Object.assign(new Error('Thread not found'), { exitCode: 3 })
 		const enough =
 			row &&
 			onFrame(
@@ -187,11 +211,11 @@ async function send() {
 	const seen = (await api('GET', `/api/threads/${id}?last=1`)).entries.at(-1)?.id ?? 0
 	const to = flags.to && (flags.to.includes('nobody') ? null : flags.to.map(agent))
 	/** Subscribe before sending so even an immediate answer can't slip between sending and waiting */
-	const socket = flags['no-wait'] ? null : socketTo()
+	const socket = flags['no-wait'] || flags.json ? null : socketTo()
 	const frames = socket && on(socket, 'message', { close: ['close'] })
 	try {
 		if (socket) {
-			await once(socket, 'open')
+			await once(socket, 'open').catch(disconnected)
 			socket.send(JSON.stringify({ sub: `thread/${id}` }))
 		}
 		const sent = await api('POST', `/api/threads/${id}/entries`, {
@@ -203,6 +227,7 @@ async function send() {
 			// A new thread that never got its message isn't worth keeping
 			if (fresh) await api('POST', `/api/threads/${id}/archive`, { archived: true }).catch(() => {})
 			if (error.message.startsWith('No runner named ')) {
+				error.exitCode = 3
 				const names = (await api('GET', '/api/runners')).map((runner) => runner.name)
 				error.message += names.length
 					? `. Runners: ${names.join(', ')}`
@@ -210,12 +235,20 @@ async function send() {
 			}
 			throw error
 		})
-		if (fresh) console.log(`thread ${id}`)
+		if (flags.json)
+			console.log(
+				JSON.stringify({
+					thread: id,
+					link: `${flags.server.replace(/\/$/, '')}/?thread=${id}`,
+					address: `${id}/${sent.entry}`,
+				}),
+			)
+		else if (fresh) console.log(`thread ${id}`)
 		// The director's pick comes after the message; waiting shows whomever it asks, or ends once it asks no one
 		const asked = sent.to?.length || sent.direct
 		if (!asked && !flags.to)
 			console.error('Asked nobody: name a model@runner, a runner or a bot with --to')
-		if (flags['no-wait'] || !asked) return
+		if (!socket || !asked) return
 		let last = sent.entry ?? seen
 		let waiting = ''
 		/** The director's route for this message, once it's on it; asking nobody, there's nothing to wait for */
@@ -324,7 +357,7 @@ const commands = {
 				title,
 				entry,
 			} = await api('GET', `/api/messages/${message}${id ? `?thread=${id}` : ''}`)
-			console.log(`thread ${at} ${title}`)
+			if (!flags.json) console.log(`thread ${at} ${title}`)
 			show(entry)
 		}
 		if (address && (address.thread || !/^#?\d+$/.test(rest[0]))) return message()
@@ -337,7 +370,7 @@ const commands = {
 			'GET',
 			`/api/threads/${Number(address?.message ?? rest[0])}?${query.join('&')}`,
 		).catch((error) => {
-			if (address && error.message === 'Thread not found') return null
+			if (address && error.exitCode === 3) return null
 			throw error
 		})
 		if (!read) return message()
@@ -382,16 +415,27 @@ const commands = {
 	},
 	async wait() {
 		const id = Number(rest[0])
+		if (!Number.isSafeInteger(id) || id < 1) throw new Error('wait needs a thread number')
+		let deadline
+		if (flags.for !== undefined) {
+			const ms = duration(flags.for, '--for')
+			if (ms > 24 * 86_400_000) throw new Error('--for takes at most 24d')
+			deadline = setTimeout(() => {
+				console.error(`Thread ${id} did not finish within ${flags.for}`)
+				process.exit(124)
+			}, ms).unref()
+		}
 		const socket = socketTo()
 		const frames = on(socket, 'message', { close: ['close'] })
 		try {
-			await once(socket, 'open')
+			await once(socket, 'open').catch(disconnected)
 			socket.send(JSON.stringify({ sub: `thread/${id}` }))
 			await waitThread(frames, id, 0)
 			// What came after the newest message that asked someone
 			const after = flags.after ? Number(flags.after) : await lastAsk(id)
 			;(await api('GET', `/api/threads/${id}?after=${after}`)).entries.forEach(show)
 		} finally {
+			clearTimeout(deadline)
 			await frames.return()
 			socket.close()
 		}
@@ -577,11 +621,15 @@ if (!Object.hasOwn(commands, command)) {
 	)
 	process.exit(1)
 }
+if (flags.for !== undefined && command !== 'wait') {
+	console.error('--for is only for wait')
+	process.exit(1)
+}
 await commands[command]().catch((error) => {
 	console.error(
 		error.message === 'fetch failed'
 			? `Cannot reach the arbe server. Check --server and that arbe is running.`
 			: errorLine(error),
 	)
-	process.exit(1)
+	process.exit(['send', 'read', 'wait'].includes(command) ? (error.exitCode ?? 1) : 1)
 })

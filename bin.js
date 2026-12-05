@@ -36,6 +36,8 @@ arbe link              the link that opens the house on your other devices, or t
 arbe runner …          connect this machine to a house (runner --help)
 arbe house …           more houses on this machine, each its own: create, ls, remove (house --help)
 arbe <command> …       talk to the house: send, threads, read, invite, update and the rest (send --help)
+arbe send --json …     return the thread, link and message address; read --json or wait --json --for 10m
+                       prints one message per line (flags and exit codes: wait --help)
 arbe --version         show the version and where this copy came from
 
 Any of these takes --house <name>, or ARBE_HOUSE, for that house rather than the machine's first.
@@ -67,7 +69,11 @@ House: ${process.env.ARBE_SERVER ? `${process.env.ARBE_SERVER} (ARBE_SERVER)` : 
 	// Every start, the house's own after a crash or a restart included, and every command: a checkout brought up to a
 	// commit with a new package would otherwise stop on importing it
 	const { installed } = await import('./server/install.js')
-	const failed = await installed(import.meta.dirname, 'start')
+	const failed = await installed(
+		import.meta.dirname,
+		'start',
+		args.includes('--json') ? console.error : console.log,
+	)
 	if (failed) throw new Error(`arbe didn't start, since ${failed}`)
 	if (args[0] === 'house' || args[0] === 'stop') await import('./cli/house.js')
 	else if (args[0] === 'start') {
@@ -102,10 +108,9 @@ House: ${process.env.ARBE_SERVER ? `${process.env.ARBE_SERVER} (ARBE_SERVER)` : 
 			strict: false,
 			allowPositionals: true,
 			options: Object.fromEntries(
-				['server', 'thread', 'to', 'thinking', 'dir', 'title', 'last', 'after'].map((name) => [
-					name,
-					{ type: 'string' },
-				]),
+				['server', 'thread', 'to', 'thinking', 'dir', 'title', 'last', 'after', 'for'].map(
+					(name) => [name, { type: 'string' }],
+				),
 			),
 		})
 		if (command) return void (await import('./cli/cli.js'))

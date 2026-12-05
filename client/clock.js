@@ -125,3 +125,14 @@ export const span = (ms) => {
 		if (ms >= size) [text, ms] = [`${text}${Math.floor(ms / size)}${unit}`, ms % size]
 	return text
 }
+
+/** `90s`, `5m`, `1h30m`, `2d` → milliseconds */
+export function duration(text, name) {
+	if (!/^(?:\d+\s*[smhd]\s*)+$/.test(String(text).trim()))
+		throw new Error(`${name} is a duration like 90s, 5m, 1h30m or 2d`)
+	let ms = 0
+	for (const [, count, unit] of String(text).matchAll(/(\d+)\s*([smhd])/g))
+		ms += Number(count) * UNITS.find(([, suffix]) => suffix === unit)[0]
+	if (!ms) throw new Error(`${name} must be longer than nothing`)
+	return ms
+}

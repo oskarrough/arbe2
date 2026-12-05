@@ -60,13 +60,21 @@ import {
 	writtenTo,
 } from '../lib/util.js'
 import { defaultTitle } from '../client/title.js'
-import { clockTime, dayNumbers, DAYS, instant, lastRun, nextRun, span } from '../client/clock.js'
+import {
+	clockTime,
+	dayNumbers,
+	DAYS,
+	duration,
+	instant,
+	lastRun,
+	nextRun,
+	span,
+} from '../client/clock.js'
 import { EVENTS, Hooked, issue } from './hooks.js'
 import { ScriptRun, MOST, outcomeOf } from './script.js'
 
 export const on = true
 
-const UNITS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }
 /** The shortest repeat, so a routine can't fill a thread */
 const EVERY = 60_000
 /** The server's own time zone, which an agent's clock times are in */
@@ -74,19 +82,6 @@ const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 const json = (value) => JSON.parse(JSON.stringify(value))
 const firstLine = (text) => String(text).split(/\r?\n/)[0].slice(0, 200)
-
-/** `90s`, `5m`, `1h30m`, `2d` → milliseconds */
-function duration(text, name) {
-	const parts = String(text)
-		.replace(/\s+/g, '')
-		.match(/^(?:\d+[smhd])+$/)
-	if (!parts) throw new Error(`${name} is a duration like 90s, 5m, 1h30m or 2d`)
-	let ms = 0
-	for (const [, count, unit] of String(text).matchAll(/(\d+)\s*([smhd])/g))
-		ms += Number(count) * UNITS[unit]
-	if (!ms) throw new Error(`${name} must be longer than nothing`)
-	return ms
-}
 
 /**
  * When a task runs: `{at}` once, `{at, every}` every so often from its first run, `{times, days?, timeZone}` at clock
