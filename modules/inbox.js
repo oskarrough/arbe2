@@ -34,6 +34,8 @@ export function server(core) {
 			'No ids, paths, commit hashes, or anything that points back ("the above").\n' +
 			'Put `![](path)` in the body to attach a picture from your runner, as in an answer.\n' +
 			'Use links the person can open from their device, not localhost or a runner-only address.\n\n' +
+			"If another thread already has this question open, a worker's say, don't ask again; point to that one.\n" +
+			'If their answer is a question, answer it, and if the decision still waits, ask again with that answer in the body.\n' +
 			'If the answer reached you another way, say in another thread, take the question back with `withdraw`.',
 		parameters: obj({
 			body: opt(
@@ -87,7 +89,10 @@ export function server(core) {
 					},
 					{ member: true },
 				)
-				await core.trailed(tx, thread, entry.entry, 'asked', { by: author, held })
+				await core.trailed(tx, thread, entry.entry, 'asked', {
+					by: author,
+					held,
+				})
 				return {
 					output: [
 						{
@@ -104,7 +109,12 @@ export function server(core) {
 	async function questionItem(thread, row, question) {
 		const key = await core.writerKey(row, question.data)
 		const asker = (key && row.agents[key]?.conversation) ?? null
-		return { thread, kind: 'question', question: addressed(thread, question), asker }
+		return {
+			thread,
+			kind: 'question',
+			question: addressed(thread, question),
+			asker,
+		}
 	}
 
 	/**
@@ -131,7 +141,12 @@ export function server(core) {
 			await core.send(
 				tx,
 				thread,
-				{ author, body: why.trim(), withdraws: found.id, conversation: api.conversationId },
+				{
+					author,
+					body: why.trim(),
+					withdraws: found.id,
+					conversation: api.conversationId,
+				},
 				{ member: true },
 			)
 			await core.trailed(tx, thread, found.id, 'question-withdrawn', {

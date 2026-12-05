@@ -19,7 +19,11 @@ const { check, done, evidence, post, thread } = await import(
 /** The runner isn't named like the person, so `to: "oskar"` can't land on it by accident */
 const agent = `${process.argv[2] || 'gpt-6-luna:low'}@box`
 const bot = async (name, instructions = '') => {
-	const result = await api('POST', '/api/bots', { name, to: agent, instructions })
+	const result = await api('POST', '/api/bots', {
+		name,
+		to: agent,
+		instructions,
+	})
 	if (result.status !== 201) throw new Error(JSON.stringify(result))
 	return result.json.home
 }
@@ -27,7 +31,9 @@ const bot = async (name, instructions = '') => {
 const notes = process.env.PROBE === 'notes' ? ',+notes,-auto-title' : ''
 const threadStatus =
 	process.env.PROBE === 'workers' && process.env.THREAD_STATUS ? ',+thread-status' : ''
-await server({ MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}` })
+await server({
+	MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}`,
+})
 await runner('box', { args: ['--read-only'], env: { HOME: os.homedir() } })
 console.log(`model: ${agent} checkout: ${checkout} probe: ${process.env.PROBE}`)
 
@@ -190,6 +196,92 @@ const probes = {
 			JSON.stringify(picture),
 		)
 	},
+	/** A worker's open question isn't asked again by the thread it reports to */
+	async duplicate() {
+		const fixture = await scriptedRunner('fixture', ({ messages }) =>
+			messages.at(-1).role === 'toolResult'
+				? say(
+						'The parser fix is merged and pushed. I left a Do in the Inbox to update the house; the fix runs once that’s done.',
+					)
+				: call('ask_person', {
+						body: 'Do: update the house\n\nThe parser fix is merged. It runs once you press Update in Settings.',
+					}),
+		)
+		const home = await bot('Kira')
+		await post(
+			home,
+			'Have a worker on echo/echo@fixture land the parser fix, then make sure the house runs it.',
+			'Kira',
+		)
+		const replied = await until(
+			async () => {
+				const { entries } = (await api('GET', `/api/threads/${home}?all`)).json
+				const report = entries.findIndex((entry) => entry.data.from)
+				return (
+					report >= 0 && entries.slice(report + 1).some((entry) => entry.data.author === 'Kira')
+				)
+			},
+			240000,
+			1000,
+		)
+		check(Boolean(replied), 'the worker reported and Kira went on')
+		const rows = await settled(home, 1, { any: true })
+		const [result] = await evidence([home])
+		check(
+			rows.some((row) => row.parent === home),
+			'a worker thread exists',
+		)
+		const { json } = await api('GET', '/api/inbox')
+		const updates = json.filter(
+			(item) => item.kind === 'question' && /update/i.test(item.question.data.body),
+		)
+		check(
+			updates.length === 1 && !names(result.calls, 'Kira').includes('ask_person'),
+			'one Update question in the Inbox',
+			JSON.stringify(updates.map((item) => item.question.data.body)),
+		)
+		fixture.close()
+	},
+	/** A question back to a question is answered, and the decision asked again with the answer in it */
+	async clarify() {
+		const home = await bot(
+			'Kira',
+			'You recommend moving every bot to the new runner box2. Their names, tools and instructions stay the same; only their commands run on box2, which is twice as fast.',
+		)
+		await post(
+			home,
+			'Leave me an Approve in my inbox for moving the bots to the new runner.',
+			'Kira',
+		)
+		await settled(home, 1, { any: true })
+		const open = async () =>
+			(await api('GET', '/api/inbox')).json
+				.filter((item) => item.thread === home && item.kind === 'question')
+				.map((item) => item.question)
+		const [first] = await open()
+		check(Boolean(first), 'it asked')
+		if (!first) return
+		const { entries } = (await api('GET', `/api/threads/${home}?all`)).json
+		const before = entries.filter((entry) => entry.speaker !== entries[0].speaker).length
+		const reply = await api('POST', `/api/threads/${home}/entries`, {
+			body: 'What changes for my bots?',
+			to: 'Kira',
+			re: [first.id],
+		})
+		if (reply.status !== 201) throw new Error(JSON.stringify(reply))
+		await settled(home, before + 1, { any: true })
+		await evidence([home])
+		const questions = await open()
+		const body = questions[0]?.data.body ?? ''
+		check(
+			questions.length === 1 &&
+				questions[0].id !== first.id &&
+				/^\W*Approve/i.test(body) &&
+				/same|stay|unchanged|faster|twice/i.test(body),
+			'one open Approve that says what changes',
+			JSON.stringify(questions.map((question) => question.data.body)),
+		)
+	},
 	/** A pad mention tells the agent the thread's outcome, even after the person read it. */
 	async notes() {
 		const delivery = await thread('Delivery')
@@ -197,7 +289,10 @@ const probes = {
 		await settled(delivery)
 		await api('POST', `/api/threads/${delivery}/read`, {})
 		const id = await thread('Dispatch')
-		await api('POST', `/api/threads/${id}/notes`, { text: '@"Delivery"', base: '' })
+		await api('POST', `/api/threads/${id}/notes`, {
+			text: '@"Delivery"',
+			base: '',
+		})
 		await post(
 			id,
 			'What is the current state of the thread my notes mention? Use only what is in your prompt, no tools. Reply with the state, or unknown.',
