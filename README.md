@@ -41,11 +41,13 @@ Then `arbe start` starts the server, and `arbe link`, `arbe invite` and the rest
 
 Update, in the foot of the thread list, or `arbe update` fetches the newest with the same package manager and restarts into it. It looks for a newer commit every minute; `GET /api/server` has what it found as `install.newest`, and when it last looked, and why that failed if it did, as `install.checked`, so Settings' House can say it's up to date, or that it couldn't tell. To just try it once, `npx --allow-git=all 'github:oskarrough/arbe2#semver:*' start`. Plain `arbe` prints its help.
 
-For a house run from a checkout, `GET /api/server` gives both `startedCommit`, the commit it started on, and `commit`, the one on disk now.
+## Backups 
 
 `arbe backup ~/arbe-backup`, on the house's machine, copies your threads and settings into that new folder while arbe runs, readable only by you. It leaves out `owner.key`, runner keys and `.env`, but holds every message. To restore, stop arbe and keep it stopped, set the current store aside, delete any `arbe.sqlite-wal`, `-shm` or `-journal` beside it, copy `arbe.sqlite` over `~/.local/share/arbe/arbe.sqlite` and `arbe.json` over `~/.config/arbe/arbe.json`, and start it. Invites, runner keys and hooks are back as they were when you took it.
 
-Your house keeps one copy of each identical picture in its history. On the first start after this update, arbe backs up the old store beside it, then converts and shrinks it before opening the house. Keep that backup if you might go back to an older version: it can't read the converted store, and restoring the backup leaves out anything written since.
+Your house keeps one copy of each identical picture in its history. 
+
+## CLI tip
 
 In a terminal, `arbe thread fix the login bug` starts a thread whose agent works in that folder, on a runner on the same machine, and prints its link. `arbe send "hello" --thread 3` sends a message to thread 3 and prints the answers. Over HTTP, send it with `POST /api/threads/3/entries {"body": "hello"}`.
 
