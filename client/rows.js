@@ -387,14 +387,24 @@ const names = {
 	name: 'names',
 	label: 'Names said once',
 	about:
-		'A name shows only where the speaker changes, and moves up onto the turn line right above that speaker’s message.',
+		'A name shows only where the speaker changes or after a day break, and moves up onto the turn line right above. With only one voice besides yours, no names at all.',
 	on: true,
 	run(rows) {
+		// With one voice besides yours, every unnamed row is theirs, so no name is needed at all
+		const voices = new Set()
+		for (const row of rows) {
+			if (row.voice === 'said' && row.speaker) voices.add(row.speaker)
+			if ((row.turn || row.live) && row.agent?.name) voices.add(row.agent.name)
+		}
+		const alone = voices.size <= 1
 		let lastSpeaker
 		for (const [index, row] of rows.entries()) {
 			if (row.entry) {
-				row.name = row.entry.showName ? row.speaker : undefined
-				if (row.break && row.voice === 'said' && row.speaker) row.name = row.speaker
+				const speaking = row.voice === 'said' && row.speaker
+				row.name =
+					speaking && (row.to || (!alone && (row.speaker !== lastSpeaker || row.break)))
+						? row.speaker
+						: undefined
 				const prev = rows[index - 1]
 				if (
 					(prev?.turn || prev?.live || prev?.activity) &&
@@ -412,7 +422,7 @@ const names = {
 			} else if (row.turn || row.live || row.activity) {
 				const next = rows[index + 1]
 				if (!(next?.entry && next.speaker === row.agent?.name)) {
-					if (row.agent?.name && row.agent.name !== lastSpeaker) row.name = row.agent.name
+					if (!alone && row.agent?.name && row.agent.name !== lastSpeaker) row.name = row.agent.name
 					else delete row.name
 					if (row.agent?.name) lastSpeaker = row.agent.name
 				} else delete row.name
