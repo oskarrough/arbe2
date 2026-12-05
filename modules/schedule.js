@@ -392,18 +392,36 @@ export const SCHEDULED_TASK = 'arbe.scheduled-task'
 export function server(core) {
 	const hooks = core.modulesOn.includes('hooks')
 	const scripting = core.modulesOn.includes('script')
-	/** Scheduled tasks in one thread or all, in any of these Pi task statuses; those being cancelled are left out */
-	// One status after another, in the order given: a task moving between two statuses mid-scan is caught as before
+	/**
+	 * Scheduled tasks in one thread or all, in any of these Pi task statuses; those being cancelled are left out. Two or
+	 * more statuses are read in one commit, so a task changing status meanwhile, as one does each time it fires, is
+	 * caught in one of them rather than missed between two scans
+	 */
 	const live = async (threadId, ...statuses) => {
-		const found = []
-		for (const status of statuses)
-			found.push(
-				...(await core.tasks({
-					...(threadId === undefined ? {} : { conversationId: threadId }),
-					kind: ScheduledTask.definition.name,
-					status,
-				})),
+		const scan = (scanTasks, status) =>
+			collect((cursor) =>
+				scanTasks(
+					{
+						...(threadId === undefined ? {} : { conversationId: threadId }),
+						kind: ScheduledTask.definition.name,
+						status,
+					},
+					cursor,
+				),
 			)
+		const found =
+			statuses.length === 1
+				? await core.tasks({
+						...(threadId === undefined ? {} : { conversationId: threadId }),
+						kind: ScheduledTask.definition.name,
+						status: statuses[0],
+					})
+				: await core.commit(async (tx) => {
+						const all = []
+						for (const status of statuses)
+							all.push(...(await scan((query, cursor) => tx.scanTasks(query, 200, cursor), status)))
+						return all
+					})
 		return found.filter((record) => !record.abortRequested)
 	}
 
@@ -1533,7 +1551,7 @@ export function server(core) {
 		ended: (threadId) => happened((trigger) => trigger.idle === threadId && already(trigger)),
 		/** Someone was put out of the house: the tasks that run as them end */
 		uninvited: async (name) => {
-			const theirs = (await live(undefined, 'sleeping', 'waiting', 'pending')).filter(
+			const theirs = (await live(undefined, 'sleeping', 'waiting', 'pending', 'running')).filter(
 				(record) => record.input.conversation === undefined && record.input.by === name,
 			)
 			for (const { id } of theirs)
