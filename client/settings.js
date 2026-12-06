@@ -1,8 +1,6 @@
-/** The server's settings, as sections: Sharing, the shared instructions, memory's and the director's
- * options, every module on or off, and House. Saving restarts the server. */
 import { copyText } from './copy-text.js'
 import html from '@solidjs/html'
-import { createSignal, createStore, For, onSettled, Show, snapshot } from 'solid-js'
+import { createMemo, createSignal, createStore, For, onSettled, Show } from 'solid-js'
 import { me, openUsage, restart, restarting, runners, server, setChat } from './server.js'
 import { forgetLink, houseAddress, invited, loadInvites, Sharing } from './people.js'
 import { ModelPicker } from './model-picker.js'
@@ -19,35 +17,22 @@ import { Runners } from './runner.js'
 import { house, houseControls, joinHouse } from './desktop.js'
 
 let openPage
-/** Opens Settings on its list, from Jump */
-export const openSettings = () => openPage?.('')
-/** Opens Settings on What changed, from Jump */
-export const openVersion = () => openPage?.('changes')
-/** Opens Settings on Runners, from the list's foot and Jump */
-export const openRunners = () => openPage?.('runners')
-/** Opens Settings on Shared instructions, from an agent's prompt */
-export const openSharedInstructions = () => openPage?.('shared-instructions')
-/** Opens Settings on Send feedback, from Jump */
-export const openFeedback = () => openPage?.('feedback')
+export const openSettings = (page = '') => openPage?.(page)
 
 /** Where the environment holds a setting, said once beside what it holds */
 const lockNote = (variable) => `Locked by ${variable} in the server’s environment.`
 
 export function Settings() {
 	let panel
-	// The open section or page, '' for the list
 	const [open, setOpen] = createSignal('')
 	openPage = (page) => {
 		setOpen(page)
 		if (!panel.matches(':popover-open')) panel.showPopover()
 	}
-	// One module open at a time: its whole description
 	const [expanded, setExpanded] = createSignal('')
 	const expand = (module) => setExpanded((name) => (name === module.name ? '' : module.name))
-	const all = () => [
-		...server().modules.map((name) => ({ name, on: true })),
-		...(server().off ?? []).map((name) => ({ name, on: false })),
-	]
+	const listedModules = () =>
+		[...server().modules, ...(server().off ?? [])].map((name) => ({ name }))
 	const owns = () => me() === server().settings?.owner
 	const commandPath = () => house()?.commandPath
 	const commandPathHint = () => {
@@ -56,23 +41,21 @@ export function Settings() {
 	}
 	const overridden = (name) => server().settings?.overrides.includes(name)
 	const editable = () => owns() && !restarting() && save.state() !== 'busy'
-	const on = (module) => draft.modules[module.name] ?? module.on
-	const moduleOn = (name) => on(all().find((module) => module.name === name) ?? { name, on: false })
-	const toggle = (module) =>
+	const moduleRunning = (name) => server().modules.includes(name)
+	const moduleOn = (name) => draft.modules[name] ?? moduleRunning(name)
+	const toggleModule = (name) =>
 		setDraft((store) => {
-			if (on(module) === module.on) store.modules[module.name] = !module.on
-			else delete store.modules[module.name]
+			const running = moduleRunning(name)
+			if (moduleOn(name) === running) store.modules[name] = !running
+			else delete store.modules[name]
 		})
-	/** A module's own switch, in its row in Modules and atop its section */
-	const moduleSwitch = (name) => {
-		const module = () => all().find((each) => each.name === name) ?? { name, on: false }
-		return html`<${Switch}
-			on=${() => on(module())}
-			title=${() => `${name}: ${on(module()) ? 'on' : 'off'}`}
+	const moduleSwitch = (name) =>
+		html`<${Switch}
+			on=${() => moduleOn(name)}
+			title=${() => `${name}: ${moduleOn(name) ? 'on' : 'off'}`}
 			disabled=${() => !editable() || overridden('MODULES')}
-			onToggle=${(_on) => toggle(module())}
+			onToggle=${(_on) => toggleModule(name)}
 		/>`
-	}
 	/** A section's first row, its module on or off; the rest of its rows show only while it's on */
 	const moduleRow = (name, label, about) =>
 		html`<li data-find=${name}>
@@ -147,17 +130,9 @@ export function Settings() {
 			store[picking()].model = to.model ? formatAgent(to) : ''
 		})
 	const chosen = () => agentTo(setting(picking(), 'model'))
-	const save = busy(() =>
-		restart({
-			modules: snapshot(draft.modules),
-			...Object.fromEntries(
-				SECTIONS.map((section) => [section, changesIn(section)]).filter(
-					([, changed]) => Object.keys(changed).length,
-				),
-			),
-			...(sharedChanged() && { sharedInstructions: draft.sharedInstructions }),
-		}),
-	)
+	const pending = createMemo(pendingSettings)
+	const changes = () => pending().count
+	const save = busy(() => restart(pending().settings))
 	const picker = () =>
 		html`<div class="model-for">
 				<${Show}
@@ -347,7 +322,7 @@ export function Settings() {
 							rows="8"
 							aria-label="Shared instructions"
 							disabled=${() => !editable()}
-							value=${() => draft.sharedInstructions ?? server().settings?.sharedInstructions ?? ''}
+							value=${() => draft.sharedInstructions ?? sharedInstructions() ?? ''}
 							onInput=${(event) =>
 								setDraft((store) => void (store.sharedInstructions = event.currentTarget.value))}
 						></textarea>
@@ -466,7 +441,7 @@ export function Settings() {
 			id: 'modules',
 			label: 'Modules',
 			find: () =>
-				all().map((module) => ({
+				listedModules().map((module) => ({
 					id: `module-${module.name}`,
 					label: module.name,
 					text: server().about?.[module.name],
@@ -476,7 +451,7 @@ export function Settings() {
 					<p class="mute">${lockNote('MODULES')}</p>
 				<//>
 				<ul class="rows">
-					<${For} each=${all}
+					<${For} each=${listedModules}
 						>${(module) => {
 							// Parsing every module's README at once is the list's whole first-render cost; a tick
 							// later costs nothing the user notices and keeps the list itself light to mount.
@@ -567,11 +542,7 @@ export function Settings() {
 		},
 	]
 	const shownSections = () =>
-		sections.filter(
-			(section) =>
-				(!section.owner || owns()) &&
-				(!section.module || server().modules.includes(section.module)),
-		)
+		sections.filter((section) => !section.module || moduleRunning(section.module))
 	return html`
 		<${Popover}
 			class="settings"
@@ -592,7 +563,7 @@ export function Settings() {
 		>
 			<${Sections}
 				title="Settings"
-				sections=${() => shownSections()}
+				sections=${shownSections}
 				start="house"
 				open=${open}
 				onOpen=${setOpen}
@@ -646,12 +617,11 @@ const [draft, setDraft] = createStore({
 	director: {},
 	sharedInstructions: undefined,
 })
-const SECTIONS = ['usage', 'memory', 'director']
-/** Drops every change not saved yet */
+const EDITABLE_SECTIONS = ['usage', 'memory', 'director']
 const discard = () =>
 	setDraft((store) => {
 		store.modules = {}
-		for (const section of SECTIONS) store[section] = {}
+		for (const section of EDITABLE_SECTIONS) store[section] = {}
 		store.sharedInstructions = undefined
 	})
 /** What the server runs for a field it may leave unset */
@@ -664,20 +634,27 @@ const running = (section, field) =>
 	server().settings?.[section]?.[field] ?? DEFAULTS[section][field]
 /** A field as it will be saved: the draft's, else the server's */
 const setting = (section, field) => draft[section][field] ?? running(section, field)
-/** A section's fields that differ from what the server runs */
-const changesIn = (section) =>
-	Object.fromEntries(
-		Object.entries(draft[section]).filter(([field, value]) => value !== running(section, field)),
-	)
-/** Whether the shared instructions differ from what the server runs */
-const sharedChanged = () =>
-	draft.sharedInstructions !== undefined &&
-	draft.sharedInstructions !== server().settings?.sharedInstructions
-/** How many switches and fields differ from what the server runs */
-const changes = () =>
-	Object.keys(draft.modules).length +
-	SECTIONS.reduce((count, section) => count + Object.keys(changesIn(section)).length, 0) +
-	(sharedChanged() ? 1 : 0)
+const sharedInstructions = () => server().settings?.sharedInstructions
+
+const pendingSettings = () => {
+	const modules = Object.entries(draft.modules)
+	const settings = { modules: Object.fromEntries(modules) }
+	let count = modules.length
+	for (const section of EDITABLE_SECTIONS) {
+		const fields = Object.entries(draft[section]).filter(
+			([field, value]) => value !== running(section, field),
+		)
+		if (!fields.length) continue
+		settings[section] = Object.fromEntries(fields)
+		count += fields.length
+	}
+	const shared = draft.sharedInstructions
+	if (shared !== undefined && shared !== sharedInstructions()) {
+		settings.sharedInstructions = shared
+		count++
+	}
+	return { settings, count }
+}
 
 /** The list's foot's Runners, with how many are online, opening Settings on them */
 export function RunnersButton() {
@@ -687,7 +664,7 @@ export function RunnersButton() {
 		type="button"
 		aria-label=${() => `Runners, ${online()} online`}
 		title=${() => `${online()} runner${online() === 1 ? '' : 's'} online`}
-		onClick=${(_event) => openRunners()}
+		onClick=${(_event) => openSettings('runners')}
 	>
 		<span>Runners</span>
 		<small aria-hidden="true">${() => online()}</small>

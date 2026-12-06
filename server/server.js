@@ -2454,7 +2454,7 @@ async function offerHomesTheirTool() {
 	})
 }
 
-/** The shared instructions a house reads until its owner writes its own */
+const SHARED_INSTRUCTIONS_SECTION = 'shared-instructions'
 const DEFAULT_SHARED_INSTRUCTIONS =
 	"Talk like a person in a chat with friends: lead with the answer, maybe a reaction or a reason, and stop. Everyone here already sees the thread, tool calls and posts; say only what's new. React to what was said, not a summary of it; add the thing they didn't see, and point at the detail that gives it away. When someone's frustrated, skip the jokes and just help. No headings, bold or bullets unless asked for a list, and no ids or mechanics unless someone must act on them. If you can check something, check it; if you can't, say you're guessing.\nWhen you hand work to another thread, give it the goal, what's already settled and done, the boundaries and how to tell it's done, not the steps. Aim high and make it measurable (\"make this 10x faster\", \"test it against the old version and close every gap\"), not \"optimize this\"."
 
@@ -4369,38 +4369,38 @@ const core = {
 const defaults = await builtIn()
 /** arbe.json, as it started; the page changes it, and a restart takes it up */
 const settings = await readConfig()
+const writeConfig = (config) =>
+	writeFileSync(settings.file, `${JSON.stringify(config, null, '\t')}\n`)
 // Invites are the only way in, so the switch for them and the tailnet logins that read as the owner go, once, with
 // the file as it was kept beside it
 if ('invites' in settings.config || 'ownerLogins' in settings.config) {
 	copyFileSync(settings.file, `${settings.file}.before-invites-only`)
 	delete settings.config.invites
 	delete settings.config.ownerLogins
-	writeFileSync(settings.file, `${JSON.stringify(settings.config, null, '\t')}\n`)
+	writeConfig(settings.config)
 }
 // The check module is the script module now: a list that names it names script, once, with the file as it was beside it
 const renamedModule = (name) => name.replace(/^([+-]?)check$/, '$1script')
 if (settings.config.modules?.some?.((name) => renamedModule(name) !== name)) {
 	copyFileSync(settings.file, `${settings.file}.before-scripts`)
 	settings.config.modules = settings.config.modules.map(renamedModule)
-	writeFileSync(settings.file, `${JSON.stringify(settings.config, null, '\t')}\n`)
+	writeConfig(settings.config)
 }
-// The bots' shared voice is every agent's shared instructions now: a house's own text moves over as it was, once,
-// with the file as it was beside it
+// Move the old bots.voice setting verbatim; an empty string disables shared instructions.
 if (settings.config.bots && 'voice' in settings.config.bots) {
 	copyFileSync(settings.file, `${settings.file}.before-shared-instructions`)
-	const { voice, ...bots } = settings.config.bots
-	settings.config.sharedInstructions = voice
+	const { voice: sharedInstructions, ...bots } = settings.config.bots
+	settings.config.sharedInstructions = sharedInstructions
 	if (Object.keys(bots).length) settings.config.bots = bots
 	else delete settings.config.bots
-	writeFileSync(settings.file, `${JSON.stringify(settings.config, null, '\t')}\n`)
+	writeConfig(settings.config)
 }
 core.config = settings.config
-/** What every agent reads, a bot before its own instructions: arbe.json's `sharedInstructions`, empty for none */
 const sharedInstructions = settings.config.sharedInstructions ?? DEFAULT_SHARED_INSTRUCTIONS
 registry.install(
 	defineExtension({
-		name: 'arbe.shared-instructions',
-		sections: [section('shared-instructions', () => sharedInstructions, { tag: false })],
+		name: `arbe.${SHARED_INSTRUCTIONS_SECTION}`,
+		sections: [section(SHARED_INSTRUCTIONS_SECTION, () => sharedInstructions, { tag: false })],
 	}),
 )
 /** The owner's name, as their messages are signed: `owner` in arbe.json, else their login on this machine. Set it to
@@ -4582,7 +4582,7 @@ async function promptOf(id) {
 	const from = new Map([
 		['instructions', 'arbe'],
 		['codemode', 'arbe'],
-		['shared-instructions', 'arbe'],
+		[SHARED_INSTRUCTIONS_SECTION, 'arbe'],
 		...modules.flatMap((module) =>
 			(module.extension?.sections ?? []).map((section) => [section.key, module.name]),
 		),
@@ -4638,7 +4638,6 @@ async function serverInfo(viewer) {
 		work: await harness.inspect(context),
 		settings: {
 			owner,
-			/** The text in effect, default included */
 			sharedInstructions,
 			memory: {
 				model: settings.config.memory?.model ?? '',
@@ -4663,7 +4662,6 @@ const routes = /** @type {[string, Function][]} */ ([
 	...Object.entries({
 		'GET /api/server': (req) => serverInfo(user(req)),
 		'POST /api/settings': async (req) => {
-			// Settings name the owner and their logins, so only the owner changes them
 			ownerOnly(req, 'Only the owner changes settings')
 			const body = await input(req)
 			return saveSettings(body)
@@ -5996,7 +5994,7 @@ async function saveShare(given) {
 	for (const config of [onDisk, settings.config])
 		if (share) config.share = share
 		else delete config.share
-	writeFileSync(settings.file, `${JSON.stringify(onDisk, null, '\t')}\n`)
+	writeConfig(onDisk)
 	return share
 }
 /** This machine's page in Tailscale's admin console, where its Share button is; the machines list without Tailscale.
@@ -6222,10 +6220,9 @@ async function upgrade(req, raw, head, serve = false) {
 // ── Settings and lifecycle ─────────────────────────────────────────────
 
 /**
- * Writes arbe.json and restarts to take it up: in place where the runtime can (same terminal, same process),
- * else it stops and says so. `modules` maps a name to on or off; memory's `model` empty means each thread's agent, and
- * the director's a small model on each thread's runner; the director's `jev` is kept only as false. `sharedInstructions` empty means none; equal to
- * DEFAULT_SHARED_INSTRUCTIONS it's left out of arbe.json, since that's what every agent reads without it.
+ * Merge onto the current arbe.json, not the startup copy. Leave out defaults: memory uses each thread's agent,
+ * and the director picks a small model on its runner unless Jev is on. Empty shared instructions are an
+ * override, since missing instructions use the built-in text.
  */
 async function saveSettings({
 	modules: wanted = {},
@@ -6241,8 +6238,6 @@ async function saveSettings({
 	]
 	for (const name of Object.keys(wanted))
 		if (!known.includes(name)) throw new Error(`No module named ${name}`)
-	// Merge onto what's on disk now, not what this process loaded at startup, so an entry
-	// this request didn't touch (like a module renamed since) survives untouched.
 	const { config: onDisk } = await readConfig()
 	const next = { ...onDisk }
 	if (Object.keys(wanted).length) {
@@ -6285,8 +6280,10 @@ async function saveSettings({
 		put('memory', 'compactAt', tokens, tokens === 100000)
 	}
 	if (director?.jev !== undefined) put('director', 'jev', false, director.jev !== false)
-	if (director?.model !== undefined)
-		put('director', 'model', trimmed(director.model), !trimmed(director.model))
+	if (director?.model !== undefined) {
+		const model = trimmed(director.model)
+		put('director', 'model', model, !model)
+	}
 	/** Each number as given, checked as the director reads it; a default is left out of arbe.json */
 	for (const [field, fallback] of Object.entries({ context: 20, timeout: 60, burst: 1.5 })) {
 		if (director?.[field] === undefined) continue
@@ -6303,10 +6300,9 @@ async function saveSettings({
 		if (shared === DEFAULT_SHARED_INSTRUCTIONS) delete next.sharedInstructions
 		else next.sharedInstructions = shared
 	}
-	writeFileSync(settings.file, `${JSON.stringify(next, null, '\t')}\n`)
+	writeConfig(next)
 	return { saved: settings.file, ...restartSoon('settings saved') }
 }
-/** Restarts once this request is answered; where the runtime can't restart in place, it stops */
 /**
  * `arbe backup <folder>`: the store as one consistent file, copied while the house runs, and arbe.json, into a new
  * folder on this machine. No owner key, runner keys, .env, old backups or checkouts; it still holds every message and
@@ -6378,6 +6374,7 @@ async function backup(folder) {
 	}
 }
 
+/** Restarts once this request is answered; where the runtime can't restart in place, it stops */
 function restartSoon(why) {
 	const restarts = typeof process.execve === 'function'
 	setTimeout(

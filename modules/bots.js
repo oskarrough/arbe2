@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { obj, opt, str } from '@earendil-works/pi-schema'
 import { defineDoc, defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
-import { AGENT, agentTo, writtenTo } from '../lib/util.js'
+import { AGENT, agentTo, exactTo, writtenTo } from '../lib/util.js'
 
 export const on = true
 
@@ -20,25 +20,22 @@ const Bots = defineDoc({
 
 export function server(core) {
 	const madeHue = (index) => Math.round(50 + index * 137.508) % 360
-	/** Each bot by its home thread's id, with `home` as a number; a forgotten one keeps only its name, for its threads to show */
-	/** Inside a commit, `tx` reads them there, since a snapshot would wait for that commit and never return */
+	// Inside a commit, a snapshot would wait for that commit and never return.
 	const stored = async (tx) => (tx ? await tx.doc(Bots) : await core.snapshot(Bots)) ?? {}
-	const bots = async (tx) => withHomes(await stored(tx))
-	const withHomes = (all) =>
+	const bots = async (tx) => liveBots(await stored(tx))
+	const liveBots = (all) =>
 		Object.fromEntries(
 			Object.entries(all)
 				.filter(([, bot]) => !bot.forgotten)
 				.map(([home, bot]) => [home, { ...bot, home: Number(home) }]),
 		)
-	const named = (all, name) => Object.values(withHomes(all)).find((bot) => bot.name === name)
+	const named = (all, name) => Object.values(liveBots(all)).find((bot) => bot.name === name)
 	const list = async (viewer) => {
 		const all = await bots()
-		// Ordered by home, the keys' own order
-		const defaults = new Map(Object.keys(all).map((home, index) => [home, madeHue(index)]))
 		const allWork = await core.work()
 		return Promise.all(
-			Object.entries(all).map(async ([home, { creator: _creator, ...bot }]) => {
-				const defaultColor = defaults.get(home)
+			Object.values(all).map(async ({ creator: _creator, ...bot }, index) => {
+				const defaultColor = madeHue(index)
 				const family = core.familyOf(bot.home)
 				let working = 0
 				let blocked = false
@@ -76,7 +73,7 @@ export function server(core) {
 	core.feed.define('bots', {
 		perViewer: true,
 		keyOf: (row) => row.home,
-		all: (viewer) => list(viewer),
+		all: list,
 		match: (change) => {
 			if (change.type === 'document')
 				return ['arbe.bots', 'arbe.thread', 'arbe.runners', core.agentDocKind].includes(
@@ -133,7 +130,6 @@ export function server(core) {
 		const all = await tx.doc(Bots)
 		let home = named(all, name)?.home
 		requireBotEditor(home && all[home], by)
-		/** What this write changes, for the step in the bot's home trail */
 		const changed = []
 		const old = name
 		if (rename) {
@@ -218,7 +214,7 @@ export function server(core) {
 		if (id !== undefined)
 			throw new Error('Bots live at /api/bots; a home reads the threads that asked with ?asked=1,2')
 		if (body === undefined) return list(by)
-		requireBotEditor(named(await bots(), body?.name), by)
+		requireBotEditor(named(await stored(), body?.name), by)
 		const asked = await change(body)
 		return core.once(
 			botKey('change', asked.name, by, body.key ?? body.requestId),
@@ -237,12 +233,13 @@ export function server(core) {
 			)
 	}
 	const remove = async (name, requestKey, by) => {
-		requireBotEditor(named(await bots(), name), by)
+		requireBotEditor(named(await stored(), name), by)
 		return core.once(botKey('forget', name, by, requestKey), `forget ${name}`, async (tx) => {
 			const all = await tx.doc(Bots)
 			const home = named(all, name)?.home
 			if (!home) throw Object.assign(new Error(`No bot ${name}`), { status: 404 })
 			requireBotEditor(all[home], by)
+			// Its other threads still need the name to show who wrote there.
 			all[home] = { name, forgotten: true }
 			await core.trailed(tx, home, undefined, 'bot-forgotten', { bot: name })
 			await core.archiveIn(tx, home)
@@ -256,9 +253,8 @@ export function server(core) {
 		if (name) throw new Error(`Thread ${threadId} is ${name}'s home; forget ${name} first`)
 	}
 
-	/** A bot as asking it asks it: its agent as it is now, with its `name` and `home` */
 	const asking = (bot) => bot && { ...bot.to, name: bot.name, home: bot.home }
-	const botAgent = async (name) => asking(named(await bots(), name))
+	const botAgent = async (name) => asking(named(await stored(), name))
 	const botAt = async (home) => asking((await bots())[home])
 
 	const instructionsOf = async (home) => (await bots())[home]?.instructions
@@ -294,7 +290,7 @@ export function server(core) {
 			const at = await core.home(api.conversationId)
 			if (!at || at.key !== String(at.thread)) throw new Error('Only a bot can, in its home thread')
 			const name = args.name ?? at.name
-			if (name !== at.name && named(await bots(), name))
+			if (name !== at.name && named(await stored(), name))
 				throw new Error(`${name} is another bot; it changes at its own home`)
 			const own = await core.agentOf(api.conversationId)
 			const asked = await change({
@@ -313,7 +309,7 @@ export function server(core) {
 					throw new Error(`${name} is another bot; it changes at its own home`)
 				const before = was && {
 					instructions: was.instructions,
-					model: `${was.to.model}${was.to.thinkingLevel ? `:${was.to.thinkingLevel}` : ''}@${was.to.runner}`,
+					model: exactTo({ ...was.to, name: undefined }),
 				}
 				// A bot can change itself; a new bot it makes belongs to the same person.
 				return {
@@ -336,13 +332,14 @@ export function server(core) {
 		},
 	})
 
-	/** The agent's bot, in its section and the one after it with its threads and the other bots, which change most */
 	const botOf = async ({ conversationId, read }) => {
 		const at = await core.home(conversationId)
-		const all = at && withHomes((await read.snapshot(Bots, context)) ?? {})
-		return all?.[at.key] && { at, all, bot: all[at.key] }
+		if (!at) return
+		const all = liveBots((await read.snapshot(Bots, context)) ?? {})
+		const bot = all[at.key]
+		if (bot) return { at, all, bot }
 	}
-	const section = {
+	const botInstructions = {
 		key: 'bot',
 		render: async (input) => {
 			const { at, bot } = (await botOf(input)) ?? {}
@@ -360,7 +357,7 @@ export function server(core) {
 				.concat(home ? ' This is your home; ask before you change your model.' : '')
 		},
 	}
-	const around = {
+	const botThreads = {
 		key: 'bot-threads',
 		tag: false,
 		render: async (input) => {
@@ -412,12 +409,11 @@ export function server(core) {
 		extension: defineExtension({
 			name: 'arbe.bots',
 			tools: [bot],
-			sections: [section, around],
+			sections: [botInstructions, botThreads],
 			wraps: [{ kind: 'section', section: 'project', wrap: withoutProject }],
 		}),
 		/** Its sections change most, so they come last in the prompt */
 		volatility: 2,
-		/** A runner got a new name: the bots that run there run there under it */
 		async renamedRunner(tx, from, to) {
 			for (const bot of Object.values(await tx.doc(Bots)))
 				if (bot.to?.runner === from) bot.to.runner = to

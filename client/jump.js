@@ -41,7 +41,7 @@ import { showMessage } from './thread.js'
 import { setArchivedPage, setCreatingBot, threadMenu } from './thread-list.js'
 import { openScheduled, openTaskForm } from './schedule.js'
 import { chooseTheme, LABEL as THEME_LABEL, theme, THEMES } from './theme.js'
-import { openFeedback, openRunners, openSettings, openVersion } from './settings.js'
+import { openSettings } from './settings.js'
 import { listKey, listLabel, toggleList } from './panel-toggle.js'
 
 const RECENT = 'arbe.recent'
@@ -173,7 +173,7 @@ export function Jump() {
 			},
 			!phone() && { label: listLabel(), note: listKey, run: toggleList },
 			{ label: 'Settings', run: inList(openSettings) },
-			{ label: 'Runners', run: openRunners },
+			{ label: 'Runners', run: () => openSettings('runners') },
 			on('schedule') && {
 				label: 'Scheduled tasks',
 				run: inList(openScheduled),
@@ -191,8 +191,8 @@ export function Jump() {
 				stepInto: true,
 				run: () => toStep('theme'),
 			},
-			{ label: 'What changed', run: openVersion },
-			{ label: 'Send feedback', run: openFeedback },
+			{ label: 'What changed', run: () => openSettings('changes') },
+			{ label: 'Send feedback', run: () => openSettings('feedback') },
 			updateShown() && { label: 'Update and restart', run: updateNow },
 			owner() && { label: 'Restart', run: () => restart().catch(report) },
 			owner() && house()?.ours && { label: 'Stop the house', run: houseControls.stop },

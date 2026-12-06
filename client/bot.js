@@ -1,4 +1,3 @@
-/** A bot's name, home, the agent it joins as, and instructions. */
 import html from '@solidjs/html'
 import {
 	createEffect,
@@ -41,7 +40,7 @@ import { Busy, busy } from './busy.js'
 import { threadMenu } from './thread-list.js'
 import { cards, HoverCard } from './hover-card.js'
 import { agoNow } from './time.js'
-import { openSharedInstructions } from './settings.js'
+import { openSettings } from './settings.js'
 
 const botFamily = (bot) => new Set(familyOf(bot.home).map((member) => member.id))
 
@@ -273,7 +272,6 @@ export function NewBot(props) {
 	`
 }
 
-/** A bot's open threads, working ones first, each a link */
 /** A thread that needs a look: running, waiting on you, failed, or answered and unread by you */
 const LIVE = ['working', 'blocked', 'error', 'done']
 const SHOWN = 5
@@ -417,7 +415,7 @@ export function Prompt(props) {
 							href="#"
 							onClick=${(event) => {
 								event.preventDefault()
-								openSharedInstructions()
+								openSettings('shared-instructions')
 							}}
 							>Settings</a
 						>.
