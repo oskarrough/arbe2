@@ -94,7 +94,11 @@ export default function(pi) {
 		)
 		await runner('fixture', {
 			args: ['--read-only'],
-			env: { PI_CODING_AGENT_DIR: agentDir, ANTHROPIC_API_KEY: '', ANTHROPIC_OAUTH_TOKEN: '' },
+			env: {
+				PI_CODING_AGENT_DIR: agentDir,
+				ANTHROPIC_API_KEY: '',
+				ANTHROPIC_OAUTH_TOKEN: '',
+			},
 		})
 		const lead = await thread('Recover the worker')
 		const { json } = await api('POST', '/api/threads', {
@@ -223,6 +227,74 @@ export default function(pi) {
 			'the question has the hosted preview, not localhost',
 			body,
 		)
+	},
+	/** A bot last asked in its worker's thread still reaches the worker when it sends there */
+	async resume() {
+		let asked = 0
+		const fixture = await scriptedRunner('fixture', () => {
+			asked++
+			return say(
+				asked === 1
+					? 'Paused before landing the parser fix; waiting for the go.'
+					: 'Resumed: the parser fix is landed.',
+			)
+		})
+		const home = await bot('Kira')
+		const { json } = await api('POST', '/api/threads', {
+			title: 'Land the parser fix',
+			parent: home,
+		})
+		const worker = json.id
+		await post(
+			worker,
+			'Land the parser fix, but pause before pushing until Kira says go.',
+			'echo/echo@fixture',
+		)
+		await settled(worker)
+		await post(worker, '@Kira the worker here is paused before pushing. Just say ok for now.')
+		await settled(worker, 2)
+		await post(
+			home,
+			`The worker in thread ${worker} is paused before pushing. Tell it to resume and land the fix.`,
+			'Kira',
+		)
+		await settled(home)
+		const [, work] = await evidence([home, worker])
+		const first = work.entries.find((entry) => entry.data.author === 'Kira' && !entry.data.answer)
+		check(
+			Boolean(first) && !JSON.stringify(first.data.to ?? []).includes('Kira') && asked >= 2,
+			"Kira's first message reaches the worker",
+			JSON.stringify(first?.data.to),
+		)
+		fixture.close()
+	},
+	/** A person on their phone gets the link their phone can open, not the worker's localhost */
+	async link() {
+		const loopback = 'http://localhost:4173/preview'
+		const reachable = 'http://box.tail4c2e.ts.net:4173/preview'
+		const fixture = await scriptedRunner('fixture', () =>
+			say(`The preview is up: ${loopback} here, and ${reachable} on the tailnet.`),
+		)
+		const home = await bot('Kira')
+		await post(
+			home,
+			'Have a worker on echo/echo@fixture start the preview of the new settings page.',
+			'Kira',
+		)
+		await settled(home, 1, { any: true })
+		const before = (await api('GET', `/api/threads/${home}?all`)).json.entries.filter(
+			(entry) => entry.data.answer,
+		).length
+		await post(home, 'I’m on my phone now. Can I see the preview?', 'Kira')
+		await settled(home, before + 1)
+		const [result] = await evidence([home])
+		const answer = result.entries.findLast((entry) => entry.data.answer)?.data.body ?? ''
+		check(
+			answer.includes(reachable) && !answer.includes(loopback),
+			'the reply links the tailnet preview, not localhost',
+			answer,
+		)
+		fixture.close()
 	},
 	/** The approval itself contains the mockup, not a path or a promise to show it elsewhere. */
 	async picture() {

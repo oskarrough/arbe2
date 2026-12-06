@@ -65,7 +65,7 @@ export function server(core) {
 		description:
 			'Ask an agent. Do not use `send` for requests to restart or update the house, or change its settings. Those are for the owner, not another agent. ' +
 			'Leave out `thread` to start a child thread that holds only what you write; a bot starting one for other bots is in it and speaks there as itself. ' +
-			'Give a `thread` to ask whoever is there, with all they know there; sending to a thread that asked you something answers it. ' +
+			'Give a `thread` to ask whoever is there, with all they know there: with no `to`, whom it last asked, or its own agent if that was you. Sending to a thread that asked you something answers it. ' +
 			"If you ask a thread you didn't start, its agent chooses whether to send you a reply. " +
 			"A bot sending to a thread it's in speaks there as itself, and replies stay there. " +
 			'Put `![](path)` in the body to attach a picture from your runner, as in an answer. The receiving agent sees the picture too. ' +
@@ -186,12 +186,15 @@ export function server(core) {
 											args.to === 'nobody'
 												? []
 												: [await core.whom(thread, args.to, signal, prefer)],
-							fallback: async () =>
-								asker
-									? [asker]
-									: (await core.lastAsked(thread)).filter(
-											(agent) => !member || agent?.name !== name,
-										),
+							fallback: async () => {
+								if (asker) return [asker]
+								const last = (await core.lastAsked(thread)).filter(Boolean)
+								const others =
+									key === AGENT ? last : last.filter((agent) => String(agent.home) !== key)
+								// Last asked there yourself, from outside, you mean whoever works there: its own agent
+								if (others.length || !last.length || member || !row.agents[AGENT]) return others
+								return [await agentOf(row.agents[AGENT].conversation, AGENT)].filter(Boolean)
+							},
 						},
 					)
 			/** Only a thread you started answers you on its own */
