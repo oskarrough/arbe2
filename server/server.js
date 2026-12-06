@@ -6244,18 +6244,29 @@ async function saveSettings({
 		const customPath = Object.fromEntries(
 			customModules.map((entry) => [path.basename(entry, '.js'), entry]),
 		)
-		const nameOf = (change) => {
-			const bare = change.slice(1)
+		const nameOf = (entry) => {
+			const bare = entry.replace(/^[+-]/, '')
 			return bare.includes('/') ? path.basename(bare, '.js') : bare
 		}
-		const list = (onDisk.modules ?? []).filter((change) => !(nameOf(change) in wanted))
-		for (const [name, on] of Object.entries(wanted))
-			if (name in defaults) {
+		// An explicit list replaces the defaults, even when the last switch leaves it empty.
+		const current = onDisk.modules ?? []
+		const replacesDefaults = onDisk.modules != null && !current.some((entry) => /^[+-]/.test(entry))
+		const list = current.filter((entry) => {
+			const name = nameOf(entry)
+			return !Object.hasOwn(wanted, name) || (replacesDefaults && wanted[name])
+		})
+		for (const [name, on] of Object.entries(wanted)) {
+			const builtIn = Object.hasOwn(defaults, name)
+			if (replacesDefaults) {
+				if (on && !list.some((entry) => nameOf(entry) === name))
+					list.push(builtIn ? name : customPath[name])
+			} else if (builtIn) {
 				if (on !== defaults[name]) list.push(`${on ? '+' : '-'}${name}`)
 			} else if (on) list.push(`+${customPath[name]}`)
-		next.modules = list
+		}
+		if (replacesDefaults || list.length) next.modules = list
+		else delete next.modules
 	}
-	if (!next.modules?.length) delete next.modules
 	/** Sets one setting in a section of arbe.json, or with `unset`, leaves it out, and the section once it's empty */
 	const put = (section, key, value, unset) => {
 		if (unset) delete next[section]?.[key]
