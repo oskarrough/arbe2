@@ -4,6 +4,8 @@ import { createEffect, createMemo, createSignal, createStore, For, onSettled, Sh
 import {
 	api,
 	bots,
+	followThread,
+	hrefOf,
 	me,
 	openUsage,
 	restart,
@@ -11,14 +13,16 @@ import {
 	runners,
 	server,
 	setChat,
+	threadOf,
 } from './server.js'
 import { forgetLink, houseAddress, invited, loadInvites, Sharing } from './people.js'
 import { ModelPicker } from './model-picker.js'
 import { Sections } from './sections.js'
 import { agentTo, formatAgent, writtenTo } from './agent.js'
 import { busy, Busy } from './busy.js'
+import { report } from './notice.js'
 import { Popover } from './popover.js'
-import { Switch } from './dot.js'
+import { Dot, Switch } from './dot.js'
 import { aboutModule } from './markdown.js'
 import { Icon } from './icons.js'
 import { HouseVersion, WhatChanged } from './version.js'
@@ -172,7 +176,7 @@ export function Settings() {
 		html`<li data-find=${`${section}-${field}`}>
 			<div>
 				<span>${label}</span>
-				<small>${about}</small>
+				${about ? html`<small>${about}</small>` : ''}
 			</div>
 			<input
 				type=${type}
@@ -188,8 +192,14 @@ export function Settings() {
 		</li>`
 	const matrix = () => server().settings?.matrix
 	const matrixStanding = () =>
-		moduleRunning('matrix') &&
-		(matrix()?.error || (matrix()?.me ? `Signed in as ${matrix().me}` : 'Signing in…'))
+		moduleRunning('matrix') && (matrix()?.error || (matrix()?.me ? '' : 'Signing in…'))
+	/** How a room mentions the bot: its address up to the server, as typed or as signed in */
+	const handle = () =>
+		(matrix()?.me || setting('matrix', 'user') || '@arbe:matrix.org').split(':')[0]
+	const copyHandle = busy(() => copyText(matrix().me))
+	/** The bot a plain mention asks, and another to show naming one */
+	const defaultBot = () => setting('matrix', 'bot')
+	const otherBot = () => bots.find((bot) => bot.name !== defaultBot())?.name
 	const directorRow = (field, label, about, unit, least) =>
 		numberRow({
 			find: `director-${field}`,
@@ -210,7 +220,14 @@ export function Settings() {
 	const chosen = () => agentTo(setting(picking(), 'model'))
 	const pending = createMemo(pendingSettings)
 	const changes = () => pending().count
-	const save = busy(() => restart(pending().settings))
+	/** Homeserver shows only once the account's own address led nowhere */
+	const [lookupFailed, setLookupFailed] = createSignal(false)
+	const save = busy(() => restart(pending().settings), {
+		onError: (error) => {
+			if (/homeserver/i.test(error.message)) setLookupFailed(true)
+			report(error)
+		},
+	})
 	const picker = () =>
 		html`<div class="model-for">
 				<${Show}
@@ -528,66 +545,120 @@ export function Settings() {
 				{ id: 'matrix-user', label: 'Bot account', text: 'matrix bot user account' },
 				{ id: 'matrix-password', label: 'Password', text: 'matrix password token sign in' },
 				{ id: 'matrix-users', label: 'Who may ask', text: 'matrix allowed users invite' },
-				{ id: 'matrix-bot', label: 'Answers a mention', text: 'matrix default bot' },
-				{ id: 'matrix-homeserver', label: 'Homeserver', text: 'matrix server url' },
+				{ id: 'matrix-bot', label: 'A mention asks', text: 'matrix default bot answers a mention' },
+				{ id: 'matrix-rooms', label: 'Rooms', text: 'matrix rooms joined invite' },
 			],
 			page: () =>
-				html`<ul class="rows">
+				html`<ul class="rows matrix">
 					${moduleRow('matrix', 'Matrix', ABOUT.matrix)}
 					<${Show} when=${() => moduleOn('matrix')}>
+						<li class="side">
+							<span>Matrix</span>
+							<${Dot} state=${() => (matrix()?.error ? 'error' : matrix()?.me ? 'on' : '')} />
+						</li>
 						<${Show} when=${matrixStanding}>
 							<li data-find="matrix-standing">
 								<small>${matrixStanding}</small>
 							</li>
 						<//>
-						${textRow({
-							section: 'matrix',
-							field: 'user',
-							label: 'Bot account',
-							about: 'Its own Matrix account.',
-							placeholder: '@arbe:matrix.org',
-						})}
-						${textRow({
-							section: 'matrix',
-							field: 'password',
-							label: 'Password',
-							about: 'Or an access token.',
-							type: 'password',
-							placeholder: () => (matrix()?.signedIn ? 'Signed in' : ''),
-						})}
+						<li data-find="matrix-user">
+							<div><span>Bot account</span></div>
+							<input
+								class="small"
+								aria-label="Bot account"
+								autocomplete="off"
+								placeholder="@arbe:matrix.org"
+								disabled=${() => !editable()}
+								value=${() => setting('matrix', 'user')}
+								onChange=${(event) =>
+									setDraft((store) => void (store.matrix.user = event.currentTarget.value))}
+							/>
+							<${Show} when=${() => matrix()?.me}>
+								<button
+									type="button"
+									class="ghost small"
+									aria-label="Copy the bot's address"
+									onClick=${(_e) => copyHandle()}
+								>
+									<${Busy} state=${copyHandle.state}>Copy<//>
+								</button>
+							<//>
+						</li>
+						<${Show} when=${() => !matrix()?.signedIn || draft.matrix.user !== undefined}>
+							${textRow({
+								section: 'matrix',
+								field: 'password',
+								label: 'Password',
+								about: 'Or an access token.',
+								type: 'password',
+							})}
+						<//>
+						<${Show} when=${() => lookupFailed() || draft.matrix.homeserver !== undefined}>
+							${textRow({
+								section: 'matrix',
+								field: 'homeserver',
+								label: 'Homeserver',
+								about: '',
+								placeholder: 'https://matrix.org',
+							})}
+						<//>
 						${textRow({
 							section: 'matrix',
 							field: 'users',
 							label: 'Who may ask',
-							about: 'Matrix accounts, separated by commas.',
+							about: '',
 							placeholder: '@you:matrix.org',
 						})}
+						<li data-find="matrix-rooms">
+							<div><span>Rooms</span></div>
+							<small>${() => matrix()?.rooms?.join(', ') || '—'}</small>
+						</li>
+						<li class="side">
+							<span>Arbe</span>
+						</li>
 						<li data-find="matrix-bot">
-							<div>
-								<span>Answers a mention</span>
-								<small>Name another first to ask it instead.</small>
-							</div>
+							<div><code>${handle} hello</code></div>
+							<span aria-hidden="true">→</span>
 							<select
 								class="small"
-								aria-label="Answers a mention"
+								aria-label=${() => `${handle()} hello asks`}
 								disabled=${() => !editable()}
-								value=${() => setting('matrix', 'bot')}
 								onChange=${(event) =>
 									setDraft((store) => void (store.matrix.bot = event.currentTarget.value))}
 							>
-								<${For}
-									each=${() => [...new Set([setting('matrix', 'bot'), ...bots.map((bot) => bot.name)])]}
-									>${(name) => html`<option value=${name}>${name}</option>`}<//
+								<${For} each=${() => [...new Set([defaultBot(), ...bots.map((bot) => bot.name)])]}
+									>${(name) =>
+										html`<option value=${name} selected=${() => name === defaultBot()}>
+											${name}
+										</option>`}<//
 								>
 							</select>
 						</li>
-						${textRow({
-							section: 'matrix',
-							field: 'homeserver',
-							label: 'Homeserver',
-							about: 'Only if it isn’t found from the account.',
-							placeholder: 'https://matrix.org',
-						})}
+						<${Show} when=${otherBot}>
+							<li>
+								<div><code>${() => `${handle()} ${otherBot()} …`}</code></div>
+								<span aria-hidden="true">→</span>
+								<span>${otherBot}</span>
+							</li>
+						<//>
+						<${Show} when=${() => matrix()?.threads?.length}>
+							<li data-find="matrix-threads">
+								<div><span>Threads it started</span></div>
+							</li>
+						<//>
+						<${For} each=${() => matrix()?.threads ?? []}>
+							${(id) =>
+								html`<li>
+									<a
+										class="row"
+										href=${() => hrefOf(id)}
+										onClick=${(event) => followThread(event, id)}
+									>
+										<${Dot} state=${() => threadOf(id)?.status} />
+										<span>${() => threadOf(id)?.title ?? `Thread ${id}`}</span>
+									</a>
+								</li>`}
+						<//>
 					<//>
 				</ul>`,
 		},

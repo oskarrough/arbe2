@@ -4429,3 +4429,20 @@ body.resizing {
 		opacity: 0.8;
 	}
 }
+
+/* Settings → Matrix: Matrix's side, then what a mention reaches in arbe */
+.rows.matrix {
+	> li.side {
+		flex-direction: row;
+		justify-content: flex-start;
+		align-items: center;
+		gap: var(--space-2);
+		padding-top: var(--space-4);
+		font-weight: 600;
+	}
+
+	> li > [aria-hidden] {
+		flex: none;
+		color: var(--mute);
+	}
+}

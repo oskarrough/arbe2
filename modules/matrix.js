@@ -126,6 +126,9 @@ export async function configure(/** @type {any} */ given, /** @type {any} */ sav
 		next.users = [...new Set(users)]
 	}
 	const password = text(given.password)
+	// Another account's server is found again from its address
+	if (given.user !== undefined && next.user !== saved.user && given.homeserver === undefined)
+		delete next.homeserver
 	const moved =
 		(given.user !== undefined && next.user !== saved.user) ||
 		(given.homeserver !== undefined && next.homeserver !== saved.homeserver)
@@ -148,6 +151,11 @@ export async function configure(/** @type {any} */ given, /** @type {any} */ sav
 				}).then(
 					(answer) => ({ token: answer.access_token, ours: true }),
 					(error) => {
+						// Nothing answered where the account's address points: the one case for Homeserver
+						if (!error.status && !next.homeserver)
+							throw new Error(
+								`Couldn't find the homeserver for ${next.user}; enter it under Homeserver`,
+							)
 						throw new Error(`${base} didn't sign ${next.user} in: ${errorLine(error)}`)
 					},
 				)
@@ -173,10 +181,18 @@ export function server(core) {
 	const standing = {
 		me: '',
 		error: token ? '' : 'Not signed in',
+		/** The rooms it's in, by id: their names */
+		rooms: /** @type {Record<string, string>} */ ({}),
+		/** The arbe threads mentions started, newest last */
+		threads: /** @type {number[]} */ ([]),
+	}
+	/** Settings shows how it stands as it changes */
+	const stood = (change) => {
+		Object.assign(standing, change)
+		core.feed.touch('server')
 	}
 	const settings = {
 		user: user ?? '',
-		homeserver: home ?? '',
 		users: [...users].join(', '),
 		bot: chosen,
 		signedIn: Boolean(token),
@@ -185,6 +201,12 @@ export function server(core) {
 		},
 		get error() {
 			return standing.error
+		},
+		get rooms() {
+			return Object.values(standing.rooms)
+		},
+		get threads() {
+			return standing.threads.slice(-5).reverse()
 		},
 	}
 
@@ -489,8 +511,17 @@ export function server(core) {
 			const { entry } = await core.send(tx, thread, { author, body, to: asked }, { steer: true })
 			// What answers it goes back to this Matrix thread
 			bridge.asked[entry] = key || at(room, start)
+			if (fresh) core.afterCommit(tx, () => stood({ threads: [...standing.threads, thread] }))
 			return thread
 		})
+	}
+
+	/** The rooms it joined and left in a sync, so Settings shows where an invite took it */
+	async function roomsIn(batch) {
+		const rooms = { ...standing.rooms }
+		for (const room of Object.keys(batch.rooms?.join ?? {})) rooms[room] ??= await roomName(room)
+		for (const room of Object.keys(batch.rooms?.leave ?? {})) delete rooms[room]
+		if (JSON.stringify(rooms) !== JSON.stringify(standing.rooms)) stood({ rooms })
 	}
 
 	async function retry(what, fn) {
@@ -500,11 +531,10 @@ export function server(core) {
 			} catch (error) {
 				console.error(`matrix ${what}: ${error.message}`)
 				if (error.status === 401) {
-					standing.error =
-						'Matrix signed the bot out: enter its password again in Settings → Matrix.'
+					stood({ error: 'Matrix signed the bot out: enter its password again' })
 					throw error
 				}
-				standing.error = `Can't reach ${home}: ${errorLine(error)}`
+				stood({ error: `Can't reach ${home}: ${errorLine(error)}` })
 				await new Promise((resolve) => setTimeout(resolve, 5000))
 			}
 		}
@@ -512,14 +542,19 @@ export function server(core) {
 
 	async function sync() {
 		me = (await retry('whoami', () => request('GET', '/v3/account/whoami'))).user_id
-		standing.me = me
 		// Another account's place in the sync, rooms and threads aren't this one's
-		await core.commit(async (tx) => {
+		const threads = await core.commit(async (tx) => {
 			const bridge = await tx.doc(MatrixBridge)
 			if (bridge.account !== account)
 				Object.assign(bridge, { account, since: '', threads: {}, events: {}, asked: {} })
+			return [...new Set(Object.values(bridge.threads).map((bridged) => bridged.thread))]
 		})
-		standing.error = users.size ? '' : 'No one may ask it yet'
+		const { joined_rooms: joined = [] } = await retry('rooms', () =>
+			request('GET', '/v3/joined_rooms'),
+		)
+		const rooms = {}
+		for (const room of joined) rooms[room] = await roomName(room)
+		stood({ me, rooms, threads, error: users.size ? '' : 'No one may ask it yet' })
 		const display = await request('GET', `/v3/profile/${encodeURIComponent(me)}/displayname`).then(
 			(answer) => answer.displayname,
 			() => '',
@@ -555,6 +590,7 @@ export function server(core) {
 					AbortSignal.timeout(40000),
 				)
 				await answerInvites(batch)
+				await roomsIn(batch)
 				const messages = since ? await readBatch(batch, since) : []
 				for (const message of messages.filter(Boolean)) {
 					try {
