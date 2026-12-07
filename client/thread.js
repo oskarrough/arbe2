@@ -771,10 +771,10 @@ export function Thread(props) {
 			<${Match} when=${() => row().scheduled}>
 				<${ScheduledTaskSet} step=${() => row().scheduled} agent=${() => row().agent} />
 			<//>
-			<${Match} when=${() => row().activity}>
+			<${Match} when=${() => row().activity || row().drew || row().changed}>
 				<${Activity}
 					thread=${() => props.id}
-					rows=${() => row().activity}
+					rows=${() => row().activity ?? [row()]}
 					name=${() => row().name}
 					agent=${() => row().agent}
 				/>
