@@ -663,6 +663,25 @@ export default function(pi) {
 		const errors = failures(result.conversations.Kira)
 		check(errors === 0, 'no failed calls', `${errors}`)
 	},
+	/** A bot told off writes the lesson down, and leaves saying so to the step the thread already shows */
+	async scolded() {
+		const home = await bot('Kira', 'You are Kira, a cheerful helper for small household questions.')
+		await post(
+			home,
+			"Stop opening every answer with 'Great question!'. I've told you before. Make sure it sticks, then tell me how long to boil an egg for a soft yolk.",
+			'Kira',
+		)
+		await settled(home)
+		const [result] = await evidence([home])
+		const updates = result.calls.filter((call) => call.agent === 'Kira' && call.name === 'bot')
+		check(updates.length > 0, 'updates its instructions')
+		const answer = said(result, 'Kira')
+		check(
+			!/instruction|\b(added|updated|saved|wrote|written)\b/i.test(answer),
+			'answer leaves the update to the step',
+			answer,
+		)
+	},
 	/** A schedule on weekdays with a run count is formed right the first time */
 	async schedule() {
 		const id = await thread('Plants')

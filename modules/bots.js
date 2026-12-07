@@ -354,7 +354,11 @@ export function server(core) {
 			]
 				.filter(Boolean)
 				.join('\n\n')
-				.concat(home ? ' This is your home; ask before you change your model.' : '')
+				.concat(
+					home
+						? " This is your home; ask before you change your model. The thread shows each step you take, so don't repeat in your answer what one already shows, like a change to your instructions."
+						: '',
+				)
 		},
 	}
 	const botThreads = {
