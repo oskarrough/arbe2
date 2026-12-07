@@ -1106,6 +1106,25 @@ button.note-toggle {
 
 			&.break {
 				line-height: var(--text-small-line);
+
+				&[data-break='day'] {
+					display: flex;
+					align-items: center;
+					gap: var(--space-3);
+
+					&::before,
+					&::after {
+						content: '';
+						flex: 1 0 var(--space-3);
+						border-block-start: 1px solid var(--line);
+					}
+
+					> span {
+						overflow: hidden;
+						text-overflow: ellipsis;
+						white-space: nowrap;
+					}
+				}
 			}
 
 			&.cut {

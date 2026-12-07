@@ -100,7 +100,13 @@ export function Stamp(props) {
 
 /** Where a day changes, its name; where an hour passed the same day, the clock time */
 export const Break = (props) => html`
-	<li class="break mute" title=${() => new Date(props.time).toLocaleString()}>
-		${() => (props.kind === 'day' ? dayLabel(props.time, minute()) : clockOf(props.time))}
+	<li
+		class="break mute"
+		data-break=${() => props.kind}
+		title=${() => new Date(props.time).toLocaleString()}
+	>
+		<span
+			>${() => (props.kind === 'day' ? dayLabel(props.time, minute()) : clockOf(props.time))}</span
+		>
 	</li>
 `
