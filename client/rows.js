@@ -381,9 +381,9 @@ const breaks = {
 /** Who's speaking, said once: a name heads a run of one speaker, hoisted with its break onto the agent turn right above */
 const names = {
 	name: 'names',
-	label: 'Name when the speaker changes',
+	label: 'Name when the author changes',
 	about:
-		'A name shows only where the speaker changes or after a day break, and moves up onto the turn line right above. With only one voice besides yours, no names at all.',
+		'A message’s author shows only where the author changes or after a day break, and moves up onto the turn line right above. With only one voice besides yours, no names at all.',
 	on: true,
 	run(rows) {
 		// With one voice besides yours, every unnamed row is theirs, so no name is needed at all
