@@ -1,4 +1,3 @@
-import { copyText } from './copy-text.js'
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, createStore, For, onSettled, Show } from 'solid-js'
 import {
@@ -32,14 +31,13 @@ import { ThreadView, viewFinds } from './thread-view.js'
 import { house, houseControls, joinHouse } from './desktop.js'
 import { EditInPlace } from './edit-in-place.js'
 import { withMenu } from './menu.js'
+import { copyText } from './copy-text.js'
 
 let openPage
 export const openSettings = (page = '') => openPage?.(page)
 
-/** A new name for the house, taken up at once; empty brings back its default */
 const renameHouse = (house) => api('/api/settings', { house })
 
-/** The house's name as a heading, one the owner edits where it sits, as a thread's title */
 function HouseName(props) {
 	return html`<${Show}
 		when=${() => props.owner}
@@ -57,22 +55,33 @@ function HouseName(props) {
 	<//>`
 }
 
-/** Where the environment holds a setting, said once beside what it holds */
 const lockNote = (variable) => `Locked by ${variable} in the server’s environment.`
+const rowsPage = (rows) => () =>
+	html`<ul class="rows">
+		${rows()}
+	</ul>`
+const settingRow = (find, label, about, control) =>
+	html`<li data-find=${find}>
+		<div>
+			<span>${label}</span>
+			${about ? html`<small>${about}</small>` : ''}
+		</div>
+		${control}
+	</li>`
 
 export function Settings() {
 	let panel
 	const [open, setOpen] = createSignal('')
 	const [settingsOpen, setSettingsOpen] = createSignal(false)
-	const [checkout, setCheckout] = createSignal(null)
-	const checkCheckout = createMemo(() => settingsOpen() && Boolean(server().checkout))
-	createEffect(checkCheckout, (check) => {
-		setCheckout(null)
+	const [checkoutCheck, setCheckoutCheck] = createSignal(null)
+	const shouldCheckCheckout = createMemo(() => settingsOpen() && Boolean(server().checkout))
+	createEffect(shouldCheckCheckout, (check) => {
+		setCheckoutCheck(null)
 		if (!check) return
 		let active = true
 		api('/api/checkout/check', {}).then(
-			(found) => active && setCheckout(found),
-			() => active && setCheckout({ error: "Couldn't check" }),
+			(found) => active && setCheckoutCheck(found),
+			() => active && setCheckoutCheck({ error: "Couldn't check" }),
 		)
 		return () => {
 			active = false
@@ -87,7 +96,6 @@ export function Settings() {
 	const listedModules = () =>
 		[...server().modules, ...(server().off ?? [])].map((name) => ({ name }))
 	const owns = () => me() === server().settings?.owner
-	/** Whether the foot's house name is open for editing, where it sits */
 	const [naming, setNaming] = createSignal(false)
 	const houseMenu = () => [
 		owns() && { label: 'Rename…', run: () => setNaming(true) },
@@ -115,46 +123,39 @@ export function Settings() {
 			disabled=${() => !editable() || overridden('MODULES')}
 			onToggle=${(_on) => toggleModule(name)}
 		/>`
-	/** A section's first row, its module on or off; the rest of its rows show only while it's on */
 	const moduleRow = (name, label, about) =>
-		html`<li data-find=${name}>
-			<div>
-				<span>${label}</span>
-				<small>${() => (overridden('MODULES') ? `${about} ${lockNote('MODULES')}` : about)}</small>
-			</div>
-			${moduleSwitch(name)}
-		</li>`
-	/** A section's model; `idle`, when it says why, has the row stand aside, as the director's does while Jev picks */
+		settingRow(
+			name,
+			label,
+			() => (overridden('MODULES') ? `${about} ${lockNote('MODULES')}` : about),
+			moduleSwitch(name),
+		)
 	const modelRow = (section, label, about, idle = () => '') => {
+		const find = `${section}-model`
+		const override = `${section.toUpperCase()}_MODEL`
 		const model = () => setting(section, 'model')
-		const locked = () => overridden(`${section.toUpperCase()}_MODEL`)
-		return html`<li data-find=${`${section}-model`}>
-			<div>
-				<span>${label}</span>
-				<small
-					>${() =>
-						idle() ||
-						(locked() ? `${about} ${lockNote(`${section.toUpperCase()}_MODEL`)}` : about)}</small
-				>
-			</div>
-			<button
+		const locked = () => overridden(override)
+		return settingRow(
+			find,
+			label,
+			() => idle() || (locked() ? `${about} ${lockNote(override)}` : about),
+			html`<button
 				type="button"
 				class="small"
 				disabled=${() => !editable() || locked() || Boolean(idle())}
 				title=${() => model() || 'Haiku or Luna on each thread’s runner'}
-				onClick=${() => setOpen(`${section}-model`)}
+				onClick=${() => setOpen(find)}
 			>
-				${() => (model() ? shown(model()) : 'Haiku or Luna')}
-			</button>
-		</li>`
+				${() => (model() ? modelLabel(model()) : 'Haiku or Luna')}
+			</button>`,
+		)
 	}
 	const numberRow = ({ find, label, about, unit, least, step, value, onValue }) =>
-		html`<li data-find=${find}>
-			<div>
-				<span>${label}</span>
-				<small>${about}</small>
-			</div>
-			<label>
+		settingRow(
+			find,
+			label,
+			about,
+			html`<label>
 				<input
 					type="number"
 					class="small"
@@ -164,49 +165,14 @@ export function Settings() {
 					disabled=${() => !editable()}
 					value=${value}
 					onChange=${(event) => {
-						const typed = Number(event.currentTarget.value)
-						if (event.currentTarget.value !== '' && typed >= least) onValue(typed)
+						const text = event.currentTarget.value
+						const typed = Number(text)
+						if (text !== '' && typed >= least) onValue(typed)
 					}}
 				/>
 				<span>${unit}</span>
-			</label>
-		</li>`
-	/** A field of text, kept as typed until it's saved; `type` 'password' never shows what's saved */
-	/** @param {{ section: string, field: string, label: string, about: string, type?: string, placeholder?: string | (() => string) }} row */
-	const textRow = ({ section, field, label, about, type = 'text', placeholder = '' }) =>
-		html`<li data-find=${`${section}-${field}`}>
-			<div>
-				<span>${label}</span>
-				${about ? html`<small>${about}</small>` : ''}
-			</div>
-			<input
-				type=${type}
-				class="small"
-				aria-label=${label}
-				autocomplete="off"
-				placeholder=${placeholder}
-				disabled=${() => !editable()}
-				value=${() => setting(section, field)}
-				onChange=${(event) =>
-					setDraft((store) => void (store[section][field] = event.currentTarget.value))}
-			/>
-		</li>`
-	const matrix = () => server().settings?.matrix
-	const matrixStanding = () =>
-		moduleRunning('matrix') && (matrix()?.error || (matrix()?.me ? '' : 'Signing in…'))
-	/** How a room mentions the bot: its address up to the server, as typed or as signed in */
-	const handle = () =>
-		(matrix()?.me || setting('matrix', 'user') || '@arbe:matrix.org').split(':')[0]
-	/** The bot a plain mention asks, and another to show naming one */
-	const defaultBot = () => setting('matrix', 'bot')
-	/** Another bot to show naming one, never the product's own name, which reads like the house */
-	const otherBot = () =>
-		(
-			bots.find((bot) => bot.name !== defaultBot() && bot.name !== 'Arbe') ??
-			bots.find((bot) => bot.name !== defaultBot())
-		)?.name
-	/** The threads mentions started that are still open */
-	const startedThreads = () => (matrix()?.threads ?? []).filter((id) => threadOf(id))
+			</label>`,
+		)
 	const directorRow = (field, label, about, unit, least) =>
 		numberRow({
 			find: `director-${field}`,
@@ -216,18 +182,11 @@ export function Settings() {
 			least,
 			step: 1,
 			value: () => setting('director', field),
-			onValue: (value) => setDraft((store) => void (store.director[field] = value)),
+			onValue: (value) => setDraftField('director', field, value),
 		})
-	// A pick counts at once, like a module's switch; Save and restart sends it with the rest
-	const picking = () => (open() === 'director-model' ? 'director' : 'memory')
-	const choose = (to) =>
-		setDraft((store) => {
-			store[picking()].model = to.model ? formatAgent(to) : ''
-		})
-	const chosen = () => agentTo(setting(picking(), 'model'))
 	const pending = createMemo(pendingSettings)
 	const changes = () => pending().count
-	/** Homeserver shows only once the account's own address led nowhere */
+	// The Matrix account address is enough unless homeserver discovery fails.
 	const [lookupFailed, setLookupFailed] = createSignal(false)
 	const save = busy(() => restart(pending().settings), {
 		onError: (error) => {
@@ -235,10 +194,13 @@ export function Settings() {
 			report(error)
 		},
 	})
-	const picker = () =>
-		html`<div class="model-for">
+	const modelPickerPage = (section) => () => {
+		const director = section === 'director'
+		const chosenModel = () => agentTo(setting(section, 'model'))
+		const chooseModel = (to) => setDraftField(section, 'model', to.model ? formatAgent(to) : '')
+		return html`<div class="model-for">
 				<${Show}
-					when=${() => open() === 'director-model'}
+					when=${director}
 					fallback=${html`<p>
 						Writes and merges memory’s lines. Choose a cheaper model here without changing the
 						thread’s agent.
@@ -251,31 +213,30 @@ export function Settings() {
 			</div>
 			<${ModelPicker}
 				getTo=${(runner) =>
-					chosen().runner === runner.name ? chosen() : { runner: runner.name, model: runner.model }}
-				selectedRunner=${() => chosen().runner}
+					chosenModel().runner === runner.name
+						? chosenModel()
+						: { runner: runner.name, model: runner.model }}
+				selectedRunner=${() => chosenModel().runner}
 				before=${html`<li class="models" role="presentation">
 					<button
 						type="button"
 						role="option"
 						class="ghost model"
-						aria-pressed=${() => String(!chosen().model)}
-						onClick=${() => choose(agentTo(''))}
+						aria-pressed=${() => String(!chosenModel().model)}
+						onClick=${() => chooseModel(agentTo(''))}
 					>
 						<span
-							>${() =>
-								open() === 'director-model'
-									? 'Haiku or Luna, else each thread’s agent'
-									: 'Each thread’s agent'}</span
+							>${director ? 'Haiku or Luna, else each thread’s agent' : 'Each thread’s agent'}</span
 						>
-						<${Show} when=${() => !chosen().model}><${Icon} name="check" /><//>
+						<${Show} when=${() => !chosenModel().model}><${Icon} name="check" /><//>
 					</button>
 				</li>`}
-				onChoose=${choose}
-				onConfigure=${choose}
+				onChoose=${chooseModel}
+				onConfigure=${chooseModel}
 			/>`
+	}
 	const picksOff = () => running('director', 'picks') === false
 	const typesafe = () => Boolean(running('director', 'typesafe'))
-	/** Jev picks as saving would leave it: the server has its key and it isn't switched off */
 	const jevOn = () => !picksOff() && typesafe() && setting('director', 'jev') !== false
 	const jevNote = () =>
 		picksOff()
@@ -283,7 +244,7 @@ export function Settings() {
 			: typesafe()
 				? 'TypeSafe’s Jev decides who answers, better than a model does.'
 				: 'TypeSafe’s Jev decides who answers, better than a model does. To use it, put TYPESAFE_API_KEY in ~/.config/arbe/.env and restart.'
-	const ABOUT = {
+	const MODULE_ABOUT = {
 		bots: 'Agents with a name and a home thread, called into any thread with @.',
 		memory: 'One short line per message, so an agent reads the lines instead of every word.',
 		director: 'Picks who answers a group message that names no one.',
@@ -291,6 +252,110 @@ export function Settings() {
 	}
 	const address = () => houseAddress() || location.origin
 	const copyAddress = busy(() => copyText(address()))
+
+	function matrixPage() {
+		const matrix = () => server().settings?.matrix
+		const matrixStatus = () =>
+			moduleRunning('matrix') && (matrix()?.error || (matrix()?.me ? '' : 'Signing in…'))
+		const matrixHandle = () =>
+			(matrix()?.me || setting('matrix', 'user') || '@arbe:matrix.org').split(':')[0]
+		const defaultBot = () => setting('matrix', 'bot')
+		// Use a named bot as the example when possible; Arbe reads like the house's name.
+		const exampleBot = () =>
+			(
+				bots.find((bot) => bot.name !== defaultBot() && bot.name !== 'Arbe') ??
+				bots.find((bot) => bot.name !== defaultBot())
+			)?.name
+		const matrixThreads = () => (matrix()?.threads ?? []).filter((id) => threadOf(id))
+		const matrixInput = (field, label, type, placeholder) =>
+			html`<input
+				type=${type}
+				class="small"
+				aria-label=${label}
+				autocomplete="off"
+				placeholder=${placeholder}
+				disabled=${() => !editable()}
+				value=${() => setting('matrix', field)}
+				onChange=${(event) => setDraftField('matrix', field, event.currentTarget.value)}
+			/>`
+		const matrixTextRow = (field, label, { about = '', type = 'text', placeholder = '' }) =>
+			settingRow(`matrix-${field}`, label, about, matrixInput(field, label, type, placeholder))
+		return html`<ul class="rows matrix">
+				${moduleRow('matrix', 'Matrix', MODULE_ABOUT.matrix)}
+				<${Show} when=${() => moduleOn('matrix')}>
+					<${Show} when=${matrixStatus}>
+						<li data-find="matrix-standing">
+							<small>${matrixStatus}</small>
+						</li>
+					<//>
+					<li data-find="matrix-user">
+						<div>
+							<span>Bot account</span>
+							<${Dot} state=${() => (matrix()?.error ? 'error' : matrix()?.me ? 'on' : '')} />
+						</div>
+						${matrixInput('user', 'Bot account', undefined, '@arbe:matrix.org')}
+					</li>
+					<${Show} when=${() => !matrix()?.signedIn || draft.matrix.user !== undefined}>
+						${matrixTextRow('password', 'Password', { about: 'Or an access token.', type: 'password' })}
+					<//>
+					<${Show} when=${() => lookupFailed() || draft.matrix.homeserver !== undefined}>
+						${matrixTextRow('homeserver', 'Homeserver', { placeholder: 'https://matrix.org' })}
+					<//>
+					${matrixTextRow('users', 'Who may ask', { placeholder: '@you:matrix.org' })}
+					<li data-find="matrix-rooms">
+						<div><span>Rooms</span></div>
+						<small>${() => matrix()?.rooms?.join(', ') || '—'}</small>
+					</li>
+				<//>
+			</ul>
+			<${Show} when=${() => moduleOn('matrix')}>
+				<ul class="rows matrix">
+					<li data-find="matrix-bot">
+						<div><code>${matrixHandle} hello</code></div>
+						<span aria-hidden="true">→</span>
+						<select
+							class="small"
+							aria-label=${() => `${matrixHandle()} hello asks`}
+							disabled=${() => !editable()}
+							onChange=${(event) => setDraftField('matrix', 'bot', event.currentTarget.value)}
+						>
+							<${For} each=${() => [...new Set([defaultBot(), ...bots.map((bot) => bot.name)])]}
+								>${(name) =>
+									html`<option value=${name} selected=${() => name === defaultBot()}>
+										${name}
+									</option>`}<//
+							>
+						</select>
+					</li>
+					<${Show} when=${exampleBot}>
+						<li>
+							<div><code>${() => `${matrixHandle()} ${exampleBot()} …`}</code></div>
+							<span aria-hidden="true">→</span>
+							<span class="asks">${exampleBot}</span>
+						</li>
+					<//>
+				</ul>
+				<${Show} when=${() => matrixThreads().length}>
+					<ul class="rows matrix">
+						<li><small>Threads it started</small></li>
+						<${For} each=${matrixThreads}>
+							${(id) =>
+								html`<li>
+									<a
+										class="row"
+										href=${() => hrefOf(id)}
+										onClick=${(event) => followThread(event, id)}
+									>
+										<${Dot} state=${() => threadOf(id)?.status} />
+										<span>${() => threadOf(id)?.title}</span>
+									</a>
+								</li>`}
+						<//>
+					</ul>
+				<//>
+			<//>`
+	}
+
 	const sections = [
 		{
 			id: 'house',
@@ -329,7 +394,7 @@ export function Settings() {
 						</div>
 						<${HouseVersion}
 							owner=${owns}
-							checkout=${checkout}
+							checkout=${checkoutCheck}
 							onChanges=${(_e) => setOpen('changes')}
 						/>
 					</header>
@@ -418,38 +483,33 @@ export function Settings() {
 					text: 'every agent bot reads voice prompt',
 				},
 			],
-			page: () =>
-				html`<ul class="rows">
-					<li data-find="shared-instructions">
-						<div>
-							<span>Shared instructions</span>
-							<small>Every agent reads these; a bot reads its own on top.</small>
-						</div>
-						<textarea
-							rows="8"
-							aria-label="Shared instructions"
-							disabled=${() => !editable()}
-							value=${() => draft.sharedInstructions ?? sharedInstructions() ?? ''}
-							onInput=${(event) =>
-								setDraft((store) => void (store.sharedInstructions = event.currentTarget.value))}
-						></textarea>
-					</li>
-				</ul>`,
+			page: rowsPage(() =>
+				settingRow(
+					'shared-instructions',
+					'Shared instructions',
+					'Every agent reads these; a bot reads its own on top.',
+					html`<textarea
+						rows="8"
+						aria-label="Shared instructions"
+						disabled=${() => !editable()}
+						value=${() => draft.sharedInstructions ?? sharedInstructions() ?? ''}
+						onInput=${(event) =>
+							setDraft((store) => void (store.sharedInstructions = event.currentTarget.value))}
+					></textarea>`,
+				),
+			),
 		},
 		{
 			id: 'bots',
 			label: 'Bots',
-			find: () => [{ id: 'bots', label: 'Bots', text: ABOUT.bots }],
-			page: () =>
-				html`<ul class="rows">
-					${moduleRow('bots', 'Bots', ABOUT.bots)}
-				</ul>`,
+			find: () => [{ id: 'bots', label: 'Bots', text: MODULE_ABOUT.bots }],
+			page: rowsPage(() => moduleRow('bots', 'Bots', MODULE_ABOUT.bots)),
 		},
 		{
 			id: 'memory',
 			label: 'Memory',
 			find: () => [
-				{ id: 'memory', label: 'Memory', text: ABOUT.memory },
+				{ id: 'memory', label: 'Memory', text: MODULE_ABOUT.memory },
 				{
 					id: 'memory-model',
 					label: 'Writer model',
@@ -461,9 +521,9 @@ export function Settings() {
 					text: 'compaction tokens threshold',
 				},
 			],
-			page: () =>
-				html`<ul class="rows">
-					${moduleRow('memory', 'Memory', ABOUT.memory)}
+			page: rowsPage(
+				() => html`
+					${moduleRow('memory', 'Memory', MODULE_ABOUT.memory)}
 					<${Show} when=${() => moduleOn('memory')}>
 						${modelRow('memory', 'Writer model', 'Writes and merges memory’s lines.')}
 						${numberRow({
@@ -474,23 +534,23 @@ export function Settings() {
 							least: 10,
 							step: 10,
 							value: () => Math.round(setting('memory', 'compactAt') / 1000),
-							onValue: (thousands) =>
-								setDraft((store) => void (store.memory.compactAt = thousands * 1000)),
+							onValue: (thousands) => setDraftField('memory', 'compactAt', thousands * 1000),
 						})}
 					<//>
-				</ul>`,
+				`,
+			),
 		},
 		{
 			id: 'memory-model',
 			label: 'Memory’s model',
 			parent: 'memory',
-			page: picker,
+			page: modelPickerPage('memory'),
 		},
 		{
 			id: 'director',
 			label: 'Director',
 			find: () => [
-				{ id: 'director', label: 'Director', text: ABOUT.director },
+				{ id: 'director', label: 'Director', text: MODULE_ABOUT.director },
 				{ id: 'director-jev', label: 'Jev', text: 'typesafe jev chooser key switch' },
 				{ id: 'director-model', label: 'Model', text: 'director picks with' },
 				{
@@ -509,22 +569,21 @@ export function Settings() {
 					text: 'director seconds burst timing',
 				},
 			],
-			page: () =>
-				html`<ul class="rows">
-					${moduleRow('director', 'Director', ABOUT.director)}
+			page: rowsPage(
+				() => html`
+					${moduleRow('director', 'Director', MODULE_ABOUT.director)}
 					<${Show} when=${() => moduleOn('director')}>
-						<li data-find="director-jev">
-							<div>
-								<span>Jev</span>
-								<small>${jevNote}</small>
-							</div>
-							<${Switch}
+						${settingRow(
+							'director-jev',
+							'Jev',
+							jevNote,
+							html`<${Switch}
 								on=${jevOn}
 								title=${() => `Jev: ${jevOn() ? 'on' : 'off'}`}
 								disabled=${() => !editable() || picksOff() || !typesafe()}
-								onToggle=${(_on) => setDraft((store) => void (store.director.jev = !jevOn()))}
-							/>
-						</li>
+								onToggle=${(_on) => setDraftField('director', 'jev', !jevOn())}
+							/>`,
+						)}
 						${modelRow('director', 'Model', 'A small, quick model does it best.', () =>
 							picksOff()
 								? 'Not used: director.picks is false in arbe.json.'
@@ -536,128 +595,27 @@ export function Settings() {
 						${directorRow('timeout', 'Gives up after', 'If it hasn’t decided by then, the thread’s agent answers.', 'seconds', 1)}
 						${directorRow('burst', 'Waits for more', 'Messages sent in a quick run are read together.', 'seconds', 0)}
 					<//>
-				</ul>`,
+				`,
+			),
 		},
 		{
 			id: 'director-model',
 			label: 'The director’s model',
 			parent: 'director',
-			page: picker,
+			page: modelPickerPage('director'),
 		},
 		{
 			id: 'matrix',
 			label: 'Matrix',
 			find: () => [
-				{ id: 'matrix', label: 'Matrix', text: ABOUT.matrix },
+				{ id: 'matrix', label: 'Matrix', text: MODULE_ABOUT.matrix },
 				{ id: 'matrix-user', label: 'Bot account', text: 'matrix bot user account' },
 				{ id: 'matrix-password', label: 'Password', text: 'matrix password token sign in' },
 				{ id: 'matrix-users', label: 'Who may ask', text: 'matrix allowed users invite' },
 				{ id: 'matrix-bot', label: 'A mention asks', text: 'matrix default bot answers a mention' },
 				{ id: 'matrix-rooms', label: 'Rooms', text: 'matrix rooms joined invite' },
 			],
-			page: () =>
-				html`<ul class="rows matrix">
-						${moduleRow('matrix', 'Matrix', ABOUT.matrix)}
-						<${Show} when=${() => moduleOn('matrix')}>
-							<${Show} when=${matrixStanding}>
-								<li data-find="matrix-standing">
-									<small>${matrixStanding}</small>
-								</li>
-							<//>
-							<li data-find="matrix-user">
-								<div>
-									<span>Bot account</span>
-									<${Dot} state=${() => (matrix()?.error ? 'error' : matrix()?.me ? 'on' : '')} />
-								</div>
-								<input
-									class="small"
-									aria-label="Bot account"
-									autocomplete="off"
-									placeholder="@arbe:matrix.org"
-									disabled=${() => !editable()}
-									value=${() => setting('matrix', 'user')}
-									onChange=${(event) =>
-										setDraft((store) => void (store.matrix.user = event.currentTarget.value))}
-								/>
-							</li>
-							<${Show} when=${() => !matrix()?.signedIn || draft.matrix.user !== undefined}>
-								${textRow({
-									section: 'matrix',
-									field: 'password',
-									label: 'Password',
-									about: 'Or an access token.',
-									type: 'password',
-								})}
-							<//>
-							<${Show} when=${() => lookupFailed() || draft.matrix.homeserver !== undefined}>
-								${textRow({
-									section: 'matrix',
-									field: 'homeserver',
-									label: 'Homeserver',
-									about: '',
-									placeholder: 'https://matrix.org',
-								})}
-							<//>
-							${textRow({
-								section: 'matrix',
-								field: 'users',
-								label: 'Who may ask',
-								about: '',
-								placeholder: '@you:matrix.org',
-							})}
-							<li data-find="matrix-rooms">
-								<div><span>Rooms</span></div>
-								<small>${() => matrix()?.rooms?.join(', ') || '—'}</small>
-							</li>
-						<//>
-					</ul>
-					<${Show} when=${() => moduleOn('matrix')}>
-						<ul class="rows matrix">
-							<li data-find="matrix-bot">
-								<div><code>${handle} hello</code></div>
-								<span aria-hidden="true">→</span>
-								<select
-									class="small"
-									aria-label=${() => `${handle()} hello asks`}
-									disabled=${() => !editable()}
-									onChange=${(event) =>
-										setDraft((store) => void (store.matrix.bot = event.currentTarget.value))}
-								>
-									<${For} each=${() => [...new Set([defaultBot(), ...bots.map((bot) => bot.name)])]}
-										>${(name) =>
-											html`<option value=${name} selected=${() => name === defaultBot()}>
-												${name}
-											</option>`}<//
-									>
-								</select>
-							</li>
-							<${Show} when=${otherBot}>
-								<li>
-									<div><code>${() => `${handle()} ${otherBot()} …`}</code></div>
-									<span aria-hidden="true">→</span>
-									<span class="asks">${otherBot}</span>
-								</li>
-							<//>
-						</ul>
-						<${Show} when=${() => startedThreads().length}>
-							<ul class="rows matrix">
-								<li><small>Threads it started</small></li>
-								<${For} each=${startedThreads}>
-									${(id) =>
-										html`<li>
-											<a
-												class="row"
-												href=${() => hrefOf(id)}
-												onClick=${(event) => followThread(event, id)}
-											>
-												<${Dot} state=${() => threadOf(id)?.status} />
-												<span>${() => threadOf(id)?.title}</span>
-											</a>
-										</li>`}
-								<//>
-							</ul>
-						<//>
-					<//>`,
+			page: matrixPage,
 		},
 		{
 			id: 'thread-view',
@@ -718,31 +676,26 @@ export function Settings() {
 			find: () => [
 				{ id: 'usage', label: 'Open usage', text: 'tokens cost spend subscription limits' },
 			],
-			page: () =>
-				html`<ul class="rows">
+			page: rowsPage(
+				() => html`
 					<${Show} when=${owns}>
-						<li data-find="limits">
-							<div>
-								<span>Share subscription limits</span
-								><small
-									>Everyone in this house, including guests and agents, can see the remaining
-									allowance and reset times on participating runners.</small
-								>
-							</div>
-							<${Switch}
+						${settingRow(
+							'limits',
+							'Share subscription limits',
+							'Everyone in this house, including guests and agents, can see the remaining allowance and reset times on participating runners.',
+							html`<${Switch}
 								on=${() => setting('usage', 'limits')}
 								title="Share subscription limits"
 								disabled=${() => !editable()}
-								onToggle=${(value) => setDraft((store) => void (store.usage.limits = value))}
-							/>
-						</li>
+								onToggle=${(value) => setDraftField('usage', 'limits', value)}
+							/>`,
+						)}
 					<//>
-					<li data-find="usage">
-						<div>
-							<span>Open usage</span>
-							<small>Tokens and cost at list price, by day, thread and model.</small>
-						</div>
-						<button
+					${settingRow(
+						'usage',
+						'Open usage',
+						'Tokens and cost at list price, by day, thread and model.',
+						html`<button
 							type="button"
 							class="small"
 							onClick=${(_event) => {
@@ -751,9 +704,10 @@ export function Settings() {
 							}}
 						>
 							Open usage
-						</button>
-					</li>
-				</ul>`,
+						</button>`,
+					)}
+				`,
+			),
 		},
 		{
 			id: 'changes',
@@ -843,10 +797,10 @@ export function Settings() {
 	`
 }
 
-/** A chosen model as a button shows it; one with no runner of its own runs on each thread's */
-const shown = (text) => {
+const modelLabel = (text) => {
 	const to = agentTo(text)
-	return to.runner ? writtenTo(to) : writtenTo({ ...to, runner: '' }).slice(0, -1)
+	const label = writtenTo(to)
+	return to.runner ? label : label.slice(0, -1)
 }
 
 /** Changes not saved yet, kept if the settings close before saving: module switches, then each section's fields */
@@ -858,6 +812,8 @@ const [draft, setDraft] = createStore({
 	matrix: {},
 	sharedInstructions: undefined,
 })
+const setDraftField = (section, field, value) =>
+	setDraft((store) => void (store[section][field] = value))
 const EDITABLE_SECTIONS = ['usage', 'memory', 'director', 'matrix']
 const discard = () =>
 	setDraft((store) => {
@@ -865,7 +821,6 @@ const discard = () =>
 		for (const section of EDITABLE_SECTIONS) store[section] = {}
 		store.sharedInstructions = undefined
 	})
-/** What the server runs for a field it may leave unset */
 const DEFAULTS = {
 	usage: { limits: false },
 	memory: { model: '', compactAt: 100000 },
@@ -874,14 +829,12 @@ const DEFAULTS = {
 }
 const running = (section, field) =>
 	server().settings?.[section]?.[field] ?? DEFAULTS[section][field]
-/** A field as it will be saved: the draft's, else the server's */
 const setting = (section, field) => draft[section][field] ?? running(section, field)
 const sharedInstructions = () => server().settings?.sharedInstructions
 
 const pendingSettings = () => {
-	const modules = Object.entries(draft.modules)
-	const settings = { modules: Object.fromEntries(modules) }
-	let count = modules.length
+	const settings = { modules: { ...draft.modules } }
+	let count = Object.keys(settings.modules).length
 	for (const section of EDITABLE_SECTIONS) {
 		const fields = Object.entries(draft[section]).filter(
 			([field, value]) => value !== running(section, field),
@@ -898,7 +851,6 @@ const pendingSettings = () => {
 	return { settings, count }
 }
 
-/** The list's foot's Runners, with how many are online, opening Settings on them */
 export function RunnersButton() {
 	const online = () => runners.filter((runner) => runner.online).length
 	return html`<button
@@ -909,6 +861,6 @@ export function RunnersButton() {
 		onClick=${(_event) => openSettings('runners')}
 	>
 		<span>Runners</span>
-		<small aria-hidden="true">${() => online()}</small>
+		<small aria-hidden="true">${online}</small>
 	</button>`
 }
