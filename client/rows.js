@@ -84,10 +84,8 @@ const takenBack = {
 /** A turn that only answered is its answer */
 const answeredTurns = {
 	name: 'answered',
-	label: 'Hide turns that only answered',
-	about:
-		'A turn that did nothing but write its answer has no line of its own; the answer stands for it.',
-	on: true,
+	label: 'Turn that only answered hidden',
+	always: true,
 	run: (rows) =>
 		rows.filter(
 			(row) => row.live || !row.turn || row.turn.steps.some((step) => step.label !== 'handed'),

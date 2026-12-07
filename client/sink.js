@@ -31,12 +31,18 @@ const set = (write) => {
 	queueMicrotask(save)
 }
 
+/** The switches, those on by default first; they still run in pipeline order */
+const listed = () => [
+	...PIPELINE.filter((stage) => !stage.always && stage.on),
+	...PIPELINE.filter((stage) => !stage.always && !stage.on),
+]
+
 function Panel() {
 	return html`
 		<details class="sink">
 			<summary>Pipeline</summary>
 			<ol>
-				<${For} each=${PIPELINE.filter((stage) => !stage.always)}
+				<${For} each=${listed()}
 					>${(stage) => html`
 						<li title=${stage.about}>
 							<${Switch}
