@@ -381,7 +381,7 @@ const breaks = {
 /** Who's speaking, said once: a name heads a run of one speaker, hoisted with its break onto the agent turn right above */
 const names = {
 	name: 'names',
-	label: 'Names said once',
+	label: 'Name when the speaker changes',
 	about:
 		'A name shows only where the speaker changes or after a day break, and moves up onto the turn line right above. With only one voice besides yours, no names at all.',
 	on: true,
