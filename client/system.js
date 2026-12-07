@@ -188,15 +188,19 @@ function ListEdge() {
 		row.style.width = ''
 		return list(edge).getBoundingClientRect().width - room + needs
 	}
-	/** As narrow as the list's foot and top row let it: the gear, Runners and Scheduled on one line, and Update too
-	 * when `update`; the toggle, New thread and New bot beside a search field still wide enough to type in */
+	/** As narrow as the list's foot and top row let it: the gear and a short house name, Runners and Scheduled on one
+	 * line, and Update too when `update`; the toggle, New thread and New bot beside a search field still wide enough
+	 * to type in. A longer name gives way rather than widening the list. */
 	const least = (edge, update = false) => {
 		const foot = list(edge).querySelector(':scope > footer')
 		if (!foot) return 160
 		const updating = foot.querySelector('.update')
 		if (updating && !update) updating.style.display = 'none'
+		const name = foot.querySelector(':scope > .house-name > span')
+		if (name) name.style.maxWidth = '6em'
 		const footNeeds = fits(edge, foot)
 		if (updating) updating.style.display = ''
+		if (name) name.style.maxWidth = ''
 		const top = list(edge).querySelector(':scope > menu')
 		const search = top?.querySelector('li:has([role=search])')
 		if (search) search.style.flex = '0 0 5rem'
@@ -211,6 +215,8 @@ function ListEdge() {
 	const raise = () => {
 		// Hidden on a phone, where the list is a drawer of its own width
 		if (!edge?.offsetParent) return
+		// Renaming the house hides the rest of the foot; the width stays as it was until it's done
+		if (list(edge).querySelector(':scope > footer > input')) return
 		const needs = least(edge)
 		if (list(edge).getBoundingClientRect().width < needs) listWidth.set(needs)
 		const root = document.documentElement.style

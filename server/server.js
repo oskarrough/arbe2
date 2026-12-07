@@ -4613,8 +4613,8 @@ async function serverInfo(viewer) {
 		install: install && { by: install.by, from: install.from, tag, newest: newer, checked },
 		/** Who the server takes the asker to be, for showing; it proves nothing */
 		me: viewer,
-		/** Its name, when it's one of several houses on this machine (`arbe house`); null for the machine's first */
-		house: process.env.ARBE_HOUSE || null,
+		/** Its name: the one set in Settings, else its `arbe house` name, else the machine's */
+		house: houseName(),
 		modules: modules.map((module) => module.name),
 		off: Object.keys(defaults).filter((name) => !modules.some((module) => module.name === name)),
 		about: aboutModules,
@@ -4649,7 +4649,7 @@ const routes = /** @type {[string, Function][]} */ ([
 		'POST /api/settings': async (req) => {
 			ownerOnly(req, 'Only the owner changes settings')
 			const body = await input(req)
-			return saveSettings(body)
+			return inConfigTurn(() => saveSettings(body))
 		},
 		/** The link that brings another device in as whoever asks: the owner's key, or a guest's own invite's */
 		'POST /api/link': async (req) => {
@@ -5968,10 +5968,26 @@ async function renameRunner(from, to) {
 /** What the owner sends a friend: join the machine on Tailscale, when there's a share link, then open the invite */
 const inviteMessage = (link) =>
 	settings.config.share
-		? `1. Join my machine on Tailscale: ${settings.config.share}\n2. Then open arbe: ${link}`
-		: `Open arbe: ${link}`
+		? `1. Join my machine on Tailscale: ${settings.config.share}\n2. Then open ${houseName()} on arbe: ${link}`
+		: `Open ${houseName()} on arbe: ${link}`
+const houseName = () => settings.config.house || process.env.ARBE_HOUSE || os.hostname()
+/** A house name as kept: spaces tidied, at most 60 characters; empty for the default */
+function houseNamed(given) {
+	if (typeof given !== 'string') throw new Error('a house name is text')
+	const house = given.replace(/\s+/g, ' ').trim()
+	if ([...house].length > 60) throw new Error('a house name fits in 60 characters')
+	return house
+}
+let configTurn = Promise.resolve()
+/** One arbe.json change at a time, so two saves never write over each other */
+const inConfigTurn = (change) => {
+	const turn = configTurn.then(change)
+	configTurn = turn.catch(() => {})
+	return turn
+}
 /** Keeps the Tailscale share link in arbe.json, taken up at once without a restart; empty forgets it */
-async function saveShare(given) {
+const saveShare = (given) => inConfigTurn(() => keepShare(given))
+async function keepShare(given) {
 	const share = typeof given === 'string' ? given.trim() : ''
 	if (share && !/^https:\/\/\S+$/.test(share))
 		throw new Error('a Tailscale share link starts with https://')
@@ -6209,14 +6225,18 @@ async function upgrade(req, raw, head, serve = false) {
  * and the director picks a small model on its runner unless Jev is on. Empty shared instructions are an
  * override, since missing instructions use the built-in text.
  */
-async function saveSettings({
-	modules: wanted = {},
-	usage,
-	memory,
-	director,
-	sharedInstructions: shared,
-	owner: name,
-}) {
+async function saveSettings({ house, ...others }) {
+	const {
+		modules: wanted = {},
+		usage,
+		memory,
+		director,
+		sharedInstructions: shared,
+		owner: name,
+	} = others
+	// A new name alone is taken up at once; anything else waits for a restart
+	const restarts = house === undefined || Object.keys(others).length > 0
+	const named = house === undefined ? undefined : houseNamed(house)
 	const known = [
 		...Object.keys(defaults),
 		...customModules.map((entry) => path.basename(entry, '.js')),
@@ -6296,7 +6316,15 @@ async function saveSettings({
 		if (shared === DEFAULT_SHARED_INSTRUCTIONS) delete next.sharedInstructions
 		else next.sharedInstructions = shared
 	}
+	if (named) next.house = named
+	else if (named === '') delete next.house
 	writeConfig(next)
+	if (named !== undefined) {
+		if (named) settings.config.house = named
+		else delete settings.config.house
+		feed.touch('server')
+	}
+	if (!restarts) return { saved: settings.file, house: houseName(), restarts: false }
 	return { saved: settings.file, ...restartSoon('settings saved') }
 }
 /**

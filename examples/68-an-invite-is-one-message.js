@@ -3,6 +3,7 @@
  * it's the step that fixes that instead. */
 import { execFile } from 'node:child_process'
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { api, base, check, configDir, db, done, repo, server, servePort } from './lib.js'
@@ -23,6 +24,9 @@ esac
 )
 chmodSync(path.join(bin, 'tailscale'), 0o755)
 await server({ PATH: `${bin}:${process.env.PATH}` })
+/** The house's name, the machine's, which the message opens with */
+const house = os.hostname()
+const houseRe = house.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
 
 const arbe = async (...args) =>
 	(
@@ -58,8 +62,9 @@ writeFileSync(
 	const again = (await api('GET', '/api/invites')).json
 	const link = again.invites.find((one) => one.name === 'sam').link
 	check(
-		/\n\nOpen arbe: https:\/\/box\.tail1\.ts\.net\/#key=\S+\n/.test(printed) &&
-			!printed.includes('Join my machine'),
+		new RegExp(
+			String.raw`\n\nOpen ${houseRe} on arbe: https://box\.tail1\.ts\.net/#key=\S+\n`,
+		).test(printed) && !printed.includes('Join my machine'),
 		'without a share link, the message is the invite alone',
 		printed,
 	)
@@ -75,7 +80,7 @@ writeFileSync(
 		again.machine,
 	)
 	check(
-		again.invites.find((one) => one.name === 'sam').message === `Open arbe: ${link}`,
+		again.invites.find((one) => one.name === 'sam').message === `Open ${house} on arbe: ${link}`,
 		'and each invite’s message',
 	)
 }
@@ -85,7 +90,7 @@ const share = 'https://login.tailscale.com/admin/invite/abc123'
 	const printed = await arbe('invite', 'ana', '--share', share)
 	check(
 		new RegExp(
-			String.raw`\n\n1\. Join my machine on Tailscale: ${share.replaceAll('.', String.raw`\.`)}\n2\. Then open arbe: https://box\.tail1\.ts\.net/#key=\S+\n$`,
+			String.raw`\n\n1\. Join my machine on Tailscale: ${share.replaceAll('.', String.raw`\.`)}\n2\. Then open ${houseRe} on arbe: https://box\.tail1\.ts\.net/#key=\S+\n$`,
 		).test(printed),
 		'with --share, the message joins the machine first, then opens arbe',
 		printed,
@@ -94,7 +99,9 @@ const share = 'https://login.tailscale.com/admin/invite/abc123'
 {
 	const printed = await arbe('invite', 'kim')
 	check(
-		printed.includes(`1. Join my machine on Tailscale: ${share}\n2. Then open arbe: https://`),
+		printed.includes(
+			`1. Join my machine on Tailscale: ${share}\n2. Then open ${house} on arbe: https://`,
+		),
 		'and the house remembers the share link for the next invite',
 		printed,
 	)
@@ -106,7 +113,7 @@ const share = 'https://login.tailscale.com/admin/invite/abc123'
 
 check(
 	(await api('POST', '/api/share', { share: '' })).json.share === '' &&
-		(await arbe('invite', 'kim')).includes('\n\nOpen arbe: '),
+		(await arbe('invite', 'kim')).includes(`\n\nOpen ${house} on arbe: `),
 	'forgetting the share link brings back the invite alone',
 )
 check(

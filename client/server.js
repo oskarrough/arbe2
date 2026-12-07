@@ -506,7 +506,7 @@ export const {
 		const now = server().client
 		return Boolean(loadedWith && now && now !== loadedWith)
 	})
-	// One of several houses on a machine says which in its tab
+	// The tab says which house, so two side by side tell apart
 	createEffect(
 		() => server().house,
 		(house) => {

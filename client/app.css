@@ -2529,6 +2529,13 @@ svg.ring {
 			line-height: var(--text-line);
 			font-weight: 600;
 			color: var(--ink);
+
+			input.bare {
+				width: 100%;
+				margin-inline-start: calc(-1px - var(--space-1));
+				padding-block: 0;
+				font-weight: inherit;
+			}
 		}
 	}
 
@@ -2689,6 +2696,28 @@ connect-runner {
 	/* Runners gives way first. */
 	> button:has(> small) {
 		flex: 0 1 auto;
+	}
+
+	/* The gear and the house's name, which gives way before anything else. */
+	> .house-name {
+		flex: 0 100 auto;
+		min-width: var(--small-button);
+
+		&[hidden] {
+			display: none;
+		}
+	}
+
+	/* Renaming takes the whole line; the rest come back once it's saved. */
+	&:has(> input) > :not(input) {
+		display: none;
+	}
+
+	> input {
+		flex: 1;
+		min-width: 0;
+		height: var(--small-button);
+		font-size: var(--text-small);
 	}
 
 	/* The gear */

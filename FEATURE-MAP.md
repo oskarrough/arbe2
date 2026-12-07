@@ -63,6 +63,7 @@ server/
     mintKey, revoke, Makers, upgrade  runner keys, who made a guest's runner, and sockets; a module's `connect` socket
     renameRunner                      a runner's new name (POST /api/runners/:name/rename, `arbe runner rename`): keys, agents, picks and the own runner's name move in one commit, modules' `renamedRunner` (bots, scheduled tasks) with them; protocol.js `rename` keeps the live connection, runner.js `renamed` its key file
     promptOf                          the instructions and tools an agent's last request ran on, from its context at that answer: GET /api/conversations/:id/prompt
+    houseName, saveHouse                 the house's name: arbe.json `house`, else ARBE_HOUSE, else the hostname; POST /api/settings {house} alone takes no restart
     saveSettings, restartSoon, restart, connectSelf   settings, restart (POST /api/restart), the server's own machine as a runner
     backup                            POST /api/backup, `arbe backup <folder>`: VACUUM INTO in a worker, then arbe.json
   read.js                the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
@@ -217,7 +218,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)
   icons.js               Icon, the stroke icons
   title.js               defaultTitle
-  settings.js            Settings: House first (name, copyable address, version, Update, What changed, Restart; in arbe desktop Join another house, Start arbe when it's down, Open house log), Sharing, Runners, Shared instructions, Bots, Memory, Director, Modules and Send feedback as Sections; pendingSettings drives the unsaved bar and Save and restart
+  settings.js            Settings: the list's foot shows the house's name (HouseName, renameHouse; its menu Rename…, Copy address, Settings), House first (name, editable in place by the owner, copyable address, version, Update, What changed, Restart; in arbe desktop Join another house, Start arbe when it's down, Open house log), Sharing, Runners, Shared instructions, Bots, Memory, Director, Modules and Send feedback as Sections; pendingSettings drives the unsaved bar and Save and restart
   people.js              Settings' Sharing, for everyone: houseAddress supplies House with the shared address; Unreachable with the step that fixes Serve (server.js serveFix); OwnLink, the viewer's own device link (POST /api/link); Link and QR show a scannable code beside that link or the new invite's Copy message. The owner can copy a guest's link, remove guests, invite someone and save the Tailscale share link
   sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
   desktop.js             desktopMenu, arbe desktop's native menus; clearOfControls, pane headers clear of the window buttons

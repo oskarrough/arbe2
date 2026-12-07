@@ -1,7 +1,7 @@
 import { copyText } from './copy-text.js'
 import html from '@solidjs/html'
 import { createMemo, createSignal, createStore, For, onSettled, Show } from 'solid-js'
-import { me, openUsage, restart, restarting, runners, server, setChat } from './server.js'
+import { api, me, openUsage, restart, restarting, runners, server, setChat } from './server.js'
 import { forgetLink, houseAddress, invited, loadInvites, Sharing } from './people.js'
 import { ModelPicker } from './model-picker.js'
 import { Sections } from './sections.js'
@@ -15,9 +15,32 @@ import { HouseVersion, WhatChanged } from './version.js'
 import { Feedback } from './feedback.js'
 import { Runners } from './runner.js'
 import { house, houseControls, joinHouse } from './desktop.js'
+import { EditInPlace } from './edit-in-place.js'
+import { withMenu } from './menu.js'
 
 let openPage
 export const openSettings = (page = '') => openPage?.(page)
+
+/** A new name for the house, taken up at once; empty brings back its default */
+const renameHouse = (house) => api('/api/settings', { house })
+
+/** The house's name as a heading, one the owner edits where it sits, as a thread's title */
+function HouseName(props) {
+	return html`<${Show}
+		when=${() => props.owner}
+		fallback=${html`<span>${() => server().house}</span>`}
+	>
+		<${EditInPlace}
+			class="bare"
+			aria-label="House name"
+			title="Rename this house"
+			focused=${props.focused}
+			value=${() => server().house}
+			onSave=${renameHouse}
+			onDone=${(_e) => props.onDone?.()}
+		/>
+	<//>`
+}
 
 /** Where the environment holds a setting, said once beside what it holds */
 const lockNote = (variable) => `Locked by ${variable} in the server’s environment.`
@@ -34,6 +57,12 @@ export function Settings() {
 	const listedModules = () =>
 		[...server().modules, ...(server().off ?? [])].map((name) => ({ name }))
 	const owns = () => me() === server().settings?.owner
+	/** Whether the foot's house name is open for editing, where it sits */
+	const [naming, setNaming] = createSignal(false)
+	const houseMenu = () => [
+		owns() && { label: 'Rename…', run: () => setNaming(true) },
+		{ label: 'Settings', run: () => openPage('house') },
+	]
 	const commandPath = () => house()?.commandPath
 	const commandPathHint = () => {
 		const bin = (commandPath() ?? '').slice(0, -'/arbe'.length)
@@ -193,7 +222,7 @@ export function Settings() {
 			id: 'house',
 			label: 'House',
 			find: () => [
-				{ id: 'identity', label: server().house || 'This house', text: 'name copy address server' },
+				{ id: 'identity', label: server().house, text: 'name rename copy address server' },
 				{ id: 'version', label: 'Version', text: 'update about arbe desktop' },
 				{ id: 'changes', label: 'Changes', text: 'what changed changelog news' },
 				...(owns() ? [{ id: 'restart', label: 'Restart', text: 'server' }] : []),
@@ -213,7 +242,7 @@ export function Settings() {
 				html`<div class="house-page">
 					<header>
 						<div data-find="identity">
-							<h3>${() => server().house || 'This house'}</h3>
+							<h3><${HouseName} owner=${owns} /></h3>
 							<small class="mute selectable">${address}</small>
 							<button
 								type="button"
@@ -548,8 +577,16 @@ export function Settings() {
 			class="settings"
 			modal=${true}
 			button=${() =>
-				html`<button class="ghost small" type="button" aria-label="Settings" title="Settings">
+				html`<button
+					class="ghost small house-name"
+					type="button"
+					aria-label=${() => `Settings for ${server().house}`}
+					title=${() => `${server().house}: settings`}
+					hidden=${naming}
+					ref=${withMenu(houseMenu)}
+				>
 					<${Icon} name="settings" />
+					<span>${() => server().house}</span>
 				</button>`}
 			ref=${(el) => (panel = el)}
 			onToggle=${(event) => {
@@ -599,6 +636,9 @@ export function Settings() {
 					</button>
 				</footer>
 			<//>
+		<//>
+		<${Show} when=${naming}>
+			<${HouseName} owner=${owns} focused onDone=${(_e) => setNaming(false)} />
 		<//>
 	`
 }

@@ -124,8 +124,7 @@ check(
 {
 	const printed = await cli('invite', 'sam')
 	check(
-		printed.includes('Open arbe: https://box.tail1.ts.net/#key=') &&
-			!printed.includes('arbe.tail1'),
+		printed.includes(' on arbe: https://box.tail1.ts.net/#key=') && !printed.includes('arbe.tail1'),
 		'but an invite brings its friend in at the machine’s own address',
 		printed,
 	)

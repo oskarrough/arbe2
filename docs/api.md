@@ -87,7 +87,7 @@ Everything a page hears from the server comes over one versioned feed on `/ws`. 
 In `agents/<id>`, each of the thread's agents has three kinds of row, keyed by its conversation: `<agent>/live`, what it does now as `{run, message, tools, delivery}` (the message it's writing, each tool call with its `args`, and the delivery it answers with the messages it `held`); `<agent>/cut`, its newest compaction as `{id, model, first}` (the summary, and the first message it still reads whole), or `null`; and `<agent>/<entry id>`, each conversation entry, as far back as the thread's newest page, an image in it without its bytes. `agents/<id>?from=<message id>` reaches back to that message's turns instead, and `?from=0` to all of them. In `trail/<id>`, the thread's newest 200 trail steps, keyed by `id`, each as `GET /api/threads/:id/trail` gives it. `events` is the house's events as they happen, `events?thread=<id>` one thread's, `events?under=<id>` a thread's and every thread's below it ([Events](#events)). Fetch earlier messages with `GET /api/threads/3?before=<id>&last=50`, and subscribe to `agents/3?from=<its oldest id>` for their agents' turns.
 
 ```
-GET    /api/server                     modules, settings, `me`, who the server takes you for, `house`, its name when it's one of several on the machine (else null), `client`, what a reload of the page gets,
+GET    /api/server                     modules, settings, `me`, who the server takes you for, `house`, its name, `client`, what a reload of the page gets,
                                        `startedCommit`, the checkout’s commit at startup (null outside a checkout),
                                        `commit`, the checkout's current HEAD or the global install's commit (null for a release), and
                                        `install`, a global install's {by, from, tag, newest, checked}: its package manager,
@@ -401,7 +401,7 @@ PORT=3001 npx --allow-git=all github:oskarrough/arbe2 start     # a fixed port; 
 DB_PATH=other.sqlite npx --allow-git=all github:oskarrough/arbe2 start
 ```
 
-These win over the file; leave them unset to choose from the page. Only the owner changes settings: `POST /api/settings` from anyone else is refused with 403, since settings name the owner. Saving answers `{saved, restarts}` and restarts the server or stops it.
+These win over the file; leave them unset to choose from the page. Only the owner changes settings: `POST /api/settings` from anyone else is refused with 403, since settings name the owner. Saving answers `{saved, restarts}` and restarts the server or stops it. `{house}` alone renames the house at once, with no restart, and an empty one brings back its default.
 
 ```sh
 MODULES=+web-search,-talk npx --allow-git=all github:oskarrough/arbe2 start
