@@ -95,9 +95,9 @@ const answeredTurns = {
 /** What a turn changed beyond itself, each on its own row after it: an ask, with its answer, or a bot rewriting itself */
 const lasting = {
 	name: 'lasting',
-	label: 'Briefs and edits as rows',
+	label: 'Highlight tool calls that change something',
 	about:
-		'A brief sent to another thread, or a change to a schedule, the canvas, the notes or a bot’s own instructions, shows as its own row under the turn that made it.',
+		'A tool call that leaves something behind (a brief to another thread, a schedule, canvas, notes or bot edit) is lifted out of its turn onto a row of its own. Failed calls stay inside.',
 	on: true,
 	run(rows, ctx) {
 		const added = ctx.turns
