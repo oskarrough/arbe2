@@ -528,7 +528,7 @@ export default function(pi) {
 		await api('POST', `/api/threads/${delivery}/read`, {})
 		const id = await thread('Dispatch')
 		await api('POST', `/api/threads/${id}/notes`, {
-			text: '@"Delivery"',
+			text: `[Delivery](/?thread=${delivery})`,
 			base: '',
 		})
 		await post(

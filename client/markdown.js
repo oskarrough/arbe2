@@ -5,7 +5,7 @@
  */
 import { marked } from 'marked'
 
-/** @typedef {import('marked').MarkedOptions & { mermaid?: boolean, threadLink?: (title: string) => { href: string, id: number, title: string, label?: string }, botColor?: (name: string) => string }} LinkOptions */
+/** @typedef {import('marked').MarkedOptions & { mermaid?: boolean, threadLink?: (title: string) => { href: string, id: number, title: string, label?: string }, threadLabel?: (id: number, link: import('marked').Tokens.Link) => string | undefined, botColor?: (name: string) => string }} LinkOptions */
 
 const escape = (text) =>
 	text.replace(
@@ -81,11 +81,14 @@ marked.use({
 			return `<pre data-mermaid><code class="language-mermaid">${escape(token.text)}\n</code></pre>\n`
 		},
 		html: ({ text, block }) => (block ? `<p>${escape(text.trim())}</p>\n` : escape(text)),
-		link({ href, title, tokens }) {
+		link(link) {
+			const { href, title, tokens } = link
 			const label = this.parser.parseInline(tokens)
 			if (!SAFE.test(href.trim())) return label
 			const thread = /^\/\?thread=([1-9]\d*)$/.exec(href)?.[1]
-			return `<a href="${escape(href)}"${title ? ` title="${escape(title)}"` : ''}${thread ? ` data-thread="${thread}"` : ' target="_blank" rel="noopener noreferrer"'}>${label}</a>`
+			const state =
+				thread && /** @type {LinkOptions} */ (this.options).threadLabel?.(Number(thread), link)
+			return `<a${state ? ' class="thread-link"' : ''} href="${escape(href)}"${title ? ` title="${escape(title)}"` : ''}${thread ? ` data-thread="${thread}"` : ' target="_blank" rel="noopener noreferrer"'}>${label}${state ? ` <small>${escape(state)}</small>` : ''}</a>`
 		},
 		image: ({ href, text }) =>
 			/^https?:/i.test(href.trim())

@@ -75,10 +75,17 @@ export function Notes(props) {
 	const id = untrack(() => props.id)
 	const page = feedItem(() => `notes/${id}`)
 	const text = createMemo(() => page()?.text ?? '')
-	const mentions = createMemo(() => new Map(page()?.mentions?.map((row) => [row.title, row])))
-	const threadLink = (title) => {
-		const row = mentions().get(title)
-		return row && { id: row.id, title, href: hrefOf(row.id), label: stateLabel[row.state] }
+	const mentions = createMemo(
+		() => new Map(page()?.mentions?.map((row) => [row.link ? row.id : row.title, row])),
+	)
+	const links = {
+		threadLink(title) {
+			const row = mentions().get(title)
+			return row && { id: row.id, title, href: hrefOf(row.id), label: stateLabel[row.state] }
+		},
+		threadLabel(id) {
+			return stateLabel[mentions().get(id)?.state]
+		},
 	}
 	const [editing, setEditing] = createSignal(false)
 	const [looked, setLooked] = createSignal(null)
@@ -274,7 +281,7 @@ export function Notes(props) {
 							fallback=${html`<p class="empty">Nothing yet. Jot down what not to forget.</p>`}
 						>
 							<${For} each=${() => text().split('\n')} keyed=${false}>
-								${(line, at) => html`<${Line} line=${line} at=${at} onToggle=${toggle} threadLink=${threadLink} by=${() => changed().lines.get(at)} />`}
+								${(line, at) => html`<${Line} line=${line} at=${at} onToggle=${toggle} links=${links} by=${() => changed().lines.get(at)} />`}
 							<//>
 						<//>
 					</div>
@@ -432,9 +439,7 @@ function Line(props) {
 					onChange=${(_event) => props.onToggle(props.at)}
 				/>
 			<//>
-			<span
-				innerHTML=${() => inline(seen().text, { threadLink: props.threadLink }) || '&nbsp;'}
-			></span>
+			<span innerHTML=${() => inline(seen().text, props.links) || '&nbsp;'}></span>
 		</div>
 	`
 }

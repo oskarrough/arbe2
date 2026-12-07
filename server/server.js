@@ -2866,6 +2866,8 @@ const latestRun = (trail) =>
 
 /** For a reference to a thread, an answer or failure stays visible after it's been read. */
 async function threadStates(ids) {
+	ids = new Set([...ids].filter((id) => placed.has(id)))
+	if (!ids.size) return new Map()
 	const jobs = await work(ids)
 	return new Map(
 		await Promise.all(

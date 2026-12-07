@@ -66,27 +66,34 @@ export function server(core) {
 
 	/** Resolve exactly the mentions the pad's inline markdown will turn into links. */
 	async function mentionsOf(text, view) {
-		if (view) view.mentionText = text.includes('@"') ? text : ''
+		const byTitle = text.includes('@"')
+		if (view) view.mentionText = byTitle ? text : ''
+		const titles = byTitle ? await core.titledThreads() : undefined
 		const found = new Map()
-		if (text.includes('@"')) {
-			const titles = await core.titledThreads()
+		if (titles || text.includes('/?thread=')) {
 			for (const line of text.split('\n')) {
-				if (!line.includes('@"')) continue
+				if (!line.includes('@"') && !line.includes('/?thread=')) continue
 				inline(lineOf(line).text, {
 					threadLink(title) {
-						const id = titles.get(title)
+						const id = titles?.get(title)
 						if (id === undefined) return
-						found.set(title, id)
+						found.set(title, { title, id })
 						return { id, title, href: '' }
+					},
+					threadLabel(id, link) {
+						if (!found.has(id)) found.set(id, { title: link.text, id, link: link.raw })
 					},
 				})
 			}
 		}
-		const ids = new Set(found.values())
+		const ids = new Set([...found.values()].map(({ id }) => id))
 		if (view) view.mentioned = ids
 		if (!ids.size) return []
 		const states = await core.threadStates(ids)
-		return [...found].map(([title, id]) => ({ title, id, state: states.get(id) }))
+		return [...found.values()].flatMap((row) => {
+			const state = states.get(row.id)
+			return state ? [{ ...row, state }] : []
+		})
 	}
 
 	const pad = async (id, view = undefined) => {
@@ -116,7 +123,7 @@ export function server(core) {
 				)
 					return true
 			}
-			if (!view.mentionText) return false
+			if (!view.mentionText && !view.mentioned?.size) return false
 			if (change.type === 'entry' && change.value.kind === 'arbe.trail')
 				return view.mentioned?.has(change.value.data.thread)
 			const touched = core.threadMatch(change)
@@ -132,7 +139,7 @@ export function server(core) {
 			const { text, by, mentions } = await pad(home.thread)
 			// Empty rather than gone, so it keeps its place for when someone writes
 			if (!text.trim()) return ''
-			return `Your thread's notes, a scratchpad the people here and you keep together; last changed by ${by}. Keep to what they say, and when something on them gets done, by anyone, tick its line with your \`notes\` tool.\n\n${text}${mentions.length ? `\n\nMentioned threads now:\n${mentions.map(({ title, state }) => `${threadMention(title)}: ${state === 'waiting' ? 'waiting on a person' : stateLabel[state].toLowerCase()}`).join('\n')}` : ''}`
+			return `Your thread's notes, a scratchpad the people here and you keep together; last changed by ${by}. Keep to what they say, and when something on them gets done, by anyone, tick its line with your \`notes\` tool.\n\n${text}${mentions.length ? `\n\nMentioned threads now:\n${mentions.map(({ title, link, state }) => `${link ?? threadMention(title)}: ${state === 'waiting' ? 'waiting on a person' : stateLabel[state].toLowerCase()}`).join('\n')}` : ''}`
 		},
 	}
 

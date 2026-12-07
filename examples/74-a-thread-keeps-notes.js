@@ -27,6 +27,7 @@ let srv = await server(env)
 /** What the agent's last request was told */
 let prompt = ''
 const held = Promise.withResolvers()
+const parcel = Promise.withResolvers()
 const stopping = Promise.withResolvers()
 await scriptedRunner('laptop', async (request) => {
 	prompt = getCurrentSystemPrompt(request.messages)
@@ -35,6 +36,10 @@ await scriptedRunner('laptop', async (request) => {
 	if (text(last) === 'hold the delivery') {
 		await held.promise
 		return say('delivered')
+	}
+	if (text(last) === 'hold the parcel') {
+		await parcel.promise
+		return say('parcel delivered')
 	}
 	if (text(last) === 'delivery to stop') {
 		await stopping.promise
@@ -146,11 +151,16 @@ check(
 
 const socket = new WebSocket(`${house.replace('http', 'ws')}/ws`)
 const updates = []
+const numberedUpdates = []
 const subscribed = Promise.withResolvers()
 socket.on('message', (message) => {
 	const frame = JSON.parse(String(message))
 	if (frame.view !== `notes/${id}`) return
-	for (const { row } of frame.put) updates.push(row.mentions?.[0]?.state)
+	for (const { row } of frame.put) {
+		updates.push(row.mentions?.[0]?.state)
+		const numbered = row.mentions?.find((mention) => mention.link && mention.id === delivery)
+		if (numbered) numberedUpdates.push(numbered.state)
+	}
 	subscribed.resolve(undefined)
 })
 socket.on('open', () => socket.send(JSON.stringify({ sub: `notes/${id}` })))
@@ -196,6 +206,50 @@ await saw('working', stop)
 await api('POST', `/api/threads/${delivery}/stop`, {})
 check(await saw('idle', stop), 'stopping a run does not show the old outcome', updates)
 stopping.resolve(undefined)
+
+const duplicate = await createThread('Delivery')
+const link = `[Delivery](/?thread=${delivery})`
+const otherLink = `[Delivery](/?thread=${duplicate})`
+await api('POST', notes, {
+	add: [link, otherLink, `\`[Code](/?thread=${id})\``, '[Missing](/?thread=99999999)'],
+})
+const mentioned = async () => (await references()).json.mentions ?? []
+let linked = await mentioned()
+check(
+	linked.length === 3 &&
+		linked.some((row) => row.link === link && row.id === delivery) &&
+		linked.some((row) => row.link === otherLink && row.id === duplicate) &&
+		linked.some((row) => !row.link && row.id === duplicate),
+	'numbered links keep duplicate titles distinct and ignore code and missing threads',
+	linked,
+)
+await api('POST', notes, { remove: [mention] })
+await api('POST', `/api/threads/${delivery}/title`, { title: 'Parcel' })
+await sendEntry(delivery, 'hold the parcel', 'echo/echo@laptop')
+check(
+	await until(async () => numberedUpdates.includes('working'), 8000),
+	'the open pad hears the linked thread start after a rename',
+	numberedUpdates,
+)
+parcel.resolve(undefined)
+check(
+	await until(async () => numberedUpdates.at(-1) === 'done', 8000),
+	'the open pad hears the linked thread finish',
+	numberedUpdates,
+)
+linked = await mentioned()
+check(
+	linked.some((row) => row.link === link && row.id === delivery && row.state === 'done') &&
+		linked.some((row) => row.link === otherLink && row.id === duplicate && row.state === 'idle'),
+	'the renamed thread and its namesake keep their own states',
+	linked,
+)
+await sendEntry(id, 'check both deliveries', 'echo/echo@laptop')
+await answered(id, 5)
+check(
+	prompt.includes(`${link}: done`) && prompt.includes(`${otherLink}: idle`),
+	'the agent reads the current state beside each numbered link',
+)
 socket.close()
 now = (await references()).json
 
