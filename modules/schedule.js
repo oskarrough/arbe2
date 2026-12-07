@@ -1570,7 +1570,7 @@ export function server(core) {
 					key: 'schedule',
 					tag: false,
 					render: () =>
-						'To check back later (CI, a deploy, a daily routine), schedule a task instead of waiting; a message marked scheduled-task is your own instructions coming back.',
+						'To check back later (CI, a deploy, a daily routine), schedule a task instead of waiting; a message marked scheduled-task is your own instructions coming back. While waiting on your own scheduled check, end the turn with no text unless a person is waiting on you.',
 				},
 			],
 		}),

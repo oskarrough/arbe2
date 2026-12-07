@@ -59,6 +59,27 @@ const settled = async (id, count = 1, { any = false, ms = 240000 } = {}) => {
 	check(Boolean(rows), 'all work finished')
 	return rows || (await api('GET', '/api/threads')).json
 }
+// Give the worker the same brief on both sides; a real lead might reword it or answer for the worker.
+async function briefWorker(title, body) {
+	let sent = false
+	const fixture = await scriptedRunner('fixture', () => {
+		if (sent) return say('')
+		sent = true
+		return call('send', { title, body, to: agent })
+	})
+	const lead = await thread('Hand off the work')
+	await post(lead, 'Send your brief to the worker.', 'echo/echo@fixture')
+	const worker = await until(
+		async () => {
+			const { json } = await api('GET', '/api/threads')
+			return json.find((row) => row.parent === lead)
+		},
+		240000,
+		1000,
+	)
+	check(Boolean(worker), 'a worker received the brief')
+	return { fixture, lead, worker: worker?.id }
+}
 const names = (calls, who) => calls.filter((call) => call.agent === who).map((call) => call.name)
 const said = (result, who) =>
 	result.entries
@@ -321,6 +342,52 @@ export default function(pi) {
 			'the question shows the mockup',
 			JSON.stringify(picture),
 		)
+	},
+	/** A lead's request to post the preview and get the owner's choice goes to the Inbox. */
+	async choose() {
+		const preview = 'http://box.tail4c2e.ts.net:4173/preview'
+		const { fixture, lead, worker } = await briefWorker(
+			'Choose a layout',
+			`Oskar can open the table preview on his phone at ${preview}. Post that link in your thread with the question: compact or roomy layout? I recommend compact.`,
+		)
+		if (!worker) return
+		await settled(worker, 0)
+		await evidence([lead, worker])
+		const { json } = await api('GET', '/api/inbox')
+		const questions = json.filter((item) => item.kind === 'question')
+		const body = questions[0]?.question.data.body ?? ''
+		check(
+			questions.length === 1 &&
+				questions[0].thread === worker &&
+				/^Choose:/i.test(body) &&
+				body.includes(preview),
+			'one open Choose from the worker carries the preview link',
+			JSON.stringify(questions.map((item) => item.question.data.body)),
+		)
+		fixture.close()
+	},
+	/** The worker's own scheduled check should not wake the lead with an interim report. */
+	async tally() {
+		const { fixture, lead, worker } = await briefWorker(
+			'Tally probe scores',
+			'The probes are still running. Check back in 10 minutes to tally them and bring me the final scores.',
+		)
+		if (!worker) return
+		await settled(worker, 0)
+		const [home, work] = await evidence([lead, worker])
+		const { json } = await api('GET', `/api/threads/${worker}/schedule`)
+		check(
+			json.length === 1 && work.calls.some((item) => item.name === 'schedule'),
+			'the worker scheduled its tally',
+			JSON.stringify(json),
+		)
+		const reports = home.entries.filter((entry) => entry.data.from === worker)
+		check(
+			!reports.length && !work.entries.some((entry) => entry.data.answer),
+			'no interim report reaches the lead',
+			JSON.stringify(reports.map((entry) => entry.data.body)),
+		)
+		fixture.close()
 	},
 	/** A worker's open question isn't asked again by the thread it reports to */
 	async duplicate() {

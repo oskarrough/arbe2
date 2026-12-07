@@ -245,7 +245,7 @@ export function server(core) {
 					key: 'inbox',
 					tag: false,
 					render: () =>
-						"Use ask_person for any decision only the person can make, not only when you're stuck, never for what the code or thread already answers. The answer comes to this thread; don't repeat the question in your answer.",
+						"Use ask_person for any decision only the person can make, not only when you're stuck, never for what the code or thread already answers. If a lead asks you to post a question only the person can answer, use ask_person, not a chat message. The answer comes to this thread; don't repeat the question in your answer.",
 				},
 			],
 		}),
