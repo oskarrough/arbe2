@@ -87,7 +87,7 @@ import { messageDiagrams } from './mermaid.js'
 import { SideToggle, openSide, sideOf, toggleSide } from './side.js'
 import { NotesRow, noteToggle } from '../modules/notes/client.js'
 import { ScheduledRun, ScheduledTaskSet } from './schedule.js'
-import { PIPELINE, stageOn } from './sink.js'
+import { PIPELINE, stageOn } from './thread-view.js'
 import { runStages, storedRows } from './rows.js'
 
 /** Same items, same order, by reference: lets a `.filter`/`.map` that recomputes on an unrelated change keep the

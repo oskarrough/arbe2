@@ -1,12 +1,10 @@
 /**
- * Sandbox: a switch for each stage that builds a thread's rows, shown with `?sink` (remembered; `?sink=off` hides it).
+ * Settings → Thread view: a switch for each stage that builds a thread's rows, kept per browser.
  * Scaffolding only; the winners move into thread.js and run.js and this file goes.
  */
 import html from '@solidjs/html'
-import { render } from '@solidjs/web'
 import { createStore, For, snapshot } from 'solid-js'
 import { Switch } from './dot.js'
-import { params } from './server.js'
 import { STAGES } from './rows.js'
 
 const KEY = 'arbe.sink'
@@ -17,17 +15,12 @@ const saved = (() => {
 		return {}
 	}
 })()
-const asked = params.get('sink')
-if (asked !== null) saved.panel = asked !== 'off'
-const [sink, setSink] = createStore({ panel: false, stages: {}, ...saved })
-const save = () => localStorage.setItem(KEY, JSON.stringify(snapshot(sink)))
-save()
-export { sink }
+const [view, setView] = createStore({ stages: saved.stages ?? {} })
 /** Whether a stage runs: its switch if flipped, else its default */
-export const stageOn = (stage) => stage.always || (sink.stages[stage.name] ?? stage.on)
+export const stageOn = (stage) => stage.always || (view.stages[stage.name] ?? stage.on)
 const set = (write) => {
-	setSink(write)
-	queueMicrotask(save)
+	setView(write)
+	queueMicrotask(() => localStorage.setItem(KEY, JSON.stringify(snapshot(view))))
 }
 
 /** The switches, those on by default first; they still run in pipeline order */
@@ -36,39 +29,40 @@ const listed = () => [
 	...PIPELINE.filter((stage) => !stage.always && !stage.on),
 ]
 
-function Panel() {
-	return html`
-		<details class="sink">
-			<summary>Pipeline</summary>
-			<ol>
-				<${For} each=${listed()}
-					>${(stage) => html`
-						<li title=${stage.about}>
-							<${Switch}
-								on=${() => stageOn(stage)}
-								onToggle=${(on) =>
-									set((all) => {
-										all.stages[stage.name] = on
-									})}
-								>${stage.label}<//
-							>
-							<small>${stage.about}</small>
-						</li>
-					`}<//
-				>
-			</ol>
-			<div class="foot">
+/** Its page in Settings */
+export function ThreadView() {
+	return html`<ul class="rows">
+		<${For} each=${listed()}
+			>${(stage) => html`
+				<li data-find=${`view-${stage.name}`}>
+					<div>
+						<span>${stage.label}</span>
+						<small>${stage.about}</small>
+					</div>
+					<${Switch}
+						on=${() => stageOn(stage)}
+						title=${stage.label}
+						onToggle=${(on) => set((all) => void (all.stages[stage.name] = on))}
+					/>
+				</li>
+			`}<//
+		>
+		<li>
+			<div>
+				<span>Every switch</span>
+			</div>
+			<span class="actions">
 				<button
 					type="button"
-					class="ghost small"
-					onClick=${() => set((all) => void (all.stages = {}))}
+					class="small"
+					onClick=${(_event) => set((all) => void (all.stages = {}))}
 				>
 					Defaults
 				</button>
 				<button
 					type="button"
-					class="ghost small"
-					onClick=${() =>
+					class="small"
+					onClick=${(_event) =>
 						set(
 							(all) =>
 								void (all.stages = Object.fromEntries(PIPELINE.map((one) => [one.name, false]))),
@@ -76,16 +70,14 @@ function Panel() {
 				>
 					Raw
 				</button>
-			</div>
-		</details>
-	`
+			</span>
+		</li>
+	</ul>`
 }
-if (sink.panel)
-	queueMicrotask(() => {
-		const stage = document.createElement('div')
-		document.body.append(stage)
-		render(Panel, stage)
-	})
+
+/** The page's entries for Settings search */
+export const viewFinds = () =>
+	listed().map((stage) => ({ id: `view-${stage.name}`, label: stage.label, text: stage.about }))
 
 /** A line people read: a person's message, an answer to them, a scheduled run firing, memory's lines */
 const facing = (row) =>

@@ -28,6 +28,7 @@ import { Icon } from './icons.js'
 import { HouseVersion, WhatChanged } from './version.js'
 import { Feedback } from './feedback.js'
 import { Runners } from './runner.js'
+import { ThreadView, viewFinds } from './thread-view.js'
 import { house, houseControls, joinHouse } from './desktop.js'
 import { EditInPlace } from './edit-in-place.js'
 import { withMenu } from './menu.js'
@@ -657,6 +658,12 @@ export function Settings() {
 							</ul>
 						<//>
 					<//>`,
+		},
+		{
+			id: 'thread-view',
+			label: 'Thread view',
+			find: viewFinds,
+			page: () => html`<${ThreadView} />`,
 		},
 		{
 			id: 'modules',
