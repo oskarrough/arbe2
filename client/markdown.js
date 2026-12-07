@@ -14,7 +14,13 @@ const escape = (text) =>
 	)
 const SAFE = /^(https?:|mailto:|#|\/(?!\/))/i
 
-/** How a picked thread goes into a message: its title, quoted so the agent reads where it ends */
+/** Keep a picked thread's title literal inside its Markdown link, even when the title contains a link itself. */
+export function threadLinkText({ title, id }) {
+	const label = title.replace(/\s*[\r\n]+\s*/g, ' ').replace(/[\\[\]()`*_~<>&@!]/g, String.raw`\$&`)
+	return `[${label}](/?thread=${id})`
+}
+
+/** A thread mentioned by name, as people and agents can write it */
 export const threadMention = (title) => `@"${title}"`
 
 marked.use({

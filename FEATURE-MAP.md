@@ -236,7 +236,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   list-keys.js           listKeys: one keyboard for the lists you type above (Cmd-K, @ and /, the model picker)
   edit-in-place.js       EditInPlace, every field that renames or sets a value where it's shown
   quote.js               QuoteButton
-  images.js, markdown.js image shrinking; markdown, threadMention
+  images.js, markdown.js image shrinking; markdown, threadMention (by title), threadLinkText (a picked thread by id)
   mermaid.js             messageDiagrams, storyDiagram
   base.css               tokens, reset, every control's look, popover, rows, panes, dot
   app.css                layout by component: Thread list and family rows includes the sidebar Inbox toggle and foot; Thread and transcript includes question rows (`.question`, `.asks-line`), turns and the composer; Inbox has its own question detail (`.question-detail`)

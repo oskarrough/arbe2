@@ -12,7 +12,7 @@
  */
 import { requestKey } from './request-key.js'
 import { defaultTitle } from './title.js'
-import { threadMention } from './markdown.js'
+import { threadLinkText } from './markdown.js'
 import html from '@solidjs/html'
 import { Icon } from './icons.js'
 import {
@@ -106,7 +106,7 @@ export function Composer(props) {
 		if (slash) loadSkills(props.thread)
 		setMention(next)
 	}
-	/** A bot goes in as `@name` and asks it; a thread as `@"its title"`, which the message shows as a link to it */
+	/** A bot goes in as `@name` and asks it; a thread as a link to the one picked */
 	const pickMention = (option) => {
 		const { start } = mention()
 		const text = `${input.value.slice(0, start)}${option.written} `
@@ -992,7 +992,7 @@ const mentionsFor = (query, thread) => {
 			titled.map((row) => ({
 				key: `thread-${row.id}`,
 				label: row.title,
-				written: threadMention(row.title),
+				written: threadLinkText(row),
 				kind: 'thread',
 			})),
 		)
