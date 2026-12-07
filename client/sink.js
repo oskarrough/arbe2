@@ -118,7 +118,7 @@ function stretches(rows, shape) {
 	return out
 }
 
-/** Every side thread in a stretch is one row where its latest message landed, holding its exchanges in order; turns go */
+/** Every side thread in a stretch is one row where its latest message landed, holding its exchanges in order; everything else stays */
 function grouped(run) {
 	const groups = new Map()
 	for (const row of run)
@@ -148,8 +148,7 @@ function grouped(run) {
 				),
 				sentOnly: members.every((one) => one.ask && !one.answer),
 			})
-		} else if (row.live || row.scheduled || row.noted || row.activity?.some((one) => one.changed))
-			out.push(row)
+		} else out.push(row)
 	}
 	// Where its latest message landed, so the newest activity is at the bottom
 	return out
