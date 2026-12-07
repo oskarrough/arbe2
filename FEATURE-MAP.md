@@ -65,7 +65,7 @@ server/
     promptOf                          the instructions and tools an agent's last request ran on, from its context at that answer: GET /api/conversations/:id/prompt
     houseName, saveHouse                 the house's name: arbe.json `house`, else ARBE_HOUSE, else the hostname; POST /api/settings {house} alone takes no restart
     saveSettings, restartSoon, restart, connectSelf   settings, restart (POST /api/restart), the server's own machine as a runner
-    checkCheckout                        POST /api/checkout/check fetches origin/main on opening Settings; POST /api/update checks again before fast-forwarding a clean checkout on main
+    checkCheckout, routes (POST /api/update)   POST /api/checkout/check fetches origin/main on opening Settings; the update handler checks again before fast-forwarding a clean checkout on main
     backup                            POST /api/backup, `arbe backup <folder>`: VACUUM INTO in a worker, then arbe.json
   read.js                the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker

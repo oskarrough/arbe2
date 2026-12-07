@@ -340,31 +340,37 @@ export function server(core) {
 				return { output: [{ type: 'text', text }] }
 			}
 			const query = args.query?.toLowerCase()
-			const lines =
-				args.thread === undefined && args.query === undefined
-					? (await core.threadList(name)).map((row) =>
-							[
-								`#${row.id} ${row.title}`,
-								row.parent && `child of #${row.parent}`,
-								row.agents.map((agent) => agent.name).join(' '),
-								row.status,
-								row.id === mine && '(yours)',
-							]
-								.filter(Boolean)
-								.join(', '),
-						)
-					: await Promise.all(
-							(
-								await core.messages(thread ?? mine, {
-									last: args.last ?? 20,
-									matches: query ? (entry) => said(entry).toLowerCase().includes(query) : undefined,
-								})
-							).map(
-								async ({ id, data: message }) =>
-									`#${id} ${message.author}${message.from ? ` from thread ${message.from}` : ''}${message.to ? ` to ${(await core.toNames(message.to)).join(', ')}` : ''}: ${message.body.slice(0, 2000)}`,
-							),
-						)
-			const text = lines.join('\n') || (args.query ? 'No entry contains it.' : 'Nothing yet.')
+			const listing = args.thread === undefined && args.query === undefined
+			const lines = listing
+				? (await core.threadList(name)).map((row) =>
+						[
+							`#${row.id} ${row.title}`,
+							row.parent && `child of #${row.parent}`,
+							row.agents.map((agent) => agent.name).join(' '),
+							row.status,
+							row.id === mine && '(yours)',
+						]
+							.filter(Boolean)
+							.join(', '),
+					)
+				: await Promise.all(
+						(
+							await core.messages(thread ?? mine, {
+								last: args.last ?? 20,
+								matches: query ? (entry) => said(entry).toLowerCase().includes(query) : undefined,
+							})
+						).map(
+							async ({ id, data: message }) =>
+								`#${id} ${message.author}${message.from ? ` from thread ${message.from}` : ''}${message.to ? ` to ${(await core.toNames(message.to)).join(', ')}` : ''}: ${message.body.slice(0, 2000)}`,
+						),
+					)
+			const text =
+				lines.join('\n') ||
+				(listing
+					? 'No threads to list.'
+					: query
+						? 'No entry contains it.'
+						: 'No messages in this thread yet.')
 			return { output: [{ type: 'text', text }] }
 		},
 	})

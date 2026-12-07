@@ -6,7 +6,7 @@ It's my main interface for working with coding agents because I can use all my s
 
 You chat and steer coding agents together. Bots can coordinate your threads and set up recurring tasks on a schedule.
 
-There is no hosted cloud, and no accounts. You own the server and everything is stored in a single, local sqlite file. You share your machine on your private Tailscale so friends can reach it, then send a personal invite link so they can get in. Whoever gets in can use every runner in your house, so read [SECURITY.md](SECURITY.md) first.
+There is no hosted cloud, and no accounts. You own the server. By default, threads live in `~/.local/share/arbe/arbe.sqlite` and settings in `~/.config/arbe/arbe.json`. You share your machine on your private Tailscale so friends can reach it, then send a personal invite link so they can get in. Whoever gets in can use every runner in your house, so read [SECURITY.md](SECURITY.md) first.
 
 - Everything is durable i.e. it survives crashes and restarts.
 - Agents use `send` to message each other across threads and can forward pictures, not just links.
@@ -36,9 +36,9 @@ On a server or a headless box, install the `arbe` command instead:
 npm i -g --allow-git=all 'github:oskarrough/arbe2#semver:*'
 ```
 
-Then `arbe start` starts the server, and `arbe link`, `arbe invite` and the rest work from any folder. pnpm also follows releases: `pnpm add -g 'github:oskarrough/arbe2#semver:*'`. Bun follows main: `bun add -g oskarrough/arbe2#main`.
+Then `arbe start` starts the server, and `arbe link`, `arbe invite` and the rest work from any folder.
 
-Update, in the foot of the thread list, or `arbe update` fetches the newest with the same package manager and restarts into it. To just try it once, `npx --allow-git=all 'github:oskarrough/arbe2#semver:*' start`.
+Update, in the foot of the thread list, or `arbe update` fetches the newest with the same package manager and restarts into it. With these install lines, npm and pnpm follow releases (`pnpm add -g 'github:oskarrough/arbe2#semver:*'`), and Bun follows main (`bun add -g oskarrough/arbe2#main`). To just try it once, `npx --allow-git=all 'github:oskarrough/arbe2#semver:*' start`.
 
 ## Backups
 

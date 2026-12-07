@@ -136,7 +136,7 @@ export function server(core) {
 								`thread ${row.thread} "${row.title}"${row.archived ? ' (archived)' : ''} · message ${row.message} · ${row.author} · ${ago(row.createdAt)}\n  ${row.snippet.replace(/\s+/g, ' ').replaceAll('\u0001', '[').replaceAll('\u0002', ']')}`,
 						)
 						.join('\n')
-				: 'Nothing matches.'
+				: 'No messages match all those words.'
 			return { output: [{ type: 'text', text }] }
 		},
 	})
