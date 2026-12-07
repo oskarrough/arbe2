@@ -21,7 +21,7 @@ import {
 	threadRows,
 	titleOf,
 } from './server.js'
-import { Body, Clamp, Images, links, showMessage, ThreadLink } from './thread.js'
+import { Body, followMessage, Images, links, messageHref } from './thread.js'
 import { authorLabel } from './agent.js'
 import { Composer } from './composer.js'
 import { topicsOf } from './recap.js'
@@ -154,10 +154,10 @@ export function Inbox() {
 					${(item) => html`<${InboxQuestion} item=${item} />`}
 				<//>
 				<${For} each=${() => inboxUnread().replies} keyed=${(row) => row.id}>
-					${(row) => html`<${UnreadAnswer} row=${row} reply />`}
+					${(row) => html`<${UnreadAnswer} row=${row} />`}
 				<//>
 				<${For} each=${() => inboxUnread().failures} keyed=${(row) => row.id}>
-					${(row) => html`<${FailedRun} row=${row} />`}
+					${(row) => html`<${UnreadAnswer} row=${row} />`}
 				<//>
 				<${Show} when=${() => inboxUnread().finished.length}>
 					<li class="band"><h3>Finished</h3></li>
@@ -170,30 +170,23 @@ export function Inbox() {
 	`
 }
 
-function InboxMeta(props) {
+/** The row goes to the message; its separate action stays in the inbox. */
+function InboxRow(props) {
 	return html`
-		<small class="meta">
-			${() => props.children}
-			<${Show} when=${() => props.thread}>
-				<span class="title"
-					><${ThreadLink} id=${() => props.thread}>${() => titleOf(props.thread)}<//>,</span
-				> <//
-			><span
-				title=${() => props.data.author}
-				style=${() => tintOf(homeOf(props.data)) || (isPerson(props.data.author) ? colorOf(props.data.author) : '')}
-				>${() => authorLabel(props.data.author)}</span
-			>${() => props.says}<${Show} when=${() => props.thread}
-				>${', '}<${Stamp} time=${() => timestamp(props.data)}
-			/><//>
-			<button
-				type="button"
-				class="ghost small dismiss"
-				title=${() => props.dismissTitle}
-				onClick=${() => props.onDismiss().catch(report)}
+		<div class="inbox-row">
+			<${Dot} state=${() => props.state} />
+			<a
+				class="thread-link"
+				href=${() => messageHref(props.thread, props.message)}
+				onClick=${followMessage}
+				>${() => titleOf(props.thread)}</a
 			>
-				Dismiss
-			</button>
-		</small>
+			<small class="when"
+				><${Stamp} time=${() => timestamp(props.data)} /><${Icon} name="next"
+			/></small>
+			<span class="preview">${() => props.preview}</span>
+			${() => props.children}
+		</div>
 	`
 }
 
@@ -205,64 +198,58 @@ function InboxQuestion(props) {
 	const key = untrack(() => inboxQuestionKey(props.item))
 	const open = () => openQuestionKey() === key
 	return html`
-		<li class=${() => ({ question: true, open: open() })} data-thread=${thread} data-question=${id}>
-			<div class="line">
-				<${Dot} state="blocked" />
+		<li
+			class=${() => ({ mail: true, waits: true, open: open() })}
+			data-thread=${thread}
+			data-question=${id}
+		>
+			<${InboxRow} thread=${thread} message=${id} state="blocked" data=${data} preview=${name}>
 				<button
 					type="button"
-					class="ghost in"
-					title=${() => (open() ? 'Fold the question' : 'Open the question')}
+					class="small"
+					aria-label=${() => `${open() ? 'Close' : 'Answer'}: ${name()}`}
 					aria-expanded=${() => String(open())}
 					onClick=${() => setOpenQuestionKey((was) => (was === key ? null : key))}
 				>
-					${name}
+					${() => (open() ? 'Close' : 'Answer')}
 				</button>
-				<${ThreadLink} id=${thread}>${() => titleOf(thread)}<//>
-				<small><${Stamp} time=${() => timestamp(data())} /></small>
-			</div>
+			<//>
 			<${Show} when=${open}>
-				<${InboxMeta}
-					onDismiss=${(_e) => dismissQuestion(props.item)}
-					data=${data}
-					says=" asks"
-					dismissTitle="Close this question without answering it"
-				/>
-				<${Show} when=${() => server().modules.includes('recap')}>
-					<${RecapLine} thread=${thread} />
-				<//>
-				<${Show} when=${() => nameAt(data().body).rest}>
-					<${Body} data=${() => ({ ...data(), body: nameAt(data().body).rest })} />
-				<//>
-				<${Images} images=${() => data().images} />
-				<${Composer}
-					thread=${() => thread}
-					inbox
-					re=${() => id}
-					question=${name}
-					asks=${() => askerOf(props.item)}
-				/>
+				<div class="question-detail">
+					<div class="question-body">
+						<small class="meta">
+							<span
+								title=${() => data().author}
+								style=${() => tintOf(homeOf(data())) || (isPerson(data().author) ? colorOf(data().author) : '')}
+							>
+								${() => authorLabel(data().author)} asks
+							</span>
+							<button
+								type="button"
+								class="ghost small"
+								title="Close this question without answering it"
+								onClick=${() => dismissQuestion(props.item).catch(report)}
+							>
+								Dismiss
+							</button>
+						</small>
+						<${Show} when=${() => server().modules.includes('recap')}>
+							<${RecapLine} thread=${thread} />
+						<//>
+						<${Show} when=${() => nameAt(data().body).rest}>
+							<${Body} data=${() => ({ ...data(), body: nameAt(data().body).rest })} />
+						<//>
+						<${Images} images=${() => data().images} />
+					</div>
+					<${Composer}
+						thread=${thread}
+						inbox
+						re=${id}
+						question=${name}
+						asks=${() => askerOf(props.item)}
+					/>
+				</div>
 			<//>
-		</li>
-	`
-}
-
-function FailedRun(props) {
-	const thread = untrack(() => props.row.id)
-	const failure = () => props.row.unread
-	return html`
-		<li class="question" data-thread=${thread}>
-			<${InboxMeta}
-				thread=${thread}
-				onDismiss=${(_e) => markRead(thread)}
-				data=${failure}
-				says=" failed"
-				dismissTitle="Mark it read"
-			>
-				<${Dot} state="error" />
-			<//>
-			<${Clamp}
-				><${Body} data=${() => ({ ...failure(), body: failure().opening, error: true })}
-			/><//>
 		</li>
 	`
 }
@@ -271,20 +258,25 @@ function UnreadAnswer(props) {
 	const thread = untrack(() => props.row.id)
 	const answer = () => props.row.unread
 	return html`
-		<li class=${() => ({ finished: true, reply: Boolean(props.reply) })} data-thread=${thread}>
-			<div class="line">
-				<${Dot} state="done" />
-				<${ThreadLink} id=${thread}>${() => titleOf(thread)}<//>
-				<button
-					type="button"
-					class="ghost in"
-					title="Read it in its thread"
-					onClick=${() => showMessage(thread, answer().id)}
-				>
-					${() => answer().opening.replace(/\s+/g, ' ').trim() || 'An answer with no words'}
-				</button>
-				<small><${Stamp} time=${() => timestamp(answer())} /></small>
-			</div>
+		<li class=${() => ({ mail: true, waits: answer().failed })} data-thread=${thread}>
+			<${InboxRow}
+				thread=${thread}
+				message=${() => answer().id}
+				state=${() => (answer().failed ? 'error' : 'done')}
+				data=${answer}
+				preview=${() => answer().opening.trim() || (answer().failed ? 'Run failed' : 'An answer with no words')}
+			>
+				<${Show} when=${() => answer().failed}>
+					<button
+						type="button"
+						class="ghost small"
+						title="Mark it read"
+						onClick=${() => markRead(thread).catch(report)}
+					>
+						Dismiss
+					</button>
+				<//>
+			<//>
 		</li>
 	`
 }

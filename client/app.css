@@ -3630,30 +3630,18 @@ body.resizing {
 	margin-inline: calc((var(--dot) - var(--icon)) / 2);
 }
 
-/* The inbox: a column in the threads' place. One sentence says how things stand, then rows as the sidebar draws them: a dot, words in ink, more muted, and when. A question's row opens in place to the whole question with the thread's own composer under it, indented to where the row's words start; a failure comes in full; what finished sits at the foot of the pane while something waits, so the top is what needs you. */
+/* The inbox and its sibling pages take the threads' place. */
 .thread.inbox {
 	--compose-height: 0px;
-	--indent: calc(var(--space-2) + var(--dot) + var(--space-2));
-	--step: color-mix(in srgb, CanvasText 4%, transparent);
 
 	> ul {
 		display: flex;
 		flex-direction: column;
 	}
 
-	> ul > li:is(.question, .finished) {
-		margin: 0;
-		border-radius: var(--radius-small);
-		white-space: normal;
-	}
-
 	> ul > li.brief {
-		padding-bottom: var(--space-4);
-	}
-
-	> ul:has(> li.question) > li.band {
-		margin-top: auto;
-		padding-top: var(--space-5);
+		margin-top: 0;
+		padding-bottom: var(--space-3);
 	}
 
 	> ul > li.band > h3 {
@@ -3664,115 +3652,97 @@ body.resizing {
 		font-weight: 400;
 	}
 
-	/* A row, as the sidebar's: the whole line answers the pointer. */
-	> ul > li > .line {
-		display: flex;
+	> ul > li.mail {
+		margin: 0;
+		white-space: normal;
+		border-bottom: 1px solid var(--line);
+
+		&.waits .thread-link {
+			font-weight: 600;
+		}
+
+		&.open {
+			background: var(--tint);
+			border-radius: var(--radius-small);
+		}
+	}
+
+	.inbox-row {
+		position: relative;
+		display: grid;
+		grid-template-columns: var(--dot) minmax(0, 1fr) auto;
 		align-items: center;
-		gap: var(--space-2);
-		min-width: 0;
-		padding: var(--space-2);
-		border-radius: var(--radius-small);
+		gap: var(--space-1) var(--space-2);
+		padding: var(--space-3) var(--space-2);
 		font-size: var(--text-ui);
 		line-height: var(--text-ui-line);
 
-		> a {
-			flex: none;
-			max-width: 40%;
+		> .thread-link,
+		> .preview {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		> .thread-link {
 			color: var(--ink);
 			text-decoration: none;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
 
-		> button.in {
-			flex: 1;
-			min-width: 0;
-			padding: 0;
-			border: 0;
-			overflow: hidden;
-			background: none;
-			color: var(--mute);
-			font: inherit;
-			text-align: start;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-
-		> small {
-			flex: none;
-			margin: 0;
-			color: var(--mute);
-			font-size: var(--text-small);
-		}
-
-		@media (hover: hover) and (pointer: fine) {
-			&:hover {
-				background: var(--step);
+			&::after {
+				content: '';
+				position: absolute;
+				inset: 0;
+				border-radius: var(--radius-small);
 			}
 		}
-	}
 
-	/* Questions and replies put the words first; other answers put the thread first. */
-	> ul > li:is(.question, .reply) > .line {
-		> button.in {
-			color: var(--ink);
-		}
-
-		> a {
-			color: var(--mute);
-		}
-	}
-
-	/* Open, the question keeps its row where it was and unfolds under it, in the sidebar's selected tint. */
-	> ul > li.question.open {
-		padding: 0 0 var(--space-3);
-		background: var(--tint);
-
-		> .line:hover {
-			background: none;
-		}
-
-		> :not(.line) {
-			margin-inline: var(--indent) var(--space-2);
-		}
-
-		/* The composer's box reaches out past what you type, so it keeps the indent on its right too, inside the tint. */
-		> form:not(.line) {
-			margin-inline-end: var(--indent);
-		}
-	}
-
-	> ul > li.question {
-		> small.meta {
+		> .when {
 			display: flex;
-			align-items: baseline;
-			min-width: 0;
-			margin-bottom: var(--space-2);
-			white-space: pre;
-
-			> * {
-				flex: none;
-			}
-
-			> .dot {
-				margin-right: var(--space-2);
-			}
-
-			> .title {
-				flex: 0 1 auto;
-				min-width: 0;
-				margin-right: 0.3em;
-				overflow: hidden;
-				text-overflow: ellipsis;
-			}
-
-			> .dismiss {
-				margin-left: auto;
-			}
+			align-items: center;
+			justify-self: end;
+			gap: var(--space-1);
+			margin: 0;
 		}
 
-		> .recap-line {
+		> .preview {
+			grid-column: 2 / -1;
+			color: var(--mute);
+		}
+
+		&:has(> button) > .preview {
+			grid-column-end: 3;
+		}
+
+		> button {
+			position: relative;
+			justify-self: end;
+		}
+
+		@media (hover: hover) {
+			&:has(> a:hover) {
+				background: var(--tint);
+			}
+		}
+	}
+
+	.question-detail {
+		padding: 0 var(--space-3) var(--space-3);
+		max-height: 46dvh;
+		overflow-y: auto;
+
+		.question-body {
+			max-height: min(28dvh, 18rem);
+			overflow-y: auto;
+		}
+
+		small.meta {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: var(--space-2);
+		}
+
+		.recap-line {
 			margin: 0 0 var(--space-2);
 			font-size: var(--text-small);
 			line-height: var(--text-small-line);
@@ -3780,19 +3750,16 @@ body.resizing {
 
 		form {
 			width: auto;
-			margin-block: var(--space-3) 0;
+			margin: var(--space-3) var(--space-2) 0;
 		}
-	}
-
-	/* A failure has no row to open: its line and what went wrong, at a row's padding. */
-	> ul > li.question:not([data-question]) {
-		padding: var(--space-2) var(--space-2) var(--space-4);
 	}
 }
 
-/* Search results: the inbox's rows, each the words around a match with the match tinted as a lit message is. */
+/* Search results show the words around a match, tinted as a lit message is. */
 .thread.search > ul > li.result {
-	padding-bottom: var(--space-3);
+	margin: 0;
+	padding: var(--space-2) var(--space-2) var(--space-4);
+	white-space: normal;
 
 	> a.snippet {
 		display: block;
