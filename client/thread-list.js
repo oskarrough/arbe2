@@ -1,4 +1,4 @@
-/** The same thread row in the list, its family, and a bot's other threads. */
+/** The sidebar and the thread row it shares with the details page. */
 import html from '@solidjs/html'
 import { homeShort } from './folder.js'
 import { Icon } from './icons.js'
@@ -47,37 +47,33 @@ import { followMessage, messageHref } from './thread.js'
 import { questionName } from './markdown.js'
 
 /** Whether New bot's name field shows at the top of the bots; jump.js opens it too */
-export const [creatingBot, setCreatingBot] = createSignal(false)
+const [creatingBot, setCreatingBot] = createSignal(false)
 
 /** Whether the Archived page has the list's place; New bot from Jump leaves it */
 const [archivedPage, setArchivedPage] = createSignal(false)
-export { setArchivedPage }
+export { setCreatingBot, setArchivedPage }
 
 export function ThreadList() {
 	const newestQuestion = createMemo(() => questionName(inboxQuestions[0]?.question.data.body))
 	const archivedTitles = createMemo(
 		() => new Map(threadRows().archived.map((row) => [row.id, row.title])),
 	)
-	/** Most recently answered first, anywhere, not only at home; a bot that's never answered sits last, oldest-made first */
+	const sidebarThreads = () =>
+		threadRows()
+			.open.filter((row) => !homeBot(row.id) && !threadOf(row.parent))
+			.map((row) => threadOf(row.id))
+			.filter(Boolean)
+	// Latest answer anywhere first; bots without an answer come last, oldest home first.
 	const sortedBots = () =>
-		bots.toSorted((a, b) =>
-			a.answeredAt && b.answeredAt
-				? a.answeredAt < b.answeredAt
-					? 1
-					: -1
-				: a.answeredAt
-					? -1
-					: b.answeredAt
-						? 1
-						: a.home - b.home,
-		)
+		bots.toSorted((left, right) => {
+			if (!left.answeredAt) return right.answeredAt ? 1 : left.home - right.home
+			if (!right.answeredAt) return -1
+			return left.answeredAt < right.answeredAt ? 1 : -1
+		})
 	return html`
 		<nav class="thread-list" aria-label="Threads">
 			<${HoverFrame} />
-			<${Show}
-				when=${() => !archivedPage()}
-				fallback=${html`<${ArchivedPage} onBack=${(_e) => setArchivedPage(false)} />`}
-			>
+			<${Show} when=${() => !archivedPage()} fallback=${html`<${ArchivedPage} />`}>
 				<menu>
 					<${Show} when=${() => server().modules.includes('search')}>
 						<${SearchField} />
@@ -92,7 +88,7 @@ export function ThreadList() {
 						<${NewRow} label="Bot" title="New bot" onPick=${(_e) => setCreatingBot(true)} />
 					<//>
 				</menu>
-				<${Show} when=${() => sidebarReady()}>
+				<${Show} when=${sidebarReady}>
 					<${Show} when=${() => server().modules.includes('inbox')}>
 						<menu>
 							<li>
@@ -127,21 +123,13 @@ export function ThreadList() {
 					<${Show} when=${() => server().modules.includes('bots')}>
 						<h2>Bots</h2>
 						<ul>
-							<${Show} when=${() => creatingBot()}
-								><${NewBot} onDone=${(_e) => setCreatingBot(false)}
-							/><//>
+							<${Show} when=${creatingBot}><${NewBot} onDone=${(_e) => setCreatingBot(false)} /><//>
 							<${For} each=${sortedBots}>${(bot) => html`<${BotItem} bot=${() => bot} />`}<//>
 						</ul>
 						<h2>Threads</h2>
 					<//>
 					<ul>
-						<${For}
-							each=${() =>
-								threadRows()
-									.open.filter((row) => !homeBot(row.id) && !threadOf(row.parent))
-									.map((row) => threadOf(row.id))
-									.filter(Boolean)}
-						>
+						<${For} each=${sidebarThreads}>
 							${(thread) =>
 								html`<${ThreadItem}
 									thread=${() => thread}
@@ -233,14 +221,14 @@ function GetApp() {
 	<//>`
 }
 
-function ArchivedPage(props) {
+function ArchivedPage() {
 	return html`
 		<header>
 			<button
 				type="button"
 				class="ghost small"
 				aria-label="Back to threads"
-				onClick=${() => props.onBack()}
+				onClick=${() => setArchivedPage(false)}
 			>
 				<${Icon} name="back" />
 			</button>
@@ -272,27 +260,24 @@ function NewRow(props) {
 	`
 }
 
-/**
- * A thread's menu, and a bot's, which is its home's: the same items in the same order on a row's right-click or long
- * press, the title pill and its "…", and Cmd-K. Only a row offers Open; the others are already on it. A row passes its
- * own onRename to edit itself in place; without one, Rename opens the details with the title or bot name field ready.
- * A bot's home leaves out what belongs to a thread: a new title, forking, mentions only and archiving; it adds Settings.
- */
+/** Shared by the row, title pill and Jump. Only a row offers Open and renames in place. */
 export const threadMenu = (id, { open = true, onRename } = {}) => {
 	const bot = !!homeBot(id)
 	const archived = archivedThreads.some((row) => row.id === id)
-	const paused = !!threadOf(id)?.paused
+	const thread = threadOf(id)
+	const paused = !!thread?.paused
+	const openDetails = () => {
+		openThread(id)
+		openSide(id, 'details')
+	}
+	const renameInDetails = () => {
+		openDetails()
+		focusRenameField(id)
+	}
 	return [
 		open && { label: 'Open', run: () => openThread(id) },
-		bot && {
-			label: 'Settings',
-			run: () => {
-				openThread(id)
-				openSide(id, 'details')
-			},
-		},
-		{ label: 'Rename…', run: onRename ?? (() => rename(id)) },
-		// The details' Regenerate: the model writes a new title, over one set by hand too
+		bot && { label: 'Settings', run: openDetails },
+		{ label: 'Rename…', run: onRename ?? renameInDetails },
 		!bot &&
 			server().modules.includes('auto-title') && {
 				label: 'Regenerate title',
@@ -318,7 +303,7 @@ export const threadMenu = (id, { open = true, onRename } = {}) => {
 		!bot &&
 			!archived &&
 			server().modules.includes('director') &&
-			(threadOf(id)?.agents.length ?? 0) > 1 && {
+			(thread?.agents.length ?? 0) > 1 && {
 				label: paused ? 'Answer without mentions too' : 'Answer only when mentioned',
 				run: () => pauseThread(id, !paused),
 			},
@@ -329,15 +314,12 @@ export const threadMenu = (id, { open = true, onRename } = {}) => {
 		},
 	]
 }
-/** Opens the thread with its details, its title or bot name field ready to type in */
-export const rename = (id) => {
-	openThread(id)
-	openSide(id, 'details')
+
+function focusRenameField(id) {
 	const label = homeBot(id) ? 'Bot name' : 'Thread title'
 	requestAnimationFrame(() => {
 		const field = document.querySelector(`input[aria-label="${label}"]`)
 		if (!(field instanceof HTMLInputElement)) return
-		// It sits in the folded Settings
 		const fold = field.closest('details')
 		if (fold) fold.open = true
 		field.focus()
@@ -346,7 +328,6 @@ export const rename = (id) => {
 }
 
 export function ThreadItem(props) {
-	/** Whether this row's own title is open for editing, right where it sits; the row keeps its size either way */
 	const [editing, setEditing] = createSignal(false)
 	const address = () => props.address && addressOf(props.address)
 	return html`
@@ -356,7 +337,10 @@ export function ThreadItem(props) {
 		>
 			<a
 				class="row"
-				href=${() => (address() ? messageHref(address().thread, address().message) : hrefOf(props.thread.id))}
+				href=${() => {
+					const target = address()
+					return target ? messageHref(target.thread, target.message) : hrefOf(props.thread.id)
+				}}
 				aria-current=${() =>
 					page().kind === 'threads' && props.thread.id === current() ? 'page' : undefined}
 				onClick=${(event) => {
@@ -422,18 +406,28 @@ const workingIn = (to) => {
 	return homeShort(/^([/\\]|[A-Za-z]:)/.test(dir) || !root ? dir : `${root}/${dir}`, runner?.home)
 }
 
-/** A message's opening words as plain text: up to its first code block, without markdown's marks */
 const excerpt = (body = '') =>
 	(body.split(/^\s*(?:```|~~~)/m)[0].trim() || body)
 		.replace(/`|\*\*|^\s*(?:#+|>|[-*]|\d+\.)\s/gm, '')
 		.replace(/\s+/g, ' ')
 		.trim()
 
-/** What a thread's row can't say: its whole title, the last thing said in it, what a working one is doing or why a failed one stopped, and where its agents run */
 function ThreadCard(props) {
-	const agents = () => props.thread.agents.filter((agent) => agent.to)
-	/** The thread's last two messages, read again as new ones land */
-	const [said, setSaid] = createSignal(/** @type {any[]} */ ([]))
+	const agents = () => props.thread.agents.map((agent) => agent.to).filter(Boolean)
+	const labels = () => [
+		...new Set(
+			agents().map((to) =>
+				to.model
+					? formatAgent({
+							...to,
+							thinkingLevel: to.thinkingLevel === 'off' ? undefined : to.thinkingLevel,
+						})
+					: writtenTo(to),
+			),
+		),
+	]
+	const folders = () => [...new Set(agents().map(workingIn).filter(Boolean))]
+	const [messages, setMessages] = createSignal(/** @type {any[]} */ ([]))
 	createEffect(
 		() => [props.thread.id, props.thread.latest],
 		([id]) => {
@@ -441,7 +435,7 @@ function ThreadCard(props) {
 			api(`/api/threads/${id}?last=2`).then(
 				({ entries }) =>
 					gone ||
-					setSaid(
+					setMessages(
 						entries.filter((entry) => entry.kind === 'arbe.message').map((entry) => entry.data),
 					),
 				() => {},
@@ -451,7 +445,7 @@ function ThreadCard(props) {
 			}
 		},
 	)
-	const last = () => said().findLast((message) => !message.error)
+	const last = () => messages().findLast((message) => !message.error)
 	// A thread this page has open is already followed; any other is followed while its card shows, from its last message on
 	const followed = feedView(
 		() =>
@@ -468,13 +462,14 @@ function ThreadCard(props) {
 			.find(Boolean)
 	const status = () => {
 		if (props.thread.status === 'working') {
-			const since = said().at(-1)?.createdAt
-			return [tool() ? `running ${tool()}` : 'working', since && lasted(Date.parse(since))]
+			const since = messages().at(-1)?.createdAt
+			const name = tool()
+			return [name ? `running ${name}` : 'working', since && lasted(Date.parse(since))]
 				.filter(Boolean)
 				.join(', ')
 		}
 		if (props.thread.status !== 'error') return ''
-		const error = said()
+		const error = messages()
 			.findLast((message) => message.error)
 			?.body?.trim()
 		return error?.split(/\n/)[0] || 'failed'
@@ -495,33 +490,7 @@ function ThreadCard(props) {
 		<${Show} when=${status}>
 			<p data-status=${() => props.thread.status}>${status}</p>
 		<//>
-		<${For}
-			each=${() => [
-				...new Set(
-					agents().map((agent) =>
-						agent.to.model
-							? formatAgent({
-									...agent.to,
-									thinkingLevel:
-										agent.to.thinkingLevel === 'off' ? undefined : agent.to.thinkingLevel,
-								})
-							: writtenTo(agent.to),
-					),
-				),
-			]}
-		>
-			${(to) => html`<small>${to}</small>`}
-		<//>
-		<${For}
-			each=${() => [
-				...new Set(
-					agents()
-						.map((agent) => workingIn(agent.to))
-						.filter(Boolean),
-				),
-			]}
-		>
-			${(folder) => html`<small>${folder}</small>`}
-		<//>
+		<${For} each=${labels}>${(label) => html`<small>${label}</small>`}<//>
+		<${For} each=${folders}>${(folder) => html`<small>${folder}</small>`}<//>
 	`
 }

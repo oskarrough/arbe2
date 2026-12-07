@@ -341,6 +341,7 @@ export const {
 	behind,
 	changes,
 	bots,
+	homeBot,
 	sidebarReady,
 	inboxQuestions,
 	inboxUnread,
@@ -556,6 +557,7 @@ export const {
 	const openSub = subscribeView('threads', { sort: byNewest })
 	// The sidebar waits for bots, so they're asked for before the archive and the runners
 	const [bots, setOptimisticBots] = viewStore(subscribeView('bots'), 'home')
+	const botsByHome = createMemo(() => new Map(bots.map((bot) => [bot.home, bot])))
 	const archivedSub = subscribeView('archived', { sort: byNewest })
 	const [threads, setOptimisticThreads] = viewStore(openSub, 'id')
 	const [archivedThreads, setOptimisticArchived] = viewStore(archivedSub, 'id')
@@ -852,6 +854,7 @@ export const {
 		behind,
 		changes,
 		bots,
+		homeBot: (id) => botsByHome().get(id),
 		sidebarReady,
 		inboxQuestions,
 		inboxUnread,
@@ -929,7 +932,6 @@ export async function createThread(title, first = {}) {
 
 export const fork = async (id, at) => openThread((await api(`/api/threads/${id}/fork`, { at })).id)
 
-export const homeBot = (id) => bots.find((bot) => bot.home === id)
 /** A bot as asking it asks it: by its home, which a rename keeps, with the name it has now */
 export const botAgent = (bot) => ({ ...bot.to, name: bot.name, home: bot.home })
 export const hues = Array.from(
