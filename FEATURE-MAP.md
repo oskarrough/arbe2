@@ -164,7 +164,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     rows                 server-shaped messages laid out with agent turns, grouped housekeeping, lasting calls, cuts and memory lines
     Message              one message: author, pick, fork link, waiting, an agent's question (asks you, answered by), Body, Images; `Exchange` for one that crossed threads
     Body, threadLink     a message's markdown; thread titles as links
-    Images               a message's images; a click opens its thread's Lightbox
+    Images               a message's images; a click opens the thread or Inbox Lightbox
     Lightbox             every image in the thread over the page, thumbnails down the side, arrows and swipes between, go to message (`images`, `showRow`)
   run.js                 an agent's turns
     heardAgents, conversations   each agent's entries, cut and live work from `agents/<id>`

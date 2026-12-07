@@ -948,7 +948,7 @@ export function Thread(props) {
 	}
 	return html`
 		<article
-			ref=${(element) => lightboxes.set(element, setViewing)}
+			ref=${(element) => lightboxes.set(element, (image) => setViewing(image))}
 			data-thread=${() => props.id}
 			class=${() => [
 				'thread',
@@ -1510,7 +1510,7 @@ export const Images = (props) => html`
 						const view = lightboxes.get(event.currentTarget.closest('article.thread'))
 						if (!view) return
 						event.preventDefault()
-						view(image)
+						view(image, props.images)
 					}
 					return html`<a
 						href=${url ?? '#'}
@@ -1536,8 +1536,8 @@ export const Images = (props) => html`
 	<//>
 `
 
-/** Each thread's article → what opens one of its images in its lightbox */
-const lightboxes = new WeakMap()
+/** Each thread or Inbox article → what opens one of its images in its lightbox */
+export const lightboxes = new WeakMap()
 
 /** The image a swipe has to travel, in px, to move to the next */
 const SWIPE = 48
@@ -1547,7 +1547,7 @@ const SWIPE = 48
  * foot on a phone. The arrow keys, a thumbnail or a swipe move between them; Escape or a click beside the image closes.
  * An image from another thread, seen in an ask line, opens on its own.
  */
-function Lightbox(props) {
+export function Lightbox(props) {
 	let dialog, picture
 	const list = createMemo(() => {
 		const open = props.image
@@ -1670,7 +1670,7 @@ function Lightbox(props) {
 				<img src=${() => imageUrl(shown())} alt="" draggable="false" />
 			</div>
 			<${Show} when=${() => list().length > 1}>
-				<ol class="thumbs" aria-label="Images in this thread">
+				<ol class="thumbs" aria-label="Image thumbnails">
 					<${For} each=${list}
 						>${(one, index) => {
 							let button

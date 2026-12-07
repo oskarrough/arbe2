@@ -21,7 +21,7 @@ import {
 	threadRows,
 	titleOf,
 } from './server.js'
-import { Body, followMessage, Images, links, messageHref } from './thread.js'
+import { Body, followMessage, Images, Lightbox, lightboxes, links, messageHref } from './thread.js'
 import { authorLabel } from './agent.js'
 import { Composer } from './composer.js'
 import { topicsOf } from './recap.js'
@@ -129,8 +129,18 @@ function brief(idle) {
 
 export function Inbox() {
 	const idle = idleLines()
+	const [viewing, setViewing] = createSignal(null)
+	const [images, setImages] = createSignal([])
+	const openImages = (image, group) => {
+		setImages(group.map((image) => ({ image })))
+		setViewing(image)
+	}
 	return html`
-		<article class="thread current inbox" aria-label="Inbox">
+		<article
+			class="thread current inbox"
+			aria-label="Inbox"
+			ref=${(element) => lightboxes.set(element, openImages)}
+		>
 			<header>
 				<h2 class="title">
 					<button type="button" class="ghost thread-name">
@@ -166,6 +176,7 @@ export function Inbox() {
 					${(row) => html`<${UnreadAnswer} row=${row} />`}
 				<//>
 			</ul>
+			<${Lightbox} images=${images} image=${viewing} onPick=${setViewing} />
 		</article>
 	`
 }
