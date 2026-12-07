@@ -317,10 +317,16 @@ export function createRunners() {
 			const connection = connections.get(name)
 			if (connection && disconnect(connection)) connection.end(code, reason)
 		},
-		receive(text) {
+		receive(connection, text) {
 			const message = decode(text)
 			const pending = calls.get(message.id)
 			if (!pending) return
+			if (pending.connection !== connection) {
+				console.error(
+					`runner ${connection.name}: dropped reply to call ${message.id} on another connection`,
+				)
+				return
+			}
 			if ('result' in message) pending.resolve(message.result)
 			else if ('error' in message) {
 				if (message.stack) console.error('runner:', message.stack)

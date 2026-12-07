@@ -5,6 +5,8 @@
  * name across a restart.
  */
 import { execFile } from 'node:child_process'
+import { once } from 'node:events'
+import { hostname } from 'node:os'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -17,6 +19,7 @@ import {
 	configDir,
 	createThread,
 	done,
+	home,
 	keyFor,
 	kill,
 	online,
@@ -121,20 +124,21 @@ check(
 )
 
 // The server's own runner: renamed, it comes back under that name when the server starts again
-await kill(house)
-house = await server({ MODULES: '-auto-title,-memory' }, { args: [] })
-const own = await until(async () =>
-	(await api('GET', '/api/runners')).json.find((one) => one.own && one.online),
-)
-await api('POST', `/api/runners/${own.name}/rename`, { name: 'house' })
-await kill(house)
-house = await server({ MODULES: '-auto-title,-memory' }, { args: [] })
-await online('house')
+async function restartWithOwnRunner(name) {
+	await kill(house)
+	house = await server({ MODULES: '-auto-title,-memory', HOME: home }, { args: [] })
+	// The online line follows the handshake, even when Pi takes a while to start.
+	while (!house.printed.includes(`runner ${name} online`)) await once(house.stdout, 'data')
+}
+const own = hostname()
+await restartWithOwnRunner(own)
+await api('POST', `/api/runners/${own}/rename`, { name: 'house' })
+await restartWithOwnRunner('house')
 await online('hetzner', 15000)
 const after = (await api('GET', '/api/runners')).json
 check(
 	after.some((one) => one.name === 'house' && one.own && one.online) &&
-		!after.some((one) => one.name === own.name) &&
+		!after.some((one) => one.name === own) &&
 		after.some((one) => one.name === 'hetzner' && one.online),
 	"the server's own runner starts again under its new name, and a renamed runner reconnects under its own",
 	JSON.stringify(after.map((one) => [one.name, one.own, one.online])),

@@ -16,6 +16,8 @@ import {
 	person,
 	quiet,
 	runner,
+	say,
+	scriptedRunner,
 	server,
 	settled,
 	sleep,
@@ -173,6 +175,34 @@ check(
 	stopped?.status === 'idle' && !stopped.entries.some((e) => e.data.error),
 	'a stopped thread is idle, with no error entry',
 	`${stopped?.status} ${JSON.stringify(stopped?.entries)}`,
+)
+
+// A model picker request in flight belongs to the old connection, not its replacement.
+const picking = Promise.withResolvers()
+const old = await scriptedRunner('picker', () => say('unused'), {
+	ops: {
+		available: async (_message, { abortSignal }) => {
+			picking.resolve(undefined)
+			await new Promise((resolve) => abortSignal.addEventListener('abort', resolve, { once: true }))
+			return { available: ['old'] }
+		},
+	},
+})
+const available = () => api('GET', '/api/runners/picker/available')
+const firstPick = available()
+await picking.promise
+old.close()
+await scriptedRunner('picker', () => say('unused'), {
+	ops: { available: async () => ({ available: ['echo/echo'] }) },
+})
+const lost = await firstPick
+const nextPick = await available()
+check(
+	lost.status === 400 &&
+		/connection lost/.test(lost.json.error) &&
+		nextPick.json.join() === 'echo/echo',
+	'reconnecting during a model picker request ends that request; the next one gets the new connection’s models',
+	JSON.stringify([lost, nextPick]),
 )
 
 done()

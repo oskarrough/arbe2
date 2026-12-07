@@ -6253,7 +6253,7 @@ async function upgrade(req, raw, head, serve = false) {
 	})
 	if (connection.phase === 'closed') return
 	if (!models.getProvider(`runner:${name}`)) provide(name, resolved)
-	listen(runners.receive)
+	listen((text) => runners.receive(connection, text))
 	runners.connect(connection, (text) => socket.send(text))
 	// Its models come as a message, not in the URL, which a catalog of hundreds would overflow
 	const offered = await runners
