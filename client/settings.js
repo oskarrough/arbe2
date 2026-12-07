@@ -24,7 +24,7 @@ import { Popover } from './popover.js'
 import { Dot, Switch } from './dot.js'
 import { aboutModule } from './markdown.js'
 import { Icon } from './icons.js'
-import { HouseVersion, WhatChanged } from './version.js'
+import { HouseVersion, houseRestartShown, WhatChanged } from './version.js'
 import { Feedback } from './feedback.js'
 import { Runners } from './runner.js'
 import { ThreadView, viewFinds } from './thread-view.js'
@@ -250,11 +250,17 @@ export function Settings() {
 		director: 'Picks who answers a group message that names no one.',
 		matrix: 'Invite its bot to a Matrix room and mention it to ask a bot here.',
 	}
+	const moduleFinds = (name, label, rows) => () => [
+		{ id: name, label, text: MODULE_ABOUT[name] },
+		...(moduleOn(name) ? rows() : []),
+	]
 	const address = () => houseAddress() || location.origin
 	const copyAddress = busy(() => copyText(address()))
 
+	const matrix = () => server().settings?.matrix
+	const matrixPasswordShown = () => !matrix()?.signedIn || draft.matrix.user !== undefined
+
 	function matrixPage() {
-		const matrix = () => server().settings?.matrix
 		const matrixStatus = () =>
 			moduleRunning('matrix') && (matrix()?.error || (matrix()?.me ? '' : 'Signing in…'))
 		const matrixHandle = () =>
@@ -295,7 +301,7 @@ export function Settings() {
 						</div>
 						${matrixInput('user', 'Bot account', undefined, '@arbe:matrix.org')}
 					</li>
-					<${Show} when=${() => !matrix()?.signedIn || draft.matrix.user !== undefined}>
+					<${Show} when=${matrixPasswordShown}>
 						${matrixTextRow('password', 'Password', { about: 'Or an access token.', type: 'password' })}
 					<//>
 					<${Show} when=${() => lookupFailed() || draft.matrix.homeserver !== undefined}>
@@ -364,7 +370,9 @@ export function Settings() {
 				{ id: 'identity', label: server().house, text: 'name rename copy address server' },
 				{ id: 'version', label: 'Version', text: 'update about arbe desktop' },
 				{ id: 'changes', label: 'Changes', text: 'what changed changelog news' },
-				...(owns() ? [{ id: 'restart', label: 'Restart', text: 'server' }] : []),
+				...(houseRestartShown(owns(), checkoutCheck())
+					? [{ id: 'restart', label: 'Restart', text: 'server' }]
+					: []),
 				...(house() ? [{ id: 'log', label: 'Open house log', text: 'server crash startup' }] : []),
 				...(joinHouse
 					? [
@@ -508,8 +516,7 @@ export function Settings() {
 		{
 			id: 'memory',
 			label: 'Memory',
-			find: () => [
-				{ id: 'memory', label: 'Memory', text: MODULE_ABOUT.memory },
+			find: moduleFinds('memory', 'Memory', () => [
 				{
 					id: 'memory-model',
 					label: 'Writer model',
@@ -520,7 +527,7 @@ export function Settings() {
 					label: 'Compacts past',
 					text: 'compaction tokens threshold',
 				},
-			],
+			]),
 			page: rowsPage(
 				() => html`
 					${moduleRow('memory', 'Memory', MODULE_ABOUT.memory)}
@@ -549,8 +556,7 @@ export function Settings() {
 		{
 			id: 'director',
 			label: 'Director',
-			find: () => [
-				{ id: 'director', label: 'Director', text: MODULE_ABOUT.director },
+			find: moduleFinds('director', 'Director', () => [
 				{ id: 'director-jev', label: 'Jev', text: 'typesafe jev chooser key switch' },
 				{ id: 'director-model', label: 'Model', text: 'director picks with' },
 				{
@@ -568,7 +574,7 @@ export function Settings() {
 					label: 'Waits for more',
 					text: 'director seconds burst timing',
 				},
-			],
+			]),
 			page: rowsPage(
 				() => html`
 					${moduleRow('director', 'Director', MODULE_ABOUT.director)}
@@ -607,14 +613,15 @@ export function Settings() {
 		{
 			id: 'matrix',
 			label: 'Matrix',
-			find: () => [
-				{ id: 'matrix', label: 'Matrix', text: MODULE_ABOUT.matrix },
+			find: moduleFinds('matrix', 'Matrix', () => [
 				{ id: 'matrix-user', label: 'Bot account', text: 'matrix bot user account' },
-				{ id: 'matrix-password', label: 'Password', text: 'matrix password token sign in' },
+				...(matrixPasswordShown()
+					? [{ id: 'matrix-password', label: 'Password', text: 'matrix password token sign in' }]
+					: []),
 				{ id: 'matrix-users', label: 'Who may ask', text: 'matrix allowed users invite' },
 				{ id: 'matrix-bot', label: 'A mention asks', text: 'matrix default bot answers a mention' },
 				{ id: 'matrix-rooms', label: 'Rooms', text: 'matrix rooms joined invite' },
-			],
+			]),
 			page: matrixPage,
 		},
 		{

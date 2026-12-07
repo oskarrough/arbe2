@@ -33,6 +33,10 @@ const restarts = () =>
 	server().settings?.restarts &&
 	me() === server().settings.owner
 export const updateShown = () => restarts() || Boolean(shellUpdate())
+const updateButtonShown = (canUpdateCheckout) =>
+	updateShown() && !restarting() && !canUpdateCheckout
+export const houseRestartShown = (owner, checkout) =>
+	owner && (!restarts() || updateButtonShown(checkout?.canUpdate))
 
 const [seen, setSeen] = createSignal(localStorage.getItem(SEEN_VERSION))
 /** Whether a restart brought a version newer than the one this browser last looked at; a checkout pulled but not
@@ -264,7 +268,7 @@ export function HouseVersion(props) {
 					><span class="version-number selectable">${versionLine}</span><//
 				>
 				<${Show}
-					when=${() => updateShown() && !restarting() && !canUpdateCheckout()}
+					when=${() => updateButtonShown(canUpdateCheckout())}
 					fallback=${html`<${Show} when=${() => !server().checkout || restarting()}><span role="status" title=${checkedTitle}>${() => (restarting() === 'stopped' ? 'The server stopped: start it again with arbe start.' : restarting() ? 'Restarting…' : standing(checked()))}</span><//>`}
 				>
 					<button

@@ -200,7 +200,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   thread-list.js         ThreadList, Inbox toggle, creatingBot, threadMenu,
                          sidebarThreads (open threads with no open parent, excluding bot homes), archivedTitles (parent labels), ArchivedPage; ThreadItem is shared with thread-details.js PieceItem,
                          ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder), GetApp (the desktop download)
-  version.js             FootUpdate (the foot's Update, which restarts straight away), WhatChanged (Settings' page), HouseVersion (House’s status, Restart and Update; a checkout’s fresh check from Settings); updateShown, restartUpdate, updateFromDesktop for the tray's Update and restart
+  version.js             FootUpdate (the foot's Update, which restarts straight away), WhatChanged (Settings' page), HouseVersion (House’s status, Restart and Update; a checkout’s fresh check from Settings), houseRestartShown (the Restart search entry); updateShown, restartUpdate, updateFromDesktop for the tray's Update and restart
   feedback.js            Feedback (Settings' Send feedback pane, also opened from Cmd-K; posts to inkast)
   hover-card.js          HoverCard, HoverFrame, cards: one card frame that glides beside the hovered row, fine pointers only
   schedule.js            ScheduledTaskList (grouped by thread, folded past three), TaskLine, ThreadTasks, OfflineRunner, TaskForm (its timeline), openTaskForm,
@@ -221,7 +221,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)
   icons.js               Icon, the stroke icons
   title.js               defaultTitle
-  settings.js            Settings: section list and search entries, including House first (HouseName and renameHouse for the list's foot and the House page; checkoutCheck on open, shown by HouseVersion in version.js), Memory and Director model pages (modelPickerPage), Matrix (matrixPage: sign-in fields, what a mention asks, rooms and threads), and pendingSettings for the unsaved bar and Save and restart
+  settings.js            Settings: section list and search entries (`moduleFinds` skips hidden module rows), including House first (HouseName and renameHouse for the list's foot and the House page; checkoutCheck on open, shown by HouseVersion in version.js), Memory and Director model pages (modelPickerPage), Matrix (matrixPage: sign-in fields, what a mention asks, rooms and threads), and pendingSettings for the unsaved bar and Save and restart
   thread-view.js         ThreadView and viewFinds: Settings → Thread view and its search entries; stageOn and PIPELINE build a thread's rows from the stages enabled in this browser (localStorage)
   people.js              Settings' Sharing, for everyone: houseAddress supplies House with the shared address; Unreachable with the step that fixes Serve (server.js serveFix); OwnLink, the viewer's own device link (POST /api/link); Link and QR show a scannable code beside that link or the new invite's Copy message. The owner can copy a guest's link, remove guests, invite someone and save the Tailscale share link
   sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
