@@ -30,6 +30,13 @@ echo "${'$'}{XDG_DATA_HOME:-$HOME/.local/share}"
 pwd -P
 `
 
+/** Only reuse an install for the same lockfile. Linking node_modules would let an install in one checkout change another. */
+const PACKAGES = String.raw`
+if [ ! -e "$DEST/node_modules" ] && [ ! -L "$DEST/node_modules" ] &&
+	cmp -s node_modules/.pnpm/lock.yaml "$DEST/pnpm-lock.yaml" && command -v pnpm >/dev/null; then
+	(cd "$DEST" && CI=1 pnpm --config.manage-package-manager-versions=false install --offline --frozen-lockfile --ignore-scripts --ignore-pnpmfile) >&2 || :
+fi`
+
 /** Makes the checkout at $DEST unless it's there, again at $REV once it was removed, and prints where it started */
 const MAKE = {
 	jj: String.raw`set -e
@@ -37,6 +44,7 @@ if [ ! -d "$DEST" ]; then
 	mkdir -p "$(dirname "$DEST")"
 	jj workspace add --name "$NAME" ${'$'}{REV:+-r "$REV"} "$DEST" >&2
 fi
+${PACKAGES}
 cd "$DEST"
 jj log --no-graph -r @- -n 1 -T 'commit_id.short(12) ++ " " ++ description.first_line()'`,
 	git: String.raw`set -e
@@ -45,6 +53,7 @@ if [ ! -d "$DEST" ]; then
 	if git show-ref --verify -q "refs/heads/$BRANCH"; then git worktree add "$DEST" "$BRANCH" >&2
 	else git worktree add -b "$BRANCH" "$DEST" HEAD >&2; fi
 fi
+${PACKAGES}
 git -C "$DEST" log -1 --format='%h %s' HEAD`,
 }
 
