@@ -16,9 +16,11 @@ import { defaultTitle } from '../client/title.js'
 const DEFAULT_BOT = 'Arbe'
 /** The most of an answer one Matrix message carries */
 const LONGEST = 30000
+/** How long the bridge remembers a Matrix thread nothing was said or answered in */
+const KEPT = 30 * 24 * 60 * 60 * 1000
 
-// `threads` keys each bridged Matrix thread by its room and root event (`at`): its arbe thread, and the link its first
-// answer carries; `events` the bot's own messages, by room and event, by the Matrix thread they're in, so a plain reply
+// `threads` keys each bridged Matrix thread by its room and root event (`at`): its arbe thread, the link its first
+// answer carries, and when it was last `used`; `events` the bot's own messages, by room and event, by the Matrix thread they're in, so a plain reply
 // to one continues it; `asked` the Matrix thread each arbe message from Matrix came from, so what answers it goes back
 // there; `last` each room's newest send; `account` the bot's, user and homeserver, all of it belongs to.
 const emptyBridge = () => ({
@@ -32,13 +34,39 @@ const emptyBridge = () => ({
 })
 const MatrixBridge = defineDoc({
 	kind: 'arbe.matrix.bridge',
-	version: 2,
+	version: 3,
 	scope: 'session',
 	checkpointWhen: () => true,
 	initial: emptyBridge,
-	// Version 1 bridged listed rooms whole; only its place in the sync and its sends carry over
-	migrate: ({ since = '', last = {}, salt = '' }) => ({ ...emptyBridge(), since, last, salt }),
+	// Version 2 didn't say when a Matrix thread was used; each counts from the upgrade
+	migrate: (/** @type {any} */ bridge) => ({
+		...bridge,
+		threads: Object.fromEntries(
+			Object.entries(bridge.threads).map(([key, bridged]) => [
+				key,
+				{ ...bridged, used: Date.now() },
+			]),
+		),
+	}),
 })
+/** A bridged Matrix thread by its key, unless it went unused for `KEPT` and is as good as forgotten */
+const bridgedAt = (bridge, key) => {
+	const bridged = bridge.threads[key]
+	return bridged && Date.now() - bridged.used <= KEPT ? bridged : undefined
+}
+/**
+ * Forgets the Matrix threads unused for `KEPT`, with the bot's messages in them and the arbe messages they asked. A
+ * reply there afterwards reaches the house only if it mentions the bot, as a new thread; an answer to what one asked
+ * stays in arbe. Neither says anything in the room.
+ */
+function forgetOld(bridge) {
+	for (const key of Object.keys(bridge.threads))
+		if (!bridgedAt(bridge, key)) delete bridge.threads[key]
+	for (const [event, root] of Object.entries(bridge.events))
+		if (!bridge.threads[at(event.split(' ')[0], root)]) delete bridge.events[event]
+	for (const [entry, key] of Object.entries(bridge.asked))
+		if (!bridge.threads[key]) delete bridge.asked[entry]
+}
 /** A no that asking again won't change */
 const refused = (error) => error.status >= 400 && error.status < 500 && error.status !== 429
 /** Anyone in a room can write */
@@ -315,8 +343,14 @@ export function server(core) {
 					)
 				}
 				await rt.commit(async (tx) => {
-					if (root && sent?.event_id)
-						(await tx.doc(MatrixBridge)).events[at(room, sent.event_id)] = root
+					const bridge = await tx.doc(MatrixBridge)
+					// A reply to it continues the thread only while the bridge still holds it
+					if (
+						root &&
+						sent?.event_id &&
+						bridge.threads[at(room, root)]?.thread === rt.conversationId
+					)
+						bridge.events[at(room, sent.event_id)] = root
 					return finished()
 				}, ctx)
 			},
@@ -333,10 +367,11 @@ export function server(core) {
 		const answers = (data.re ?? []).map((asked) => bridge.asked[asked])
 		// An answer to someone in arbe, or to two Matrix threads at once, is more than one room's to read, so it stays in arbe
 		if (!answers.length || !answers.every(Boolean) || new Set(answers).size > 1) return
-		const bridged = bridge.threads[answers[0]]
+		const bridged = bridgedAt(bridge, answers[0])
 		if (bridged?.thread !== threadId) return
 		const { room, root, reply, link } = bridged
 		delete bridged.link
+		bridged.used = Date.now()
 		bridge.salt ||= crypto.randomUUID()
 		bridge.last[room] = await tx.createTask(
 			MatrixSend,
@@ -395,8 +430,7 @@ export function server(core) {
 	}
 
 	/**
-	 * The messages a sync brought, a room's gap since the last one fetched, `null` for each event that isn't one; a room
-	 * that turned on encryption is left
+	 * The messages a sync brought, a room's gap since the last one fetched; a room that turned on encryption is left
 	 */
 	async function readBatch(batch, since) {
 		const messages = []
@@ -416,7 +450,8 @@ export function server(core) {
 			}
 			for (const event of events) {
 				try {
-					messages.push(messageOf(room, event))
+					const message = messageOf(room, event)
+					if (message) messages.push(message)
 				} catch (error) {
 					// One odd event from someone's client never holds up the room
 					console.error(`matrix: skipped ${event?.event_id}: ${error.message}`)
@@ -480,7 +515,7 @@ export function server(core) {
 		const bridge = await readBridge()
 		const key = [root, replyTo && bridge.events[at(room, replyTo)], replyTo]
 			.map((event) => event && at(room, event))
-			.find((key) => key && bridge.threads[key])
+			.find((key) => key && bridgedAt(bridge, key))
 		if (!key && !mentions) return
 		const { bot, body } = mentions ? await botNamed(message.body) : { body: message.body }
 		if (!body.trim()) return
@@ -517,6 +552,7 @@ export function server(core) {
 					...(house ? { link: `${house}/?thread=${thread}` } : {}),
 				}
 			}
+			bridge.threads[key || at(room, start)].used = Date.now()
 			const { entry } = await core.send(tx, thread, { author, body, to: asked }, { steer: true })
 			// What answers it goes back to this Matrix thread
 			bridge.asked[entry] = key || at(room, start)
@@ -600,7 +636,7 @@ export function server(core) {
 				await answerInvites(batch)
 				await roomsIn(batch)
 				const messages = since ? await readBatch(batch, since) : []
-				for (const message of messages.filter(Boolean)) {
+				for (const message of messages) {
 					try {
 						await relay(message)
 					} catch (error) {
@@ -616,7 +652,9 @@ export function server(core) {
 				}
 				if (!since || messages.length)
 					await core.commit(async (tx) => {
-						;(await tx.doc(MatrixBridge)).since = batch.next_batch
+						const bridge = await tx.doc(MatrixBridge)
+						bridge.since = batch.next_batch
+						forgetOld(bridge)
 					})
 				return batch.next_batch
 			})
