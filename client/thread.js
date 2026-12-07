@@ -987,7 +987,7 @@ function Message(props) {
 				exchange: crossed(),
 				failed: row().failed,
 				mine: row().voice === 'mine',
-				person: row().voice === 'said' && isPerson(row().speaker),
+				person: row().voice === 'said' && isPerson(row().author),
 				waiting: row().waiting,
 				same: row().voice === 'said' && !row().name && !row().asks,
 				question: !!row().asks,

@@ -51,8 +51,8 @@ export function storedRows(ctx) {
 		at: entry.id,
 		time: ctx.timeOf(entry),
 		voice: entry.voice,
-		speaker: entry.speaker,
-		name: entry.voice === 'said' ? entry.speaker : undefined,
+		author: entry.data.author,
+		name: entry.voice === 'said' ? entry.data.author : undefined,
 		to: entry.to,
 		otherAuthor: entry.otherAuthor,
 		otherHome:
@@ -243,7 +243,7 @@ const askedHere = {
 						first: got.question.id,
 						time: ctx.timeOf(got.question),
 						voice: 'received',
-						otherAuthor: got.question.speaker ?? got.question.data.author,
+						otherAuthor: got.question.data.author,
 						otherHome: homeOf(got.question.data),
 						otherThread: other.id,
 						otherLabel: other.title,
@@ -372,7 +372,7 @@ const breaks = {
 	},
 }
 
-/** Who's speaking, said once: a name heads a run of one speaker, hoisted with its break onto the agent turn right above */
+/** Who wrote it, said once: a name heads a run by one author, hoisted with its break onto the agent turn right above */
 const names = {
 	name: 'names',
 	label: 'Name when the author changes',
@@ -383,38 +383,38 @@ const names = {
 		// With one voice besides yours, every unnamed row is theirs, so no name is needed at all
 		const voices = new Set()
 		for (const row of rows) {
-			if (row.voice === 'said' && row.speaker) voices.add(row.speaker)
+			if (row.voice === 'said' && row.author) voices.add(row.author)
 			if ((row.turn || row.live) && row.agent?.name) voices.add(row.agent.name)
 		}
 		const alone = voices.size <= 1
-		let lastSpeaker
+		let lastAuthor
 		for (const [index, row] of rows.entries()) {
 			if (row.entry) {
-				const speaking = row.voice === 'said' && row.speaker
+				const named = row.voice === 'said' && row.author
 				row.name =
-					speaking && (row.to || (!alone && (row.speaker !== lastSpeaker || row.break)))
-						? row.speaker
+					named && (row.to || (!alone && (row.author !== lastAuthor || row.break)))
+						? row.author
 						: undefined
 				const prev = rows[index - 1]
 				if (
 					(prev?.turn || prev?.live || prev?.activity) &&
 					prev.agent &&
-					prev.agent.name === row.speaker
+					prev.agent.name === row.author
 				) {
 					if (row.break) [prev.break, row.break] = [row.break, undefined]
 					if (row.name) [prev.name, row.name] = [row.name, undefined]
 				}
-				lastSpeaker = ['sent', 'received', 'run'].includes(row.voice)
+				lastAuthor = ['sent', 'received', 'run'].includes(row.voice)
 					? undefined
 					: row.voice === 'mine'
-						? lastSpeaker
-						: row.speaker
+						? lastAuthor
+						: row.author
 			} else if (row.turn || row.live || row.activity) {
 				const next = rows[index + 1]
-				if (!(next?.entry && next.speaker === row.agent?.name)) {
-					if (!alone && row.agent?.name && row.agent.name !== lastSpeaker) row.name = row.agent.name
+				if (!(next?.entry && next.author === row.agent?.name)) {
+					if (!alone && row.agent?.name && row.agent.name !== lastAuthor) row.name = row.agent.name
 					else delete row.name
-					if (row.agent?.name) lastSpeaker = row.agent.name
+					if (row.agent?.name) lastAuthor = row.agent.name
 				} else delete row.name
 			}
 		}

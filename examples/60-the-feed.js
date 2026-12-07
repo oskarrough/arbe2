@@ -323,17 +323,17 @@ check(
 	o0.voice === 'mine' &&
 		o1.voice === 'said' &&
 		o1.showName === true &&
-		o1.speaker === person('ida') &&
+		o1.data.author === person('ida') &&
 		o2.voice === 'said' &&
 		o2.showName === false &&
 		i0.voice === 'said' &&
 		i0.showName === true &&
 		i1.voice === 'mine' &&
 		i2.voice === 'mine',
-	'messages arrive shaped per viewer with speaker, showName and voice',
+	'messages arrive shaped per viewer with showName and voice',
 	JSON.stringify({
-		owner: [o0, o1, o2].map((e) => [e.voice, e.showName, e.speaker]),
-		ida: [i0, i1, i2].map((e) => [e.voice, e.showName, e.speaker]),
+		owner: [o0, o1, o2].map((e) => [e.voice, e.showName, e.data.author]),
+		ida: [i0, i1, i2].map((e) => [e.voice, e.showName, e.data.author]),
 	}),
 )
 // Scheduled task run arrives shaped as voice: 'run'

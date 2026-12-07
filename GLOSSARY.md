@@ -8,6 +8,7 @@
 - **Runner**: connects a machine to the server, offering its folders and the model logins pi has there. Everyone in the house uses every runner. The folders are starting points, not limits on what agents can read or run. A [Docker box](docs/sandboxes.md) exposes only the host folders you mount. The server holds no logins.
 - **Agent**: a model, how hard it thinks, and the runner it works on, written `sonnet:high@laptop`. Every part is optional; `laptop` alone is that runner's default model. Each thread has one. Change its model or runner whenever you like and it keeps the conversation. It has no name.
 - **Thread**: what people, one agent and any bots write to each other.
+- **Author**: who wrote a message, its `author` in the API: a person (`~ida`), the thread's agent (`sonnet@laptop`) or a bot (its name).
 - **Hands off**: a thread's switch that stops its agents from editing files or running commands. In a bot's home it holds for that bot wherever it answers.
 - **Bot**: one agent in many threads, with a home thread, which is its id, a name, which is a label it can change, the agent it joins as, and instructions. Only bots have names.
 - **Shared instructions**: what every agent in the house reads, plain thread agents and bots alike; a bot reads its own on top. Change them in Settings → Shared instructions.

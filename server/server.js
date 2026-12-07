@@ -3089,9 +3089,9 @@ const shortLabel = (author) =>
 				: author
 
 /**
- * Shapes a thread's messages for one viewer so any client draws them without deriving speaker changes, reply targets,
+ * Shapes a thread's messages for one viewer so any client draws them without deriving author changes, reply targets,
  * cross-thread labels or row kinds. `seed` is the message right before a paged window so the first visible row knows
- * whether the speaker changed.
+ * whether the author changed.
  */
 async function shapeMessages(threadId, list, viewer, { seed = undefined, row = undefined } = {}) {
 	if (!list.length) return []
@@ -3169,14 +3169,13 @@ async function shapeMessages(threadId, list, viewer, { seed = undefined, row = u
 						: data.author === viewer
 							? 'mine'
 							: 'said'
-		const speaker = data.author
 		const agentRow = !byPerson(entry)
-		const prior = !isGroup && agentRow ? (answering ?? speaker) : last
-		const showName = voice === 'said' && Boolean(speaker && (speaker !== prior || to))
+		const prior = !isGroup && agentRow ? (answering ?? data.author) : last
+		const showName = voice === 'said' && Boolean(data.author && (data.author !== prior || to))
 		if (['sent', 'received', 'run'].includes(voice)) last = undefined
 		else {
-			if (speaker !== viewer) last = speaker
-			if (speaker && agentRow) answering = speaker
+			if (data.author !== viewer) last = data.author
+			if (data.author && agentRow) answering = data.author
 		}
 		previous = entry
 		if (!data.answer && !data.error) written = entry
@@ -3193,7 +3192,6 @@ async function shapeMessages(threadId, list, viewer, { seed = undefined, row = u
 			...entry,
 			// Whom it asks by the names they have now, as the API takes them
 			...(data.to && { data: { ...data, to: data.to.map((one) => names[one] ?? one) } }),
-			speaker,
 			showName,
 			voice,
 			...(to && { to }),

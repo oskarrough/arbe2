@@ -211,10 +211,10 @@ export function server(core) {
 
 	/** A thread's agents, and those it may ask for `author`: neither them nor a forgotten bot, whose name may be another's now */
 	async function agentsOf(threadId, author) {
-		const participants = await core.agentsHere(threadId)
+		const agents = await core.agentsHere(threadId)
 		return {
-			participants,
-			here: participants.filter((agent) => agent.name !== author && !agent.forgotten),
+			agents,
+			here: agents.filter((agent) => agent.name !== author && !agent.forgotten),
 		}
 	}
 
@@ -230,7 +230,7 @@ export function server(core) {
 			.map((id) => latest.find((one) => one.id === id)?.data)
 			.filter(Boolean)
 			.map((data) => ({ author: data.author, body: (data.body ?? '').slice(0, SAID) }))
-		const { participants, here: everyone } = await agentsOf(threadId, author)
+		const { agents, here: everyone } = await agentsOf(threadId, author)
 		// Agents whose runner is offline would only wait: it picks among the others, unless none is online
 		const online = everyone.filter((agent) => core.runners.isOnline(agent.runner))
 		const here = online.length ? online : everyone
@@ -257,7 +257,7 @@ export function server(core) {
 			author: data.author,
 			body: (data.body ?? '').slice(0, SAID),
 		}))
-		const setup = participants.find((agent) => !agent.name) ?? participants[0]
+		const setup = agents.find((agent) => !agent.name) ?? agents[0]
 		const chosen = name && agentTo(name.includes('@') ? name : `${name}@${setup.runner}`)
 		// The model it's set to, while its runner is online; else a small one on any runner that is
 		const chooser =
@@ -501,7 +501,7 @@ export function server(core) {
 	 * in a row.
 	 */
 	async function direct(threadId, message, free) {
-		const { participants, here } = await agentsOf(threadId, message.author)
+		const { agents, here } = await agentsOf(threadId, message.author)
 		const names = here.filter((agent) => agent.name).map((agent) => agent.name)
 		const named = summoned(message.body, names).map((name) =>
 			here.find((agent) => agent.name === name),
@@ -509,9 +509,9 @@ export function server(core) {
 		if (message.answer)
 			return named.length && (await botTurns(threadId)) + 1 < REST ? { to: named } : undefined
 		if (named.length) return { to: named, mention: true }
-		if (!free || !participants.length) return undefined
+		if (!free || !agents.length) return undefined
 		// One agent answers one person without a pick; with two or more people writing, it may be talk between them
-		if (participants.length < 2) {
+		if (agents.length < 2) {
 			// Agents write as model@runner, bots by name; anyone else is a person
 			const bots = new Set(await core.botNames())
 			const people = new Set(

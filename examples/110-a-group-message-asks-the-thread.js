@@ -131,6 +131,6 @@ await post(solo, 'again')
 await answered(solo, 2)
 check(
 	choosing === before && (await message(solo, 'again'))?.to?.[0] === 'Jeroen',
-	'solo chats still ask the sole participant without a chooser call',
+	'solo chats still ask their one agent without a chooser call',
 )
 done()

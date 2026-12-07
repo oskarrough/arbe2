@@ -30,7 +30,7 @@ server/
     withdraw, WITHDRAWAL              a message taken back before any agent read it
     afterCommit                       best-effort work after a commit
     isWork, busy, workIn              whether a thread has work
-    shapeMessages, families, familyField   per-viewer message shaping (`speaker`, `showName`, `voice`, `to`, `other*`) and open families
+    shapeMessages, families, familyField   per-viewer message shaping (`showName`, `voice`, `to`, `other*`) and open families
     core.*                            what modules call: trailed, conversations, feed, snapshot, spent, task, tasks, signal, threadRows, threadMatch, houseAddress
     entryStored, documentStored, endedHooks, runnerHooks, withdrawn   modules' hooks of the same names (`ended` for endedHooks, `runner` for runnerHooks, `uninvited` for uninvitedHooks)
     committed                         modules' hook of that name: each commit Pi stored, whole, with its seq
@@ -95,7 +95,7 @@ cli/
   house.js               `arbe house create|ls|remove`: the houses on this machine, each a folder under houses/; `arbe start -d` and `arbe stop`
   cli.js                 the API from a terminal; `send` JSON receipts, `show` for `read` and `wait` JSON lines, `waitThread` for the feed; `thread` (start), a thread working in this shell's folder on a runner on this machine, its link printed; `link`, the owner's browser link (POST /api/link), --qr as a QR code (qr); `update` (POST /api/update); `runners`
 lib/
-  util.js                shared helpers: serveLine (a named house's Serve line takes its own https port), errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, summoned, keyOf, speaker, said,
+  util.js                shared helpers: serveLine (a named house's Serve line takes its own https port), errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, summoned, keyOf, authorLine, said,
                          written, byAgent, finished, background, collect, firstIn, complete (module model calls), stepText
 modules/                 one file each, or a folder with its server.js and client.js; a client half is served at /modules/<name>/
   talk.js                `send` and `threads` tools; resolveThread, reply, member; opened, a message by its address

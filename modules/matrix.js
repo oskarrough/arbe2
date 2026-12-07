@@ -10,7 +10,7 @@
 // end-to-end encryption, and says so when invited to one.
 import { createHash } from 'node:crypto'
 import { defineDoc, defineExtension, defineTask } from '@earendil-works/pi-durable'
-import { speaker, errorLine, finished, background } from '../lib/util.js'
+import { authorLine, errorLine, finished, background } from '../lib/util.js'
 import { defaultTitle } from '../client/title.js'
 
 /** The bot a plain mention asks, unless Settings picks another */
@@ -358,7 +358,7 @@ export function server(core) {
 		return {
 			id: event.event_id,
 			room,
-			author: speaker(event.sender),
+			author: authorLine(event.sender),
 			sender: event.sender,
 			body: mentions ? body.replace(leading, '').trim() : body,
 			mentions,

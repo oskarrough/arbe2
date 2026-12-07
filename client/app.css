@@ -680,7 +680,7 @@ button.note-toggle {
 				margin: 0;
 			}
 
-			/* A new speaker opens a block two baselines down; the rest of it sits one down. */
+			/* A new author opens a block two baselines down; the rest of it sits one down. */
 			&:is(.same, .exchange, .elsewhere) {
 				margin-top: var(--space-3);
 			}

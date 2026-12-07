@@ -50,7 +50,7 @@ const PAGE = 16 * 1024,
 const bytes = (text) => Buffer.byteLength(text)
 const key = (l, i) => `${l}:${i}`
 const RULER = '-'.repeat(LINE)
-/** A message as memory keeps it: who wrote it, then its text, later lines indented so none can pass for a speaker */
+/** A message as memory keeps it: who wrote it, then its text, later lines indented so none can pass for an author */
 const kept = ({ data: message }) =>
 	`${
 		byAgent(message)

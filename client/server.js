@@ -188,7 +188,6 @@ export function sending(thread, data) {
 		id: (entries[thread]?.at(-1)?.id ?? 0) + 0.9,
 		sending: true,
 		sentAt: at,
-		speaker: me(),
 		showName: false,
 		voice: 'mine',
 		clamp: true,

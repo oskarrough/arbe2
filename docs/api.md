@@ -37,8 +37,7 @@ A message's id is counted across the whole house, so it is the message's address
 
 Every message returned by `GET /api/threads/:id` or the `/ws` feed arrives already shaped for the viewer asking:
 
-- `speaker`: who spoke (`data.author`)
-- `showName`: whether the speaker's name should show above this message (true when the speaker changed from the last non-viewer speaker, after an hour gap, after a crossed row or scheduled run, or when `to` names a reply target)
+- `showName`: whether the author's name (`data.author`) should show above this message (true when the author changed from the last one who isn't the viewer, after an hour gap, after a crossed row or scheduled run, or when `to` names a reply target)
 - `voice`: the row kind — `mine` (the viewer's own message), `said` (written here by someone else), `sent` (`→` cross-thread answer back to another thread), `received` (`←` cross-thread message from another thread), `run` (a scheduled task's fold), or `stopped` (who pressed Stop)
 - `to`: in a group thread, the person an agent's answer replies to when it isn't the message right above or the newest message someone wrote
 - `otherAuthor`, `otherThread`, `otherLabel`: for `sent` and `received` rows, the far side's author, thread id and display label

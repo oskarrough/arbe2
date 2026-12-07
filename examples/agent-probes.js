@@ -47,8 +47,9 @@ const settled = async (id, count = 1, { any = false, ms = 240000 } = {}) => {
 		async () => {
 			const { entries } = (await api('GET', `/api/threads/${id}?all`)).json
 			if (
-				entries.filter((entry) => (any ? entry.speaker !== entries[0].speaker : entry.data.answer))
-					.length < count
+				entries.filter((entry) =>
+					any ? entry.data.author !== entries[0].data.author : entry.data.answer,
+				).length < count
 			)
 				return false
 			const rows = (await api('GET', '/api/threads')).json
@@ -481,7 +482,7 @@ export default function(pi) {
 		check(Boolean(first), 'it asked')
 		if (!first) return
 		const { entries } = (await api('GET', `/api/threads/${home}?all`)).json
-		const before = entries.filter((entry) => entry.speaker !== entries[0].speaker).length
+		const before = entries.filter((entry) => entry.data.author !== entries[0].data.author).length
 		const reply = await api('POST', `/api/threads/${home}/entries`, {
 			body: 'What changes for my bots?',
 			to: 'Kira',
