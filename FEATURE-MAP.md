@@ -65,6 +65,7 @@ server/
     promptOf                          the instructions and tools an agent's last request ran on, from its context at that answer: GET /api/conversations/:id/prompt
     houseName, saveHouse                 the house's name: arbe.json `house`, else ARBE_HOUSE, else the hostname; POST /api/settings {house} alone takes no restart
     saveSettings, restartSoon, restart, connectSelf   settings, restart (POST /api/restart), the server's own machine as a runner
+    checkCheckout                        POST /api/checkout/check fetches origin/main on opening Settings; POST /api/update checks again before fast-forwarding a clean checkout on main
     backup                            POST /api/backup, `arbe backup <folder>`: VACUUM INTO in a worker, then arbe.json
   read.js                the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
@@ -198,7 +199,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   bot.js                 BotSettings, Prompt (See what the bot or agent gets), ForgetBot, NewBot, botThreads, BotItem (its menu is thread-list.js threadMenu), BotCard
   thread-list.js         ThreadList, family rows, Inbox toggle, creatingBot, threadMenu,
                          ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder), GetApp (the desktop download)
-  version.js             FootUpdate (the foot's Update, which restarts straight away), WhatChanged (Settings' page), HouseVersion (House’s status, Restart and Update); updateShown, restartUpdate, updateFromDesktop for the tray's Update and restart
+  version.js             FootUpdate (the foot's Update, which restarts straight away), WhatChanged (Settings' page), HouseVersion (House’s status, Restart and Update; a checkout’s fresh check from Settings); updateShown, restartUpdate, updateFromDesktop for the tray's Update and restart
   feedback.js            Feedback (Settings' Send feedback pane, also opened from Cmd-K; posts to inkast)
   hover-card.js          HoverCard, HoverFrame, cards: one card frame that glides beside the hovered row, fine pointers only
   schedule.js            ScheduledTaskList (grouped by thread, folded past three), TaskLine, ThreadTasks, OfflineRunner, TaskForm (its timeline), openTaskForm,

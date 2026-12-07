@@ -105,11 +105,9 @@ const updateHead = () => {
 /** 3m ago, or just now */
 const sinceThen = (at) => (lasted(at) ? `${lasted(at)} ago` : 'just now')
 
-/** Where this house stands against a newer arbe: what Update brings; a checkout's standing against main as last
- * fetched, or only that it runs its code on disk; a global install's last look at GitHub, or that it failed. A release
- * leaves update checks to the app. `checked` is the freshest last look the page knows. */
+/** Where an installed house stands against a newer arbe. A release leaves update checks to the app. */
 const standing = (checked) => {
-	const { stale, staged, install, release, checkout } = server()
+	const { stale, staged, install, release } = server()
 	if (stale || staged || install?.newest) return 'Waiting for the owner to update'
 	if (install) {
 		if (!checked) return "Hasn't checked for updates yet"
@@ -117,9 +115,15 @@ const standing = (checked) => {
 		return 'Up to date'
 	}
 	if (release) return 'No update waiting'
-	if (!checkout) return 'Local checkout'
-	const { behind } = checkout
-	return behind ? `${behind} commit${behind === 1 ? '' : 's'} behind main` : 'Up to date'
+	return 'Local checkout'
+}
+
+const checkoutStanding = (checked) => {
+	if (!checked) return 'Checking for updates…'
+	if (checked.error) return "Couldn't check"
+	const { ahead, behind } = checked
+	if (behind) return `${behind} commit${behind === 1 ? '' : 's'} behind main`
+	return ahead ? 'Ahead of main' : 'Up to date'
 }
 
 /** Where a subject's headline ends and the quieter line under it starts: a colon or semicolon, or a comma before "and"
@@ -219,10 +223,13 @@ export function WhatChanged() {
 
 /** House's status and controls; What changed has the installed versions and their notes. */
 export function HouseVersion(props) {
-	const update = restartUpdate()
+	const updateNow = restartUpdate()
+	const updateCheckout = busy(() => update())
 	const restartNow = busy(() => restart())
 	const working = () =>
-		Boolean(restarting()) || update.state() === 'busy' || restartNow.state() === 'busy'
+		Boolean(restarting()) ||
+		[updateNow, updateCheckout, restartNow].some((press) => press.state() === 'busy')
+	const canUpdateCheckout = () => props.owner && props.checkout?.canUpdate
 	// Pages hear of a look only when its outcome changes, so the time comes from asking
 	const [asked, setAsked] = createSignal(null)
 	onSettled(() => {
@@ -233,7 +240,7 @@ export function HouseVersion(props) {
 		const heard = server().install?.checked
 		return (asked()?.at ?? 0) > (heard?.at ?? 0) ? asked() : heard
 	}
-	const checkedAt = () => checked()?.at ?? server().checkout?.at
+	const checkedAt = () => (server().checkout ? props.checkout : checked())?.at
 	const houseUpdate = () => {
 		const { stale, staged, install, startedCommit, commit } = server()
 		if (staged) return staged
@@ -249,48 +256,74 @@ export function HouseVersion(props) {
 		return next ? `${name} ${current} → ${next}` : `${name} ${current}`
 	}
 
-	return html`<div class="house-version" data-find="version">
-		<div>
-			<${Show} when=${versionLine}><span class="version-number selectable">${versionLine}</span><//>
-			<${Show}
-				when=${() => updateShown() && !restarting()}
-				fallback=${html`<span role="status" title=${() => (checkedAt() ? `Checked ${sinceThen(checkedAt())}` : undefined)}>${() => (restarting() === 'stopped' ? 'The server stopped: start it again with arbe start.' : restarting() ? 'Restarting…' : standing(checked()))}</span>`}
-			>
+	const checkedTitle = () => (checkedAt() ? `Checked ${sinceThen(checkedAt())}` : undefined)
+	return html`<div data-find="version">
+		<div class="house-version">
+			<div>
+				<${Show} when=${versionLine}
+					><span class="version-number selectable">${versionLine}</span><//
+				>
+				<${Show}
+					when=${() => updateShown() && !restarting() && !canUpdateCheckout()}
+					fallback=${html`<${Show} when=${() => !server().checkout || restarting()}><span role="status" title=${checkedTitle}>${() => (restarting() === 'stopped' ? 'The server stopped: start it again with arbe start.' : restarting() ? 'Restarting…' : standing(checked()))}</span><//>`}
+				>
+					<button
+						type="button"
+						class="primary small"
+						data-find=${() => (restarts() ? 'restart' : undefined)}
+						data-fuzz-skip
+						disabled=${working}
+						onClick=${(_e) => updateNow()}
+					>
+						<${Busy} state=${updateNow.state}
+							>${() => (restarts() ? 'Restart to update' : 'Update app')}<//
+						>
+					</button>
+				<//>
 				<button
 					type="button"
-					class="primary small"
-					data-find=${() => (restarts() ? 'restart' : undefined)}
+					data-find="changes"
+					class="ghost small"
+					onClick=${(_e) => props.onChanges()}
+				>
+					Changes <${Icon} name="next" />
+				</button>
+			</div>
+			<${Show} when=${() => props.owner && !restarts()}>
+				<button
+					type="button"
+					class="small"
+					data-find="restart"
 					data-fuzz-skip
 					disabled=${working}
-					onClick=${(_e) => update()}
+					onClick=${(_e) => restartNow()}
 				>
-					<${Busy} state=${update.state}
-						>${() => (restarts() ? 'Restart to update' : 'Update app')}<//
+					<${Busy} state=${restartNow.state}
+						>${() => (shellUpdate() ? 'Restart house' : 'Restart')}<//
 					>
 				</button>
 			<//>
-			<button
-				type="button"
-				data-find="changes"
-				class="ghost small"
-				onClick=${(_e) => props.onChanges()}
-			>
-				Changes <${Icon} name="next" />
-			</button>
 		</div>
-		<${Show} when=${() => props.owner && !restarts()}>
-			<button
-				type="button"
-				class="small"
-				data-find="restart"
-				data-fuzz-skip
-				disabled=${working}
-				onClick=${(_e) => restartNow()}
-			>
-				<${Busy} state=${restartNow.state}
-					>${() => (shellUpdate() ? 'Restart house' : 'Restart')}<//
-				>
-			</button>
+		<${Show} when=${() => server().checkout && !restarting()}>
+			<footer class="checkout-update">
+				<span role="status" title=${checkedTitle}>${() => checkoutStanding(props.checkout)}</span>
+				<${Show} when=${canUpdateCheckout}>
+					<button
+						type="button"
+						class="primary small"
+						data-fuzz-skip
+						disabled=${working}
+						onClick=${(_e) => updateCheckout()}
+					>
+						<${Busy} state=${updateCheckout.state}>Update<//>
+					</button>
+				<//>
+				<${Show} when=${() => props.owner && props.checkout?.behind > 0 && !canUpdateCheckout()}>
+					<small class="mute selectable"
+						>On main, run <code>git pull --ff-only origin main</code>, then restart.</small
+					>
+				<//>
+			</footer>
 		<//>
 	</div>`
 }

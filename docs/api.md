@@ -92,9 +92,7 @@ GET    /api/server                     modules, settings, `me`, who the server t
                                        `install`, a global install's {by, from, tag, newest, checked}: its package manager,
                                        the line it was installed from, the release tag of its commit if it's one, the newer
                                        commit that line has now, if any, and {at, error}, when it last looked and why that
-                                       failed; and `checkout`, a checkout's {behind, at}: how many commits origin/main has
-                                       that it lacks, as of when that ref last moved, from its own files; null in a
-                                       workspace or with commits of its own past main
+                                       failed; `checkout` is true if the house runs from a checkout
 GET    /api/changes?since=<commit>     {commits: [{subject, at}]}: the commits since that one, newest first; without
                                        `since`, the newest 20; an installed release gives its release notes instead
 POST   /api/me                         with the owner key or an invite's as a bearer: answers {me} and keeps it as this browser's cookie
@@ -114,8 +112,11 @@ DELETE /api/invites/:name              the owner's: from the next request the ke
                                        keys go and the scheduled tasks that run as them end
 POST   /api/backup                     the owner’s: {folder}, an absolute path on the server's machine, new or empty; writes a consistent copy of the store and arbe.json there, readable only by the server's user, as {folder, files: [{file, bytes}], ms}; 409 when it holds anything
 POST   /api/restart                    the owner’s: {restarts}, whether the server starts again in place or stops
-POST   /api/update                     the owner’s: stages the newest release, or has a global install's package manager
-                                       fetch the newest, and restarts into it if there's one; 409 from a checkout
+POST   /api/checkout/check             fetches origin's main in a checkout: {ahead, behind, at, canUpdate}, with counts
+                                       against HEAD and when it checked; {error, at} if it couldn't check, null outside a checkout
+POST   /api/update                     the owner’s: stages the newest release, has a global install fetch its newest, or
+                                       fast-forwards a clean checkout on main after checking origin again, then restarts.
+                                       A checkout that can't fast-forward or restart in place is refused
 GET    /api/read                       the SQL tables’ state and row counts; `?check` compares them with the store
 POST   /api/read {rebuild: true}       the owner’s: starts rebuilding those tables
 GET    /api/runners                    each runner's row, every one open to anyone in the house; `offers` are the models pi has scoped there, and

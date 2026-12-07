@@ -2588,6 +2588,11 @@ svg.ring {
 		padding-top: var(--space-2);
 	}
 
+	.checkout-update {
+		align-items: center;
+		gap: var(--space-2);
+	}
+
 	details {
 		margin: var(--space-2);
 		font-size: var(--text-small);

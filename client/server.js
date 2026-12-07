@@ -99,7 +99,7 @@ export const restart = async (settings) => {
 	const { restarts } = await api(settings ? '/api/settings' : '/api/restart', settings ?? {})
 	setRestarting(restarts ? 'asked' : 'stopped')
 }
-/** Has a global install fetch the newest of what it was installed from, and reloads the page once it's back */
+/** Updates the house and reloads the page once it's back. */
 export const update = async () => {
 	const { staged, restarts } = await api('/api/update', {})
 	if (!staged) throw new Error('This is already the newest; GitHub may take a minute to catch up')

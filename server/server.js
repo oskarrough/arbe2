@@ -4610,8 +4610,7 @@ async function serverInfo(viewer) {
 		/** The commit a global install or the server's checkout is on; null for a release */
 		commit: install?.commit ?? ((await git('rev-parse', 'HEAD')) || null),
 		startedCommit: release || install ? null : startedCommit,
-		/** A checkout on main's line: how many commits origin/main had that it lacks, as of `at`, when that ref last moved */
-		checkout: !install && !release ? await mainStanding() : null,
+		checkout,
 		/** The release an installed server runs */
 		release: release?.tag ?? null,
 		/** The newer release or commit its next restart runs */
@@ -4682,10 +4681,7 @@ const routes = /** @type {[string, Function][]} */ ([
 			ownerOnly(req, 'Only the owner restarts the server')
 			return restartSoon('updating')
 		},
-		/**
-		 * Stages the newest release, as arbe desktop's hourly check does, or has a global install's package manager fetch
-		 * the newest of what it was installed from, and restarts into it
-		 */
+		'POST /api/checkout/check': () => checkCheckout(),
 		'POST /api/update': async (req) => {
 			ownerOnly(req, 'Only the owner updates the server')
 			if (install) {
@@ -4698,6 +4694,24 @@ const routes = /** @type {[string, Function][]} */ ([
 					staged: fetched,
 					...(fetched && restartSoon(`updating to ${fetched.slice(0, 7)}`)),
 				}
+			}
+			if (checkout) {
+				const found = await checkCheckout()
+				if (found?.error) throw Object.assign(new Error(found.error), { status: 502 })
+				if (!found?.canUpdate)
+					throw Object.assign(
+						new Error('Update needs a clean checkout on main that can fast-forward'),
+						{
+							status: 409,
+						},
+					)
+				await runGit(['merge', '--ff-only', '--no-autostash', 'refs/remotes/origin/main'], 0).catch(
+					() => {
+						throw Object.assign(new Error("Couldn't fast-forward main"), { status: 409 })
+					},
+				)
+				const staged = await git('rev-parse', 'HEAD')
+				return { staged, ...restartSoon(`updating to ${staged.slice(0, 7)}`) }
 			}
 			if (!release)
 				throw Object.assign(
@@ -4909,30 +4923,65 @@ const routes = /** @type {[string, Function][]} */ ([
 
 const version = await watchVersion(() => feed.touch('server'))
 
-/** git in the server's own folder; '' when it isn't a checkout, git is missing or the command fails */
-function git(...args) {
-	return new Promise((resolve) =>
-		execFile('git', ['-C', root, ...args], { timeout: 5000 }, (error, out) =>
-			resolve(error ? '' : out.trim()),
+function runGit(args, timeout = 5000) {
+	return new Promise((resolve, reject) =>
+		execFile(
+			'git',
+			['-C', root, ...args],
+			{ timeout, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
+			(error, out) => (error ? reject(error) : resolve(out.trim())),
 		),
 	)
 }
 
-/**
- * How a checkout stands against origin/main as last fetched, from local files only: the commits it lacks, and when the
- * ref last moved, which a fetch that brings nothing leaves as it was. Null unless the server's folder is the checkout
- * itself, not a workspace inside another, and has nothing of its own past main.
- */
-async function mainStanding() {
-	const [top, counts, moved] = await Promise.all([
-		git('rev-parse', '--show-toplevel'),
-		git('rev-list', '--left-right', '--count', 'HEAD...refs/remotes/origin/main'),
-		git('reflog', '-1', '--date=unix', '--format=%gd', 'refs/remotes/origin/main'),
-	])
-	const [ahead, behind] = counts.split(/\s+/).map(Number)
-	const at = Number(/@\{(\d+)\}$/.exec(moved)?.[1]) * 1000
-	if (top !== realpathSync(root) || ahead !== 0 || !Number.isInteger(behind) || !at) return null
-	return { behind, at }
+/** git in the server's own folder; '' when it isn't a checkout, git is missing or the command fails */
+function git(...args) {
+	return runGit(args).catch(() => '')
+}
+
+/** Only a fresh fetch of main can tell Settings whether the checkout is current. */
+async function checkCheckout() {
+	if (!checkout) return null
+	try {
+		await runGit(
+			[
+				'fetch',
+				'--no-tags',
+				'--no-prune',
+				'--no-recurse-submodules',
+				'--no-write-fetch-head',
+				'--refmap=',
+				'origin',
+				'+refs/heads/main:refs/remotes/origin/main',
+			],
+			15_000,
+		)
+		const [counts, branch, status] = await Promise.all([
+			runGit(['rev-list', '--left-right', '--count', 'HEAD...refs/remotes/origin/main']),
+			runGit(['rev-parse', '--abbrev-ref', 'HEAD']),
+			runGit([
+				'--no-optional-locks',
+				'status',
+				'--porcelain',
+				'--untracked-files=normal',
+				'--ignore-submodules=none',
+			]),
+		])
+		const [ahead, behind] = counts.split(/\s+/).map(Number)
+		return {
+			ahead,
+			behind,
+			at: Date.now(),
+			canUpdate:
+				typeof process.execve === 'function' &&
+				branch === 'main' &&
+				!status &&
+				!ahead &&
+				behind > 0,
+		}
+	} catch {
+		return { error: "Couldn't check", at: Date.now() }
+	}
 }
 
 /**
@@ -5039,13 +5088,15 @@ if (install) {
 	look()
 	setInterval(look, 60_000).unref()
 }
-/** A checkout's pages hear when HEAD or origin/main moves, a pull or a fetch, since About counts one against the other;
- * git appends to their logs each time */
-if (!install && !release && (await git('rev-parse', '--show-toplevel')) === realpathSync(root)) {
+const checkout =
+	!install && !release && (await git('rev-parse', '--show-toplevel')) === realpathSync(root)
+/** Pages hear when the checkout's HEAD moves, even if its code didn't change. */
+if (checkout) {
 	const logs = path.resolve(root, await git('rev-parse', '--git-dir'), 'logs')
 	let settling
 	if (existsSync(logs))
-		watchFiles(logs, { recursive: true }, () => {
+		watchFiles(logs, (_event, name) => {
+			if (name !== 'HEAD') return
 			clearTimeout(settling)
 			settling = setTimeout(() => feed.touch('server'), 150)
 		}).unref()

@@ -1,6 +1,6 @@
 import { copyText } from './copy-text.js'
 import html from '@solidjs/html'
-import { createMemo, createSignal, createStore, For, onSettled, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, createStore, For, onSettled, Show } from 'solid-js'
 import {
 	api,
 	bots,
@@ -58,6 +58,21 @@ const lockNote = (variable) => `Locked by ${variable} in the server’s environm
 export function Settings() {
 	let panel
 	const [open, setOpen] = createSignal('')
+	const [settingsOpen, setSettingsOpen] = createSignal(false)
+	const [checkout, setCheckout] = createSignal(null)
+	const checkCheckout = createMemo(() => settingsOpen() && Boolean(server().checkout))
+	createEffect(checkCheckout, (check) => {
+		setCheckout(null)
+		if (!check) return
+		let active = true
+		api('/api/checkout/check', {}).then(
+			(found) => active && setCheckout(found),
+			() => active && setCheckout({ error: "Couldn't check" }),
+		)
+		return () => {
+			active = false
+		}
+	})
 	openPage = (page) => {
 		setOpen(page)
 		if (!panel.matches(':popover-open')) panel.showPopover()
@@ -288,7 +303,11 @@ export function Settings() {
 								<${Busy} state=${copyAddress.state}>Copy<//>
 							</button>
 						</div>
-						<${HouseVersion} owner=${owns} onChanges=${(_e) => setOpen('changes')} />
+						<${HouseVersion}
+							owner=${owns}
+							checkout=${checkout}
+							onChanges=${(_e) => setOpen('changes')}
+						/>
 					</header>
 					<footer>
 						<${Show} when=${house}>
@@ -696,6 +715,7 @@ export function Settings() {
 				</button>`}
 			ref=${(el) => (panel = el)}
 			onToggle=${(event) => {
+				setSettingsOpen(event.newState === 'open')
 				if (event.newState === 'open') {
 					if (owns()) loadInvites()
 				} else {
