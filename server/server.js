@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import {
 	appendFileSync,
+	chmodSync,
 	copyFileSync,
 	existsSync,
 	readdirSync,
@@ -85,6 +86,7 @@ import {
 	whereHouse,
 	withHouseFolder,
 	dockerBridge,
+	configureModule,
 } from './modules.js'
 import { isReply } from '../client/reply.js'
 import { addressOf } from '../client/address.js'
@@ -171,7 +173,7 @@ const startedCommit = existsSync(path.join(root, '.git'))
 
 /** The files a machine from before the rename had under ade's names, moved first so everything below finds them */
 const movedFromAde = moveFromAde()
-/** Secrets like TYPESAFE_API_KEY and MATRIX_TOKEN, if set there; a shell var still wins */
+/** Secrets like TYPESAFE_API_KEY, if set there; a shell var still wins */
 const envFile = loadEnvFile()
 
 /** One store, whatever the port */
@@ -4325,6 +4327,13 @@ const core = {
 	/** Each bot's home: `{[thread]: name}` */
 	homes: async () => (await homesOf?.()) ?? {},
 	startThread,
+	/** Where another of the owner's devices opens this house, as links to it carry: arbe.json's `address`, else Serve's,
+	 * else null */
+	houseAddress: async () => {
+		if (settings.config.address) return settings.config.address
+		const { service, machine } = await servedAt()
+		return service ?? machine ?? null
+	},
 	newAgent,
 	setUp,
 	setTitleIn,
@@ -4354,8 +4363,11 @@ const core = {
 const defaults = await builtIn()
 /** arbe.json, as it started; the page changes it, and a restart takes it up */
 const settings = await readConfig()
-const writeConfig = (config) =>
-	writeFileSync(settings.file, `${JSON.stringify(config, null, '\t')}\n`)
+/** Only its owner reads it, since a module's settings can hold a sign-in, like the Matrix bot's token */
+const writeConfig = (config) => {
+	if (existsSync(settings.file)) chmodSync(settings.file, 0o600)
+	writeFileSync(settings.file, `${JSON.stringify(config, null, '\t')}\n`, { mode: 0o600 })
+}
 // Invites are the only way in, so the switch for them and the tailnet logins that read as the owner go, once, with
 // the file as it was kept beside it
 if ('invites' in settings.config || 'ownerLogins' in settings.config) {
@@ -6247,6 +6259,13 @@ async function saveSettings({ house, ...others }) {
 		if (!known.includes(name)) throw new Error(`No module named ${name}`)
 	const { config: onDisk } = await readConfig()
 	const next = { ...onDisk }
+	// The rest are modules' own settings, which each module checks and completes, the Matrix bot signing in
+	const handled = ['modules', 'usage', 'memory', 'director', 'sharedInstructions', 'owner']
+	for (const [name, given] of Object.entries(others)) {
+		if (handled.includes(name) || !Object.hasOwn(defaults, name)) continue
+		next[name] = await configureModule(name, given, onDisk[name])
+		if (!Object.keys(next[name]).length) delete next[name]
+	}
 	if (Object.keys(wanted).length) {
 		const customPath = Object.fromEntries(
 			customModules.map((entry) => [path.basename(entry, '.js'), entry]),

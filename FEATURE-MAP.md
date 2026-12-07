@@ -31,7 +31,7 @@ server/
     afterCommit                       best-effort work after a commit
     isWork, busy, workIn              whether a thread has work
     shapeMessages, families, familyField   per-viewer message shaping (`speaker`, `showName`, `voice`, `to`, `other*`) and open families
-    core.*                            what modules call: trailed, conversations, feed, snapshot, spent, task, tasks, signal, threadRows, threadMatch
+    core.*                            what modules call: trailed, conversations, feed, snapshot, spent, task, tasks, signal, threadRows, threadMatch, houseAddress
     entryStored, documentStored, endedHooks, runnerHooks, withdrawn   modules' hooks of the same names (`ended` for endedHooks, `runner` for runnerHooks, `uninvited` for uninvitedHooks)
     committed                         modules' hook of that name: each commit Pi stored, whole, with its seq
     reconfigure, newAgent, setUp      an agent starting, or switching model/thinking/runner/folder in place
@@ -82,7 +82,7 @@ server/
   modules.js             builtIn, dataDir, arbe.json, MODULES; loads each module's server and runner half;
                          localServer: CLI and runner check whether the server URL is local before reading the owner key
                          moveFromAde, moveBack: a machine's ade folders and files moved to arbe's once, and back
-                         leftovers: an off module's `off(core)` settles the tasks it left
+                         leftovers: an off module's `off(core)` settles the tasks it left; configureModule: a module's own `configure` for its section of POST /api/settings
                          selectHouse, houseDir, configDir, housesDir, houseStore, whereHouse, withHouseFolder, houseUrl, serverFor, insteadOfHouse: which house ARBE_HOUSE (bin.js `--house`) means,
                          its folder, and where it listens (ports.json beside the store, which server.js writes as it listens)
 runner/
@@ -136,7 +136,7 @@ modules/                 one file each, or a folder with its server.js and clien
                          fact, SHAPES, LIFETIME, GENERATION, stale; serve
   web-search.js          `web_search`
   status.js              Program Status Protocol (OSC 7501) on the runner's terminal: tell and touched (the threads a commit changed), heard
-  matrix.js              Matrix rooms as threads (MatrixSend, relay, sync)
+  matrix.js              the Matrix bot: configure (Settings → Matrix signs it in), answerInvites, relay (a mention asks a bot or a named thread; replies continue it), posted and MatrixSend (answers back to the room), sync; client settings.js its section
   search/                search over the read model's FTS5 index of messages (read.js)
     server.js            search, matchOf; serve, the `search` tool
     client.js            SearchField, Search, Result, marked

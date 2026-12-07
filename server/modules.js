@@ -275,6 +275,14 @@ export async function builtIn() {
 	)
 }
 
+/** A built-in module's settings as saved: its own `configure(given, saved)` checks and completes what Settings sent,
+ * and a module without one takes none */
+export async function configureModule(name, given, saved) {
+	const own = (await import(builtInFile(name).href)).configure
+	if (!own) throw new Error(`${name} has no settings`)
+	return own(given, saved)
+}
+
 /**
  * What built-in modules that are off left in the store, settled: an off module's `off(core)` returns the extension
  * that finishes its tasks still pending, like a pick from before the director was turned off

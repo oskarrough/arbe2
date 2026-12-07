@@ -86,7 +86,7 @@ arbe used to be called ade. The first server, runner or CLI to start on a machin
 
 A thread keeps what each of its agents and bots hasn't read yet as a place in the thread, the last message it was handed, plus the odd message left behind it while the director picked. So a member waiting on an offline runner costs every post the same few bytes, however long the thread. A store from before it kept them that way gets converted when the server starts, after a copy of it goes beside it as `arbe.sqlite.before-positions`. Going back to an older release after that means putting the copy back first.
 
-Server secrets, like `TYPESAFE_API_KEY` and `MATRIX_TOKEN`, go in `${XDG_CONFIG_HOME:-~/.config}/arbe/.env`, loaded at start-up if it exists; a variable already set in the shell wins over it.
+Server secrets, like `TYPESAFE_API_KEY`, go in `${XDG_CONFIG_HOME:-~/.config}/arbe/.env`, loaded at start-up if it exists; a variable already set in the shell wins over it.
 
 For the machine's first house, the server's address, port, Serve port and data file come from the environment (`HOST`, `PORT`, `SERVE_PORT`, `DB_PATH`), and so can `MODULES`. These win over the file. `SERVE_PORT` is the first free one after `PORT` unless you set it; set it, so `tailscale serve` always finds it.
 

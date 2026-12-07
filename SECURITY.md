@@ -54,13 +54,13 @@ Before invites were the only way in, arbe.json could hold `invites` and `ownerLo
 
 A runner shows its key, `air_…`, as a bearer, and keeps it in `~/.config/arbe/key.<name>` (mode 600). The installed `arbe runner` saves its server, folders and Docker setting there too; the server's own runner holds its key in memory only. A new key for a name cuts off the old one. Any runner takes work from anyone in the house; the runner itself enforces `--read-only`, which refuses writes and commands.
 
-Hooks (`+hooks`, off by default) open a third listener, the only one meant for the internet: `POST /hooks/<task id>` and nothing else, with a secret per task and caps on size, time and load. Publishing it with `tailscale funnel` is yours to do; arbe never turns Funnel on. Matrix (`+matrix`, off by default) lets the people in `MATRIX_USERS` ask an agent from a room.
+Hooks (`+hooks`, off by default) open a third listener, the only one meant for the internet: `POST /hooks/<task id>` and nothing else, with a secret per task and caps on size, time and load. Publishing it with `tailscale funnel` is yours to do; arbe never turns Funnel on. Matrix (`+matrix`, off by default) lets the Matrix accounts listed in Settings → Matrix invite its bot to a room and ask your bots from there; the bot's sign-in is kept in `arbe.json`, which only you can read.
 
 ## Where secrets live
 
 - `owner.key`, beside the store (`~/.local/share/arbe/`), mode 600.
 - Invite and runner keys, as SHA-256 only, in the store. An invite also keeps the seed that makes its key again with the owner key, so the owner can copy its link later. A retried request gets its key again by deriving it from the owner key.
-- `~/.config/arbe/.env`: server secrets like `TYPESAFE_API_KEY` and `MATRIX_TOKEN`.
+- `~/.config/arbe/.env`: server secrets like `TYPESAFE_API_KEY`.
 - `~/.config/arbe/key.<name>`: each runner's key, on its machine.
 - Model logins stay where pi keeps them, on each runner's machine, and never pass through the server.
 

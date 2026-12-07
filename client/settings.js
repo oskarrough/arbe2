@@ -1,7 +1,17 @@
 import { copyText } from './copy-text.js'
 import html from '@solidjs/html'
 import { createMemo, createSignal, createStore, For, onSettled, Show } from 'solid-js'
-import { api, me, openUsage, restart, restarting, runners, server, setChat } from './server.js'
+import {
+	api,
+	bots,
+	me,
+	openUsage,
+	restart,
+	restarting,
+	runners,
+	server,
+	setChat,
+} from './server.js'
 import { forgetLink, houseAddress, invited, loadInvites, Sharing } from './people.js'
 import { ModelPicker } from './model-picker.js'
 import { Sections } from './sections.js'
@@ -141,6 +151,30 @@ export function Settings() {
 				<span>${unit}</span>
 			</label>
 		</li>`
+	/** A field of text, kept as typed until it's saved; `type` 'password' never shows what's saved */
+	/** @param {{ section: string, field: string, label: string, about: string, type?: string, placeholder?: string | (() => string) }} row */
+	const textRow = ({ section, field, label, about, type = 'text', placeholder = '' }) =>
+		html`<li data-find=${`${section}-${field}`}>
+			<div>
+				<span>${label}</span>
+				<small>${about}</small>
+			</div>
+			<input
+				type=${type}
+				class="small"
+				aria-label=${label}
+				autocomplete="off"
+				placeholder=${placeholder}
+				disabled=${() => !editable()}
+				value=${() => setting(section, field)}
+				onChange=${(event) =>
+					setDraft((store) => void (store[section][field] = event.currentTarget.value))}
+			/>
+		</li>`
+	const matrix = () => server().settings?.matrix
+	const matrixStanding = () =>
+		moduleRunning('matrix') &&
+		(matrix()?.error || (matrix()?.me ? `Signed in as ${matrix().me}` : 'Signing in…'))
 	const directorRow = (field, label, about, unit, least) =>
 		numberRow({
 			find: `director-${field}`,
@@ -214,6 +248,7 @@ export function Settings() {
 		bots: 'Agents with a name and a home thread, called into any thread with @.',
 		memory: 'One short line per message, so an agent reads the lines instead of every word.',
 		director: 'Picks who answers a group message that names no one.',
+		matrix: 'Invite its bot to a Matrix room and mention it to ask a bot here.',
 	}
 	const address = () => houseAddress() || location.origin
 	const copyAddress = busy(() => copyText(address()))
@@ -467,6 +502,77 @@ export function Settings() {
 			page: picker,
 		},
 		{
+			id: 'matrix',
+			label: 'Matrix',
+			find: () => [
+				{ id: 'matrix', label: 'Matrix', text: ABOUT.matrix },
+				{ id: 'matrix-user', label: 'Bot account', text: 'matrix bot user account' },
+				{ id: 'matrix-password', label: 'Password', text: 'matrix password token sign in' },
+				{ id: 'matrix-users', label: 'Who may ask', text: 'matrix allowed users invite' },
+				{ id: 'matrix-bot', label: 'Answers a mention', text: 'matrix default bot' },
+				{ id: 'matrix-homeserver', label: 'Homeserver', text: 'matrix server url' },
+			],
+			page: () =>
+				html`<ul class="rows">
+					${moduleRow('matrix', 'Matrix', ABOUT.matrix)}
+					<${Show} when=${() => moduleOn('matrix')}>
+						<${Show} when=${matrixStanding}>
+							<li data-find="matrix-standing">
+								<small>${matrixStanding}</small>
+							</li>
+						<//>
+						${textRow({
+							section: 'matrix',
+							field: 'user',
+							label: 'Bot account',
+							about: 'Its own Matrix account.',
+							placeholder: '@arbe:matrix.org',
+						})}
+						${textRow({
+							section: 'matrix',
+							field: 'password',
+							label: 'Password',
+							about: 'Or an access token.',
+							type: 'password',
+							placeholder: () => (matrix()?.signedIn ? 'Signed in' : ''),
+						})}
+						${textRow({
+							section: 'matrix',
+							field: 'users',
+							label: 'Who may ask',
+							about: 'Matrix accounts, separated by commas.',
+							placeholder: '@you:matrix.org',
+						})}
+						<li data-find="matrix-bot">
+							<div>
+								<span>Answers a mention</span>
+								<small>Name another first to ask it instead.</small>
+							</div>
+							<select
+								class="small"
+								aria-label="Answers a mention"
+								disabled=${() => !editable()}
+								value=${() => setting('matrix', 'bot')}
+								onChange=${(event) =>
+									setDraft((store) => void (store.matrix.bot = event.currentTarget.value))}
+							>
+								<${For}
+									each=${() => [...new Set([setting('matrix', 'bot'), ...bots.map((bot) => bot.name)])]}
+									>${(name) => html`<option value=${name}>${name}</option>`}<//
+								>
+							</select>
+						</li>
+						${textRow({
+							section: 'matrix',
+							field: 'homeserver',
+							label: 'Homeserver',
+							about: 'Only if it isn’t found from the account.',
+							placeholder: 'https://matrix.org',
+						})}
+					<//>
+				</ul>`,
+		},
+		{
 			id: 'modules',
 			label: 'Modules',
 			find: () =>
@@ -655,9 +761,10 @@ const [draft, setDraft] = createStore({
 	usage: {},
 	memory: {},
 	director: {},
+	matrix: {},
 	sharedInstructions: undefined,
 })
-const EDITABLE_SECTIONS = ['usage', 'memory', 'director']
+const EDITABLE_SECTIONS = ['usage', 'memory', 'director', 'matrix']
 const discard = () =>
 	setDraft((store) => {
 		store.modules = {}
@@ -669,6 +776,7 @@ const DEFAULTS = {
 	usage: { limits: false },
 	memory: { model: '', compactAt: 100000 },
 	director: {},
+	matrix: { user: '', password: '', users: '', bot: 'Arbe', homeserver: '' },
 }
 const running = (section, field) =>
 	server().settings?.[section]?.[field] ?? DEFAULTS[section][field]

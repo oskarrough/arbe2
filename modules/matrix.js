@@ -1,33 +1,52 @@
-// Matrix rooms as arbe threads. Every message posts once into its room's thread, or its Matrix thread's, even
-// across restarts. Only MATRIX_USERS ask anyone: a mention asks MATRIX_AGENT and starts a Matrix thread, anything else
-// asks whom the thread last asked. Answers go back to the room in order, and a fork sends nothing.
+// Mention arbe's Matrix bot in any room you invite it to, and a bot in your house answers there. A mention from an
+// allowed person asks the default bot, or the bot it names first (`@arbe Trevor …`), in a new thread. Replies in that
+// Matrix thread continue it, and what the arbe thread
+// answers goes back to the room, the first answer with a link to the thread. Every message posts once, even across
+// restarts, and answers go out in order; a fork sends nothing.
 //
-// Setting it up:
-//   1. Give the bot its own account on any homeserver, and get a token for it:
-//        curl -s https://matrix-client.matrix.org/_matrix/client/v3/login -d '{"type":"m.login.password",
-//          "identifier":{"type":"m.id.user","user":"BOT"},"password":"PASSWORD"}'
-//      Its `access_token` is MATRIX_TOKEN.
-//   2. Invite it to a room without end-to-end encryption, which the bridge can't read.
-//   3. MODULES=+matrix MATRIX_TOKEN=… MATRIX_ROOMS='#room:matrix.org' MATRIX_USERS='@you:matrix.org' \
-//        MATRIX_AGENT=sonnet@laptop MATRIX_BRIEF='File it with `gh issue create`; answer with the link.' node bin.js start
-//      ROOMS and USERS take several, comma-separated. AGENT is model@runner, or a runner for its default model.
-//   4. Write `@BOT …` in the room. Its thread shows up in the client, titled `matrix #room:matrix.org: …`.
+// Setting it up, in Settings → Matrix: the bot's account (`@name:server`, made on any homeserver), its password or an
+// access token, and the Matrix accounts allowed to invite and ask it. The password is used once, to sign in, and never
+// kept. The bot joins rooms those people invite it to, and ignores everyone else's invites. It can't read rooms with
+// end-to-end encryption, and says so when invited to one.
+import { createHash } from 'node:crypto'
 import { defineDoc, defineExtension, defineTask } from '@earendil-works/pi-durable'
-import { agentTo, speaker, errorLine, finished, background } from '../lib/util.js'
+import { speaker, errorLine, finished, background } from '../lib/util.js'
+import { defaultTitle } from '../client/title.js'
 
-// `threads` keys a room by its id and a Matrix thread by its root event; `last` is each room's newest send.
+/** The bot a plain mention asks, unless Settings picks another */
+const DEFAULT_BOT = 'Arbe'
+/** The most of an answer one Matrix message carries */
+const LONGEST = 30000
+
+// `threads` keys each bridged Matrix thread by its room and root event (`at`): its arbe thread, and the link its first
+// answer carries; `events` the bot's own messages, by room and event, by the Matrix thread they're in, so a plain reply
+// to one continues it; `asked` the Matrix thread each arbe message from Matrix came from, so what answers it goes back
+// there; `last` each room's newest send; `account` the bot's, user and homeserver, all of it belongs to.
 const MatrixBridge = defineDoc({
 	kind: 'arbe.matrix.bridge',
-	version: 1,
+	version: 2,
 	scope: 'session',
 	checkpointWhen: () => true,
-	initial: () => ({ since: '', threads: {}, last: {}, salt: '' }),
+	initial: () => ({
+		account: '',
+		since: '',
+		threads: {},
+		events: {},
+		asked: {},
+		last: {},
+		salt: '',
+	}),
+	// Version 1 bridged listed rooms whole; only its place in the sync and its sends carry over
+	migrate: ({ since = '', last = {}, salt = '' }) => ({
+		account: '',
+		since,
+		threads: {},
+		events: {},
+		asked: {},
+		last,
+		salt,
+	}),
 })
-const list = (name) =>
-	(process.env[name] ?? '')
-		.split(',')
-		.map((item) => item.trim())
-		.filter(Boolean)
 /** A no that asking again won't change */
 const refused = (error) => error.status >= 400 && error.status < 500 && error.status !== 429
 /** Anyone in a room can write */
@@ -37,36 +56,153 @@ const clean = (text) =>
 		.replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, '')
 		// oxlint-disable-next-line no-control-regex -- strip invisible control characters
 		.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '')
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
+const MATRIX_ID = /^@[^:\s]+:[^\s,]+$/
+/** A Matrix event, room-scoped: an event id alone is anyone's to claim from another room */
+const at = (room, event) => `${room} ${event}`
+
+async function call(base, token, method, route, body, signal) {
+	const res = await fetch(`${base}/_matrix/client${route}`, {
+		method,
+		signal: signal ?? AbortSignal.timeout(30000),
+		headers: {
+			...(token ? { authorization: `Bearer ${token}` } : {}),
+			'content-type': 'application/json',
+		},
+		body: body && JSON.stringify(body),
+	})
+	if (!res.ok) {
+		const text = await res.text()
+		let parsed = {}
+		try {
+			parsed = JSON.parse(text)
+		} catch {}
+		throw Object.assign(
+			new Error(
+				`Matrix ${method} ${route.split('?')[0]}: ${res.status} ${parsed.error ?? text.slice(0, 200)}`,
+			),
+			{ status: res.status, retryAfter: parsed.retry_after_ms },
+		)
+	}
+	return res.json()
+}
+
+/** The client API's base URL: the one given, else where the account's server says it lives, else that server itself */
+async function homeserverOf(given, user) {
+	const named = given || user.split(':').slice(1).join(':')
+	const url = /^https?:\/\//.test(named) ? named : `https://${named}`
+	if (given) return url.replace(/\/+$/, '')
+	const known = await fetch(`${url}/.well-known/matrix/client`, {
+		signal: AbortSignal.timeout(10000),
+	})
+		.then((res) => (res.ok ? res.json() : null))
+		.catch(() => null)
+	return String(known?.['m.homeserver']?.base_url ?? url).replace(/\/+$/, '')
+}
+
+/**
+ * Settings → Matrix, as saved: what changed, merged onto arbe.json's `matrix`, and with a new password or token, a
+ * sign-in. Only the token it signs in with is kept.
+ */
+export async function configure(/** @type {any} */ given, /** @type {any} */ saved = {}) {
+	if (typeof given !== 'object' || given === null) throw new Error('matrix takes settings')
+	/** @type {any} */
+	const next = { ...saved }
+	const text = (value) => (typeof value === 'string' ? value.trim() : '')
+	if (given.user !== undefined) {
+		const user = text(given.user)
+		if (user && !MATRIX_ID.test(user))
+			throw new Error("Write the bot's account as @name:server, like @arbe:matrix.org")
+		next.user = user
+	}
+	if (given.homeserver !== undefined) next.homeserver = text(given.homeserver)
+	if (given.bot !== undefined) next.bot = text(given.bot)
+	if (given.users !== undefined) {
+		const users = (Array.isArray(given.users) ? given.users : String(given.users).split(/[\s,]+/))
+			.map(text)
+			.filter(Boolean)
+		const wrong = users.find((user) => !MATRIX_ID.test(user))
+		if (wrong) throw new Error(`${wrong} isn't a Matrix account: write it as @name:server`)
+		next.users = [...new Set(users)]
+	}
+	const password = text(given.password)
+	const moved =
+		(given.user !== undefined && next.user !== saved.user) ||
+		(given.homeserver !== undefined && next.homeserver !== saved.homeserver)
+	if (moved && next.user && !password)
+		throw new Error("Enter the bot's password to sign it in to its new account")
+	if (password) {
+		if (!next.user) throw new Error("Enter the bot's account first, like @arbe:matrix.org")
+		const base = await homeserverOf(next.homeserver, next.user)
+		// What was given may be an access token already; a password isn't one
+		const own = await call(base, password, 'GET', '/v3/account/whoami').catch(() => null)
+		if (own && own.user_id !== next.user)
+			throw new Error(`That token is ${own.user_id}'s, not ${next.user}'s`)
+		const signedIn = own
+			? { token: password, ours: false }
+			: await call(base, '', 'POST', '/v3/login', {
+					type: 'm.login.password',
+					identifier: { type: 'm.id.user', user: next.user },
+					password,
+					initial_device_display_name: 'arbe',
+				}).then(
+					(answer) => ({ token: answer.access_token, ours: true }),
+					(error) => {
+						throw new Error(`${base} didn't sign ${next.user} in: ${errorLine(error)}`)
+					},
+				)
+		// The device arbe signed in before is let go; a token someone pasted stays theirs
+		if (saved.token && saved.ours && saved.token !== signedIn.token)
+			await call(saved.homeserver || base, saved.token, 'POST', '/v3/logout', {}).catch(() => {})
+		Object.assign(next, { homeserver: base, ...signedIn })
+	} else if (moved || (given.user !== undefined && !next.user)) {
+		delete next.token
+		delete next.ours
+	}
+	for (const key of ['user', 'homeserver', 'bot']) if (!next[key]) delete next[key]
+	if (!next.users?.length) delete next.users
+	return next
+}
 
 export function server(core) {
-	const {
-		MATRIX_HOMESERVER: home = 'https://matrix-client.matrix.org',
-		MATRIX_TOKEN: token,
-		MATRIX_AGENT: agent,
-		MATRIX_BRIEF: brief,
-	} = process.env
-	const names = list('MATRIX_ROOMS')
-	const users = new Set(list('MATRIX_USERS').map(speaker))
-	if (!token || !names.length)
-		throw new Error('matrix needs MATRIX_TOKEN and MATRIX_ROOMS: see modules/matrix.js')
-
-	async function request(method, route, body, signal) {
-		const res = await fetch(`${home.replace(/\/$/, '')}/_matrix/client${route}`, {
-			method,
-			signal,
-			headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-			body: body && JSON.stringify(body),
-		})
-		if (!res.ok) {
-			const text = await res.text()
-			const retryAfter = res.status === 429 ? JSON.parse(text || '{}').retry_after_ms : undefined
-			throw Object.assign(
-				new Error(`Matrix ${method} ${route.split('?')[0]}: ${res.status} ${text}`),
-				{ status: res.status, retryAfter },
-			)
-		}
-		return res.json()
+	const config = core.config.matrix ?? {}
+	const { homeserver: home, token, user } = config
+	const users = new Set(config.users ?? [])
+	const chosen = config.bot || DEFAULT_BOT
+	/** How the bot stands, for Settings: who it's signed in as, or why it isn't */
+	const standing = {
+		me: '',
+		error: token ? '' : 'Not signed in',
 	}
+	const settings = {
+		user: user ?? '',
+		homeserver: home ?? '',
+		users: [...users].join(', '),
+		bot: chosen,
+		signedIn: Boolean(token),
+		get me() {
+			return standing.me
+		},
+		get error() {
+			return standing.error
+		},
+	}
+
+	const request = (method, route, body, signal) => call(home, token, method, route, body, signal)
+	const encrypted = (room) =>
+		request('GET', `/v3/rooms/${encodeURIComponent(room)}/state/m.room.encryption/`).then(
+			() => true,
+			(error) => {
+				if (error.status === 404) return false
+				throw error
+			},
+		)
+	/** The account the bot is signed in to, on its homeserver: what sync state belongs to */
+	const account = `${user} ${home}`
+	/** The sign-in a send went out under: Matrix drops a repeated send only within one, so a send is retried only by it */
+	const credential = token
+		? createHash('sha256').update(`${account} ${token}`).digest('hex').slice(0, 16)
+		: ''
 	const roomPath = (room) => `/v3/rooms/${encodeURIComponent(room)}`
 
 	const MatrixSend = defineTask({
@@ -87,24 +223,44 @@ export function server(core) {
 					ctx,
 				),
 			/** One try; a failure that may pass sleeps in Pi, twice as long each time up to a minute, and tries again */
-			async send({ input: { room, root, txn, body, entry }, state: { checkpoint } }, rt, ctx) {
+			async send(
+				{ input: { room, root, reply, credential: from, txn, body, entry }, state: { checkpoint } },
+				rt,
+				ctx,
+			) {
 				const content = {
 					msgtype: 'm.text',
-					body: body.slice(0, 30000),
+					body: body.slice(0, LONGEST),
 					...(root
 						? {
-								'm.relates_to': {
-									rel_type: 'm.thread',
-									event_id: root,
-									is_falling_back: true,
-									'm.in_reply_to': { event_id: root },
-								},
+								// A root that's itself in another thread can only be replied to
+								'm.relates_to': reply
+									? { 'm.in_reply_to': { event_id: root } }
+									: {
+											rel_type: 'm.thread',
+											event_id: root,
+											is_falling_back: true,
+											'm.in_reply_to': { event_id: root },
+										},
 							}
 						: {}),
 				}
 				const wait = checkpoint.wait ?? 1000
+				let sent
 				try {
-					await request(
+					// Queued under another sign-in, or for a room that has turned on encryption since: not sent
+					if (from !== credential)
+						throw Object.assign(new Error('the Matrix bot signed in again since'), {
+							status: 409,
+						})
+					if (await encrypted(room))
+						throw Object.assign(
+							new Error('the room turned on encryption, so arbe can’t write there'),
+							{
+								status: 409,
+							},
+						)
+					sent = await request(
 						'PUT',
 						`${roomPath(room)}/send/m.room.message/${txn}`,
 						content,
@@ -132,69 +288,89 @@ export function server(core) {
 						ctx,
 					)
 				}
-				await rt.commit(() => finished(), ctx)
+				await rt.commit(async (tx) => {
+					if (root && sent?.event_id)
+						(await tx.doc(MatrixBridge)).events[at(room, sent.event_id)] = root
+					return finished()
+				}, ctx)
 			},
 		},
 		abort: (task, rt, ctx) => rt.commit(() => finished('aborted'), ctx),
 	})
 
+	/** An answer, or a failure, to messages that came from Matrix goes back to the Matrix threads they came from */
 	async function posted(tx, threadId, { id, data }) {
 		if (!data.answer && (!data.error || data.author === 'matrix')) return
 		const bridge = await tx.doc(MatrixBridge)
-		const { room, root } =
-			Object.values(bridge.threads).find((bridged) => bridged.thread === threadId) ?? {}
-		if (!room) return
-		bridge.salt ||= crypto.randomUUID()
-		bridge.last[room] = await tx.createTask(
-			MatrixSend,
-			{
-				room,
-				root,
-				txn: `arbe-${bridge.salt}-${threadId}-${id}`,
-				entry: id,
-				body: data.body,
-				after: bridge.last[room],
-			},
-			background(threadId),
-		)
+		// Until this sign-in has taken the bridge over, what it holds is another account's
+		if (bridge.account !== account) return
+		const answers = (data.re ?? []).map((asked) => bridge.asked[asked])
+		// An answer to someone in arbe, or to two Matrix threads at once, is more than one room's to read, so it stays in arbe
+		if (!answers.length || !answers.every(Boolean) || new Set(answers).size > 1) return
+		for (const key of new Set(answers)) {
+			const bridged = bridge.threads[key]
+			if (bridged?.thread !== threadId) continue
+			const { room, root, reply, link } = bridged
+			delete bridged.link
+			bridge.salt ||= crypto.randomUUID()
+			bridge.last[room] = await tx.createTask(
+				MatrixSend,
+				{
+					room,
+					root,
+					...(reply ? { reply } : {}),
+					txn: `arbe-${bridge.salt}-${threadId}-${id}-${root}`,
+					entry: id,
+					credential,
+					body: link ? `${data.body.slice(0, LONGEST - link.length - 2)}\n\n${link}` : data.body,
+					after: bridge.last[room],
+				},
+				background(threadId),
+			)
+		}
 	}
 
-	/**
-	 * @typedef {{ id: string, room: string, root: string, author: string, body: string, asks: boolean }} MatrixMessage
-	 *   `root` is its Matrix thread's first event, or its own.
-	 */
-	let me, mentioned, rooms, to
+	let me, leading, whole
 	const state = () =>
 		core.commit(async (tx) => JSON.parse(JSON.stringify(await tx.doc(MatrixBridge))))
 
-	/** @returns {MatrixMessage | null} */
+	/**
+	 * A message someone else wrote: its own `root` if it starts a Matrix thread, else the root of the thread it's in
+	 * or replies to; whether it mentions the bot, and its words without that mention.
+	 */
 	function messageOf(room, event) {
-		const relation = event.content?.['m.relates_to']
+		const content = event.content ?? {}
+		const relation = content['m.relates_to']
 		if (
 			event.type !== 'm.room.message' ||
-			typeof event.content.body !== 'string' ||
-			relation?.rel_type === 'm.replace' ||
-			event.unsigned?.transaction_id
+			event.sender === me ||
+			typeof content.body !== 'string' ||
+			relation?.rel_type === 'm.replace'
 		)
 			return null
+		// A reply quotes what it answers in `> ` lines first, which aren't what it says
+		const body = clean(content.body.replace(/^(?:>.*\n)+\n?/, ''))
+		const listed = content['m.mentions']?.user_ids
+		// Its name opening the message, its whole address anywhere, or a client's pill, which lists it
 		const mentions =
-			event.content['m.mentions']?.user_ids?.includes(me) || mentioned.test(event.content.body)
+			leading.test(body) || whole.test(body) || (Array.isArray(listed) && listed.includes(me))
+		const id = (value) => (typeof value === 'string' ? value : undefined)
 		return {
 			id: event.event_id,
 			room,
 			author: speaker(event.sender),
-			body: clean(event.content.body),
-			root: relation?.rel_type === 'm.thread' ? relation.event_id : event.event_id,
-			asks: Boolean(agent && mentions && users.has(speaker(event.sender))),
+			sender: event.sender,
+			body: mentions ? body.replace(leading, '').trim() : body,
+			mentions,
+			root: (relation?.rel_type === 'm.thread' && id(relation.event_id)) || event.event_id,
+			replyTo: id(relation?.['m.in_reply_to']?.event_id),
 		}
 	}
 
-	/** @returns {Promise<MatrixMessage[]>} */
+	/** @returns {Promise<any[]>} */
 	async function readBatch(batch, since) {
 		const messages = []
-		for (const [room, { timeline = {} }] of Object.entries(batch.rooms?.join ?? {}).filter(
-			([room]) => rooms[room],
-		)) {
+		for (const [room, { timeline = {} }] of Object.entries(batch.rooms?.join ?? {})) {
 			const events = [...(timeline.events ?? [])]
 			for (let from = timeline.limited && timeline.prev_batch; from;) {
 				const page = await request(
@@ -204,9 +380,43 @@ export function server(core) {
 				events.unshift(...page.chunk.reverse())
 				from = page.chunk.length && page.end
 			}
-			messages.push(...events.map((event) => messageOf(room, event)).filter(Boolean))
+			if (events.some((event) => /^m\.room\.encrypt/.test(event.type))) {
+				await leaveEncrypted(room)
+				continue
+			}
+			for (const event of events) {
+				try {
+					messages.push(messageOf(room, event))
+				} catch (error) {
+					// One odd event from someone's client never holds up the room
+					console.error(`matrix: skipped ${event?.event_id}: ${error.message}`)
+				}
+			}
 		}
 		return messages
+	}
+
+	async function leaveEncrypted(room) {
+		await request('PUT', `${roomPath(room)}/send/m.room.message/arbe-encrypted`, {
+			msgtype: 'm.notice',
+			body: "I can't read rooms with end-to-end encryption, so I'm leaving. Invite me to one without it.",
+		}).catch(() => {})
+		await request('POST', `${roomPath(room)}/leave`, {})
+	}
+
+	/** Invites from allowed people are taken, in rooms the bot can read; everyone else's are left alone */
+	async function answerInvites(batch) {
+		for (const [room, { invite_state: { events = [] } = {} }] of Object.entries(
+			batch.rooms?.invite ?? {},
+		)) {
+			const invite = events.find(
+				(event) => event.type === 'm.room.member' && event.state_key === me,
+			)
+			if (!invite || !users.has(invite.sender)) continue
+			await request('POST', `/v3/join/${encodeURIComponent(room)}`, {})
+			// What the invite showed of the room may leave its encryption out; the room itself doesn't
+			if (await encrypted(room)) await leaveEncrypted(room)
+		}
 	}
 
 	const firstOf = ({ room, root }) =>
@@ -218,67 +428,72 @@ export function server(core) {
 			},
 		)
 
-	async function keep(tx, bridge, key, room, root, title) {
-		const thread = await core.startThread(tx, title, null)
-		bridge.threads[key] = { thread, room, root }
-		return thread
+	const roomName = (room) =>
+		request('GET', `${roomPath(room)}/state/m.room.name/`).then(
+			(answer) => answer.name || room,
+			() => room,
+		)
+
+	/** The bot a message names first, `Trevor …` or `@Trevor …`, and its words after the name */
+	async function botNamed(body) {
+		const [, first, rest] = /^@?([\w.-]+)[:,]?(?:\s+([\s\S]*))?$/.exec(body) ?? []
+		const bot =
+			first && (await core.botNames()).find((name) => name.toLowerCase() === first.toLowerCase())
+		return bot ? { bot, body: rest ?? '' } : { body }
 	}
 
-	/** @param {MatrixMessage} message */
 	async function relay(message) {
-		const { id, room, root, author, body, asks } = message
-		const key = root !== id || asks ? root : room
-		let thread = (await state()).threads[key]?.thread
-		if (thread === undefined) {
-			const first = root !== id && (await firstOf(message))
-			thread = await core.commit(async (tx) => {
-				const bridge = await tx.doc(MatrixBridge)
-				const roomThread =
-					bridge.threads[room]?.thread ??
-					(await keep(tx, bridge, room, room, '', `matrix ${rooms[room]}`))
-				if (key === room) return roomThread
-				if (root === id) await core.send(tx, roomThread, { author, body })
-				const thread = await keep(
-					tx,
-					bridge,
-					key,
-					room,
-					root,
-					`matrix ${rooms[room]}: ${(first || message).body.slice(0, 60)}`,
+		const { id, room, root, replyTo, author, sender, mentions } = message
+		// Only the people Settings lists reach the house at all, not even as context
+		if (!users.has(sender)) return
+		const bridge = await state()
+		const key = [root, replyTo && bridge.events[at(room, replyTo)], replyTo]
+			.map((event) => event && at(room, event))
+			.find((key) => key && bridge.threads[key])
+		if (!key && !mentions) return
+		const { bot, body } = mentions ? await botNamed(message.body) : { body: message.body }
+		if (!body.trim()) return
+		// The house's address as a phone on the tailnet opens it, when it has one
+		const house = key ? null : await core.houseAddress()
+		const ask = async () => {
+			if (bot) return [await core.whom(undefined, bot)]
+			const last = key ? await core.lastAsked(bridge.threads[key].thread) : []
+			if (last.length) return last
+			if (!(await core.botAgent(chosen)))
+				throw new Error(
+					`There's no bot named ${chosen} in this house; pick one in Settings → Matrix`,
 				)
+			return [await core.whom(undefined, chosen)]
+		}
+		const asked = await ask()
+		// A Matrix thread this room doesn't hold is no thread to answer in: the message starts its own
+		const opened = !key && root !== id && (await firstOf(message))
+		const start = key || opened ? root : id
+		const first = opened && users.has(opened.sender) && opened
+		const fresh = !key && { name: await roomName(room) }
+		await core.once(`matrix ${id}`, 'matrix', async (tx) => {
+			const bridge = await tx.doc(MatrixBridge)
+			let thread = key && bridge.threads[key].thread
+			if (fresh) {
+				thread = await core.startThread(tx, defaultTitle(first ? first.body : body), null)
 				await core.send(tx, thread, {
 					author: 'matrix',
-					body: [
-						brief,
-						`This is a Matrix thread in ${rooms[room]}, whose own chat is thread ${roomThread}.`,
-					]
-						.filter(Boolean)
-						.join('\n\n'),
+					body: `This thread is a Matrix thread in ${fresh.name}: what it answers goes back there, as plain text.`,
 				})
 				if (first) await core.send(tx, thread, { author: first.author, body: first.body })
-				return thread
-			})
-		}
-		const asked = asks
-			? [(to ??= await address())]
-			: users.has(author)
-				? await core.lastAsked(thread)
-				: []
-		await core.once(`matrix ${id}`, 'matrix', (tx) =>
-			core.send(
-				tx,
-				thread,
-				{ author, body, ...(asked.length ? { to: asked } : {}) },
-				{ steer: true },
-			),
-		)
-	}
-
-	async function address() {
-		const asked = agentTo(agent)
-		return core
-			.address(asked)
-			.catch(async () => (await core.runners.online(asked.runner), core.address(asked)))
+				bridge.threads[at(room, start)] = {
+					thread,
+					room,
+					root: start,
+					...(start === id && root !== id ? { reply: true } : {}),
+					...(house ? { link: `${house}/?thread=${thread}` } : {}),
+				}
+			}
+			const { entry } = await core.send(tx, thread, { author, body, to: asked }, { steer: true })
+			// What answers it goes back to this Matrix thread
+			bridge.asked[entry] = key || at(room, start)
+			return thread
+		})
 	}
 
 	async function retry(what, fn) {
@@ -287,6 +502,12 @@ export function server(core) {
 				return await fn()
 			} catch (error) {
 				console.error(`matrix ${what}: ${error.message}`)
+				if (error.status === 401) {
+					standing.error =
+						'Matrix signed the bot out: enter its password again in Settings → Matrix.'
+					throw error
+				}
+				standing.error = `Can't reach ${home}: ${errorLine(error)}`
 				await new Promise((resolve) => setTimeout(resolve, 5000))
 			}
 		}
@@ -294,23 +515,34 @@ export function server(core) {
 
 	async function sync() {
 		me = (await retry('whoami', () => request('GET', '/v3/account/whoami'))).user_id
-		// `@bot` mentions it, but `@bottle` doesn't
-		const local = me.split(':')[0].replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
-		mentioned = new RegExp(String.raw`${local}(?![\w-])`)
-		rooms = {}
-		for (const name of names)
-			rooms[
-				(
-					await retry('join', () => request('POST', `/v3/join/${encodeURIComponent(name)}`, {}))
-				).room_id
-			] = name
+		standing.me = me
+		// Another account's place in the sync, rooms and threads aren't this one's
+		await core.commit(async (tx) => {
+			const bridge = await tx.doc(MatrixBridge)
+			if (bridge.account !== account)
+				Object.assign(bridge, { account, since: '', threads: {}, events: {}, asked: {} })
+		})
+		standing.error = users.size ? '' : 'No one may ask it yet'
+		const display = await request('GET', `/v3/profile/${encodeURIComponent(me)}/displayname`).then(
+			(answer) => answer.displayname,
+			() => '',
+		)
+		// Its whole address, never the start of a longer one; or opening a message, its name or display name, where
+		// `@bot` and `bot: hi` mention it, but `@bottle` and `@bot:elsewhere` don't
+		const address = String.raw`${escaped(me)}(?![\w.:-])`
+		const names = [me.split(':')[0].slice(1), display]
+			.filter(Boolean)
+			.sort((a, b) => b.length - a.length)
+			.map(escaped)
+			.join('|')
+		whole = new RegExp(String.raw`(?<![\w@])${address}`)
+		leading = new RegExp(String.raw`^\s*(?:${address}|@?(?:${names})(?![\w.-]|:\S))[:,]?\s*`, 'i')
 		const filter = encodeURIComponent(
 			JSON.stringify({
 				presence: { types: [] },
 				account_data: { types: [] },
 				room: {
-					rooms: Object.keys(rooms),
-					timeline: { types: ['m.room.message'] },
+					timeline: { types: ['m.room.message', 'm.room.encrypted', 'm.room.encryption'] },
 					state: { types: [] },
 					ephemeral: { types: [] },
 				},
@@ -325,13 +557,20 @@ export function server(core) {
 					undefined,
 					AbortSignal.timeout(40000),
 				)
+				await answerInvites(batch)
 				const messages = since ? await readBatch(batch, since) : []
-				for (const message of messages) {
+				for (const message of messages.filter(Boolean)) {
 					try {
 						await relay(message)
 					} catch (error) {
-						if (error.status !== 403) throw error
-						console.error(`matrix refused: ${error.message}`)
+						// Matrix failing for now is tried again; anything else is said in the room once
+						if (error.status && !refused(error)) throw error
+						console.error(`matrix: ${error.message}`)
+						await request(
+							'PUT',
+							`${roomPath(message.room)}/send/m.room.message/arbe-error-${encodeURIComponent(message.id)}`,
+							{ msgtype: 'm.notice', body: errorLine(error) },
+						).catch(() => {})
 					}
 				}
 				if (!since || messages.length)
@@ -341,7 +580,11 @@ export function server(core) {
 				return batch.next_batch
 			})
 	}
-	sync()
+	if (token && home) sync().catch(() => {})
 
-	return { extension: defineExtension({ name: 'arbe.matrix', tasks: [MatrixSend] }), posted }
+	return {
+		extension: defineExtension({ name: 'arbe.matrix', tasks: [MatrixSend] }),
+		posted,
+		settings,
+	}
 }
