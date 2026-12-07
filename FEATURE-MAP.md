@@ -145,7 +145,7 @@ modules/                 one file each, or a folder with its server.js and clien
   house.js               the house asked about itself: VIEWS (house_threads, house_runs, house_questions, house_tool_calls,
                          house_days), CHILD (the process a query runs in, read-only, its authorizer), query, schema; serve, the `house` tool
   usage.js, usage/       ledger.js counts tokens and cost; optional limits.js snapshot and limitsLine, sources.js reads CLI limits, client.js Limits
-  checkouts.js           a thread's own checkout: Checkout doc, DETECT, MAKE, REMOVE, ownCheckout (before the thread), prepare
+  checkouts.js           a thread's own checkout: Checkout doc, DETECT, PACKAGES, MAKE, REMOVE, ownCheckout (before the thread), prepare
                          (in Admit, before its agent runs), Remove task (archiving), the `checkout/` feed; serve
   pi-sessions.js         threads as pi session files (push, sync, changed, writePiSession) and back (bring);
                          serve, listPiSessions, readPiSession
@@ -244,7 +244,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   walkthrough.css        the story page and live system, under body:not(.chat)
 scripts/
   echo.js                echo/try scripted model responses
-  try.js                 scratch server with a real runner, using echo/try; no provider keys reach it
+  try.js                 scratch server with a real runner, using echo/try; each detached house has its own log and stop command, and no provider keys reach it
   fuzz.js, fuzz-spec.js  `pnpm fuzz`: Bombadil against a fresh try.js, its one-screen failure story, replay, repeat and per-machine lock, and the properties it holds the client to
   fuzz-crash.js          `pnpm fuzz --crash`: kills a busy scratch server 100 times and checks a crash loses nothing
   page-spy.js            browser init script: fetches, socket frames, stalls

@@ -3,20 +3,29 @@
  * persona and what it was shown last, so who answered and what they saw read off the reply. Send to one by name (`--to bot1`).
  * The director picks too: in a thread of bots, a message naming no one goes to whoever's persona it mentions (review,
  * engineer, design), else nobody.
- * `node scripts/try.js --detach` starts it in the background and returns once it's up, printing its address; `node scripts/try.js stop`,
- * from the same folder, stops it. In the foreground, `node scripts/try.js` stops on Ctrl-C. Every server it starts goes with it.
+ * `node scripts/try.js --detach` starts it in the background and prints its address and its own stop command.
+ * In the foreground, `node scripts/try.js` stops on Ctrl-C. Every server it starts goes with it.
  * The bot's model, echo/try, thinks, writes, reads, edits and runs a command in its folder, then answers in markdown.
  * A message with "send" in it makes it send a message to a new thread too, or to a bot it names; "slow" makes the command take five seconds, to watch live work, and passes on to the thread it posts to.
  * With inbox on, a message starting "ask " makes it ask you the rest with `ask_person`.
- * Everything the server and runner print goes in server.log where it starts, each line stamped with the time. */
+ * The server and runner write stamped lines to server.log, in each detached house's own folder, or here in the foreground. */
 import { spawn } from 'node:child_process'
-import { existsSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+	closeSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	openSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-/** Where a detached one keeps its pid and what it printed: the folder it starts in, as server.log */
-const PID = path.join(process.cwd(), 'try.pid')
-const OUT = path.join(process.cwd(), 'try.out')
+const [command, name] = process.argv.slice(2)
+const houses = path.resolve('.work/try')
+const usage = 'Run with --detach to start a scratch house, then use the stop command it prints.'
 const fail = (text) => {
 	console.error(text)
 	process.exit(1)
@@ -29,51 +38,55 @@ const alive = (pid) => {
 	}
 }
 
-if (process.argv[2] === 'stop') {
-	const pid = existsSync(PID) ? Number(readFileSync(PID, 'utf8')) : 0
-	if (!pid || !alive(pid)) {
-		rmSync(PID, { force: true })
-		console.log(`no scratch house runs from ${process.cwd()}`)
+if (command === 'stop' || command === '--run') {
+	if (!/^house-[a-zA-Z0-9]{6}$/.test(name ?? '')) fail(usage)
+	const pidFile = path.join(houses, name, 'try.pid')
+	if (command === 'stop') {
+		const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, 'utf8')) : 0
+		if (!Number.isSafeInteger(pid) || pid <= 0 || !alive(pid)) {
+			rmSync(pidFile, { force: true })
+			console.log(`scratch house ${name} is not running`)
+			process.exit(0)
+		}
+		process.kill(pid, 'SIGTERM')
+		for (let tries = 0; alive(pid) && tries < 100; tries++) await sleep(100)
+		if (alive(pid)) fail(`It's still running after 10 seconds: pid ${pid}`)
+		console.log('stopped')
 		process.exit(0)
 	}
-	process.kill(pid, 'SIGTERM')
-	for (let tries = 0; alive(pid) && tries < 100; tries++) await sleep(100)
-	if (alive(pid)) {
-		fail(`It's still running after 10 seconds: pid ${pid}`)
-	}
-	rmSync(PID, { force: true })
-	rmSync(OUT, { force: true })
-	console.log('stopped')
-	process.exit(0)
-}
-
-if (process.argv.includes('--detach')) {
-	if (existsSync(PID) && alive(Number(readFileSync(PID, 'utf8'))))
-		fail('One already runs from here: node scripts/try.js stop first')
-	const out = openSync(OUT, 'w')
-	const child = spawn(
-		process.execPath,
-		[process.argv[1], ...process.argv.slice(2).filter((arg) => arg !== '--detach')],
-		{ detached: true, stdio: ['ignore', out, out] },
-	)
+	writeFileSync(pidFile, String(process.pid))
+	process.on('exit', () => rmSync(pidFile, { force: true }))
+} else if (command === '--detach') {
+	mkdirSync(houses, { recursive: true })
+	const folder = mkdtempSync(path.join(houses, 'house-'))
+	const output = path.join(folder, 'try.out')
+	const log = path.join(folder, 'server.log')
+	const out = openSync(output, 'w')
+	const child = spawn(process.execPath, [process.argv[1], '--run', path.basename(folder)], {
+		detached: true,
+		stdio: ['ignore', out, out],
+	})
+	closeSync(out)
 	let ended = false
 	child.on('exit', () => (ended = true))
 	for (let tries = 0; tries < 600; tries++) {
-		const printed = readFileSync(OUT, 'utf8')
+		const printed = readFileSync(output, 'utf8')
 		if (/^stop: /m.test(printed)) {
-			writeFileSync(PID, String(child.pid))
 			child.unref()
-			console.log(printed.replace(/^stop: .*$/m, 'stop: node scripts/try.js stop'))
+			console.log(printed)
 			process.exit(0)
 		}
-		if (ended) {
-			fail(`${printed}\nIt stopped before it was up; its log is server.log here`)
-		}
+		if (ended) fail(`${printed}\nIt stopped before it was up; its log is ${log}`)
 		await sleep(100)
 	}
 	child.kill('SIGTERM')
-	fail("It wasn't up after a minute; its log is server.log here")
-}
+	fail(`It wasn't up after a minute; its log is ${log}`)
+} else if (command !== undefined) fail(usage)
+
+const folder = command === '--run' ? path.join(houses, name) : process.cwd()
+const log = path.join(folder, 'server.log')
+const script = path.relative(process.cwd(), process.argv[1]).replaceAll("'", String.raw`'\''`)
+const stop = command === '--run' ? `node '${script}' stop ${name}` : `kill ${process.pid}`
 
 // Its ports are set once the server starts, so they're read from the module then, not copied now
 const lib = await import('../examples/lib.js')
@@ -87,7 +100,7 @@ for (const name of Object.keys(process.env))
 
 // MODULES=+web-search layers changes on top of this script's own modules.
 const modules = ['+bots,+director', shellEnv.MODULES].filter(Boolean).join(',')
-logTo(path.join(process.cwd(), 'server.log'))
+logTo(log)
 await server({ MODULES: modules, DIRECTOR_MODEL: 'echo/try@bot' })
 await runner('bot', {
 	dir: process.cwd(),
@@ -110,4 +123,5 @@ console.log(`arbe at ${lib.base}/?thread=${thread.id}
 serve http://127.0.0.1:${lib.servePort} (people come in with an invite’s key)${lib.hookPort ? `\nhooks http://127.0.0.1:${lib.hookPort}/hooks/<task id> (outside events, with hooks on)` : ''}
 the bot works in ${process.cwd()}; send to echo/try@bot, "send" or "slow" in a message for more
 bots: ${Object.keys(personas).join(', ')}; from a terminal: export ARBE_SERVER=${lib.base}; node bin.js send --to bot1 hi
-stop: kill ${process.pid}`)
+log: ${log}
+stop: ${stop}`)
