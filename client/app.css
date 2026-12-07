@@ -731,6 +731,23 @@ button.note-toggle {
 				background: var(--tint);
 			}
 
+			> .asks-line {
+				display: flex;
+				align-items: center;
+				gap: var(--space-2);
+				margin-bottom: var(--space-2);
+
+				> small {
+					margin: 0;
+				}
+
+				> .asks-actions {
+					display: flex;
+					flex: none;
+					gap: var(--space-1);
+				}
+			}
+
 			&.failed {
 				box-shadow: inset 2px 0 var(--danger);
 				color: var(--danger);
@@ -2860,26 +2877,6 @@ body.resizing {
 	}
 }
 
-/* A thread's open questions, a line each above its composer; a tap scrolls to one, Answer makes the next message its answer. */
-.notice.asks {
-	padding: 0;
-
-	> button:last-child {
-		margin: 0 var(--space-2);
-	}
-
-	> button:first-child {
-		flex: 1;
-		min-width: 0;
-		margin: 0;
-		padding: var(--space-1) var(--space-4);
-		overflow: hidden;
-		text-align: left;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-}
-
 /* A thread's images over the page, dimmed: the open one as big as the window allows, never upscaled; every image in the thread down the left, the open one outlined, along the foot on a phone. */
 .lightbox {
 	&[open] {
@@ -4412,20 +4409,6 @@ body.resizing {
 			width: auto;
 			flex: 1;
 		}
-	}
-}
-
-.thread > ul > li.seam {
-	margin: var(--space-2) 0 0;
-	color: var(--pick);
-
-	+ li {
-		margin-top: 0;
-	}
-
-	> small {
-		margin: 0;
-		font-size: 11px;
 	}
 }
 

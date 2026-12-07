@@ -184,7 +184,7 @@ const replies = {
 	name: 'replies',
 	label: 'Replies inside their question',
 	about:
-		'A question from another thread and the reply sent back show as one row, where the reply went.',
+		'A message sent here from another thread and the reply sent back show as one row, where the reply went.',
 	on: true,
 	run(rows, ctx) {
 		// From every message loaded, so a reply on screen finds its question above the page too
@@ -226,7 +226,7 @@ const askedHere = {
 	name: 'asked',
 	label: 'Questions from other threads',
 	about:
-		'In a bot’s home, each thread that asked the bot something shows as one row: the question and the bot’s answer.',
+		'In a bot’s home, each thread that sent the bot something shows as one row: the message and the bot’s answer.',
 	on: true,
 	run(rows, ctx) {
 		const added = ctx.askedHere
@@ -438,24 +438,8 @@ export const STAGES = [
 	names,
 ]
 
-/**
- * The rows through every stage that's on. With `seams`, each row a stage made or changed carries that stage's label,
- * so a row says where it came from.
- */
-export function runStages(rows, ctx, stages, on, seams) {
-	for (const stage of stages) {
-		if (!on(stage)) continue
-		const before = seams && new Map(rows.map((row) => [row, { ...row }]))
-		rows = stage.run(rows, ctx)
-		if (seams)
-			for (const row of rows) {
-				const was = before.get(row)
-				const same =
-					was &&
-					Object.keys(was).length === Object.keys(row).length &&
-					Object.keys(row).every((key) => key === 'seams' || row[key] === was[key])
-				if (!same) row.seams = [...(row.seams ?? []), stage.label]
-			}
-	}
+/** The rows through every stage that's on, in order */
+export function runStages(rows, ctx, stages, on) {
+	for (const stage of stages) if (on(stage)) rows = stage.run(rows, ctx)
 	return rows
 }

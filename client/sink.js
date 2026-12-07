@@ -1,12 +1,11 @@
 /**
- * Sandbox: four ways to sink a bot's back office, each a switch, shown with `?sink` (remembered; `?sink=off` hides it).
+ * Sandbox: a switch for each stage that builds a thread's rows, shown with `?sink` (remembered; `?sink=off` hides it).
  * Scaffolding only; the winners move into thread.js and run.js and this file goes.
  */
 import html from '@solidjs/html'
 import { render } from '@solidjs/web'
-import { createSignal, createStore, For, Show, snapshot } from 'solid-js'
+import { createStore, For, snapshot } from 'solid-js'
 import { Switch } from './dot.js'
-import { plural } from './run.js'
 import { params } from './server.js'
 import { STAGES } from './rows.js'
 
@@ -20,7 +19,7 @@ const saved = (() => {
 })()
 const asked = params.get('sink')
 if (asked !== null) saved.panel = asked !== 'off'
-const [sink, setSink] = createStore({ panel: false, seams: false, stages: {}, ...saved })
+const [sink, setSink] = createStore({ panel: false, stages: {}, ...saved })
 const save = () => localStorage.setItem(KEY, JSON.stringify(snapshot(sink)))
 save()
 export { sink }
@@ -59,9 +58,6 @@ function Panel() {
 				>
 			</ol>
 			<div class="foot">
-				<${Switch} on=${() => sink.seams} onToggle=${(on) => set((all) => void (all.seams = on))}
-					>Show seams<//
-				>
 				<button
 					type="button"
 					class="ghost small"
@@ -166,89 +162,6 @@ function named(run) {
 	})
 }
 
-/** What a stretch did, as the line it folds to */
-function told(run) {
-	const flat = run.flatMap((row) => row.group ?? row.activity ?? [row])
-	let sends = 0,
-		answers = 0,
-		questions = 0,
-		schedules = 0,
-		notes = 0,
-		changes = 0,
-		steps = 0,
-		from = Infinity,
-		to = -Infinity
-	for (const row of flat) {
-		if (row.turn) {
-			steps += row.turn.steps.filter((step) => step.name).length
-			if (row.turn.start) from = Math.min(from, row.turn.start)
-			if (row.turn.end) to = Math.max(to, row.turn.end)
-		}
-		if (row.ask) sends += (row.asks ?? [row.ask]).length
-		if (row.answer && row.ask) answers++
-		if (row.entry?.voice === 'received') answers++
-		if (row.asked) questions++
-		if (row.scheduled) schedules++
-		if (row.noted) notes++
-		if (row.changed) changes++
-		if (row.time) {
-			from = Math.min(from, row.time)
-			to = Math.max(to, row.time)
-		}
-	}
-	const parts = [
-		sends && plural(sends, 'send'),
-		answers && plural(answers, 'answer'),
-		questions && plural(questions, 'question'),
-		schedules && plural(schedules, 'schedule change'),
-		notes && plural(notes, 'note'),
-		changes && plural(changes, 'self-edit'),
-	].filter(Boolean)
-	if (!parts.length && steps) parts.push(plural(steps, 'step'))
-	const span = to - from
-	return [span >= 1000 ? `worked ${lasted(span)}` : 'worked', parts.join(', ')]
-		.filter(Boolean)
-		.join(' · ')
-}
-const lasted = (ms) => {
-	const minutes = Math.round(ms / 60000)
-	if (minutes < 1) return `${Math.round(ms / 1000)}s`
-	if (minutes < 60) return `${minutes} min`
-	return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`
-}
-
-/** Rows that changed something a person can see stay out of a fold, each on its own */
-const visible = (row) => row.scheduled || row.noted || row.drew || row.changed
-
-/** A stretch folds to one line once three rows or more are left after what stays out; open while the bot is at it */
-function folded(run) {
-	const out = []
-	const inside = []
-	for (const row of run) {
-		if (visible(row)) out.push(row)
-		else if (row.activity?.some(visible)) {
-			const rest = row.activity.filter((one) => !visible(one))
-			out.push(...row.activity.filter(visible))
-			if (rest.length)
-				inside.push(rest.length === 1 && rest[0].turn ? rest[0] : { ...row, activity: rest })
-		} else inside.push(row)
-	}
-	if (inside.length < 3) return run
-	const [first, ...rest] = inside
-	return [
-		{
-			key: `gap:${first.key}`,
-			gap: [{ ...first, break: undefined }, ...rest],
-			at: first.at,
-			time: first.time,
-			break: run[0].break,
-			working: run.some((row) => row.live),
-			told: told(inside),
-		},
-		...out,
-	]
-}
-
 const group = {
 	name: 'group',
 	label: 'One row per thread',
@@ -268,34 +181,5 @@ const arrows = {
 			named(run).map((row) => (row.otherThread ? { ...row, arrowed: true } : row)),
 		),
 }
-const fold = {
-	name: 'fold',
-	label: 'Fold work between messages',
-	about:
-		'Everything between two of your messages folds into one line like “worked 40 min · 3 sends, 2 answers”, if three or more rows are left. Schedule, canvas, notes and self edits stay visible.',
-	on: false,
-	run: (rows) => stretches(rows, folded),
-}
-
 /** Today's stages, then the experiments, in the order they run */
-export const PIPELINE = [...STAGES, group, arrows, fold]
-
-/** A folded stretch: one quiet line, open while the bot is at it; open, its rows as the thread shows them */
-export function Gap(props) {
-	const [open, setOpen] = createSignal(false)
-	return html`
-		<li class="turn activity gap same">
-			<details
-				open=${() => props.row.working}
-				onToggle=${(event) => setOpen(event.currentTarget.open)}
-			>
-				<summary><small>${() => props.row.told}</small></summary>
-				<${Show} when=${open}>
-					<ol class="activity-log">
-						<${For} each=${() => props.row.gap} keyed=${(row) => row.key}>${props.renderRow}<//>
-					</ol>
-				<//>
-			</details>
-		</li>
-	`
-}
+export const PIPELINE = [...STAGES, group, arrows]

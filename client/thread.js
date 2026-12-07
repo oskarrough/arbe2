@@ -51,6 +51,7 @@ import {
 	subscribeView,
 	threadOf,
 	inboxQuestions,
+	dismissQuestion,
 	askerOf,
 	besideKey,
 	openBeside,
@@ -86,7 +87,7 @@ import { messageDiagrams } from './mermaid.js'
 import { SideToggle, openSide, sideOf, toggleSide } from './side.js'
 import { NotesRow, noteToggle } from '../modules/notes/client.js'
 import { ScheduledRun, ScheduledTaskSet } from './schedule.js'
-import { Gap, PIPELINE, sink, stageOn } from './sink.js'
+import { PIPELINE, stageOn } from './sink.js'
 import { runStages, storedRows } from './rows.js'
 
 /** Same items, same order, by reference: lets a `.filter`/`.map` that recomputes on an unrelated change keep the
@@ -257,7 +258,7 @@ export function Thread(props) {
 				inPage: (row) => row.at >= from,
 				home: homeBot(props.id),
 			}
-			const rows = runStages(storedRows(ctx), ctx, PIPELINE, stageOn, sink.seams)
+			const rows = runStages(storedRows(ctx), ctx, PIPELINE, stageOn)
 			// A row that didn't change is handed back as the same object, so the diff skips it and an update costs the rows it touched
 			const next = new Map()
 			const keep = (row) => {
@@ -339,13 +340,13 @@ export function Thread(props) {
 		row.answer?.id === entry ||
 		row.question?.id === entry ||
 		row.incoming?.some((question) => question.id === entry) ||
-		!!(row.group ?? row.gap)?.some((one) => holds(one, entry))
+		!!row.group?.some((one) => holds(one, entry))
 	const rowOf = (entry) => rows.find((row) => holds(row, entry))
-	/** The thread's open questions, as the inbox has them, for the strip above the composer */
+	/** The thread's open questions, as the Inbox has them */
 	const asking = createMemo(() => inboxQuestions.filter((item) => item.thread === props.id), {
 		equals: sameItems,
 	})
-	/** The question the composer answers, picked from the strip, while it's still open */
+	/** The question the composer answers, while it's still open */
 	const [answering, setAnswering] = createSignal(null)
 	const answer = () => asking().find((item) => item.question.id === answering())
 	/** Scrolls to a message's row, bringing it on screen first if it's above the rows shown; `instant` in a thread just
@@ -703,11 +704,8 @@ export function Thread(props) {
 		})
 		changes.observe(list, { childList: true })
 	}
-	/** One row as the thread shows it; a folded gap shows its own rows with it */
+	/** One row as the thread shows it */
 	const renderRow = (row) => html`
-		<${Show} when=${() => row().seams}>
-			<li class="seam mute"><small>${() => row().seams.join(' · ')}</small></li>
-		<//>
 		<${Show} when=${() => row().break}>
 			<${Break} kind=${() => row().break} time=${() => row().time} />
 		<//>
@@ -717,12 +715,12 @@ export function Thread(props) {
 					thread=${() => props.id}
 					at=${() => (earlier[props.id] ? undefined : positions().get(row().entry.id))}
 					row=${row}
+					asking=${() => asking().find((item) => item.question.id === row().entry.id)}
+					answering=${() => answering() === row().entry.id}
+					onAnswer=${(id) => setAnswering((was) => (was === id ? null : id))}
 				/>
 			`}
 		>
-			<${Match} when=${() => row().gap}>
-				<${Gap} row=${row} renderRow=${renderRow} />
-			<//>
 			<${Match} when=${() => row().cut}>
 				<li class="cut mute">
 					<button type="button" onClick=${() => setUnfolded((on) => !on)}>
@@ -893,34 +891,7 @@ export function Thread(props) {
 				re=${() => answer()?.question.id}
 				question=${() => answer() && questionName(answer().question.data.body)}
 				asks=${() => answer() && askerOf(answer())}
-			>
-				<${For} each=${asking} keyed=${(item) => item.question.id}>
-					${(item) => html`
-						<p class="notice asks" role="status">
-							<button
-								type="button"
-								class="ghost"
-								title="Show the question"
-								onClick=${(_e) => showRow(item().question.id)}
-							>
-								<span style=${() => tintOf(homeOf(item().question.data))}
-									>${() => authorLabel(item().question.data.author)}</span
-								>${() => ` asks: ${questionName(item().question.data.body)}`}
-							</button>
-							<button
-								type="button"
-								class="ghost small"
-								title="Your next message answers this question"
-								aria-pressed=${() => String(answering() === item().question.id)}
-								onClick=${(_e) =>
-									setAnswering((was) => (was === item().question.id ? null : item().question.id))}
-							>
-								${() => (answering() === item().question.id ? 'Answering' : 'Answer')}
-							</button>
-						</p>
-					`}
-				<//>
-			<//>
+			/>
 			<${Lightbox}
 				images=${images}
 				image=${viewing}
@@ -1008,18 +979,42 @@ function Message(props) {
 							<//>
 						`}
 					>
-						<small class="meta" title=${() => data().author}
-							><span style=${() => tintOf(homeOf(data()))}>${() => authorLabel(data().author)}</span
-							>${() => (row().asks === 'open' ? ' asks you' : ' asked you')}<${Show}
-								when=${() => row().answeredBy}
-								>${', answered by '}<span
-									style=${() => (isPerson(row().answeredBy) ? colorOf(row().answeredBy) : '')}
-									>${() => authorLabel(row().answeredBy)}</span
-								><//
-							><${Show} when=${() => row().asks === 'withdrawn'}
-								>${() => `, withdrawn: ${row().withdrawnFor}`}<//
-							></small
-						>
+						<div class="asks-line">
+							<small class="meta" title=${() => data().author}
+								><span style=${() => tintOf(homeOf(data()))}
+									>${() => authorLabel(data().author)}</span
+								>${() => (row().asks === 'open' ? ' asks you' : ' asked you')}<${Show}
+									when=${() => row().answeredBy}
+									>${', answered by '}<span
+										style=${() => (isPerson(row().answeredBy) ? colorOf(row().answeredBy) : '')}
+										>${() => authorLabel(row().answeredBy)}</span
+									><//
+								><${Show} when=${() => row().asks === 'withdrawn'}
+									>${() => `, withdrawn: ${row().withdrawnFor}`}<//
+								></small
+							>
+							<${Show} when=${() => props.asking}>
+								<span class="asks-actions">
+									<button
+										type="button"
+										class="ghost small"
+										title="Your next message answers this question"
+										aria-pressed=${() => String(!!props.answering)}
+										onClick=${(_e) => props.onAnswer(entry().id)}
+									>
+										${() => (props.answering ? 'Answering' : 'Answer')}
+									</button>
+									<button
+										type="button"
+										class="ghost small"
+										title="Close it without an answer"
+										onClick=${(_e) => dismissQuestion(props.asking).catch(report)}
+									>
+										Dismiss
+									</button>
+								</span>
+							<//>
+						</div>
 					<//>
 					<${Show} when=${() => row().clamp} fallback=${html`<${Body} data=${() => data()} />`}>
 						<${Clamp}><${Body} data=${() => data()} /><//>
