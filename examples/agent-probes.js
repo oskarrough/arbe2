@@ -9,6 +9,7 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { markdown } from '../client/markdown.js'
 
 const checkout = process.env.CHECKOUT || path.resolve(import.meta.dirname, '..')
 const house = await import(path.join(checkout, 'examples/lib.js'))
@@ -316,6 +317,31 @@ export default function(pi) {
 			answer,
 		)
 		fixture.close()
+	},
+	async taplinks() {
+		const target = await thread('Parcel labels')
+		await post(target, 'The return address goes below the barcode.')
+		const other = await thread('Parcel labels')
+		await post(other, 'The return address goes on the back of the parcel.')
+		const message = (await house.view(target)).entries[0].id
+		const id = await thread('Find the label instructions')
+		await post(
+			id,
+			'Give me two links: one to the Parcel labels thread where I said the return address goes below the barcode, and one straight to that message.',
+			agent,
+		)
+		await settled(id)
+		const [result] = await evidence([id])
+		const answer = result.entries.findLast((entry) => entry.data.answer)?.data.body ?? ''
+		const links = [...markdown(answer).matchAll(/<a\b[^>]* href="([^"]+)"/g)].map(
+			([, href]) => href,
+		)
+		check(links.includes(`/?thread=${target}`), 'the right thread has a link', answer)
+		check(
+			links.includes(`/?thread=${target}&amp;message=${message}`),
+			'the message has its own link',
+			answer,
+		)
 	},
 	/** The approval itself contains the mockup, not a path or a promise to show it elsewhere. */
 	async picture() {

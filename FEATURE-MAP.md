@@ -261,7 +261,7 @@ Where a feature lives:
 - Models: composer.js pick/choose, model-picker.js, server.js whom/reconfigure.
 - Live work: server.js work/liveOf/`agents/`, agent.js doing, run.js heardAgents and Turn.
 - Recaps: modules/recap.js (shown: its links as message addresses), client recap.js, side.js.
-- Message addresses: client/address.js addressOf; server.js messageAt and GET /api/messages/:id; talk.js `threads({message})`; cli.js read; client thread.js showMessage, followMessage, messageHref (timestamp links and Copy link) and the `?message=` link on load.
+- Message addresses: client/address.js addressOf; server.js messageAt and GET /api/messages/:id; talk.js `threads({message})`; cli.js read; client thread.js showMessage, followMessage, messageHref (timestamp links and Copy link) and the `?message=` link on load. The talk section tells agents how to write links; markdown.js marks `/?thread=N` links so thread.js `MessageMarkdown` opens them in place.
 - Canvas: modules/canvas/, server.js upgrade, side.js.
 - Notes: modules/notes/, side.js, composer.js note (Alt+Enter), system.js `floating` (notes floating over the threads), thread.js and run.js LASTING for its row.
 - Memory and compaction: modules/memory.js, server.js compact, agent-memory.js, thread.js rows, run.js cutOf.

@@ -78,7 +78,8 @@ marked.use({
 		link({ href, title, tokens }) {
 			const label = this.parser.parseInline(tokens)
 			if (!SAFE.test(href.trim())) return label
-			return `<a href="${escape(href)}"${title ? ` title="${escape(title)}"` : ''} target="_blank" rel="noopener noreferrer">${label}</a>`
+			const thread = /^\/\?thread=([1-9]\d*)$/.exec(href)?.[1]
+			return `<a href="${escape(href)}"${title ? ` title="${escape(title)}"` : ''}${thread ? ` data-thread="${thread}"` : ' target="_blank" rel="noopener noreferrer"'}>${label}</a>`
 		},
 		image: ({ href, text }) =>
 			/^https?:/i.test(href.trim())
