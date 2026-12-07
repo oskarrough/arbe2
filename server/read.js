@@ -294,7 +294,8 @@ const version = createHash('sha256').update(`${LOGIC}\n${SCHEMA}`).digest('hex')
 /** Null where Pi has no time yet, as for a task it hasn't started */
 const iso = (ms) => (ms === undefined || ms === null ? null : new Date(ms).toISOString())
 const whole = (count) => Math.round(count ?? 0)
-const quoted = (kinds) => kinds.map((kind) => `'${kind}'`).join(', ')
+/** Kinds as an SQL list, for `kind in (…)`: Pi 1.8 stores them as plain text */
+const sqlList = (kinds) => kinds.map((kind) => `'${kind}'`).join(', ')
 
 const MESSAGE = 'arbe.message'
 const ROUTE = 'arbe.route'
@@ -309,7 +310,26 @@ const USAGE = 'arbe.usage'
 const DELIVER = 'arbe.deliver'
 const ADMIT = 'arbe.admit'
 const GENERATION = 'pi.generation'
-const SCHEDULED = ['arbe.scheduled-task']
+const SCHEDULED = 'arbe.scheduled-task'
+/** What's read whole of the entries and tasks the projector takes; of a model call, a tool result and a turn, only
+ * what it keeps, since the rest is megabytes and these cross to another thread */
+const WHOLE_ENTRIES = [MESSAGE, ROUTE, WITHDRAWAL, TRAIL]
+const WHOLE_TASKS = [DELIVER, ADMIT, SCHEDULED]
+const KEPT_OF_MODEL = {
+	[ASSISTANT]: [
+		'role',
+		'usage',
+		'provider',
+		'model',
+		'runner',
+		'timestamp',
+		'durationMs',
+		'stopReason',
+	],
+	[TOOL_RESULT]: ['role', 'toolName', 'isError', 'durationMs', 'timestamp'],
+}
+const turnState = (status, outcome) =>
+	status === 'terminal' ? { status, outcome: { status: outcome } } : { status }
 
 /** A message's kind, from what its entry alone says */
 const kindOf = (data) =>
@@ -744,7 +764,7 @@ function projector(db) {
 		[DELIVER]: deliver,
 		[ADMIT]: admit,
 		[GENERATION]: turn,
-		[SCHEDULED[0]]: schedule,
+		[SCHEDULED]: schedule,
 	}
 
 	/**
@@ -766,7 +786,7 @@ function projector(db) {
 			else if (kind === USAGE) usage(owner, value)
 			tick()
 		}
-		const order = [GENERATION, DELIVER, ADMIT, ...SCHEDULED]
+		const order = [GENERATION, ...WHOLE_TASKS]
 		for (const task of tasks.toSorted(
 			(a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.id - b.id,
 		)) {
@@ -808,7 +828,7 @@ const documentsOf = (pi, kinds) =>
 		.prepare(
 			`select documents.kind, documents.owner_id as owner, revisions.kind as revision, revisions.content
 			from documents join document_revisions revisions on revisions.document_id = documents.id
-			where documents.kind in (${quoted(kinds)}) and documents.retired_at is null
+			where documents.kind in (${sqlList(kinds)}) and documents.retired_at is null
 				and revisions.seq = (select max(seq) from document_revisions where document_id = documents.id)`,
 		)
 		.all()
@@ -827,80 +847,54 @@ const conversationsOf = (pi) =>
  * transaction, so no commit lands between two of its reads. Answers `{seq, records}`.
  */
 function snapshot(pi) {
-	{
-		const all = (sql) => /** @type {any[]} */ (pi.prepare(sql).all())
-		const stored = pi.prepare('select version from durable_schema').get().version
-		if (stored !== PI_SCHEMA)
-			throw new Error(
-				`Pi's records are in schema ${stored}; the read model reads schema ${PI_SCHEMA}`,
-			)
-		const seq = piSeq(pi)
-		const parsed = (rows) => rows.map((row) => JSON.parse(row.record))
-		const documents = documentsOf(pi, [THREAD, BOTS, USAGE, AGENT])
-		// A turn's record is read for what the read model keeps of it, and an agent's model call for its usage alone: the
-		// rest of either is megabytes
-		const tasks = [
-			...parsed(
-				all(`select record from tasks where kind in (${quoted([DELIVER, ADMIT, ...SCHEDULED])})`),
-			),
-			...all(
-				`select id, conversation_id as conversationId, status, record ->> '$.startedAt' as startedAt,
-					record ->> '$.endedAt' as endedAt, record ->> '$.state.outcome.status' as outcome
-				from tasks where kind = '${GENERATION}'`,
-			).map(({ status, outcome, endedAt, ...task }) => ({
-				...task,
-				kind: GENERATION,
-				...(endedAt === null ? {} : { endedAt }),
-				state: status === 'terminal' ? { status, outcome: { status: outcome } } : { status },
-			})),
-		]
-		const entries = [
-			...parsed(
-				all(
-					`select record from entries where json_extract(record, '$.kind') in ('${[MESSAGE, ROUTE, WITHDRAWAL, TRAIL].join(`', '`)}')`,
-				),
-			),
-			...all(
-				`select id, conversation_id as conversationId, record ->> '$.byTaskId' as byTaskId,
-					(select json_group_array(json_object('role', said.value ->> '$.role', 'usage', said.value -> '$.usage',
-						'provider', said.value ->> '$.provider', 'model', said.value ->> '$.model',
-						'runner', said.value ->> '$.runner', 'timestamp', said.value ->> '$.timestamp',
-						'durationMs', said.value ->> '$.durationMs', 'stopReason', said.value ->> '$.stopReason'))
-					from json_each(record, '$.model') said) as model
-				from entries where json_extract(record, '$.kind') = '${ASSISTANT}'`,
-			).map(({ byTaskId, model, ...entry }) => ({
-				...entry,
-				kind: ASSISTANT,
-				...(byTaskId === null ? {} : { byTaskId }),
-				model: JSON.parse(model).map(({ usage, ...said }) => ({
-					...said,
-					...(usage === null ? {} : { usage }),
+	const all = (sql) => /** @type {any[]} */ (pi.prepare(sql).all())
+	const stored = pi.prepare('select version from durable_schema').get().version
+	if (stored !== PI_SCHEMA)
+		throw new Error(
+			`Pi's records are in schema ${stored}; the read model reads schema ${PI_SCHEMA}`,
+		)
+	const parsed = (rows) => rows.map((row) => JSON.parse(row.record))
+	const modelEntries = (kind) =>
+		all(
+			`select id, conversation_id as conversationId, record ->> '$.byTaskId' as byTaskId,
+				(select json_group_array(json_object(${KEPT_OF_MODEL[kind]
+					.map((field) => `'${field}', item.value ${field === 'usage' ? '->' : '->>'} '$.${field}'`)
+					.join(', ')}))
+				from json_each(record, '$.model') item) as model
+			from entries where json_extract(record, '$.kind') = '${kind}'`,
+		).map(({ model, ...entry }) => ({ ...entry, kind, model: JSON.parse(model) }))
+	return {
+		seq: piSeq(pi),
+		records: {
+			conversations: conversationsOf(pi),
+			documents: documentsOf(pi, [THREAD, BOTS, USAGE, AGENT]),
+			tasks: [
+				...parsed(all(`select record from tasks where kind in (${sqlList(WHOLE_TASKS)})`)),
+				...all(
+					`select id, conversation_id as conversationId, status, record ->> '$.startedAt' as startedAt,
+						record ->> '$.endedAt' as endedAt, record ->> '$.state.outcome.status' as outcome
+					from tasks where kind = '${GENERATION}'`,
+				).map(({ status, outcome, ...task }) => ({
+					...task,
+					kind: GENERATION,
+					state: turnState(status, outcome),
 				})),
-			})),
-			...all(
-				`select id, conversation_id as conversationId,
-					(select json_group_array(json_object('role', result.value ->> '$.role', 'toolName', result.value ->> '$.toolName',
-						'isError', result.value ->> '$.isError', 'durationMs', result.value ->> '$.durationMs',
-						'timestamp', result.value ->> '$.timestamp'))
-					from json_each(record, '$.model') result) as model
-				from entries where json_extract(record, '$.kind') = '${TOOL_RESULT}'`,
-			).map(({ model, ...entry }) => ({ ...entry, kind: TOOL_RESULT, model: JSON.parse(model) })),
-		]
-		return {
-			seq,
-			records: {
-				conversations: conversationsOf(pi),
-				documents,
-				tasks,
-				entries,
-				submissions: parsed(all('select record from submissions')),
-			},
-		}
+			],
+			entries: [
+				...parsed(
+					all(
+						`select record from entries where json_extract(record, '$.kind') in (${sqlList(WHOLE_ENTRIES)})`,
+					),
+				),
+				...modelEntries(ASSISTANT),
+				...modelEntries(TOOL_RESULT),
+			],
+			submissions: parsed(all('select record from submissions')),
+		},
 	}
 }
 
-/** One of Pi's publications as the projector takes records: only the kinds it reads, and of a turn and a model call
- * only what it keeps, since these cross to another thread */
+/** One of Pi's publications as the projector takes records: only the kinds it reads, and of each only what it keeps */
 function recordsOf(publication) {
 	const records = { conversations: [], documents: [], tasks: [], entries: [], submissions: [] }
 	for (const change of publication.changes) {
@@ -908,38 +902,17 @@ function recordsOf(publication) {
 		else if (change.type === 'submission') records.submissions.push(change.value)
 		else if (change.type === 'entry') {
 			const { id, conversationId, byTaskId, kind, model } = /** @type {any} */ (change.value)
-			if (kind === ASSISTANT)
+			if (Object.hasOwn(KEPT_OF_MODEL, kind))
 				records.entries.push({
 					id,
 					conversationId,
 					byTaskId,
 					kind,
-					model: (model ?? []).map((said) => ({
-						role: said.role,
-						usage: said.usage,
-						provider: said.provider,
-						model: said.model,
-						runner: said.runner,
-						timestamp: said.timestamp,
-						durationMs: said.durationMs,
-						stopReason: said.stopReason,
-					})),
+					model: (model ?? []).map((item) =>
+						Object.fromEntries(KEPT_OF_MODEL[kind].map((field) => [field, item[field]])),
+					),
 				})
-			else if (kind === TOOL_RESULT)
-				records.entries.push({
-					id,
-					conversationId,
-					kind,
-					model: (model ?? []).map((result) => ({
-						role: result.role,
-						toolName: result.toolName,
-						isError: result.isError,
-						durationMs: result.durationMs,
-						timestamp: result.timestamp,
-					})),
-				})
-			else if ([MESSAGE, ROUTE, WITHDRAWAL, TRAIL].includes(kind))
-				records.entries.push(change.value)
+			else if (WHOLE_ENTRIES.includes(kind)) records.entries.push(change.value)
 		} else if (change.type === 'task') {
 			const { id, conversationId, kind, startedAt, endedAt, state } = /** @type {any} */ (
 				change.value
@@ -951,12 +924,9 @@ function recordsOf(publication) {
 					kind,
 					startedAt,
 					endedAt,
-					state:
-						state.status === 'terminal'
-							? { status: state.status, outcome: { status: state.outcome.status } }
-							: { status: state.status },
+					state: turnState(state.status, state.outcome?.status),
 				})
-			else if ([DELIVER, ADMIT, ...SCHEDULED].includes(kind)) records.tasks.push(change.value)
+			else if (WHOLE_TASKS.includes(kind)) records.tasks.push(change.value)
 		} else if (change.record.kind === AGENT) {
 			const owner = /** @type {number} */ (change.conversationId)
 			if (change.type === 'document.copy')
@@ -1028,11 +998,13 @@ function againstRebuild(ours, fresh) {
  * the two can't share a mistake. One row per difference.
  */
 const FACTS = `
-create temp table pi_thread as
-select documents.owner_id as id, revisions.content as doc
-from documents documents join document_revisions revisions on revisions.document_id = documents.id
-where documents.kind = '${THREAD}' and documents.retired_at is null
+create temp view pi_document as
+select documents.kind, documents.owner_id as owner, revisions.content
+from documents join document_revisions revisions on revisions.document_id = documents.id
+where documents.retired_at is null
 	and revisions.seq = (select max(seq) from document_revisions where document_id = documents.id);
+create temp table pi_thread as
+select owner as id, content as doc from pi_document where kind = '${THREAD}';
 create temp table pi_message as
 select id, conversation_id as thread_id, record ->> '$.data.author' as author, record ->> '$.data.createdAt' as at,
 	record ->> '$.data.body' as body, record ->> '$.byTaskId' as task, record ->> '$.data.answer' is not null as answers,
@@ -1093,7 +1065,7 @@ union all select 'asks', pi_message.id, 'not whom Pi says it asks' from pi_messa
 union all select 'trail', id, 'missing' from entries where json_extract(record, '$.kind') = '${TRAIL}' and id not in (select id from arbe_trail)
 union all select 'trail', id, 'not in Pi' from arbe_trail where id not in (select id from entries)
 union all select 'runs', arbe_runs.id, 'not a Deliver task in Pi' from arbe_runs where id not in (select id from tasks where kind = '${DELIVER}')
-union all select 'runs', tasks.id, 'missing' from tasks tasks
+union all select 'runs', tasks.id, 'missing' from tasks
 	where kind = '${DELIVER}' and id not in (select id from arbe_runs)
 		and exists (select 1 from submissions where conversation_id = tasks.record ->> '$.input.agent'
 			and request_id = tasks.record ->> '$.input.admit')
@@ -1107,7 +1079,7 @@ union all select 'runs', arbe_runs.id, 'failed without an error, or the reverse'
 	where (arbe_runs.status = 'answered' and arbe_runs.answer_id is null)
 		or (arbe_runs.status = 'failed' and arbe_runs.error is null
 			and (select record ->> '$.state.outcome.status' from tasks where id = arbe_runs.id) = 'completed')
-union all select 'runs', arbe_runs.id, 'turn is not the one that wrote its answer' from arbe_runs join submissions submissions on submissions.id = arbe_runs.submission_id
+union all select 'runs', arbe_runs.id, 'turn is not the one that wrote its answer' from arbe_runs join submissions on submissions.id = arbe_runs.submission_id
 	where arbe_runs.turn_id is not (select turn from pi_call where id = submissions.record ->> '$.answer')
 union all select 'runs', arbe_runs.id, 'input' from arbe_runs
 	where arbe_runs.submission_id is not (select id from submissions where conversation_id = arbe_runs.conversation_id
@@ -1124,19 +1096,17 @@ union all select 'spend', id, 'missing' from pi_call where id not in (select ent
 union all select 'spend', entry_id, 'not in Pi' from arbe_spend where entry_id is not null and entry_id not in (select id from pi_call)
 union all select 'spend', arbe_spend.entry_id, 'turn or cost' from arbe_spend join pi_call on pi_call.id = arbe_spend.entry_id
 	where arbe_spend.turn_id is not pi_call.turn or abs(arbe_spend.cost - coalesce(pi_call.cost, 0)) > 1e-9
-union all select 'spend', documents.owner_id, 'a module''s calls or cost' from documents documents
-	join document_revisions revisions on revisions.document_id = documents.id
-	where documents.kind = '${USAGE}' and documents.retired_at is null
-		and revisions.seq = (select max(seq) from document_revisions where document_id = documents.id)
+union all select 'spend', owner, 'a module''s calls or cost' from pi_document
+	where kind = '${USAGE}'
 		and (select json_array(coalesce(sum(calls), 0), round(coalesce(sum(cost), 0), 6)) from arbe_spend
-				where thread_id = documents.owner_id and entry_id is null)
+				where thread_id = pi_document.owner and entry_id is null)
 			is not (select json_array(coalesce(sum(value ->> '$.calls'), 0), round(coalesce(sum(value ->> '$.cost'), 0), 6))
-				from json_each(revisions.content, '$.buckets'))
+				from json_each(pi_document.content, '$.buckets'))
 union all select 'tool_calls', id, 'missing' from pi_tool where id not in (select entry_id from arbe_tool_calls)
 union all select 'tool_calls', entry_id, 'not in Pi' from arbe_tool_calls where entry_id not in (select id from pi_tool)
 union all select 'tool_calls', arbe_tool_calls.entry_id, 'tool or error' from arbe_tool_calls join pi_tool on pi_tool.id = arbe_tool_calls.entry_id
 	where arbe_tool_calls.tool is not pi_tool.tool or arbe_tool_calls.error != pi_tool.error
-union all select 'schedules', id, 'missing' from tasks where kind in (${quoted(SCHEDULED)}) and id not in (select id from arbe_schedules)
+union all select 'schedules', id, 'missing' from tasks where kind = '${SCHEDULED}' and id not in (select id from arbe_schedules)
 union all select 'schedules', id, 'not in Pi' from arbe_schedules where id not in (select id from tasks)
 union all select 'schedules', arbe_schedules.id, 'status, instructions or next run' from arbe_schedules join tasks using (id)
 	where (arbe_schedules.status in ('waiting', 'paused')) != (tasks.status != 'terminal')
@@ -1147,10 +1117,9 @@ union all select 'schedules', arbe_schedules.id, 'status, instructions or next r
 			is not (tasks.record ->> '$.state.until') / 1000)
 union all select 'bots', null, 'differs' where
 	(select coalesce(json_group_object(home_id, name), '{}') from (select * from arbe_bots order by home_id))
-	is not (select coalesce(json_group_object(key, value ->> '$.name'), '{}') from (select key, value from documents documents
-		join document_revisions revisions on revisions.document_id = documents.id, json_each(revisions.content)
-		where documents.kind = '${BOTS}' and documents.retired_at is null and value ->> '$.forgotten' is null
-			and revisions.seq = (select max(seq) from document_revisions where document_id = documents.id) order by cast(key as integer)))
+	is not (select coalesce(json_group_object(key, value ->> '$.name'), '{}') from (select key, value
+		from pi_document, json_each(pi_document.content)
+		where pi_document.kind = '${BOTS}' and value ->> '$.forgotten' is null order by cast(key as integer)))
 union all select 'messages', null, 'the search index holds another number of them'
 	where (select count(*) from arbe_messages) != (select count(*) from arbe_messages_fts_docsize)
 union all select "table", rowid, 'points at no ' || parent from pragma_foreign_key_check

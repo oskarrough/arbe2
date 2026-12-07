@@ -2087,13 +2087,16 @@ const messages = async (id, window) => newest(await conversation(id), window)
  * its place, so positions hold, but only its author and `withdrawn`
  */
 function routed(entries, routes = new Map()) {
-	for (const entry of entries)
-		if (entry.kind === ROUTE || entry.kind === WITHDRAWAL)
-			routes.set(entry.data.message, {
-				...routes.get(entry.data.message),
-				...(entry.kind === ROUTE ? entry.data : { withdrawn: true }),
-			})
+	for (const entry of entries) noteRoute(entry, routes)
 	return entries.filter((entry) => entry.kind === KIND).map((entry) => withRoute(entry, routes))
+}
+/** Keeps a pick or withdrawal in `routes`, by the message it's for; any other entry it leaves */
+const noteRoute = (entry, routes) => {
+	if (entry.kind === ROUTE || entry.kind === WITHDRAWAL)
+		routes.set(entry.data.message, {
+			...routes.get(entry.data.message),
+			...(entry.kind === ROUTE ? entry.data : { withdrawn: true }),
+		})
 }
 const withRoute = (entry, routes) => {
 	const route = routes.get(entry.id)
@@ -2146,21 +2149,8 @@ async function back(id, kind, look) {
 }
 /** Whom the thread's newest message that asked anyone asked, read back from its end until it's found */
 async function lastAsked(id) {
-	const handle = await conversation(id)
-	const routes = new Map()
-	let names = []
-	read: for (let cursor; ;) {
-		const page = await handle.entries({ order: 'descending' }, 200, cursor, context)
-		for (const entry of page.items) {
-			if (entry.kind === ROUTE || entry.kind === WITHDRAWAL) routed([entry], routes)
-			const to = entry.kind === KIND && withRoute(entry, routes).data.to
-			if (to) {
-				names = to
-				break read
-			}
-		}
-		if (!(cursor = page.next)) break
-	}
+	const [asked] = await newest(await conversation(id), { last: 1, matches: ({ data }) => data.to })
+	const names = asked?.data.to ?? []
 	const row = await thread(id)
 	return Promise.all(
 		names.map(async (name) => {
@@ -2909,9 +2899,7 @@ const persons = (names) => names.filter((name) => name === owner || name.startsW
 async function people(id) {
 	const wrote = await authors(id)
 	const { reads } = await thread(id)
-	return [...new Set([...wrote, ...Object.keys(reads)])].filter(
-		(name) => name === owner || name.startsWith('~'),
-	)
+	return [...new Set([...wrote, ...persons(Object.keys(reads))])]
 }
 /** Each thread's writers, read once from storage and kept current by `heardAuthor` above as commits land, so a
  * repeat call, like the inbox's on every change, costs no query */
@@ -3245,15 +3233,12 @@ async function threadPage(id, reader, raw, seed) {
  * `before`; every message only with `all`, which for a long thread is megabytes
  */
 async function threadView(id, reader, { after, before, last, all } = {}) {
-	const handle = await conversation(id)
 	if (after === undefined && before === undefined) last ??= 50
 	const {
 		entries: raw,
 		earlier,
 		seed,
-	} = all
-		? { entries: (await newest(handle)).filter((entry) => !entry.data.withdrawn) }
-		: await windowOf(handle, { after, before, last })
+	} = await windowOf(await conversation(id), all ? {} : { after, before, last })
 	return { ...(await threadPage(id, reader, raw, seed)), ...(earlier !== undefined && { earlier }) }
 }
 /**
@@ -3328,8 +3313,7 @@ async function newest(
 				cursor,
 				context,
 			)
-			for (const entry of page.items)
-				if (entry.kind === ROUTE || entry.kind === WITHDRAWAL) routed([entry], routes)
+			for (const entry of page.items) noteRoute(entry, routes)
 			if (!(cursor = page.next)) break
 		}
 	}
@@ -3342,8 +3326,9 @@ async function newest(
 	read: for (let cursor; found.length < last;) {
 		const page = await handle.entries(query, 200, cursor, context)
 		for (const entry of page.items) {
-			if (entry.id <= after || (entry.kind === KIND && entry.data.createdAt < since)) break read
-			if (entry.kind === ROUTE || entry.kind === WITHDRAWAL) routed([entry], routes)
+			if (entry.id <= after || (since && entry.kind === KIND && entry.data.createdAt < since))
+				break read
+			noteRoute(entry, routes)
 			const message = entry.kind === KIND && withRoute(entry, routes)
 			if (message && matches(message) && found.push(message) >= last) break read
 		}

@@ -23,6 +23,8 @@ server/
     ask, route, ROUTE, routed, fresh  whom a message asks; the director's saved pick
     TRAIL, trailed, trail, nameIn, ranAs   a thread's trail, in a conversation of its own: each step written in its commit, GET /api/threads/:id/trail, `trail/<id>`
     messages, firstWrote, authors   a thread's messages, or only the newest, the ones since one or a time, or those that match, read back from its end; when each person first wrote
+    newest, routed, noteRoute, withRoute   reading messages back from a thread's end, each as its director's pick or withdrawal leaves it
+    windowOf, threadView, threadPage, messageAt   the page of messages GET /api/threads/:id, `thread/<id>` and GET /api/messages/:id answer, shaped for the reader
     Draft, saveDraft, draftIn, NEW, spentUnder   a person's unsent draft per thread, and for a new one; `draft/<id>` feed view
     createThread, written, mayAsk     a thread and its first message in one commit; checkoutOf, its agent's own checkout
     withdraw, WITHDRAWAL              a message taken back before any agent read it
@@ -64,7 +66,7 @@ server/
     saveSettings, restartSoon, restart, connectSelf   settings, restart (POST /api/restart), the server's own machine as a runner
     backup                            POST /api/backup, `arbe backup <folder>`: VACUUM INTO in a worker, then arbe.json
   read.js                the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
-                         Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf, fill; keep, the worker
+                         Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild
                          and FACTS); createRead: told of every commit from when Pi opens, exact for the list, caughtUp for search and house (core.caughtUp), stop, serve (GET /api/read, ?check, POST {rebuild})
   feed.js                createFeed: versioned /ws views, subscriptions, row deltas, replay and eviction
