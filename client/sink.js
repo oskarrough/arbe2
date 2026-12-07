@@ -118,7 +118,7 @@ function stretches(rows, shape) {
 	return out
 }
 
-/** Every side thread in a stretch is one row where it first came up, holding its exchanges in order; turns go */
+/** Every side thread in a stretch is one row where its latest message landed, holding its exchanges in order; turns go */
 function grouped(run) {
 	const groups = new Map()
 	for (const row of run)
@@ -130,13 +130,12 @@ function grouped(run) {
 	for (const row of run) {
 		if (crossing(row)) {
 			const members = groups.get(row.otherThread)
-			if (members[0] !== row) continue
+			if (members.at(-1) !== row) continue
 			const last = members.at(-1)
 			out.push({
 				key: `side:${row.key}`,
 				group: members,
 				at: row.at,
-				first: Math.min(...members.map((one) => one.first ?? one.at)),
 				time: last.time,
 				break: row.break,
 				otherThread: row.otherThread,
@@ -152,8 +151,8 @@ function grouped(run) {
 		} else if (row.live || row.scheduled || row.noted || row.activity?.some((one) => one.changed))
 			out.push(row)
 	}
-	// Where it first came up: a send keeps its place before its answer lands
-	return out.sort((one, other) => (one.first ?? one.at) - (other.first ?? other.at))
+	// Where its latest message landed, so the newest activity is at the bottom
+	return out
 }
 
 /** The model shows the first time a thread comes up in a stretch, or when it changes */
@@ -255,7 +254,7 @@ const group = {
 	name: 'group',
 	label: 'One row per thread',
 	about:
-		'Between two of your messages, everything exchanged with one other thread becomes one row: its latest message and a count. Open it for all of it.',
+		'Between two of your messages, everything exchanged with one other thread becomes one row, where its latest message landed, with a count. Open it for all of it.',
 	on: false,
 	run: (rows) => stretches(rows, grouped),
 }
