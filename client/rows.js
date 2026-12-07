@@ -95,9 +95,9 @@ const answeredTurns = {
 /** What a turn changed beyond itself, each on its own row after it: an ask, with its answer, or a bot rewriting itself */
 const lasting = {
 	name: 'lasting',
-	label: 'Asks and changes on their own rows',
+	label: 'Briefs and edits as rows',
 	about:
-		'Each brief sent to another thread, and each schedule, canvas, notes or self edit, gets its own row under the turn that made it.',
+		'A brief sent to another thread, or a change to a schedule, the canvas, the notes or a bot’s own instructions, shows as its own row under the turn that made it.',
 	on: true,
 	run(rows, ctx) {
 		const added = ctx.turns
@@ -151,9 +151,8 @@ const lasting = {
 /** Asks to one thread that one answer settled are one row, at the first ask, holding every ask in order */
 const mergeAsks = {
 	name: 'merge',
-	label: 'Merge asks one answer settled',
-	about:
-		'Several briefs to one thread that a single report answered become one row holding them all.',
+	label: 'One row for briefs one report answered',
+	about: 'Several briefs to the same thread that a single report answered show as one row.',
 	on: true,
 	run(rows) {
 		const first = new Map()
@@ -173,9 +172,8 @@ const mergeAsks = {
 /** An answer with an exchange row does not need a separate message */
 const answerInExchange = {
 	name: 'answer',
-	label: 'Answers inside their exchange',
-	about:
-		'A report that answers a brief shows inside that brief’s row instead of as a message of its own.',
+	label: 'Reports inside their brief',
+	about: 'A report shows inside the row of the brief it answers, not as a message of its own.',
 	on: true,
 	run(rows) {
 		const answers = new Set(rows.filter((row) => row.ask && row.answer).map((row) => row.answer.id))
@@ -186,9 +184,9 @@ const answerInExchange = {
 /** A reply sent to another thread holds the question it answers, which then has no row of its own */
 const replies = {
 	name: 'replies',
-	label: 'Replies hold their question',
+	label: 'Replies inside their question',
 	about:
-		'A question that came in from another thread and the reply that went back are one row, at the reply.',
+		'A question from another thread and the reply sent back show as one row, where the reply went.',
 	on: true,
 	run(rows, ctx) {
 		// From every message loaded, so a reply on screen finds its question above the page too
@@ -228,9 +226,9 @@ const replies = {
 /** In a bot's home, a question another thread asked it and its answer, one row: where the question came in, then where the answer went out */
 const askedHere = {
 	name: 'asked',
-	label: 'Questions other threads asked',
+	label: 'Questions from other threads',
 	about:
-		'In a bot’s own thread, each thread that asked it something shows here as one row, the question with the bot’s answer.',
+		'In a bot’s home, each thread that asked the bot something shows as one row: the question and the bot’s answer.',
 	on: true,
 	run(rows, ctx) {
 		const added = ctx.askedHere
@@ -265,9 +263,9 @@ const askedHere = {
  */
 const inbox = {
 	name: 'inbox',
-	label: 'Inbox questions',
+	label: 'Inbox questions marked',
 	about:
-		'An agent’s question for you is marked open, answered or withdrawn, and your answer names the question it answers. The agent’s note withdrawing one shows on the question, not as its own message.',
+		'A question an agent left in your Inbox shows whether it’s open, answered or withdrawn, and your reply says which question it answers.',
 	on: true,
 	run(rows, ctx) {
 		rows = rows.filter((row) => row.entry?.data.withdraws === undefined)
@@ -310,9 +308,9 @@ const inbox = {
 /** One cut line, the newest compaction's; what the agent reads as lines folds into them, unless opened from it */
 const cut = {
 	name: 'cut',
-	label: 'Compaction cut',
+	label: 'Memory cut',
 	about:
-		'Where the agent’s memory was compacted, a line marks it, and what’s above folds into the memory lines it reads instead.',
+		'Where the agent’s memory was compacted, a line marks it, and everything above folds into the summary the agent reads now.',
 	on: true,
 	run(rows, ctx) {
 		const newest = ctx.cut
@@ -340,9 +338,9 @@ export function activityRow(activity) {
 /** Fold adjacent housekeeping without moving it past a message or hiding a running turn */
 const housekeeping = {
 	name: 'housekeeping',
-	label: 'Fold adjacent housekeeping',
+	label: 'Work in one line',
 	about:
-		'Finished turns, canvas edits and self edits next to each other become one line, like “3 steps, 1 canvas edit · 8s”.',
+		'Steps, thoughts, canvas edits and self edits in a row become one line, like “3 steps, 1 canvas edit · 8s”.',
 	on: true,
 	run(rows) {
 		const out = []
@@ -381,7 +379,7 @@ const names = {
 	name: 'names',
 	label: 'Name when the author changes',
 	about:
-		'A message’s author shows only where the author changes or after a day break, and moves up onto the turn line right above. With only one voice besides yours, no names at all.',
+		'A message’s author shows only when it differs from the one above, or after a day break. With only you and one other, no names at all.',
 	on: true,
 	run(rows) {
 		// With one voice besides yours, every unnamed row is theirs, so no name is needed at all

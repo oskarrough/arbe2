@@ -290,7 +290,9 @@ export function Exchange(props) {
 							<span class="count">${() => countOf(props.row)}</span>
 						<//>
 						<${Show} when=${() => props.row.arrowWho}>
-							<span class="by">${() => shortLabel(props.row.arrowWho)}</span>
+							<span class="by" style=${() => side().remote[1]}
+								>${() => shortLabel(props.row.arrowWho)}</span
+							>
 						<//>
 					</span>
 				<//>

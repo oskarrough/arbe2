@@ -257,9 +257,9 @@ function folded(run) {
 
 const quiet = {
 	name: 'quiet',
-	label: 'Quiet turns',
+	label: 'No bot name on its own steps',
 	about:
-		'In a bot’s own thread, its step and “thought” lines lose the name above them; its name shows only over what it says to you.',
+		'In a bot’s home, its step and thought lines have no name above them. Its name shows only over what it says.',
 	on: false,
 	run(rows, ctx) {
 		if (!ctx.home) return rows
@@ -277,17 +277,17 @@ const quiet = {
 }
 const group = {
 	name: 'group',
-	label: 'One row per side thread',
+	label: 'One row per thread',
 	about:
-		'Between two of your lines, everything with one other thread becomes one row: its latest message and a count; open it for the whole exchange.',
+		'Between two of your messages, everything exchanged with one other thread becomes one row: its latest message and a count. Open it for all of it.',
 	on: false,
 	run: (rows) => stretches(rows, grouped),
 }
 const arrows = {
 	name: 'arrows',
-	label: 'Arrows',
+	label: 'Arrows for briefs and reports',
 	about:
-		'Side exchanges lead with → (sent out) or ← (came back) and the thread’s title; the model shows once, small.',
+		'A brief reads “→ thread title”, a report “← thread title”, with who answered once, in their colour.',
 	on: false,
 	run: (rows) =>
 		stretches(rows, (run) =>
@@ -296,9 +296,9 @@ const arrows = {
 }
 const fold = {
 	name: 'fold',
-	label: 'Fold the gap',
+	label: 'Fold work between messages',
 	about:
-		'Everything between two of your lines folds to one line like “worked 40 min · 3 reports”. Schedule, canvas, notes and self edits stay out; it folds only if 3+ rows are left.',
+		'Everything between two of your messages folds into one line like “worked 40 min · 3 reports”, if three or more rows are left. Schedule, canvas, notes and self edits stay visible.',
 	on: false,
 	run: (rows) => stretches(rows, folded),
 }
