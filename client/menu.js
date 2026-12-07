@@ -96,9 +96,9 @@ export const withMenu = (itemsOf) => (element) => {
 	/** A press that opened the menu takes the tap that ends it, and any selection it began */
 	const opened = (target, x, y) => {
 		stop()
-		if (pressed) return
+		if (pressed) return true
 		const list = items(target)
-		if (!list || !show(list, { x, y, opener: element })) return
+		if (!list || !show(list, { x, y, opener: element })) return false
 		pressed = true
 		document.getSelection()?.removeAllRanges()
 		const swallow = (event) => {
@@ -113,6 +113,7 @@ export const withMenu = (itemsOf) => (element) => {
 		}
 		addEventListener('pointerup', done, { once: true })
 		addEventListener('pointercancel', done, { once: true })
+		return true
 	}
 	element.addEventListener('pointerdown', (event) => {
 		if (event.pointerType === 'mouse' || event.button !== 0 || !event.isPrimary) return
@@ -130,9 +131,7 @@ export const withMenu = (itemsOf) => (element) => {
 	element.addEventListener('contextmenu', (event) => {
 		// Android's own long press: the press above already opened, or opens now
 		if (/** @type {PointerEvent} */ (event).pointerType === 'touch') {
-			if (field(event.target)) return
-			event.preventDefault()
-			opened(event.target, start.x, start.y)
+			if (opened(event.target, start.x, start.y)) event.preventDefault()
 			return
 		}
 		const list = items(event.target)

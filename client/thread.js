@@ -1190,18 +1190,19 @@ function Message(props) {
 		() => entry().sentAt != null && performance.now() - entry().sentAt < 1000,
 	)
 	const data = () => entry().data
+	const href = () =>
+		entry().sending ? undefined : messageHref(props.thread, entry().id, columns())
 	const forkHere = busy(() => fork(props.thread, entry().id))
 	const withdraw = busy(() => api(`/api/threads/${props.thread}/withdraw`, { entry: entry().id }))
 	/** Its menu: the selection, else the whole message, quoted or copied, its fork, and its story */
 	const messageMenu = (element) => {
 		const text = selectedIn(element) || data().body || ''
 		const thread = props.thread
+		const link = href()
 		return [
 			text.trim() ? { label: 'Quote', run: () => appendQuote(thread, text) } : null,
 			text.trim() ? { label: 'Copy', run: () => copyText(text) } : null,
-			entry().sending
-				? null
-				: { label: 'Copy link', run: () => copyText(messageHref(props.thread, entry().id)) },
+			link ? { label: 'Copy link', run: () => copyText(link) } : null,
 			null,
 			entry().sending || row().waiting ? null : { label: 'Fork from here', run: () => forkHere() },
 			entry().sending
@@ -1312,6 +1313,8 @@ function Message(props) {
 			<//>
 			<div class="foot">
 				<${Stamp}
+					href=${href}
+					onClick=${followMessage}
 					time=${() => row().time}
 					note=${() => (row().pickedNobody ? `Director picked nobody: ${row().picked}` : undefined)}
 				/>
@@ -1434,9 +1437,12 @@ export function followMessage(event) {
 	return true
 }
 
-/** A message's link, to open it from anywhere */
-export const messageHref = (thread, message) =>
-	new URL(`${hrefOf(thread)}&message=${message}`, location.href).href
+/** A message's link, including the split when copied from a column */
+export const messageHref = (thread, message, shown = []) => {
+	const href = new URL(`${hrefOf(thread)}&message=${message}`, location.href)
+	if (shown.length > 1 && shown.includes(thread)) href.searchParams.set('columns', shown.join(','))
+	return href.href
+}
 
 // A link to a message, loaded or come back to with Back or Forward, opens there
 const linked = () => {

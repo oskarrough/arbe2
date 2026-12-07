@@ -1112,15 +1112,9 @@ button.note-toggle {
 				padding-block: var(--space-2);
 			}
 
-			/* A row's time and fork sit in the gap under it, out of the flow so showing them moves nothing: on your bubble's side, under its right edge, or under anyone else's words on the left. Only with a mouse on a big screen. */
+			/* The timestamp stays quiet on touch. With a mouse it shares the gap under the row with fork. */
 			> .foot {
-				position: absolute;
-				/* The whole strip under the row, above the next one, so the pointer can travel down to fork without losing the hover */
-				z-index: 1;
-				top: 100%;
-				inset-inline: 0;
-				min-height: var(--space-5);
-				display: none;
+				display: flex;
 				align-items: center;
 				gap: var(--space-2);
 				color: var(--mute);
@@ -1128,7 +1122,16 @@ button.note-toggle {
 				line-height: var(--text-small-line);
 				white-space: nowrap;
 
+				.stamp a {
+					display: inline-block;
+					min-width: 24px;
+					line-height: 24px;
+					text-decoration: none;
+					-webkit-touch-callout: default;
+				}
+
 				> button.fork {
+					display: none;
 					min-height: 0;
 					padding: 0;
 					line-height: inherit;
@@ -1141,15 +1144,37 @@ button.note-toggle {
 
 			&.mine > .foot {
 				flex-direction: row-reverse;
+				text-align: end;
 			}
 
 			@media (hover: hover) and (pointer: fine) and (min-width: 701px) {
+				/* The strip spans the gap so the pointer can reach it without leaving the row. */
+				> .foot {
+					position: absolute;
+					z-index: 1;
+					top: 100%;
+					inset-inline: 0;
+					min-height: var(--space-5);
+					opacity: 0;
+					pointer-events: none;
+
+					.stamp a {
+						min-width: 0;
+						line-height: inherit;
+					}
+
+					> button.fork {
+						display: block;
+					}
+				}
+
 				&:has(> .foot) + li {
 					margin-top: var(--space-5);
 				}
 
-				&:hover > .foot {
-					display: flex;
+				&:is(:hover, :has(> .foot :focus-visible)) > .foot {
+					opacity: 1;
+					pointer-events: auto;
 				}
 			}
 

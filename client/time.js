@@ -80,17 +80,23 @@ export const breakOf = (before, time) =>
 				? 'hour'
 				: undefined
 
-/** A row's time, shown under it while the pointer is on it; the full date and time on its own hover, then `note` */
-export const Stamp = (props) => html`
-	<${Show} when=${() => props.time !== undefined}>
-		<time
-			class="stamp"
-			datetime=${() => new Date(props.time).toISOString()}
-			title=${() => [new Date(props.time).toLocaleString(), props.note].filter(Boolean).join(' · ')}
-			>${() => ago(props.time, minute())}</time
-		>
-	<//>
-`
+/** A row's time, linked to the message when it has an address; the full date and time on hover, then `note` */
+export function Stamp(props) {
+	const label = () => ago(props.time, minute())
+	return html`
+		<${Show} when=${() => props.time !== undefined}>
+			<time
+				class="stamp"
+				datetime=${() => new Date(props.time).toISOString()}
+				title=${() => [new Date(props.time).toLocaleString(), props.note].filter(Boolean).join(' · ')}
+			>
+				<${Show} when=${() => props.href} fallback=${label}>
+					<a href=${() => props.href} onClick=${(event) => props.onClick(event)}>${label}</a>
+				<//>
+			</time>
+		<//>
+	`
+}
 
 /** Where a day changes, its name; where an hour passed the same day, the clock time */
 export const Break = (props) => html`
