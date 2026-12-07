@@ -127,7 +127,7 @@ modules/                 one file each, or a folder with its server.js and clien
     float.js             the note out of the column: floatNote, dockNote, pinNote, placeOf (kept whole in the window), track
                          (drag and resize); per thread in localStorage `notes-float`, the pin in `notes-pinned`
     client.js            Notes page (edit, save, replace, toggle, clear), last seen revision and change tint; Line, addNotes, NotesRow; noteToggle in both thread headers
-  inbox.js               `ask_person` and withdrawQuestion; openQuestions (from a thread's messages), unanswered (from the `arbe_` tables), questionItemsOf and listQuestions (the `inbox` feed and GET /api/inbox); serve (dismissals); posted (the trail's question-answered)
+  inbox.js               `ask_person` and withdrawQuestion; questions (a numbered question and its outcome), openQuestions (from a thread's messages), unanswered (from the `arbe_` tables), questionItemsOf and listQuestions (the `inbox` feed and GET /api/inbox); serve (dismissals); posted (the trail's question-answered)
   schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (sleepOn, sleepUntil, endOf,
                          onward, Control, Hooked, Happened, triggerOf), run, whomToAsk, scheduleOf, startOf, firstRun, signalHappened, already, runIfAlready,
                          runner, uninvited, entryStored, live (tasks by Pi status), taskList (the API's list), taskForChange, cancel, control, scriptAgentKey, tellPaused, scriptOf, stillGoing (the overlap skip), steps (end, next, onward, post), the `scripted` phase; serve

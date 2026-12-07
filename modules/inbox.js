@@ -99,22 +99,30 @@ export function server(core) {
 		if (!reason) throw new Error('withdraw says why, in a few words')
 		const { thread, key } = await core.home(api.conversationId)
 		const author = writtenTo(await core.agentOf(api.conversationId, key))
-		const row = await core.thread(thread)
-		const open = await openQuestions(thread, row)
-		let found
-		for (const entry of open)
-			if (
-				(await core.writerKey(row, entry.data)) === key &&
-				(question === undefined || entry.id === question)
-			)
-				found = entry
 		return core.once(`ask_person ${api.taskId}`, 'ask_person', async (tx) => {
-			if (!found)
+			const row = await core.threadIn(tx, thread)
+			const candidates = await questions(thread, row, question, tx)
+			let found
+			for (const candidate of candidates) {
+				if ((await core.writerKey(row, candidate.entry.data)) !== key) continue
+				if (candidate.outcome)
+					return {
+						output: [
+							{ type: 'text', text: `Question ${question} was already ${candidate.outcome}.` },
+						],
+					}
+				found = candidate.entry
+				break
+			}
+			if (!found) {
+				if (candidates.length)
+					throw new Error('Only the agent that asked a question can withdraw it')
 				throw new Error(
-					open.length
-						? 'Only the agent that asked a question can withdraw it'
-						: 'No question is open in this thread',
+					question === undefined
+						? 'No question is open in this thread'
+						: `No question ${question} in this thread`,
 				)
+			}
 			await core.send(
 				tx,
 				thread,
@@ -201,23 +209,31 @@ export function server(core) {
 		})
 	}
 
-	/** Scan newest first so we see an answer or withdrawal before its question. */
-	async function openQuestions(id, row) {
-		const answered = new Set()
-		const open = []
-		await core.latestMessage(id, (entry) => {
-			if (entry.data.withdraws !== undefined) answered.add(entry.data.withdraws)
-			else if (isReply(entry.data)) for (const asked of entry.data.re ?? []) answered.add(asked)
-			else if (
-				entry.data.waitingOnPerson === true &&
-				!answered.has(entry.id) &&
-				!row.dismissed.includes(entry.id)
-			)
-				open.push(entry)
-			return false
-		})
-		return open.reverse()
+	/** Open questions newest first, or one numbered question with its outcome in this thread. */
+	async function questions(id, row, number = undefined, tx = undefined) {
+		const closed = new Map()
+		const found = []
+		await core.latestMessage(
+			id,
+			(entry) => {
+				const { data } = entry
+				if (data.withdraws !== undefined) closed.set(data.withdraws, 'withdrawn')
+				else if (isReply(data)) for (const asked of data.re ?? []) closed.set(asked, 'answered')
+				else if (data.waitingOnPerson) {
+					const outcome = row.dismissed.includes(entry.id) ? 'dismissed' : closed.get(entry.id)
+					if (number === undefined ? !outcome : entry.id === number) found.push({ entry, outcome })
+					if (entry.id === number) return true
+				}
+				return false
+			},
+			undefined,
+			tx,
+		)
+		return found
 	}
+
+	const openQuestions = async (id, row) =>
+		(await questions(id, row)).reverse().map(({ entry }) => entry)
 	/** Each thread with a question no person answered in it and its asker didn't withdraw, from the read model's
 	 * tables; one dismissed counts, which `openQuestions` then reads */
 	const unanswered = (all) =>

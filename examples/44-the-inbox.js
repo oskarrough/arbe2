@@ -21,7 +21,8 @@ import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 await server({ MODULES: '+inbox,+bots' })
 await scriptedRunner('laptop', (request) => {
 	const last = request.messages.findLast((m) => m.role !== 'system')
-	if (last.role === 'toolResult') return say(last.isError ? text(last) : 'asked')
+	if (last.role === 'toolResult')
+		return say(last.isError || last.toolName === 'ask_person' ? text(last) : 'asked')
 	if (/fail please\s*$/.test(text(last)))
 		return fauxAssistantMessage([], { stopReason: 'error', errorMessage: 'boom' })
 	const told = text(last).match(/^tell (\d+)(?: to (\S+))?: (.*)$/m)
@@ -34,7 +35,13 @@ await scriptedRunner('laptop', (request) => {
 	const slept = text(last).match(/^sleep (\d+)\s*$/m)?.[1]
 	if (slept) return call('bash', { command: `sleep ${slept}` })
 	const why = [...text(last).matchAll(/withdraw: ([^\n<]*)/g)].at(-1)?.[1]
-	if (why) return call('ask_person', { withdraw: why.trim() })
+	if (why)
+		return call(
+			'ask_person',
+			/^\d+$/.test(why.trim())
+				? { withdraw: 'answered elsewhere', question: Number(why) }
+				: { withdraw: why.trim() },
+		)
 	const asked = text(last).match(/ask: ([^\n]*)\s*$/)?.[1]
 	return asked ? call('ask_person', { body: asked }) : say(`got: ${text(last)}`)
 })
@@ -286,8 +293,22 @@ check(
 	JSON.stringify([once.json, again.json, await inbox()]),
 )
 const second = (await inbox()).find((item) => item.thread === late)
-await answer(late, second, 'fine')
-await answered(late, 3)
+async function closedQuestion(item, outcome, agent = 'echo/echo@laptop') {
+	const id = item.question.id
+	const after = await settled(item.thread, await sendEntry(item.thread, `withdraw: ${id}`, agent))
+	check(
+		after.entries.at(-1).data.body.includes(`already ${outcome}`) &&
+			after.entries.filter((entry) => entry.data.withdraws === id).length ===
+				(outcome === 'withdrawn' ? 1 : 0),
+		`taking back a question already ${outcome} reports that outcome without withdrawing it`,
+		after.entries.at(-1).data.body,
+	)
+}
+
+await closedQuestion(first, 'dismissed')
+await settled(late, await answer(late, second, 'fine'))
+await closedQuestion(second, 'answered')
+await closedQuestion(wicks, 'withdrawn', 'wick')
 
 // A fork that inherits a question is in the inbox, and answering it there removes it on the inbox feed
 const heard = []
