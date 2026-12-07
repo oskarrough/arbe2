@@ -92,7 +92,7 @@ GET    /api/server                     modules, settings, `me`, who the server t
                                        `install`, a global install's {by, from, tag, newest, checked}: its package manager,
                                        the line it was installed from, the release tag of its commit if it's one, the newer
                                        commit that line has now, if any, and {at, error}, when it last looked and why that
-                                       failed; `checkout` is true if the house runs from a checkout
+                                       failed; `checkout` is `git` or `jj` if the house runs from a checkout, otherwise null
 GET    /api/changes?since=<commit>     {commits: [{subject, at}]}: the commits since that one, newest first; without
                                        `since`, the newest 20; an installed release gives its release notes instead
 POST   /api/me                         with the owner key or an invite's as a bearer: answers {me} and keeps it as this browser's cookie

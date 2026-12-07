@@ -5090,6 +5090,10 @@ if (install) {
 }
 const checkout =
 	!install && !release && (await git('rev-parse', '--show-toplevel')) === realpathSync(root)
+		? existsSync(path.join(root, '.jj', 'repo'))
+			? 'jj'
+			: 'git'
+		: null
 /** Pages hear when the checkout's HEAD moves, even if its code didn't change. */
 if (checkout) {
 	const logs = path.resolve(root, await git('rev-parse', '--git-dir'), 'logs')

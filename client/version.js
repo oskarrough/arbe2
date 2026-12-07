@@ -318,7 +318,9 @@ export function HouseVersion(props) {
 						<${Busy} state=${updateCheckout.state}>Update<//>
 					</button>
 				<//>
-				<${Show} when=${() => props.owner && props.checkout?.behind > 0 && !canUpdateCheckout()}>
+				<${Show}
+					when=${() => server().checkout === 'git' && props.owner && props.checkout?.behind > 0 && !canUpdateCheckout()}
+				>
 					<small class="mute selectable"
 						>On main, run <code>git pull --ff-only origin main</code>, then restart.</small
 					>
