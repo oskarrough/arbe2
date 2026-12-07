@@ -196,10 +196,16 @@ export function Settings() {
 	/** How a room mentions the bot: its address up to the server, as typed or as signed in */
 	const handle = () =>
 		(matrix()?.me || setting('matrix', 'user') || '@arbe:matrix.org').split(':')[0]
-	const copyHandle = busy(() => copyText(matrix().me))
 	/** The bot a plain mention asks, and another to show naming one */
 	const defaultBot = () => setting('matrix', 'bot')
-	const otherBot = () => bots.find((bot) => bot.name !== defaultBot())?.name
+	/** Another bot to show naming one, never the product's own name, which reads like the house */
+	const otherBot = () =>
+		(
+			bots.find((bot) => bot.name !== defaultBot() && bot.name !== 'Arbe') ??
+			bots.find((bot) => bot.name !== defaultBot())
+		)?.name
+	/** The threads mentions started that are still open */
+	const startedThreads = () => (matrix()?.threads ?? []).filter((id) => threadOf(id))
 	const directorRow = (field, label, about, unit, least) =>
 		numberRow({
 			find: `director-${field}`,
@@ -550,117 +556,107 @@ export function Settings() {
 			],
 			page: () =>
 				html`<ul class="rows matrix">
-					${moduleRow('matrix', 'Matrix', ABOUT.matrix)}
-					<${Show} when=${() => moduleOn('matrix')}>
-						<li class="side">
-							<span>Matrix</span>
-							<${Dot} state=${() => (matrix()?.error ? 'error' : matrix()?.me ? 'on' : '')} />
-						</li>
-						<${Show} when=${matrixStanding}>
-							<li data-find="matrix-standing">
-								<small>${matrixStanding}</small>
-							</li>
-						<//>
-						<li data-find="matrix-user">
-							<div><span>Bot account</span></div>
-							<input
-								class="small"
-								aria-label="Bot account"
-								autocomplete="off"
-								placeholder="@arbe:matrix.org"
-								disabled=${() => !editable()}
-								value=${() => setting('matrix', 'user')}
-								onChange=${(event) =>
-									setDraft((store) => void (store.matrix.user = event.currentTarget.value))}
-							/>
-							<${Show} when=${() => matrix()?.me}>
-								<button
-									type="button"
-									class="ghost small"
-									aria-label="Copy the bot's address"
-									onClick=${(_e) => copyHandle()}
-								>
-									<${Busy} state=${copyHandle.state}>Copy<//>
-								</button>
+						${moduleRow('matrix', 'Matrix', ABOUT.matrix)}
+						<${Show} when=${() => moduleOn('matrix')}>
+							<${Show} when=${matrixStanding}>
+								<li data-find="matrix-standing">
+									<small>${matrixStanding}</small>
+								</li>
 							<//>
-						</li>
-						<${Show} when=${() => !matrix()?.signedIn || draft.matrix.user !== undefined}>
+							<li data-find="matrix-user">
+								<div>
+									<span>Bot account</span>
+									<${Dot} state=${() => (matrix()?.error ? 'error' : matrix()?.me ? 'on' : '')} />
+								</div>
+								<input
+									class="small"
+									aria-label="Bot account"
+									autocomplete="off"
+									placeholder="@arbe:matrix.org"
+									disabled=${() => !editable()}
+									value=${() => setting('matrix', 'user')}
+									onChange=${(event) =>
+										setDraft((store) => void (store.matrix.user = event.currentTarget.value))}
+								/>
+							</li>
+							<${Show} when=${() => !matrix()?.signedIn || draft.matrix.user !== undefined}>
+								${textRow({
+									section: 'matrix',
+									field: 'password',
+									label: 'Password',
+									about: 'Or an access token.',
+									type: 'password',
+								})}
+							<//>
+							<${Show} when=${() => lookupFailed() || draft.matrix.homeserver !== undefined}>
+								${textRow({
+									section: 'matrix',
+									field: 'homeserver',
+									label: 'Homeserver',
+									about: '',
+									placeholder: 'https://matrix.org',
+								})}
+							<//>
 							${textRow({
 								section: 'matrix',
-								field: 'password',
-								label: 'Password',
-								about: 'Or an access token.',
-								type: 'password',
-							})}
-						<//>
-						<${Show} when=${() => lookupFailed() || draft.matrix.homeserver !== undefined}>
-							${textRow({
-								section: 'matrix',
-								field: 'homeserver',
-								label: 'Homeserver',
+								field: 'users',
+								label: 'Who may ask',
 								about: '',
-								placeholder: 'https://matrix.org',
+								placeholder: '@you:matrix.org',
 							})}
+							<li data-find="matrix-rooms">
+								<div><span>Rooms</span></div>
+								<small>${() => matrix()?.rooms?.join(', ') || '—'}</small>
+							</li>
 						<//>
-						${textRow({
-							section: 'matrix',
-							field: 'users',
-							label: 'Who may ask',
-							about: '',
-							placeholder: '@you:matrix.org',
-						})}
-						<li data-find="matrix-rooms">
-							<div><span>Rooms</span></div>
-							<small>${() => matrix()?.rooms?.join(', ') || '—'}</small>
-						</li>
-						<li class="side">
-							<span>Arbe</span>
-						</li>
-						<li data-find="matrix-bot">
-							<div><code>${handle} hello</code></div>
-							<span aria-hidden="true">→</span>
-							<select
-								class="small"
-								aria-label=${() => `${handle()} hello asks`}
-								disabled=${() => !editable()}
-								onChange=${(event) =>
-									setDraft((store) => void (store.matrix.bot = event.currentTarget.value))}
-							>
-								<${For} each=${() => [...new Set([defaultBot(), ...bots.map((bot) => bot.name)])]}
-									>${(name) =>
-										html`<option value=${name} selected=${() => name === defaultBot()}>
-											${name}
-										</option>`}<//
-								>
-							</select>
-						</li>
-						<${Show} when=${otherBot}>
-							<li>
-								<div><code>${() => `${handle()} ${otherBot()} …`}</code></div>
+					</ul>
+					<${Show} when=${() => moduleOn('matrix')}>
+						<ul class="rows matrix">
+							<li data-find="matrix-bot">
+								<div><code>${handle} hello</code></div>
 								<span aria-hidden="true">→</span>
-								<span>${otherBot}</span>
-							</li>
-						<//>
-						<${Show} when=${() => matrix()?.threads?.length}>
-							<li data-find="matrix-threads">
-								<div><span>Threads it started</span></div>
-							</li>
-						<//>
-						<${For} each=${() => matrix()?.threads ?? []}>
-							${(id) =>
-								html`<li>
-									<a
-										class="row"
-										href=${() => hrefOf(id)}
-										onClick=${(event) => followThread(event, id)}
+								<select
+									class="small"
+									aria-label=${() => `${handle()} hello asks`}
+									disabled=${() => !editable()}
+									onChange=${(event) =>
+										setDraft((store) => void (store.matrix.bot = event.currentTarget.value))}
+								>
+									<${For} each=${() => [...new Set([defaultBot(), ...bots.map((bot) => bot.name)])]}
+										>${(name) =>
+											html`<option value=${name} selected=${() => name === defaultBot()}>
+												${name}
+											</option>`}<//
 									>
-										<${Dot} state=${() => threadOf(id)?.status} />
-										<span>${() => threadOf(id)?.title ?? `Thread ${id}`}</span>
-									</a>
-								</li>`}
+								</select>
+							</li>
+							<${Show} when=${otherBot}>
+								<li>
+									<div><code>${() => `${handle()} ${otherBot()} …`}</code></div>
+									<span aria-hidden="true">→</span>
+									<span class="asks">${otherBot}</span>
+								</li>
+							<//>
+						</ul>
+						<${Show} when=${() => startedThreads().length}>
+							<ul class="rows matrix">
+								<li><small>Threads it started</small></li>
+								<${For} each=${startedThreads}>
+									${(id) =>
+										html`<li>
+											<a
+												class="row"
+												href=${() => hrefOf(id)}
+												onClick=${(event) => followThread(event, id)}
+											>
+												<${Dot} state=${() => threadOf(id)?.status} />
+												<span>${() => threadOf(id)?.title}</span>
+											</a>
+										</li>`}
+								<//>
+							</ul>
 						<//>
-					<//>
-				</ul>`,
+					<//>`,
 		},
 		{
 			id: 'modules',
