@@ -160,7 +160,6 @@ const roots = [
 ]
 const dir = roots[0]
 const server = new URL(serverFor(args.server, remembered?.server, 'localhost')).origin
-/** The house is on this machine, dialled by its localhost name */
 const local = localServer(server)
 // What agents run carries the server they work for, so it can tell their requests from the owner's on the same machine,
 // and so their `arbe` talks to the house they work in, not whichever one this machine starts first
@@ -249,21 +248,19 @@ async function mint() {
 			`${name} needs a key. Add it under Runners on the house's page, or on the server's machine run\n  arbe key ${name}\nthen run the line it prints here.`,
 		)
 	args.key = (await res.json()).key
-	save()
+	saveKey()
 }
-/** The key that got in, kept with how it started, so next time `arbe runner` alone, or with its name, does the same */
-const kept = () =>
-	JSON.stringify({ key: args.key, server, dir, dirs: roots, docker: args.docker, name })
-const save = () => {
+/** A key that got in remembers how the runner started. Only the owner reads it; a reader never sees half. */
+function writeKey(file) {
+	const next = `${file}.${process.pid}`
+	const saved = { key: args.key, server, dir, dirs: roots, docker: args.docker, name }
+	writeFileSync(next, JSON.stringify(saved), { mode: 0o600 })
+	renameSync(next, file)
+}
+function saveKey() {
 	if (lent || args['key-file']) return
 	mkdirSync(config, { recursive: true })
-	keep(keyFile)
-}
-/** Owner-only, through a new file renamed over it, so an older looser one is replaced and a reader never sees half */
-function keep(file) {
-	const next = `${file}.${process.pid}`
-	writeFileSync(next, kept(), { mode: 0o600 })
-	renameSync(next, file)
+	writeKey(keyFile)
 }
 // In a box, the runner inside dials the house itself; this one only builds and starts it
 if (args.login && !args.docker)
@@ -298,7 +295,7 @@ if (args.docker) {
 			`A box reaches the house over the network, never this machine's localhost, where it would count as the owner. Name the house's tailnet address, as Runners shows it:\n  ${again('--server', 'https://<machine>.ts.net')}`,
 		)
 	await ready()
-	save()
+	saveKey()
 	process.exit(
 		await box({
 			server: bridge ? `http://${bridge}:${where.servePort}` : server,
@@ -318,8 +315,8 @@ function renamed(to) {
 	name = to
 	console.log(`${name} is this runner's name now`)
 	if (lent) return
-	keep(keyFile)
-	if (!args['key-file']) keep(path.join(config, `key.${name}`))
+	writeKey(keyFile)
+	if (!args['key-file']) writeKey(path.join(config, `key.${name}`))
 }
 
 /** pi's own models and logins, as pi reads them, with the providers its extensions add, such as claude-code */
@@ -426,11 +423,12 @@ function sharedBy(id) {
 	const usable = all.filter((provider) => models.hasConfiguredAuth(provider))
 	return (usable.length ? usable : all).sort()
 }
+const modelRef = ({ provider, id }) => `${provider}/${id}`
 const defaultModel = () => {
 	try {
 		const { model, thinkingLevel, defaultThinkingLevel } = resolve('')
 		return {
-			model: `${model.provider}/${model.id}`,
+			model: modelRef(model),
 			thinkingLevel: thinkingLevel ?? defaultThinkingLevel,
 		}
 	} catch (error) {
@@ -497,7 +495,7 @@ async function billing() {
 	const paid = (model) => Object.values(model.cost ?? {}).some((cost) => cost > 0)
 	return {
 		metered: [...new Set(keyed.filter(paid).map(({ provider }) => provider))],
-		free: keyed.filter((model) => !paid(model)).map((model) => `${model.provider}/${model.id}`),
+		free: keyed.filter((model) => !paid(model)).map(modelRef),
 	}
 }
 
@@ -520,7 +518,6 @@ const offers = async () => {
 		if (!warnedOffers) console.error(`${name}: couldn't list models: ${error.message}`)
 		warnedOffers = true
 	}
-	const refOf = (model) => `${model.provider}/${model.id}`
 	const leveled = [
 		...(defaultModel().model ? [resolve('').model] : []),
 		...scoped.map(({ model }) => model),
@@ -528,9 +525,9 @@ const offers = async () => {
 	return {
 		...(await billing()),
 		shared: await shared(),
-		offers: [...new Set(scoped.map(({ model }) => refOf(model)))],
+		offers: [...new Set(scoped.map(({ model }) => modelRef(model)))],
 		thinkingLevels: Object.fromEntries(
-			leveled.map((model) => [refOf(model), getSupportedThinkingLevels(model)]),
+			leveled.map((model) => [modelRef(model), getSupportedThinkingLevels(model)]),
 		),
 	}
 }
@@ -610,26 +607,22 @@ async function connect() {
 				const changed = await refreshModels()
 				return {
 					offered: changed ? await offers() : undefined,
-					available: [
-						...new Set(
-							(await models.getAvailable()).map((model) => `${model.provider}/${model.id}`),
-						),
-					],
+					available: [...new Set((await models.getAvailable()).map(modelRef))],
 				}
 			},
 		},
 		readOnly: args['read-only'],
 		send: (text) => socket.readyState === WebSocket.OPEN && socket.send(text),
-		onTell: (message) =>
-			message.op === 'update'
-				? update()
-				: message.op === 'renamed'
-					? renamed(message.name)
-					: modules.find((module) => module.name === message.op)?.told?.(message),
+		onTell: (message) => {
+			if (message.op === 'ready') return online()
+			if (message.op === 'update') return update()
+			if (message.op === 'renamed') return renamed(message.name)
+			return modules.find((module) => module.name === message.op)?.told?.(message)
+		},
 	})
 	let shown = false
 	const online = () => {
-		save()
+		saveKey()
 		// The server's own runner: the server already printed its row
 		if (lent) return
 		if (shown) return console.log(`${name} back online`)
@@ -654,8 +647,7 @@ async function connect() {
 	}
 	socket.on('open', heard)
 	socket.on('ping', heard)
-	socket.onmessage = ({ data }) =>
-		JSON.parse(String(data)).op === 'ready' ? online() : runner.receive(data)
+	socket.onmessage = ({ data }) => runner.receive(data)
 	socket.onclose = ({ code, reason }) => {
 		clearTimeout(silence)
 		runner.stopAll()

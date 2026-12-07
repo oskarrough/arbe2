@@ -93,42 +93,34 @@ function decode(text) {
 	})
 }
 
-const READERS = {
+/** Pi's file methods sent over the wire. A reader returns a handle; `write` is refused on a read-only runner.
+ * @typedef {Omit<import('@earendil-works/pi-durable/env').FileSystem, 'id' | 'cwd' | 'watch' | 'cleanup'>} RemoteFiles
+ * @satisfies {{ [Method in keyof RemoteFiles]: 'call' | 'write' | string[] }}
+ */
+const FILE_METHODS = {
+	absolutePath: 'call',
+	joinPath: 'call',
+	readTextFile: 'call',
+	readTextLines: 'call',
+	readBinaryFile: 'call',
+	writeFile: 'write',
+	appendFile: 'write',
+	truncateFile: 'write',
+	flushFile: 'call',
+	flushDir: 'call',
+	renameFile: 'write',
+	fileInfo: 'call',
+	listDir: 'call',
+	canonicalPath: 'call',
+	exists: 'call',
+	createDir: 'write',
+	remove: 'write',
+	createTempDir: 'call',
+	createTempFile: 'call',
 	openTextLineReader: ['readLine', 'close'],
 	openBinaryReader: ['info', 'read', 'scanLines', 'close'],
 	openDirReader: ['next', 'close'],
 }
-const CHANGES = [
-	'writeFile',
-	'appendFile',
-	'truncateFile',
-	'renameFile',
-	'createDir',
-	'remove',
-	'exec',
-]
-const FS = [
-	'absolutePath',
-	'joinPath',
-	'readTextFile',
-	'readTextLines',
-	'readBinaryFile',
-	'writeFile',
-	'appendFile',
-	'truncateFile',
-	'flushFile',
-	'flushDir',
-	'renameFile',
-	'fileInfo',
-	'listDir',
-	'canonicalPath',
-	'exists',
-	'createDir',
-	'remove',
-	'createTempDir',
-	'createTempFile',
-	...Object.keys(READERS),
-]
 
 /**
  * A runner's connection goes `authenticating` → `registering` → `online` → `closed`, and only an online one takes
@@ -147,16 +139,16 @@ export function createRunners() {
 	let next = 0
 	/** A runner's old names, to the name it has now, so work begun under one still reaches it; a runner that takes the old name back ends it */
 	const renamed = new Map()
-	const now = (name) => (connections.has(name) ? name : (renamed.get(name) ?? name))
+	const currentName = (name) => (connections.has(name) ? name : (renamed.get(name) ?? name))
 	const current = (name) => {
-		const connection = connections.get(now(name))
+		const connection = connections.get(currentName(name))
 		return connection?.phase === 'online' ? connection : undefined
 	}
 
 	function online(name, signal) {
 		signal?.throwIfAborted()
 		if (current(name)) return Promise.resolve()
-		name = now(name)
+		name = currentName(name)
 		return new Promise((resolve, reject) => {
 			const done = (fn) => () => {
 				const pending = waiting.get(name)
@@ -170,6 +162,11 @@ export function createRunners() {
 			waiting.set(name, (waiting.get(name) ?? new Set()).add(ready))
 			signal?.addEventListener('abort', cancel, { once: true })
 		})
+	}
+
+	function wakeWaiters(name) {
+		for (const resolve of waiting.get(name) ?? []) resolve()
+		waiting.delete(name)
 	}
 
 	/** An outdated connection with nothing open is told to update; one that updates itself takes no more calls first */
@@ -287,8 +284,7 @@ export function createRunners() {
 			connection.send = (value) => send(encode(value))
 			connection.held = new Map()
 			connection.phase = 'online'
-			for (const resolve of waiting.get(connection.name) ?? []) resolve()
-			waiting.delete(connection.name)
+			wakeWaiters(connection.name)
 			return true
 		},
 		/** It runs another version than the server's: it's told to update once nothing it's doing would be cut off */
@@ -314,10 +310,7 @@ export function createRunners() {
 				waiting.delete(from)
 				waiting.set(to, new Set([...(waiting.get(to) ?? []), ...waiters]))
 			}
-			if (current(to)) {
-				for (const resolve of waiting.get(to) ?? []) resolve()
-				waiting.delete(to)
-			}
+			if (current(to)) wakeWaiters(to)
 		},
 		/** Cuts off the name's connection at once, whatever its phase, so it never comes online */
 		kick(name, code, reason) {
@@ -338,7 +331,7 @@ export function createRunners() {
 }
 
 /** Both ends of a connection keep the conversations of its last few sessions, by the same rule in the same order, so they always agree on what the runner holds */
-function keep(kept, key, messages) {
+function keepSession(kept, key, messages) {
 	kept.delete(key)
 	kept.set(key, messages)
 	if (kept.size > 16) kept.delete(kept.keys().next().value)
@@ -381,7 +374,7 @@ export function runnerProvider(runners, name, resolved = {}) {
 				last?.length <= sent.length && last.every((message, index) => message === sent[index])
 					? last.length
 					: 0
-			if (key) keep(held, key, sent)
+			if (key) keepSession(held, key, sent)
 			const messages = context.messages.slice(since)
 			return { op: 'stream', model: model.id, context: { messages, since }, options: rest }
 		}
@@ -451,12 +444,12 @@ export function remoteEnv(runners, name, cwd) {
 				},
 			]),
 		)
-	for (const method of FS) {
+	for (const [method, access] of Object.entries(FILE_METHODS)) {
 		env[method] = async (...args) => {
 			const context = args.pop()
 			const result = await request({ op: 'env', cwd, method, args }, context)
-			return result.ok && READERS[method]
-				? { ok: true, value: reader(result.value.handle, READERS[method]) }
+			return result.ok && Array.isArray(access)
+				? { ok: true, value: reader(result.value.handle, access) }
 				: result
 		}
 	}
@@ -487,9 +480,9 @@ export function remoteEnv(runners, name, cwd) {
 	return env
 }
 
-/** `resolve(pattern, prefer)` is pi's `--model pattern`, a model id several providers offer taken from `prefer`: { model, thinkingLevel? */
+/** `resolve(pattern, prefer)` uses pi's `--model pattern`, preferring the provider already in use for a shared id. */
 export function serveRunner(config) {
-	const { dir, resolve, echo, ops: more = {}, readOnly = false, send, onTell } = config
+	const { dir, resolve, echo, readOnly = false, send, onTell } = config
 	const running = new Map()
 	const handles = new Map()
 	const kept = new Map()
@@ -500,7 +493,7 @@ export function serveRunner(config) {
 	/** Where a script's saved images and other temp files go: the runner's own corner of the temp folder */
 	const temps = path.join(os.tmpdir(), `arbe-${config.name}`)
 	const ops = {
-		...more,
+		...config.ops,
 		resolve: ({ model, prefer }) => resolved(model, prefer),
 		/** The pi session files of a folder, one of them read, and a conversation's new entries appended to its own */
 		'pi-session-list': async ({ cwd }) => listPiSessions({ cwd: at(cwd) }),
@@ -533,7 +526,7 @@ export function serveRunner(config) {
 
 	async function stream({ id, model: ref, context, options }, signal) {
 		const messages = [...(context.since ? kept.get(options.sessionId) : []), ...context.messages]
-		if (options.sessionId) keep(kept, options.sessionId, messages)
+		if (options.sessionId) keepSession(kept, options.sessionId, messages)
 		context = {
 			messages: messages.filter((message) => !saidNothing(message)).map(withoutEmptyText),
 		}
@@ -584,7 +577,7 @@ export function serveRunner(config) {
 
 	async function env({ id, cwd, method, args }, context) {
 		const root = at(cwd)
-		if (readOnly && CHANGES.includes(method)) {
+		if (readOnly && (method === 'exec' || FILE_METHODS[method] === 'write')) {
 			const message = `${config.name} is read-only: it reads its folder but changes nothing and runs no commands`
 			return {
 				ok: false,
@@ -611,7 +604,7 @@ export function serveRunner(config) {
 		if (method !== 'joinPath') args[0] = at(args[0], root)
 		if (method === 'renameFile') args[1] = at(args[1], root)
 		const result = await local[method](...args, context)
-		if (result.ok && READERS[method]) {
+		if (result.ok && Array.isArray(FILE_METHODS[method])) {
 			if (stopped) {
 				await result.value.close(BACKGROUND_CONTEXT)
 				throw new FileError('invalid', 'That runner connection is closed')
@@ -651,9 +644,9 @@ export function serveRunner(config) {
 			const message = decode(text)
 			if (message.id === undefined) return onTell?.(message)
 			if (message.op === 'cancel')
-				return running.get(message.id)?.cancel(new Error('cancelled by the server'))
+				return running.get(message.id)?.(new Error('cancelled by the server'))
 			const { context, cancel } = withCancel(BACKGROUND_CONTEXT)
-			running.set(message.id, { cancel })
+			running.set(message.id, cancel)
 			;(ops[message.op] ?? (async () => null))(message, context)
 				.then(
 					(result) => reply({ id: message.id, result: result ?? null }),
@@ -666,7 +659,7 @@ export function serveRunner(config) {
 		},
 		async stopAll() {
 			stopped = true
-			for (const { cancel } of running.values()) cancel(new Error('server disconnected'))
+			for (const cancel of running.values()) cancel(new Error('server disconnected'))
 			running.clear()
 			const readers = [...handles.values()]
 			handles.clear()

@@ -5811,14 +5811,17 @@ const ownerLink = async (here) => {
 		? { link: `${address}/#key=${ownerKey}`, fix: null }
 		: { link: null, fix: await serveFix() }
 }
+function checkRunnerName(name) {
+	if (!/^[\w.-]+$/.test(name))
+		throw new Error('name the runner: letters, digits, dot, dash or underscore')
+}
 /**
  * A new key for a runner, replacing its old one, whose runner is cut off, and the commands that connect it to `server`.
  * A name is its maker's for good, revoked or not: only they get it a key. A name the owner's runners had before makers were kept, the server's own among them, is
  * the owner's.
  */
 async function mintKey(name, server, requestKey, by = owner) {
-	if (!/^[\w.-]+$/.test(name))
-		throw new Error('name the runner: letters, digits, dot, dash or underscore')
+	checkRunnerName(name)
 	const key = newKey('air_', requestKey, name, by)
 	const replaced = await commit(async (tx) => {
 		const [all, makers, seen, own] = [
@@ -5880,8 +5883,7 @@ async function revoke(name, requestKey, by = owner) {
  */
 async function renameRunner(from, to) {
 	to = String(to ?? '').trim()
-	if (!/^[\w.-]+$/.test(to))
-		throw new Error('name the runner: letters, digits, dot, dash or underscore')
+	checkRunnerName(to)
 	if (to === from) return { name: to }
 	if (await botAgent?.(to)) throw new Error(`${to} is a bot; pick another name`)
 	/** Pi's agents that run there, from the read model's tables, else from every thread */
@@ -6169,13 +6171,13 @@ async function upgrade(req, raw, head, serve = false) {
 	const query = (param) => url.searchParams.get(param) || ''
 	const resolved = (await known())[name]?.models ?? {}
 	if (connection.phase === 'closed') return
+	const dir = query('dir') || '/'
+	const folders = url.searchParams.getAll('folder')
 	const runner = {
 		host: query('host'),
 		home: query('home'),
-		dir: query('dir') || '/',
-		folders: url.searchParams.getAll('folder').length
-			? url.searchParams.getAll('folder')
-			: [query('dir') || '/'],
+		dir,
+		folders: folders.length ? folders : [dir],
 		readOnly: query('readOnly') === '1',
 		box: query('box') === '1',
 		version: query('version'),
