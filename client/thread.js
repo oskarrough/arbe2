@@ -346,6 +346,19 @@ export function Thread(props) {
 	const asking = createMemo(() => inboxQuestions.filter((item) => item.thread === props.id), {
 		equals: sameItems,
 	})
+	/** The Matrix rooms this thread's answers go to, with the matrix module on */
+	const [matrixRooms, setMatrixRooms] = createSignal(/** @type {string[]} */ ([]))
+	createEffect(
+		() => (server().modules.includes('matrix') ? props.id : undefined),
+		(id) => {
+			setMatrixRooms([])
+			if (id)
+				api(`/api/threads/${id}/matrix`).then(
+					({ rooms }) => setMatrixRooms(rooms),
+					() => {},
+				)
+		},
+	)
 	/** The question the composer answers, while it's still open */
 	const [answering, setAnswering] = createSignal(null)
 	const answer = () => asking().find((item) => item.question.id === answering())
@@ -874,6 +887,9 @@ export function Thread(props) {
 								`${homeBot(props.id).name} has no instructions yet. ` +
 								`Talk to ${homeBot(props.id).name} and find out who it is.`}
 						</li>
+					<//>
+					<${Show} when=${() => ready() && !earlier[props.id] && matrixRooms().length}>
+						<li class="mute">in Matrix: ${() => matrixRooms().join(', ')}</li>
 					<//>
 					<${Show} when=${() => ready() && !earlier[props.id] && forkedFrom(thread())}>
 						<li class="mute">

@@ -476,14 +476,11 @@ export function server(core) {
 			let thread = key && bridge.threads[key].thread
 			if (fresh) {
 				thread = await core.startThread(tx, defaultTitle(first ? first.body : body), null)
-				await core.send(tx, thread, {
-					author: 'matrix',
-					body: `This thread is a Matrix thread in ${fresh.name}: what it answers goes back there, as plain text.`,
-				})
 				if (first) await core.send(tx, thread, { author: first.author, body: first.body })
 				bridge.threads[at(room, start)] = {
 					thread,
 					room,
+					name: fresh.name,
 					root: start,
 					...(start === id && root !== id ? { reply: true } : {}),
 					...(house ? { link: `${house}/?thread=${thread}` } : {}),
@@ -582,9 +579,35 @@ export function server(core) {
 	}
 	if (token && home) sync().catch(() => {})
 
+	/** The Matrix rooms a thread talks to, by name */
+	const roomsOf = async (thread) => [
+		...new Set(
+			Object.values((await core.snapshot(MatrixBridge))?.threads ?? {})
+				.filter((bridged) => bridged.thread === thread)
+				.map((bridged) => bridged.name ?? bridged.room),
+		),
+	]
+
+	/** An agent in a thread a Matrix thread talks to knows it, and that the Matrix IDs writing are people in that room */
+	const section = {
+		key: 'matrix',
+		render: async (input) => {
+			const home = await core.home(input.conversationId)
+			if (!home) return undefined
+			const rooms = await roomsOf(home.thread)
+			if (!rooms.length) return undefined
+			return `This thread is a conversation in the Matrix room ${rooms.map((name) => `"${name}"`).join(' and ')}: messages from a Matrix ID, like ${[...users][0] ?? '@name:server'}, are that person writing there, and your answers to them are posted back to the room as plain text.`
+		},
+	}
+
 	return {
-		extension: defineExtension({ name: 'arbe.matrix', tasks: [MatrixSend] }),
+		extension: defineExtension({ name: 'arbe.matrix', tasks: [MatrixSend], sections: [section] }),
 		posted,
 		settings,
+		/** GET /api/threads/:id/matrix: the rooms its answers go to, so the thread can say so */
+		serve: async (thread) => {
+			if (thread === undefined) throw Object.assign(new Error('Ask for a thread'), { status: 404 })
+			return { rooms: await roomsOf(Number(thread)) }
+		},
 	}
 }
