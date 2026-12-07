@@ -73,16 +73,12 @@ export function storedRows(ctx) {
 	return [...said.filter(ctx.inPage), ...ctx.turns.filter(ctx.inPage)].sort(byAt)
 }
 
-/** A message taken back, and the note that took it back, leave no row */
-const withdrawn = {
-	name: 'withdrawn',
-	label: 'Hide taken-back messages',
-	about: 'A message its author took back disappears, and so does the note that took it back.',
-	on: true,
-	run: (rows) =>
-		rows.filter(
-			(row) => !row.entry || (!row.entry.data.withdrawn && row.entry.data.withdraws === undefined),
-		),
+/** A message its author took back before an agent picked it up keeps only an empty shell in the log; it leaves no row */
+const takenBack = {
+	name: 'takenBack',
+	label: 'Taken-back message hidden',
+	always: true,
+	run: (rows) => rows.filter((row) => !row.entry?.data.withdrawn),
 }
 
 /** A turn that only answered is its answer */
@@ -273,9 +269,10 @@ const inbox = {
 	name: 'inbox',
 	label: 'Inbox questions',
 	about:
-		'An agent’s question for you is marked open, answered or withdrawn, and your answer names the question it answers.',
+		'An agent’s question for you is marked open, answered or withdrawn, and your answer names the question it answers. The agent’s note withdrawing one shows on the question, not as its own message.',
 	on: true,
 	run(rows, ctx) {
+		rows = rows.filter((row) => row.entry?.data.withdraws === undefined)
 		const answeredBy = new Map()
 		const withdrawnFor = new Map()
 		for (const entry of ctx.messages)
@@ -368,9 +365,8 @@ const housekeeping = {
 /** Local day and hour breaks between messages */
 const breaks = {
 	name: 'breaks',
-	label: 'Day breaks',
-	about: 'A new day, or an hour’s quiet, gets its date or time between the messages.',
-	on: true,
+	label: 'Day break',
+	always: true,
 	run(rows) {
 		let before
 		for (const row of rows) {
@@ -434,7 +430,7 @@ const names = {
 
 /** Today's view, in the order the stages run */
 export const STAGES = [
-	withdrawn,
+	takenBack,
 	answeredTurns,
 	lasting,
 	mergeAsks,

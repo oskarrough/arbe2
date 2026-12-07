@@ -25,7 +25,7 @@ const save = () => localStorage.setItem(KEY, JSON.stringify(snapshot(sink)))
 save()
 export { sink }
 /** Whether a stage runs: its switch if flipped, else its default */
-export const stageOn = (stage) => sink.stages[stage.name] ?? stage.on
+export const stageOn = (stage) => stage.always || (sink.stages[stage.name] ?? stage.on)
 const set = (write) => {
 	setSink(write)
 	queueMicrotask(save)
@@ -36,7 +36,7 @@ function Panel() {
 		<details class="sink">
 			<summary>Pipeline</summary>
 			<ol>
-				<${For} each=${PIPELINE}
+				<${For} each=${PIPELINE.filter((stage) => !stage.always)}
 					>${(stage) => html`
 						<li title=${stage.about}>
 							<${Switch}
