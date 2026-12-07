@@ -59,7 +59,7 @@ const runner = await scriptedRunner('desk', ({ messages }) => {
 	const body = text(last)
 	if (body.includes('work')) return call('bash', { command: 'sleep 120' })
 	if (body.includes('approval'))
-		return call('ask_person', { body: 'Approve: release notes\nMay I ship?' })
+		return call('ask_person', { body: 'Ship the release notes?\nThey are ready.' })
 	if (body.includes('preview'))
 		return { ...say(''), stopReason: 'error', errorMessage: 'No space left\nStack trace' }
 	if (body.includes('Leave nothing')) return say('')
@@ -117,7 +117,7 @@ check(states?.get(running)?.since > 0, 'a working thread says since when')
 check(states?.get(waiting)?.thread === running, 'the nested worker names what it waits for')
 check(states?.get(offline)?.runner === 'laptop', 'offline names the runner')
 for (const [id, firstLine] of [
-	[question, 'Approve: release notes'],
+	[question, 'Ship the release notes?'],
 	[report, 'The wording is ready.'],
 ]) {
 	const reason = states?.get(id)

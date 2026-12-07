@@ -53,7 +53,7 @@ const ask = async (sql) =>
 const now = (shift) => `strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '${shift}')`
 const stuck = await ask(`select title, status, started_at from house_runs
   where status in ('waiting', 'running') and started_at < ${now('-1 hour')}`)
-const waiting = await ask(`select title, kind, wait_ms / 3600000 from house_questions
+const waiting = await ask(`select title, name, wait_ms / 3600000 from house_questions
   where outcome = 'open' and wait_ms > 8 * 3600000`)
 const failing = await ask(`select model, count(*) from house_runs where status = 'failed'
   and started_at > ${now('-1 day')} group by 1 having count(*) >= 2`)

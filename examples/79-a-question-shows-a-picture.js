@@ -25,7 +25,7 @@ await scriptedRunner('laptop', (request) =>
 	request.messages.at(-1)?.role === 'toolResult'
 		? say('Asked.')
 		: call('ask_person', {
-				body: String.raw`Approve: new icon
+				body: String.raw`Can I use the new icon?
 
 Should we ship this icon?
 

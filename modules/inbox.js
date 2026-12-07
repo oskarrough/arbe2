@@ -16,7 +16,7 @@ export function server(core) {
 		description:
 			'Leave the person what only they can do: a decision, an approval, or a step like a login or a secret only they hold. Returns at once; their answer comes to this thread later, as a message naming the question. It waits in their inbox until answered or dismissed; if dismissed and it still matters, ask again.\n\n' +
 			'They read it days later, alone, with no memory of this work. Write it to stand by itself:\n' +
-			'- First line, its name: Do, Choose or Approve and one to three words, like "Choose: cache size".\n' +
+			'- First line, a plain subject saying what you need, the way a person titles an email: "Pick the cache size", "Can I push the house name?".\n' +
 			"- What's being decided, and what waits on it.\n" +
 			'- The options or the exact change, shown: the words, command or setting as it would be, Before and After, a link.\n' +
 			'- Your pick, and why, in a line.\n' +
@@ -30,7 +30,7 @@ export function server(core) {
 			body: opt(
 				str({
 					description:
-						'The question: its name on the first line, then what they need to answer it cold',
+						'The question: its subject on the first line, then what they need to answer it cold',
 				}),
 			),
 			withdraw: opt(

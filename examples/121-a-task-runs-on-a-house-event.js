@@ -29,7 +29,7 @@ await scriptedRunner('laptop', (request) => {
 	const first = text(request.messages.findLast((m) => m.role === 'user'))
 	// The turn that sets a task for `asked` then asks a person itself, which mustn't run it
 	if (last.role === 'toolResult' && last.toolName === 'schedule' && /^watch-and-ask/m.test(first))
-		return call('ask_person', { body: 'Choose: a name\nWhich one?' })
+		return call('ask_person', { body: 'Pick a name\nWhich one?' })
 	if (last.role === 'toolResult') return say(last.isError ? `refused: ${text(last)}` : 'set')
 	const said = text(last)
 	// Run by a thread being made, its run makes one more, which mustn't run it again

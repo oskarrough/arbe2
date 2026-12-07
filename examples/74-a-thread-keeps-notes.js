@@ -42,7 +42,7 @@ await scriptedRunner('laptop', async (request) => {
 	}
 	if (text(last) === 'deliver silently') return say('')
 	if (text(last) === 'ask for a colour')
-		return call('ask_person', { body: 'Choose: delivery bag\n\nWhat colour?' })
+		return call('ask_person', { body: 'Pick the delivery bag\n\nWhat colour?' })
 	if (text(last) === 'fail the delivery')
 		return fauxAssistantMessage([], { stopReason: 'error', errorMessage: 'no delivery' })
 	return text(last).includes('tick milk')

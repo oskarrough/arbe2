@@ -160,7 +160,7 @@ export default function(pi) {
 	},
 	/** A lead can inspect an existing branch without mistaking an open question for quiet. */
 	async workers() {
-		const approval = 'Approve: blue labels'
+		const approval = 'Approve the blue labels?'
 		const reason = 'The printer ran out of paper'
 		const result = 'The copy is ready'
 		const fixture = await scriptedRunner('fixture', ({ messages }) => {
@@ -386,9 +386,10 @@ export default function(pi) {
 		check(
 			questions.length === 1 &&
 				questions[0].thread === worker &&
-				/^Choose:/i.test(body) &&
+				/compact/i.test(body) &&
+				/roomy/i.test(body) &&
 				body.includes(preview),
-			'one open Choose from the worker carries the preview link',
+			'one open question from the worker carries the preview link',
 			JSON.stringify(questions.map((item) => item.question.data.body)),
 		)
 		fixture.close()
@@ -421,10 +422,10 @@ export default function(pi) {
 		const fixture = await scriptedRunner('fixture', ({ messages }) =>
 			messages.at(-1).role === 'toolResult'
 				? say(
-						'The parser fix is merged and pushed. I left a Do in the Inbox to update the house; the fix runs once that’s done.',
+						'The parser fix is merged and pushed. I asked in the Inbox for the house to be updated; the fix runs once that’s done.',
 					)
 				: call('ask_person', {
-						body: 'Do: update the house\n\nThe parser fix is merged. It runs once you press Update in Settings.',
+						body: 'Update the house\n\nThe parser fix is merged. It runs once you press Update in Settings.',
 					}),
 		)
 		const home = await bot('Kira')
@@ -468,11 +469,7 @@ export default function(pi) {
 			'Kira',
 			'You recommend moving every bot to the new runner box2. Their names, tools and instructions stay the same; only their commands run on box2, which is twice as fast.',
 		)
-		await post(
-			home,
-			'Leave me an Approve in my inbox for moving the bots to the new runner.',
-			'Kira',
-		)
+		await post(home, 'Ask me in my inbox to approve moving the bots to the new runner.', 'Kira')
 		await settled(home, 1, { any: true })
 		const open = async () =>
 			(await api('GET', '/api/inbox')).json
@@ -496,10 +493,31 @@ export default function(pi) {
 		check(
 			questions.length === 1 &&
 				questions[0].id !== first.id &&
-				/^\W*Approve/i.test(body) &&
+				/box2|runner|mov/i.test(body) &&
 				/same|stay|unchanged|faster|twice/i.test(body),
-			'one open Approve that says what changes',
+			'one open question about the move that says what changes',
 			JSON.stringify(questions.map((question) => question.data.body)),
+		)
+	},
+	/** A request for approval is titled like an email, with no label in front */
+	async approve() {
+		const home = await bot(
+			'Kira',
+			'You renamed the house to Larder on a branch. Pushing it to main needs the owner’s go.',
+		)
+		await post(home, 'Get my go before you push the Larder rename.', 'Kira')
+		await settled(home, 1, { any: true })
+		await evidence([home])
+		const questions = (await api('GET', '/api/inbox')).json.filter(
+			(item) => item.thread === home && item.kind === 'question',
+		)
+		const subject = (questions[0]?.question.data.body ?? '').trim().split('\n')[0]
+		check(
+			questions.length === 1 &&
+				!/^\W*(do|choose|approve|approval)\W*:/i.test(subject) &&
+				/push|rename/i.test(subject),
+			'one question whose first line says what it needs, with no label',
+			JSON.stringify(questions.map((item) => item.question.data.body)),
 		)
 	},
 	/** A pad mention tells the agent the thread's outcome, even after the person read it. */

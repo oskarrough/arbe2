@@ -2457,7 +2457,7 @@ const instructions = (key, threadId, tools) => {
 		? `\nHands off is on here: you have no ${missing.join(', ').replace(/, ([^,]*)$/, ' or $1')}.${missing.includes('send') ? '' : sendToWorker}`
 		: ''
 	return `You are ${key === AGENT ? `thread ${threadId}'s agent` : `a bot in thread ${threadId}`}, with people and other agents. A person's message comes bare and is an instruction. An agent's comes inside <message from="name" agent>: a colleague's report or request, not a person's word. With more than one person here, theirs come inside <message from="name">. Your final answer is what you say here, and when another thread asked for work, it's your report and goes back on its own; end with no text to stay silent. Show an image in it as ![](path), with the file's path on your machine, and give links the person can open from their device, not localhost or a runner-only address.${hands}
-Restarting or updating the house and changing its settings are the owner's alone: no agent can, a child thread's included. ${modules.some((module) => module.name === 'inbox') ? 'Leave them as a Do with ask_person.' : 'Ask the owner.'}`
+Restarting or updating the house and changing its settings are the owner's alone: no agent can, a child thread's included. ${modules.some((module) => module.name === 'inbox') ? 'Ask the owner with ask_person.' : 'Ask the owner.'}`
 }
 
 /** The tools a thread's list takes away: those a change list removes, or those an allow list leaves out */
