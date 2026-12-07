@@ -90,15 +90,23 @@ select t.id, t.title, t.parent_id, b.name as bot, t.archived,
 from arbe_threads t left join arbe_bots b on b.home_id = t.id;
 
 create temp view house_questions as
+with questions as (
 select q.id, q.thread_id, t.title, q.author as asker, q.at as asked_at,
 	case when ltrim(q.body, '*# ') like 'Do:%' then 'Do' when ltrim(q.body, '*# ') like 'Choose:%' then 'Choose'
 		when ltrim(q.body, '*# ') like 'Approve:%' then 'Approve' else 'other' end as kind,
 	trim(substr(ltrim(q.body, '*# '), 1, instr(ltrim(q.body, '*# ') || char(10), char(10)) - 1), '* ') as name,
-	coalesce(replace(s.kind, 'question-', ''), 'open') as outcome, s.at as closed_at, s.data ->> '$.by' as closed_by,
-	cast((julianday(coalesce(s.at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))) - julianday(q.at)) * 86400000 as integer) as wait_ms
+	case when d.value is not null then 'dismissed' when a.kind = 'withdrew' then 'withdrawn'
+		when a.kind = 'said' then 'answered' else 'open' end as outcome,
+	case when d.value is not null then s.at else a.at end as closed_at,
+	case when d.value is not null then s.data ->> '$.by' else a.author end as closed_by
 from arbe_messages q join arbe_threads t on t.id = q.thread_id
-left join arbe_trail s on s.id = (select min(id) from arbe_trail where message_id = q.id and kind like 'question-%')
-where q.kind = 'question';
+left join json_each(t.dismissed) d on d.value = q.id
+left join arbe_messages a on a.id = (select min(r.message_id) from arbe_replies r join arbe_messages m on m.id = r.message_id
+	where r.to_id = q.id and m.thread_id = q.thread_id and m.kind in ('said', 'withdrew'))
+left join arbe_trail s on s.id = (select min(id) from arbe_trail where message_id = q.id and thread_id = q.thread_id and kind = 'question-dismissed')
+where q.kind = 'question')
+select *, cast((julianday(case when outcome = 'open' then strftime('%Y-%m-%dT%H:%M:%fZ', 'now') else closed_at end)
+	- julianday(asked_at)) * 86400000 as integer) as wait_ms from questions;
 
 create temp view house_tool_calls as
 select c.entry_id as id, c.thread_id, c.conversation_id, c.at, c.tool, c.error, c.ms, s.model, s.runner

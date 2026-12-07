@@ -58,6 +58,7 @@ create table arbe_threads (
 	archived       integer not null check (archived in (0, 1)),
 	paused         integer not null check (paused in (0, 1)),
 	hands_off      integer not null check (hands_off in (0, 1)),
+	dismissed      text    not null,           -- JSON array of question ids dismissed in this thread
 	trail_id       integer                     -- Pi's conversation holding its trail
 ) strict;
 create index arbe_threads_by_parent on arbe_threads (parent_id);
@@ -369,13 +370,13 @@ function projector(db) {
 		const tools = doc.tools ?? []
 		const forked = conversations.get(id)?.parent
 		run(
-			`insert into arbe_threads (id, title, parent_id, forked_from_id, forked_at_id, created_at, archived, paused, hands_off, trail_id)
-			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			`insert into arbe_threads (id, title, parent_id, forked_from_id, forked_at_id, created_at, archived, paused, hands_off, dismissed, trail_id)
+			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			on conflict (id) do update set title = excluded.title, parent_id = excluded.parent_id,
 				created_at = excluded.created_at, archived = excluded.archived, paused = excluded.paused,
-				hands_off = excluded.hands_off, trail_id = excluded.trail_id
-			where (title, parent_id, created_at, archived, paused, hands_off, trail_id) is not (excluded.title,
-				excluded.parent_id, excluded.created_at, excluded.archived, excluded.paused, excluded.hands_off,
+				hands_off = excluded.hands_off, dismissed = excluded.dismissed, trail_id = excluded.trail_id
+			where (title, parent_id, created_at, archived, paused, hands_off, dismissed, trail_id) is not (excluded.title,
+				excluded.parent_id, excluded.created_at, excluded.archived, excluded.paused, excluded.hands_off, excluded.dismissed,
 				excluded.trail_id)`,
 			id,
 			doc.title ?? '',
@@ -386,6 +387,7 @@ function projector(db) {
 			doc.hidden ? 1 : 0,
 			doc.paused ? 1 : 0,
 			['-write', '-edit', '-bash'].every((tool) => tools.includes(tool)) ? 1 : 0,
+			JSON.stringify(doc.dismissed ?? []),
 			doc.trail ?? null,
 		)
 		// Every post changes the thread's document, rarely its reads or agents: rows written again as they were still cost a page each
@@ -1061,6 +1063,8 @@ union all select 'threads', id, 'not in Pi' from arbe_threads where id not in (s
 union all select 'threads', arbe_threads.id, 'title, parent, archived or paused' from arbe_threads join pi_thread using (id)
 	where arbe_threads.title is not doc ->> '$.title' or arbe_threads.parent_id is not doc ->> '$.parent'
 		or arbe_threads.archived is not coalesce(doc ->> '$.hidden', 0) or arbe_threads.paused is not coalesce(doc ->> '$.paused', 0)
+union all select 'threads', id, 'dismissed questions' from arbe_threads join pi_thread using (id)
+	where dismissed is not coalesce(doc -> '$.dismissed', '[]')
 union all select 'reads', pi_thread.id, 'differs' from pi_thread
 	where (select coalesce(json_group_object(person, message_id), '{}') from (select * from arbe_reads where thread_id = pi_thread.id order by person))
 		is not (select coalesce(json_group_object(key, value), '{}') from (select key, value from json_each(pi_thread.doc, '$.reads') order by key))
