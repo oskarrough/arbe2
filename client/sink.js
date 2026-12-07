@@ -7,7 +7,7 @@ import { render } from '@solidjs/web'
 import { createSignal, createStore, For, Show, snapshot } from 'solid-js'
 import { Switch } from './dot.js'
 import { plural } from './run.js'
-import { isPerson, params } from './server.js'
+import { params } from './server.js'
 import { STAGES } from './rows.js'
 
 const KEY = 'arbe.sink'
@@ -251,26 +251,6 @@ function folded(run) {
 	]
 }
 
-const quiet = {
-	name: 'quiet',
-	label: 'No bot name on its own steps',
-	about:
-		'In a bot’s home, its step and thought lines have no name above them. Its name shows only over what it says.',
-	on: false,
-	run(rows, ctx) {
-		if (!ctx.home) return rows
-		let last
-		for (const row of rows) {
-			if (row.turn || row.live || row.activity) delete row.name
-			else if (row.entry) {
-				if (row.voice === 'said' && row.speaker && !isPerson(row.speaker))
-					row.name = row.speaker !== last ? row.speaker : undefined
-				last = ['said', 'mine'].includes(row.voice) ? row.speaker : undefined
-			}
-		}
-		return rows
-	},
-}
 const group = {
 	name: 'group',
 	label: 'One row per thread',
@@ -300,7 +280,7 @@ const fold = {
 }
 
 /** Today's stages, then the experiments, in the order they run */
-export const PIPELINE = [...STAGES, quiet, group, arrows, fold]
+export const PIPELINE = [...STAGES, group, arrows, fold]
 
 /** A folded stretch: one quiet line, open while the bot is at it; open, its rows as the thread shows them */
 export function Gap(props) {
