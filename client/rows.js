@@ -97,7 +97,7 @@ const lasting = {
 	name: 'lasting',
 	label: 'Highlight tool calls that change something',
 	about:
-		'A tool call that leaves something behind (a brief to another thread, a schedule, canvas, notes or bot edit) is lifted out of its turn onto a row of its own. Failed calls stay inside.',
+		'A tool call that leaves something behind (a send to another thread, a schedule, canvas, notes or bot edit) also gets a row of its own. A send’s row holds the answer that came back, so the answer shows once. The raw call stays in its turn.',
 	on: true,
 	run(rows, ctx) {
 		const added = ctx.turns
@@ -151,9 +151,8 @@ const lasting = {
 /** Asks to one thread that one answer settled are one row, at the first ask, holding every ask in order */
 const mergeAsks = {
 	name: 'merge',
-	label: 'One row for briefs one report answered',
-	about: 'Several briefs to the same thread that a single report answered show as one row.',
-	on: true,
+	label: 'Sends one answer settled, one row',
+	always: true,
 	run(rows) {
 		const first = new Map()
 		return rows.filter((row) => {
@@ -172,9 +171,8 @@ const mergeAsks = {
 /** An answer with an exchange row does not need a separate message */
 const answerInExchange = {
 	name: 'answer',
-	label: 'Reports inside their brief',
-	about: 'A report shows inside the row of the brief it answers, not as a message of its own.',
-	on: true,
+	label: 'Answer inside its send',
+	always: true,
 	run(rows) {
 		const answers = new Set(rows.filter((row) => row.ask && row.answer).map((row) => row.answer.id))
 		return rows.filter((row) => !(row.entry && answers.has(row.entry.id)))

@@ -152,7 +152,7 @@ function grouped(run) {
 		} else if (row.live || row.scheduled || row.noted || row.activity?.some((one) => one.changed))
 			out.push(row)
 	}
-	// Where it first came up: a brief sent before its report lands keeps its place
+	// Where it first came up: a send keeps its place before its answer lands
 	return out.sort((one, other) => (one.first ?? one.at) - (other.first ?? other.at))
 }
 
@@ -171,9 +171,8 @@ function named(run) {
 /** What a stretch did, as the line it folds to */
 function told(run) {
 	const flat = run.flatMap((row) => row.group ?? row.activity ?? [row])
-	let started = 0,
-		followed = 0,
-		reports = 0,
+	let sends = 0,
+		answers = 0,
 		questions = 0,
 		schedules = 0,
 		notes = 0,
@@ -187,11 +186,9 @@ function told(run) {
 			if (row.turn.start) from = Math.min(from, row.turn.start)
 			if (row.turn.end) to = Math.max(to, row.turn.end)
 		}
-		for (const ask of row.ask ? (row.asks ?? [row.ask]) : [])
-			if (ask.args.thread === undefined) started++
-			else followed++
-		if (row.answer && row.ask) reports++
-		if (row.entry?.voice === 'received') reports++
+		if (row.ask) sends += (row.asks ?? [row.ask]).length
+		if (row.answer && row.ask) answers++
+		if (row.entry?.voice === 'received') answers++
 		if (row.asked) questions++
 		if (row.scheduled) schedules++
 		if (row.noted) notes++
@@ -202,9 +199,8 @@ function told(run) {
 		}
 	}
 	const parts = [
-		started && `${plural(started, 'thread')} started`,
-		followed && plural(followed, 'follow-up'),
-		reports && plural(reports, 'report'),
+		sends && plural(sends, 'send'),
+		answers && plural(answers, 'answer'),
 		questions && plural(questions, 'question'),
 		schedules && plural(schedules, 'schedule change'),
 		notes && plural(notes, 'note'),
@@ -285,10 +281,10 @@ const group = {
 }
 const arrows = {
 	name: 'arrows',
-	label: 'Arrows for briefs and reports',
+	label: 'Arrows for other threads',
 	about:
-		'A brief reads “→ thread title”, a report “← thread title”, with who answered once, in their colour.',
-	on: false,
+		'A send to another thread reads “→ its title”, an answer from one “← its title”, with who answered once, in their colour.',
+	on: true,
 	run: (rows) =>
 		stretches(rows, (run) =>
 			named(run).map((row) => (row.otherThread ? { ...row, arrowed: true } : row)),
@@ -298,7 +294,7 @@ const fold = {
 	name: 'fold',
 	label: 'Fold work between messages',
 	about:
-		'Everything between two of your messages folds into one line like “worked 40 min · 3 reports”, if three or more rows are left. Schedule, canvas, notes and self edits stay visible.',
+		'Everything between two of your messages folds into one line like “worked 40 min · 3 sends, 2 answers”, if three or more rows are left. Schedule, canvas, notes and self edits stay visible.',
 	on: false,
 	run: (rows) => stretches(rows, folded),
 }
