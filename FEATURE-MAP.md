@@ -137,7 +137,7 @@ modules/                 one file each, or a folder with its server.js and clien
                          fact, SHAPES, LIFETIME, GENERATION, stale; serve
   web-search.js          `web_search`
   status.js              Program Status Protocol (OSC 7501) on the runner's terminal: tell and touched (the threads a commit changed), heard
-  matrix.js              the Matrix bot: configure (Settings → Matrix signs it in), answerInvites, relay (a mention asks a bot or a named thread; replies continue it), posted and MatrixSend (answers back to the room), sync; client settings.js its section
+  matrix.js              the Matrix bot: configure (Settings → Matrix signs it in), MatrixBridge (which Matrix thread is which arbe thread), sync (whoami, then the long poll), answerInvites, readBatch and messageOf (what a sync brought), mentionsOf (what counts as a mention), relay (a mention asks a bot or a named thread; replies continue it), posted and MatrixSend (answers back to the room), status (what Settings shows), section and serve (a thread's rooms, for its agent and its header); client settings.js matrixPage, thread.js matrixRooms ("in Matrix: …" at a thread's top)
   search/                search over the read model's FTS5 index of messages (read.js)
     server.js            search, matchOf; serve, the `search` tool
     client.js            SearchField, Search, Result, marked

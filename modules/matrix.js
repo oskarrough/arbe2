@@ -1,8 +1,7 @@
 // Mention arbe's Matrix bot in any room you invite it to, and a bot in your house answers there. A mention from an
 // allowed person asks the default bot, or the bot it names first (`@arbe Trevor …`), in a new thread. Replies in that
-// Matrix thread continue it, and what the arbe thread
-// answers goes back to the room, the first answer with a link to the thread. Every message posts once, even across
-// restarts, and answers go out in order; a fork sends nothing.
+// Matrix thread continue it, and what the arbe thread answers goes back to the room, the first answer with a link to
+// the thread. Every message posts once, even across restarts, and answers go out in order; a fork sends nothing.
 //
 // Setting it up, in Settings → Matrix: the bot's account (`@name:server`, made on any homeserver), its password or an
 // access token, and the Matrix accounts allowed to invite and ask it. The password is used once, to sign in, and never
@@ -22,30 +21,23 @@ const LONGEST = 30000
 // answer carries; `events` the bot's own messages, by room and event, by the Matrix thread they're in, so a plain reply
 // to one continues it; `asked` the Matrix thread each arbe message from Matrix came from, so what answers it goes back
 // there; `last` each room's newest send; `account` the bot's, user and homeserver, all of it belongs to.
+const emptyBridge = () => ({
+	account: '',
+	since: '',
+	threads: {},
+	events: {},
+	asked: {},
+	last: {},
+	salt: '',
+})
 const MatrixBridge = defineDoc({
 	kind: 'arbe.matrix.bridge',
 	version: 2,
 	scope: 'session',
 	checkpointWhen: () => true,
-	initial: () => ({
-		account: '',
-		since: '',
-		threads: {},
-		events: {},
-		asked: {},
-		last: {},
-		salt: '',
-	}),
+	initial: emptyBridge,
 	// Version 1 bridged listed rooms whole; only its place in the sync and its sends carry over
-	migrate: ({ since = '', last = {}, salt = '' }) => ({
-		account: '',
-		since,
-		threads: {},
-		events: {},
-		asked: {},
-		last,
-		salt,
-	}),
+	migrate: ({ since = '', last = {}, salt = '' }) => ({ ...emptyBridge(), since, last, salt }),
 })
 /** A no that asking again won't change */
 const refused = (error) => error.status >= 400 && error.status < 500 && error.status !== 429
@@ -56,10 +48,31 @@ const clean = (text) =>
 		.replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, '')
 		// oxlint-disable-next-line no-control-regex -- strip invisible control characters
 		.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '')
-const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
 const MATRIX_ID = /^@[^:\s]+:[^\s,]+$/
 /** A Matrix event, room-scoped: an event id alone is anyone's to claim from another room */
 const at = (room, event) => `${room} ${event}`
+const roomPath = (room) => `/v3/rooms/${encodeURIComponent(room)}`
+/** A send that no retry can deliver */
+const undeliverable = (message) => Object.assign(new Error(message), { status: 409 })
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
+
+/**
+ * How a message mentions the bot: `anywhere`, its whole address, never the start of a longer one; `opening` a message,
+ * that address or its name or display name, where `@bot` and `bot: hi` mention it but `@bottle` and
+ * `@bot:elsewhere` don't.
+ */
+function mentionsOf(me, display) {
+	const address = String.raw`${escaped(me)}(?![\w.:-])`
+	const names = [me.split(':')[0].slice(1), display]
+		.filter(Boolean)
+		.sort((a, b) => b.length - a.length)
+		.map(escaped)
+		.join('|')
+	return {
+		anywhere: new RegExp(String.raw`(?<![\w@])${address}`),
+		opening: new RegExp(String.raw`^\s*(?:${address}|@?(?:${names})(?![\w.-]|:\S))[:,]?\s*`, 'i'),
+	}
+}
 
 async function call(base, token, method, route, body, signal) {
 	const res = await fetch(`${base}/_matrix/client${route}`, {
@@ -178,7 +191,7 @@ export function server(core) {
 	const users = new Set(config.users ?? [])
 	const chosen = config.bot || DEFAULT_BOT
 	/** How the bot stands, for Settings: who it's signed in as, or why it isn't */
-	const standing = {
+	const status = {
 		me: '',
 		error: token ? '' : 'Not signed in',
 		/** The rooms it's in, by id: their names */
@@ -186,9 +199,9 @@ export function server(core) {
 		/** The arbe threads mentions started, newest last */
 		threads: /** @type {number[]} */ ([]),
 	}
-	/** Settings shows how it stands as it changes */
-	const stood = (change) => {
-		Object.assign(standing, change)
+	/** Settings shows the status as it changes */
+	const setStatus = (change) => {
+		Object.assign(status, change)
 		core.feed.touch('server')
 	}
 	const settings = {
@@ -197,22 +210,22 @@ export function server(core) {
 		bot: chosen,
 		signedIn: Boolean(token),
 		get me() {
-			return standing.me
+			return status.me
 		},
 		get error() {
-			return standing.error
+			return status.error
 		},
 		get rooms() {
-			return Object.values(standing.rooms)
+			return Object.values(status.rooms)
 		},
 		get threads() {
-			return standing.threads.slice(-5).reverse()
+			return status.threads.slice(-5).reverse()
 		},
 	}
 
 	const request = (method, route, body, signal) => call(home, token, method, route, body, signal)
 	const encrypted = (room) =>
-		request('GET', `/v3/rooms/${encodeURIComponent(room)}/state/m.room.encryption/`).then(
+		request('GET', `${roomPath(room)}/state/m.room.encryption/`).then(
 			() => true,
 			(error) => {
 				if (error.status === 404) return false
@@ -225,7 +238,6 @@ export function server(core) {
 	const credential = token
 		? createHash('sha256').update(`${account} ${token}`).digest('hex').slice(0, 16)
 		: ''
-	const roomPath = (room) => `/v3/rooms/${encodeURIComponent(room)}`
 
 	const MatrixSend = defineTask({
 		name: 'arbe.matrix.send',
@@ -271,17 +283,9 @@ export function server(core) {
 				let sent
 				try {
 					// Queued under another sign-in, or for a room that has turned on encryption since: not sent
-					if (from !== credential)
-						throw Object.assign(new Error('the Matrix bot signed in again since'), {
-							status: 409,
-						})
+					if (from !== credential) throw undeliverable('the Matrix bot signed in again since')
 					if (await encrypted(room))
-						throw Object.assign(
-							new Error('the room turned on encryption, so arbe can’t write there'),
-							{
-								status: 409,
-							},
-						)
+						throw undeliverable('the room turned on encryption, so arbe can’t write there')
 					sent = await request(
 						'PUT',
 						`${roomPath(room)}/send/m.room.message/${txn}`,
@@ -329,31 +333,30 @@ export function server(core) {
 		const answers = (data.re ?? []).map((asked) => bridge.asked[asked])
 		// An answer to someone in arbe, or to two Matrix threads at once, is more than one room's to read, so it stays in arbe
 		if (!answers.length || !answers.every(Boolean) || new Set(answers).size > 1) return
-		for (const key of new Set(answers)) {
-			const bridged = bridge.threads[key]
-			if (bridged?.thread !== threadId) continue
-			const { room, root, reply, link } = bridged
-			delete bridged.link
-			bridge.salt ||= crypto.randomUUID()
-			bridge.last[room] = await tx.createTask(
-				MatrixSend,
-				{
-					room,
-					root,
-					...(reply ? { reply } : {}),
-					txn: `arbe-${bridge.salt}-${threadId}-${id}-${root}`,
-					entry: id,
-					credential,
-					body: link ? `${data.body.slice(0, LONGEST - link.length - 2)}\n\n${link}` : data.body,
-					after: bridge.last[room],
-				},
-				background(threadId),
-			)
-		}
+		const bridged = bridge.threads[answers[0]]
+		if (bridged?.thread !== threadId) return
+		const { room, root, reply, link } = bridged
+		delete bridged.link
+		bridge.salt ||= crypto.randomUUID()
+		bridge.last[room] = await tx.createTask(
+			MatrixSend,
+			{
+				room,
+				root,
+				...(reply ? { reply } : {}),
+				txn: `arbe-${bridge.salt}-${threadId}-${id}-${root}`,
+				entry: id,
+				credential,
+				body: link ? `${data.body.slice(0, LONGEST - link.length - 2)}\n\n${link}` : data.body,
+				after: bridge.last[room],
+			},
+			background(threadId),
+		)
 	}
 
-	let me, leading, whole
-	const state = () =>
+	/** The bot's own Matrix ID and how a message mentions it, once it's signed in */
+	let me, mention
+	const readBridge = () =>
 		core.commit(async (tx) => JSON.parse(JSON.stringify(await tx.doc(MatrixBridge))))
 
 	/**
@@ -375,21 +378,26 @@ export function server(core) {
 		const listed = content['m.mentions']?.user_ids
 		// Its name opening the message, its whole address anywhere, or a client's pill, which lists it
 		const mentions =
-			leading.test(body) || whole.test(body) || (Array.isArray(listed) && listed.includes(me))
+			mention.opening.test(body) ||
+			mention.anywhere.test(body) ||
+			(Array.isArray(listed) && listed.includes(me))
 		const id = (value) => (typeof value === 'string' ? value : undefined)
 		return {
 			id: event.event_id,
 			room,
 			author: authorLine(event.sender),
 			sender: event.sender,
-			body: mentions ? body.replace(leading, '').trim() : body,
+			body: mentions ? body.replace(mention.opening, '').trim() : body,
 			mentions,
 			root: (relation?.rel_type === 'm.thread' && id(relation.event_id)) || event.event_id,
 			replyTo: id(relation?.['m.in_reply_to']?.event_id),
 		}
 	}
 
-	/** @returns {Promise<any[]>} */
+	/**
+	 * The messages a sync brought, a room's gap since the last one fetched, `null` for each event that isn't one; a room
+	 * that turned on encryption is left
+	 */
 	async function readBatch(batch, since) {
 		const messages = []
 		for (const [room, { timeline = {} }] of Object.entries(batch.rooms?.join ?? {})) {
@@ -441,7 +449,8 @@ export function server(core) {
 		}
 	}
 
-	const firstOf = ({ room, root }) =>
+	/** The message that opened a Matrix thread, if the bot may read it */
+	const rootMessage = ({ room, root }) =>
 		request('GET', `${roomPath(room)}/event/${encodeURIComponent(root)}`).then(
 			(event) => messageOf(room, event),
 			(error) => {
@@ -468,7 +477,7 @@ export function server(core) {
 		const { id, room, root, replyTo, author, sender, mentions } = message
 		// Only the people Settings lists reach the house at all, not even as context
 		if (!users.has(sender)) return
-		const bridge = await state()
+		const bridge = await readBridge()
 		const key = [root, replyTo && bridge.events[at(room, replyTo)], replyTo]
 			.map((event) => event && at(room, event))
 			.find((key) => key && bridge.threads[key])
@@ -489,8 +498,8 @@ export function server(core) {
 		}
 		const asked = await ask()
 		// A Matrix thread this room doesn't hold is no thread to answer in: the message starts its own
-		const opened = !key && root !== id && (await firstOf(message))
-		const start = key || opened ? root : id
+		const opened = !key && root !== id && (await rootMessage(message))
+		const start = opened ? root : id
 		const first = opened && users.has(opened.sender) && opened
 		const fresh = !key && { name: await roomName(room) }
 		await core.once(`matrix ${id}`, 'matrix', async (tx) => {
@@ -511,17 +520,17 @@ export function server(core) {
 			const { entry } = await core.send(tx, thread, { author, body, to: asked }, { steer: true })
 			// What answers it goes back to this Matrix thread
 			bridge.asked[entry] = key || at(room, start)
-			if (fresh) core.afterCommit(tx, () => stood({ threads: [...standing.threads, thread] }))
+			if (fresh) core.afterCommit(tx, () => setStatus({ threads: [...status.threads, thread] }))
 			return thread
 		})
 	}
 
 	/** The rooms it joined and left in a sync, so Settings shows where an invite took it */
 	async function roomsIn(batch) {
-		const rooms = { ...standing.rooms }
+		const rooms = { ...status.rooms }
 		for (const room of Object.keys(batch.rooms?.join ?? {})) rooms[room] ??= await roomName(room)
 		for (const room of Object.keys(batch.rooms?.leave ?? {})) delete rooms[room]
-		if (JSON.stringify(rooms) !== JSON.stringify(standing.rooms)) stood({ rooms })
+		if (JSON.stringify(rooms) !== JSON.stringify(status.rooms)) setStatus({ rooms })
 	}
 
 	async function retry(what, fn) {
@@ -531,10 +540,10 @@ export function server(core) {
 			} catch (error) {
 				console.error(`matrix ${what}: ${error.message}`)
 				if (error.status === 401) {
-					stood({ error: 'Matrix signed the bot out: enter its password again' })
+					setStatus({ error: 'Matrix signed the bot out: enter its password again' })
 					throw error
 				}
-				stood({ error: `Can't reach ${home}: ${errorLine(error)}` })
+				setStatus({ error: `Can't reach ${home}: ${errorLine(error)}` })
 				await new Promise((resolve) => setTimeout(resolve, 5000))
 			}
 		}
@@ -543,32 +552,32 @@ export function server(core) {
 	async function sync() {
 		me = (await retry('whoami', () => request('GET', '/v3/account/whoami'))).user_id
 		// Another account's place in the sync, rooms and threads aren't this one's
-		const threads = await core.commit(async (tx) => {
+		const saved = await core.commit(async (tx) => {
 			const bridge = await tx.doc(MatrixBridge)
 			if (bridge.account !== account)
 				Object.assign(bridge, { account, since: '', threads: {}, events: {}, asked: {} })
-			return [...new Set(Object.values(bridge.threads).map((bridged) => bridged.thread))]
+			return {
+				threads: [...new Set(Object.values(bridge.threads).map((bridged) => bridged.thread))],
+				since: bridge.since,
+			}
 		})
 		const { joined_rooms: joined = [] } = await retry('rooms', () =>
 			request('GET', '/v3/joined_rooms'),
 		)
 		const rooms = {}
 		for (const room of joined) rooms[room] = await roomName(room)
-		stood({ me, rooms, threads, error: users.size ? '' : 'No one may ask it yet' })
+		setStatus({
+			me,
+			rooms,
+			threads: saved.threads,
+			error: users.size ? '' : 'No one may ask it yet',
+		})
 		const display = await request('GET', `/v3/profile/${encodeURIComponent(me)}/displayname`).then(
 			(answer) => answer.displayname,
 			() => '',
 		)
-		// Its whole address, never the start of a longer one; or opening a message, its name or display name, where
-		// `@bot` and `bot: hi` mention it, but `@bottle` and `@bot:elsewhere` don't
-		const address = String.raw`${escaped(me)}(?![\w.:-])`
-		const names = [me.split(':')[0].slice(1), display]
-			.filter(Boolean)
-			.sort((a, b) => b.length - a.length)
-			.map(escaped)
-			.join('|')
-		whole = new RegExp(String.raw`(?<![\w@])${address}`)
-		leading = new RegExp(String.raw`^\s*(?:${address}|@?(?:${names})(?![\w.-]|:\S))[:,]?\s*`, 'i')
+		mention = mentionsOf(me, display)
+		let { since } = saved
 		const filter = encodeURIComponent(
 			JSON.stringify({
 				presence: { types: [] },
@@ -580,7 +589,6 @@ export function server(core) {
 				},
 			}),
 		)
-		let { since } = await state()
 		for (;;)
 			since = await retry('sync', async () => {
 				const batch = await request(

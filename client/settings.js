@@ -186,11 +186,11 @@ export function Settings() {
 		})
 	const pending = createMemo(pendingSettings)
 	const changes = () => pending().count
-	// The Matrix account address is enough unless homeserver discovery fails.
-	const [lookupFailed, setLookupFailed] = createSignal(false)
+	/** Matrix's Homeserver field shows once Save couldn't find it from the bot's account */
+	const [homeserverNotFound, setHomeserverNotFound] = createSignal(false)
 	const save = busy(() => restart(pending().settings), {
 		onError: (error) => {
-			if (/homeserver/i.test(error.message)) setLookupFailed(true)
+			if (/homeserver/i.test(error.message)) setHomeserverNotFound(true)
 			report(error)
 		},
 	})
@@ -290,7 +290,7 @@ export function Settings() {
 				${moduleRow('matrix', 'Matrix', MODULE_ABOUT.matrix)}
 				<${Show} when=${() => moduleOn('matrix')}>
 					<${Show} when=${matrixStatus}>
-						<li data-find="matrix-standing">
+						<li>
 							<small>${matrixStatus}</small>
 						</li>
 					<//>
@@ -304,7 +304,7 @@ export function Settings() {
 					<${Show} when=${matrixPasswordShown}>
 						${matrixTextRow('password', 'Password', { about: 'Or an access token.', type: 'password' })}
 					<//>
-					<${Show} when=${() => lookupFailed() || draft.matrix.homeserver !== undefined}>
+					<${Show} when=${() => homeserverNotFound() || draft.matrix.homeserver !== undefined}>
 						${matrixTextRow('homeserver', 'Homeserver', { placeholder: 'https://matrix.org' })}
 					<//>
 					${matrixTextRow('users', 'Who may ask', { placeholder: '@you:matrix.org' })}
