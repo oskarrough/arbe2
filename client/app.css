@@ -1,6 +1,3 @@
-/* The app: the chat fills the window. The walkthrough, when it's on, lays its story over this. */
-
-/* The lists that scroll: a thin bar, quiet until you touch it. */
 :is(.thread-list, .thread) > ul {
 	overscroll-behavior: contain;
 	scrollbar-width: thin;
@@ -21,7 +18,6 @@
 	}
 }
 
-/* The story sections are absent from the full-window chat. */
 :where(body.chat) .page > section {
 	display: none;
 }
@@ -33,7 +29,7 @@
 	overflow: hidden;
 }
 
-/* The live system, flattened: the server's box is the app's frame; the client, the wires and the runners' cards are the story's. */
+/* System and columns (system.js) */
 .system {
 	position: relative;
 	font-size: var(--text-ui);
@@ -70,116 +66,6 @@
 	}
 }
 
-.memory {
-	font-size: var(--text-ui);
-
-	ul {
-		margin-block: var(--space-2);
-	}
-
-	li {
-		padding: var(--space-1) var(--space-2);
-		border-left: 2px solid var(--line);
-		margin: var(--space-1) 0;
-		cursor: pointer;
-
-		small {
-			color: var(--mute);
-			font-family: var(--font-mono);
-			margin-right: var(--space-2);
-		}
-
-		&.pending {
-			color: var(--mute);
-			font-style: italic;
-		}
-
-		&.pending > small::after {
-			content: ' ●';
-			color: var(--ok);
-			animation: blink 1s ease-in-out infinite;
-		}
-
-		/* The cut an agent reads is lit; lines above it fade to one line, lines opened below it are fainter. */
-		&.cut {
-			border-left-color: var(--pick);
-			background: color-mix(in srgb, var(--pick) 7%, Canvas);
-		}
-
-		&.above {
-			cursor: default;
-			color: var(--mute);
-
-			> span {
-				display: block;
-				white-space: nowrap;
-				overflow: hidden;
-				text-overflow: ellipsis;
-				opacity: 0.6;
-			}
-		}
-
-		&.below {
-			color: var(--mute);
-		}
-	}
-
-	ul ul {
-		margin-left: var(--space-4);
-	}
-
-	.whole {
-		cursor: default;
-		white-space: pre-wrap;
-		background: var(--tint);
-	}
-}
-
-agent-memory {
-	display: block;
-}
-
-.reads {
-	.room {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: var(--text-ui);
-
-		input {
-			flex: 1;
-		}
-
-		span {
-			min-width: 4.5rem;
-			font-family: var(--font-mono);
-			font-size: var(--text-small);
-			color: var(--mute);
-		}
-	}
-
-	/* One segment per line, as wide as the messages it stands for, darker the more it squeezes. */
-	.bar {
-		display: flex;
-		gap: 2px;
-		height: var(--space-5);
-		margin: var(--space-2) 0;
-
-		span {
-			border-radius: var(--radius-small);
-			min-width: 3px;
-			cursor: pointer;
-			transition: flex-grow var(--duration-popover) var(--ease-out);
-
-			@media (hover: hover) and (pointer: fine) {
-				&:hover {
-					outline: 2px solid var(--pick);
-				}
-			}
-		}
-	}
-}
-
 .threads {
 	display: flex;
 	align-items: start;
@@ -191,6 +77,7 @@ agent-memory {
 	}
 }
 
+/* Thread list and family rows (thread-list.js) */
 .thread-list {
 	position: relative;
 	z-index: 1;
@@ -206,12 +93,10 @@ agent-memory {
 	}
 }
 
-/* The thread list's toggle stays at the window's top left, over the list's top row while it's open and the first pane's header once it's shut; the list's own rows start after it. */
+/* The toggle lives outside the list so it stays visible when the list is shut. */
 button.list-toggle {
 	position: absolute;
-	top: calc(
-		(max(var(--header-height, 3rem), var(--mygo-titlebar-height, 0px)) - var(--control)) / 2
-	);
+	top: calc((max(var(--header-height), var(--mygo-titlebar-height, 0px)) - var(--control)) / 2);
 	left: calc(var(--space-2) + var(--mygo-titlebar-inset-left, 0px));
 	z-index: 4;
 }
@@ -230,7 +115,6 @@ button.list-toggle {
 	}
 }
 
-/* A new row reads like the rows it makes, in their ink, its + where their dot sits; the muted headings above are the only labels. */
 :is(.thread-list, .thread-family) .plus {
 	flex: none;
 	display: flex;
@@ -238,7 +122,6 @@ button.list-toggle {
 	width: var(--dot);
 }
 
-/* Archived isn't a thread it makes, so its word reads like its count, not like the rows above it. */
 .thread-list > ul > li > button.row {
 	color: var(--mute);
 }
@@ -247,13 +130,11 @@ button.list-toggle {
 	overflow-y: auto;
 }
 
-/* The bots above Threads get their full height when short and scroll when long. */
 .thread-list > ul:has(+ h2) {
 	flex: none;
 	max-block-size: clamp(5rem, 30dvh, 12rem);
 }
 
-/* Search, New thread and New bot on one row above both lists: the field takes what's left, the two sit compact at its end; the first one's icon where a row's dot sits. */
 .thread-list > menu:first-of-type {
 	min-height: var(--header-height);
 	flex: none;
@@ -264,7 +145,6 @@ button.list-toggle {
 		flex: none;
 	}
 
-	/* The search is a row, without an extra box around the field. */
 	> li:has([role='search']) {
 		flex: 1;
 
@@ -274,13 +154,6 @@ button.list-toggle {
 
 		> form.row {
 			padding: var(--space-2);
-
-			> input {
-				flex: 1;
-				margin: 0;
-				padding: 0;
-				border: 0;
-			}
 		}
 
 		input::-webkit-search-cancel-button {
@@ -288,7 +161,6 @@ button.list-toggle {
 		}
 	}
 
-	/* + and its word sit close, the + no wider than itself so it never runs into the word. */
 	> li > button.row {
 		gap: var(--space-1);
 
@@ -298,7 +170,6 @@ button.list-toggle {
 	}
 }
 
-/* The inbox on its own row: muted while nothing waits; while something does, its word in full ink and weight with the count in a pill, and the newest question's first line under it, muted. */
 .thread-list > menu + menu {
 	margin-top: var(--space-2);
 	flex: none;
@@ -341,7 +212,6 @@ button.list-toggle {
 		margin: calc(-2px - var(--space-1)) calc(-1px - var(--space-1));
 	}
 
-	/* A new bot is named in the row its + made, as tall as the bots under it: an empty dot, the name typed where their names sit, and Create at its quiet end. */
 	> form.row {
 		> input {
 			flex: 1;
@@ -361,7 +231,6 @@ button.list-toggle {
 		}
 	}
 
-	/* Secondary text starts under the title, not under its dot. */
 	> .row:has(> :is(.ask, .parent-title)) {
 		flex-wrap: wrap;
 		row-gap: 0;
@@ -455,31 +324,117 @@ button.list-toggle {
 	}
 }
 
-/* On the Archived page, Unarchive is what a row is there for: always in sight, beside the title. */
 .thread-list > header + ul > li > a ~ button {
 	position: static;
 	translate: none;
 	visibility: visible;
 }
 
-/* The quote button: a zero-size marker rides the selection's focus end as its CSS anchor, shifted to where the pointer let go, so the button tethers to it and scrolls with the text, just above it so it never sits over the selected words; lifted to the top layer as a manual popover, raised like the composer's own box (its background, border and radius), not a ghost that would float bare over the text. */
-.quote-anchor {
-	position: relative;
-	anchor-name: --quote-anchor;
+.thread-list > header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	margin: 0 var(--space-2) var(--space-2);
 }
 
-.quote {
-	position: fixed;
-	position-anchor: --quote-anchor;
-	inset: auto;
-	margin: 0 0 var(--space-2);
-	position-area: top;
-	position-try-fallbacks: flip-block;
-	background: var(--tint);
-	border-radius: var(--radius);
+.thread-list > :is(aside, footer) {
+	position: sticky;
+	margin-top: auto;
+	flex: none;
+	display: flex;
+	background: Canvas;
+
+	> button {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding-inline: calc(var(--space-2) - 1px);
+	}
 }
 
-/* Icon-only window controls use one square frame. */
+.thread-list > aside {
+	bottom: var(--foot-height);
+
+	+ footer {
+		margin-top: 0;
+	}
+}
+
+.thread-list > footer {
+	bottom: 0;
+	align-items: center;
+	gap: var(--space-1);
+	/* Same height and padding as the composer's bar below it, so the two rows share a baseline across the divider. */
+	height: var(--foot-height);
+
+	/* Its dot where a row's sits, so the words line up with the threads above; a row has no border to make up for. */
+	> button {
+		position: relative;
+		flex: none;
+
+		> span:last-child {
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		> small {
+			font-variant-numeric: tabular-nums;
+		}
+
+		/* An unread dot on the corner, so the foot needs no more room while it shows. */
+		> .dot {
+			position: absolute;
+			top: 2px;
+			right: 0;
+			height: var(--dot);
+
+			&::before {
+				display: block;
+			}
+		}
+	}
+
+	/* Runners can give way without squeezing the other controls. */
+	> button:has(> small) {
+		flex: 0 1 auto;
+	}
+
+	> .house-name {
+		flex: 0 100 auto;
+		min-width: var(--small-button);
+
+		&[hidden] {
+			display: none;
+		}
+	}
+
+	&:has(> input) > :not(input) {
+		display: none;
+	}
+
+	> input {
+		flex: 1;
+		min-width: 0;
+		height: var(--small-button);
+		font-size: var(--text-small);
+	}
+
+	/* Keep Update the same width when its label becomes Restarting…. */
+	> .update {
+		display: grid;
+
+		> span {
+			grid-area: 1 / 1;
+
+			/* Solid writes a true boolean attribute as present-but-empty, not the string 'true'. */
+			&[aria-hidden] {
+				visibility: hidden;
+			}
+		}
+	}
+}
+
 :where(
 	.thread > header > button.close,
 	button.panel-toggle,
@@ -495,12 +450,26 @@ button.note-toggle {
 	flex: none;
 }
 
-/* A thread: a column with its name on top and the composer at the foot, the messages scrolling between them, fading out under both. */
+/* Thread and transcript (thread.js, run.js, composer.js) */
+.thread-name {
+	min-width: 0;
+	max-width: 60%;
+	height: var(--control);
+
+	> span:not(.dot) {
+		flex: 0 1 auto;
+	}
+
+	> .dot {
+		order: -1;
+	}
+}
+
 .thread {
 	--fade-top: 3.4rem;
-	--fade-bottom: calc(3 * var(--baseline));
+	--fade-bottom: var(--foot-height);
 	/* Two left edges: the text edge for everything at thread level, and one fold in for whatever an open fold holds */
-	--fold: 1rem;
+	--fold: var(--space-4);
 	position: relative;
 	z-index: 1;
 	display: flex;
@@ -535,18 +504,15 @@ button.note-toggle {
 	&::before {
 		top: 0;
 		height: var(--fade-top);
-		/* Solid along the top edge, then soft, so words scrolling up dissolve before they reach the pill. */
 		background: linear-gradient(Canvas var(--space-2), transparent);
 	}
 
-	/* Solid from the composer's top edge down; above it, one soft fade, so words dim as they reach the composer and never show under it. */
 	&::after {
 		bottom: 0;
 		height: calc(var(--compose-height, 7rem) + var(--fade-bottom));
 		background: linear-gradient(transparent, Canvas var(--fade-bottom));
 	}
 
-	/* The head: the thread's name and, beside it, its own close, floating over the chat; the fade above keeps words from running into it. */
 	> header {
 		position: absolute;
 		inset: 0 0 auto;
@@ -567,7 +533,6 @@ button.note-toggle {
 			flex: none;
 		}
 
-		/* The side panel's toggle, at the header's end, where the panel's own header has it once it's open. */
 		> button.side-toggle {
 			position: absolute;
 			top: 50%;
@@ -593,12 +558,8 @@ button.note-toggle {
 			font: inherit;
 			font-weight: 400;
 
-			/* A raised pill of its own, opaque so the chat never shows through it; its "…" joined at the end. */
-			> button.more {
-				flex: none;
-				margin-inline-start: 1px;
-				border-start-start-radius: 0;
-				border-end-start-radius: 0;
+			/* Opaque so a scrolled message can't show through the title. */
+			> button {
 				background: var(--tint);
 
 				@media (hover: hover) {
@@ -606,6 +567,13 @@ button.note-toggle {
 						background: var(--selected-surface);
 					}
 				}
+			}
+
+			> button.more {
+				flex: none;
+				margin-inline-start: 1px;
+				border-start-start-radius: 0;
+				border-end-start-radius: 0;
 			}
 
 			> button:has(+ button.more) {
@@ -618,19 +586,12 @@ button.note-toggle {
 				max-width: none;
 				margin: 0;
 				text-align: start;
-				background: var(--tint);
 				color: var(--ink);
 				/* The chat's own size, so which thread this is reads at a glance. */
 				font-size: var(--text);
 
 				&[aria-pressed='true'] {
 					background: var(--selected-surface);
-				}
-
-				@media (hover: hover) {
-					&:hover {
-						background: var(--selected-surface);
-					}
 				}
 
 				> span:not(.dot) {
@@ -640,7 +601,6 @@ button.note-toggle {
 		}
 	}
 
-	/* The chat: agents write on the page, you write in a soft bubble on the right; who's talking is said once, small. */
 	> ul {
 		flex: 1;
 		min-height: 0;
@@ -672,7 +632,7 @@ button.note-toggle {
 			position: relative;
 			transition: background 1.5s ease-out;
 
-			&:first-child {
+			&:is(:first-child, .same, .exchange, .elsewhere) {
 				margin-top: var(--space-3);
 			}
 
@@ -680,12 +640,6 @@ button.note-toggle {
 				margin: 0;
 			}
 
-			/* A new author opens a block two baselines down; the rest of it sits one down. */
-			&:is(.same, .exchange, .elsewhere) {
-				margin-top: var(--space-3);
-			}
-
-			/* What an agent did between messages, its turns and the changes they made, reads as one quiet block */
 			&:is(.turn, .elsewhere) + li:is(.turn.same, .elsewhere) {
 				margin-top: var(--space-1);
 			}
@@ -708,6 +662,11 @@ button.note-toggle {
 			&.person {
 				width: fit-content;
 				max-width: min(85%, 32rem);
+			}
+
+			&.mine,
+			&.person,
+			&.question.open {
 				padding: var(--space-3) var(--space-4);
 				border-radius: var(--radius-large);
 				background: var(--tint);
@@ -722,13 +681,6 @@ button.note-toggle {
 					outline: 1px dashed color-mix(in srgb, CanvasText 28%, Canvas);
 					outline-offset: -1px;
 				}
-			}
-
-			/* An agent's question for a person: tinted while it waits on someone, plain once someone has written */
-			&.question.open {
-				padding: var(--space-3) var(--space-4);
-				border-radius: var(--radius-large);
-				background: var(--tint);
 			}
 
 			> .asks-line {
@@ -757,20 +709,17 @@ button.note-toggle {
 				background: color-mix(in srgb, var(--pick) 12%, Canvas);
 			}
 
-			/* Both the memory line and the turn start with a quiet disclosure. */
 			&:is(.line, .turn) summary > small {
 				display: inline;
 				margin: 0;
 			}
 
-			/* Opened, the memory line reads at a message's size. */
 			&.line details > .body {
 				margin-top: var(--space-3);
 				padding: 0;
 				border: 0;
 			}
 
-			/* A turn: one line of what the agent did, live while it works; open, each step in order, as a transcript. */
 			&.turn {
 				color: var(--mute);
 
@@ -789,7 +738,6 @@ button.note-toggle {
 				}
 			}
 
-			/* A run's steps, one line each; open, the whole of it. */
 			.steps {
 				tab-size: 2;
 				margin: var(--space-2) 0 0;
@@ -806,7 +754,6 @@ button.note-toggle {
 					color: var(--ink);
 				}
 
-				/* Closed, a step is one line: its label, then its input as stored, cut at the edge. */
 				> li.call > details > summary {
 					display: flex;
 					align-items: baseline;
@@ -856,10 +803,8 @@ button.note-toggle {
 					color: var(--danger);
 				}
 
-				/* A bot rewriting itself: its name, what changed, and the diff when opened. */
 				> li.changed {
 					> details > summary {
-						/* A long name gives way at three quarters of the row, so the first line always shows. */
 						.tool {
 							width: auto;
 							max-width: 75%;
@@ -1047,7 +992,6 @@ button.note-toggle {
 				}
 			}
 
-			/* Standalone steps sit at the text edge. */
 			&.elsewhere > .steps {
 				margin: 0;
 				padding: 0;
@@ -1115,7 +1059,6 @@ button.note-toggle {
 				);
 			}
 
-			/* Dates and the memory cut divide the transcript. */
 			&:is(.break, .cut) {
 				font-size: var(--text-small);
 				text-align: center;
@@ -1161,7 +1104,7 @@ button.note-toggle {
 				.stamp a {
 					display: inline-block;
 					min-width: 24px;
-					line-height: 24px;
+					line-height: var(--text-line);
 					text-decoration: none;
 					-webkit-touch-callout: default;
 				}
@@ -1240,7 +1183,7 @@ button.note-toggle {
 
 			@media (prefers-reduced-motion: no-preference) {
 				&.sending {
-					animation: send-message 200ms ease-out;
+					animation: send-message var(--duration-popover) ease-out;
 				}
 			}
 
@@ -1277,7 +1220,6 @@ button.note-toggle {
 		--field: calc(4 * var(--baseline) - 2px - 2 * var(--space-1));
 		--edge-gap: calc((var(--field) - var(--space-5)) / 2);
 
-		/* Its own height reserves room in the list, even as the draft grows. */
 		&.compose {
 			position: absolute;
 			inset: auto 0 0;
@@ -1285,7 +1227,6 @@ button.note-toggle {
 		}
 
 		.box {
-			/* Send sits centred on one line of the field at the bottom, and stays there as the field grows. */
 			display: flex;
 			align-items: flex-end;
 			gap: var(--space-1);
@@ -1393,7 +1334,6 @@ button.note-toggle {
 			}
 		}
 
-		/* Images waiting to go: small squares above the box, each with its × to take it off. */
 		ul.images {
 			display: flex;
 			flex-wrap: wrap;
@@ -1406,8 +1346,8 @@ button.note-toggle {
 
 			img {
 				display: block;
-				width: 4rem;
-				height: 4rem;
+				width: var(--space-8);
+				height: var(--space-8);
 				object-fit: cover;
 				border-radius: var(--radius);
 			}
@@ -1421,18 +1361,51 @@ button.note-toggle {
 	}
 }
 
+.thread > ul .exchange > details > summary > .byline {
+	> .arrow {
+		margin-right: 0.5ch;
+		color: var(--ink);
+	}
+
+	> :is(.count, .by) {
+		margin-left: 1ch;
+		color: var(--mute);
+	}
+
+	> .by {
+		font-size: 0.9em;
+		opacity: 0.8;
+	}
+}
+
 @keyframes send-message {
 	from {
-		translate: 0 2rem;
+		translate: 0 var(--space-6);
 		opacity: 0.2;
 	}
 }
 
-/* A message's markdown: as compact as the chat around it, headings barely bigger than text. */
+/* Quote (quote.js) */
+.quote-anchor {
+	position: relative;
+	anchor-name: --quote-anchor;
+}
+
+.quote {
+	position: fixed;
+	position-anchor: --quote-anchor;
+	inset: auto;
+	margin: 0 0 var(--space-2);
+	position-area: top;
+	position-try-fallbacks: flip-block;
+	background: var(--tint);
+	border-radius: var(--radius);
+}
+
+/* Markdown (markdown.js) */
 .markdown {
 	white-space: normal;
 
-	/* Messages sit on the same baseline as their transcript. */
 	.thread & {
 		--paragraph-gap: var(--space-3);
 		--heading-before: var(--space-3);
@@ -1558,16 +1531,31 @@ button.note-toggle {
 .thread-link {
 	color: var(--mute);
 	text-decoration: none;
+
+	@media (hover: hover) and (pointer: fine) {
+		&:hover {
+			color: var(--ink);
+			text-decoration: underline;
+		}
+	}
 }
 
-/* A bot's part of the sheet, the settings fold, and its + new, sized like the hands toggle and its tools. */
+/* Pi sessions (pi-sessions.js) */
+.import-pi {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--space-4);
+}
+
+/* Thread details and scheduled tasks (thread-details.js, bot.js, schedule.js) */
 .thread-details :is(.bot, .fold) > :is(textarea, input, button),
 .thread-details :is(.bot, .fold) > .sure > *,
 .task-form > :is(textarea, select, button, .when, .actions) {
 	margin: 0 var(--space-2);
 }
 
-/* Its name, and its model, which opens the composer's picker, are fields like the others. */
 .thread-details :is(.bot, .fold) > :is(input.bot-name, button.bot-model, button.thread-model),
 .task-form > :is(select, button.bot-model) {
 	display: block;
@@ -1580,7 +1568,6 @@ button.note-toggle {
 }
 
 .thread-details {
-	/* Why the model wrote no new title, under the title, in its words' muted size. */
 	.title-failed {
 		display: block;
 		flex-basis: 100%;
@@ -1616,7 +1603,6 @@ button.note-toggle {
 		}
 	}
 
-	/* Its colour: the default, then a swatch per hue, as a row of small ghost buttons; the one it has is filled. */
 	.bot > .colors {
 		display: flex;
 		flex-wrap: wrap;
@@ -1729,21 +1715,11 @@ button.note-toggle {
 	}
 }
 
-/* A page of the thread list: back, then the page's name. */
-.thread-list > header {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--space-2);
-	margin: 0 var(--space-2) var(--space-2);
-}
-
 .thread-details .instructions,
 .task-form .instructions {
 	width: calc(100% - 2 * var(--space-2));
 }
 
-/* A new task's time and day on one line, its zone after them; Schedule at the end, as a form's send. */
 .task-form {
 	padding-bottom: var(--space-2);
 
@@ -1763,10 +1739,9 @@ button.note-toggle {
 	}
 
 	.count {
-		width: 4rem;
+		width: var(--space-8);
 	}
 
-	/* Its days, a row of small toggles, the ones it runs on filled; its times, each with its ×, then + another. */
 	.days {
 		gap: var(--space-1);
 
@@ -1785,7 +1760,6 @@ button.note-toggle {
 		}
 	}
 
-	/* The schedule itself: its last runs, each opening what it posted, then its next five, redrawn as you type. */
 	> .timeline {
 		display: flex;
 		flex-wrap: wrap;
@@ -1835,7 +1809,6 @@ button.note-toggle {
 		}
 	}
 
-	/* What the opened run's script printed. */
 	> .script-output {
 		margin: var(--space-1) var(--space-2) 0;
 		max-height: 10lh;
@@ -1846,7 +1819,6 @@ button.note-toggle {
 		white-space: pre-wrap;
 	}
 
-	/* A script, folded until you want one: a box like the instructions, in code's type. */
 	> .script {
 		margin: var(--space-3) var(--space-2) 0;
 
@@ -1884,7 +1856,6 @@ button.note-toggle {
 	}
 }
 
-/* How far along a scheduled task's wait is: a ring in the text's quiet ink, filling as its run nears; an icon's size and stroke. */
 svg.ring {
 	transform: rotate(-90deg);
 	color: var(--mute);
@@ -1915,8 +1886,9 @@ svg.ring {
 	min-height: min(34rem, 80vh);
 }
 
-/* A task is one line of a timetable: its ring, when it runs next in a column of its own, its first words cut to fit. Opened, the whole instructions, then its buttons at the end. */
 .rows.tasks {
+	--task-when-width: 5.5em;
+
 	> li {
 		display: block;
 		min-width: 0;
@@ -1939,7 +1911,7 @@ svg.ring {
 
 		> .when {
 			flex: none;
-			min-width: 5.5em;
+			min-width: var(--task-when-width);
 			font-variant-numeric: tabular-nums;
 		}
 
@@ -1953,7 +1925,6 @@ svg.ring {
 		}
 	}
 
-	/* Opened, the line's words become the whole instructions. */
 	> li.open > .row {
 		align-items: start;
 
@@ -1971,7 +1942,7 @@ svg.ring {
 	> li > .opened {
 		font-size: var(--text-ui);
 		padding: 0 var(--space-2) var(--space-2)
-			calc(var(--space-2) + var(--icon) + var(--space-2) + 5.5em + var(--space-2));
+			calc(3 * var(--space-2) + var(--icon) + var(--task-when-width));
 
 		> .controls {
 			display: flex;
@@ -1982,13 +1953,19 @@ svg.ring {
 		}
 	}
 
-	> li.more > .row {
+	> li:is(.paused, .more) > .row {
 		color: var(--mute);
-		padding-left: calc(var(--space-2) + var(--icon) + var(--space-2));
+	}
+
+	> li.failed > .row :is(.ring, .when) {
+		color: var(--danger);
+	}
+
+	> li.more > .row {
+		padding-left: calc(2 * var(--space-2) + var(--icon));
 	}
 }
 
-/* The popover's timetables, each under its thread's title. */
 .schedule-list h3.task-group {
 	margin: var(--space-3) var(--space-2) var(--space-1);
 	font-size: var(--text-small);
@@ -1999,7 +1976,6 @@ svg.ring {
 	}
 }
 
-/* Pause asks why in a line of its own where the buttons were; Enter pauses, Escape keeps it running. */
 .pause-note {
 	display: flex;
 	flex: 1 1 10rem;
@@ -2012,53 +1988,11 @@ svg.ring {
 	}
 }
 
-/* Paused, a task reads quieter, its ring empty. */
-.rows.tasks > li.paused > .row {
-	color: var(--mute);
-}
-.rows.tasks > li.failed > .row :is(.ring, .when) {
-	color: var(--danger);
-}
-
-.thread-list > h2 {
-	display: flex;
-	justify-content: space-between;
-}
-
-/* Hover is for a mouse; on touch it sticks after a tap. */
-@media (hover: hover) and (pointer: fine) {
-	.memory li:hover {
-		border-left-color: var(--pick);
-		background: var(--tint);
-	}
-
-	.thread-link:hover {
-		color: var(--ink);
-		text-decoration: underline;
-	}
-}
-
-/* The thread's name, the button for its details: in each thread's head on a big screen, in the bar on a phone; its light first. */
-.thread-name {
-	min-width: 0;
-	max-width: 60%;
-	height: var(--control);
-
-	> span:not(.dot) {
-		flex: 0 1 auto;
-	}
-
-	> .dot {
-		order: -1;
-	}
-}
-
-/* A model billed per use, on an API key rather than a subscription: a quiet $ after its provider. */
+/* Model picker, menus, Jump and mentions */
 .metered {
 	color: var(--mute);
 }
 
-/* A search, then each runner's models as rows with a check on the one asked, then how hard it thinks as a row of steps. */
 .model {
 	align-items: start;
 	width: 100%;
@@ -2106,7 +2040,6 @@ svg.ring {
 		}
 	}
 
-	/* A line only before the next runner or the bots. */
 	> ul > li + li:has(> .who, > h3) {
 		margin-top: var(--space-1);
 		border-top: 1px solid var(--line);
@@ -2116,7 +2049,6 @@ svg.ring {
 	.models {
 		display: grid;
 
-		/* Only echo answers here */
 		> p {
 			margin: var(--space-2) calc(var(--space-2) + 1px);
 			font-size: var(--text-small);
@@ -2142,7 +2074,6 @@ svg.ring {
 		color: var(--mute);
 	}
 
-	/* How hard it thinks, and in which folder */
 	> footer {
 		flex: none;
 		border-top: 1px solid var(--line);
@@ -2176,7 +2107,6 @@ svg.ring {
 	}
 }
 
-/* The picker is its own column: the popover doesn't scroll, its list does. */
 .model-picker {
 	overflow: hidden;
 
@@ -2210,7 +2140,6 @@ svg.ring {
 		max-height: min(40dvh, 20rem);
 	}
 
-	/* A thing's menu: as wide as its words, a line between its groups; a phone's is a sheet like any popover. */
 	&.menu {
 		width: max-content;
 		min-width: 12rem;
@@ -2256,62 +2185,6 @@ svg.ring {
 	}
 }
 
-.runner-page {
-	.connect-runner {
-		margin-top: var(--space-2);
-	}
-
-	pre {
-		font-size: var(--text-small);
-	}
-
-	/* Let the folder and commands use the whole row, even beside two buttons on a phone. */
-	> li:has(> .dot) {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
-		row-gap: 0;
-
-		> div {
-			grid-column: 2 / -1;
-		}
-	}
-
-	.runner-folder {
-		display: flex;
-		width: 100%;
-		padding: 0;
-		border: 0;
-		background: none;
-		color: var(--mute);
-		font-size: var(--text-small);
-		white-space: nowrap;
-
-		span {
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-
-		span + span {
-			flex-shrink: 0;
-			max-width: 75%;
-		}
-
-		span:empty + span {
-			max-width: 100%;
-		}
-	}
-
-	input.bare {
-		width: 100%;
-		margin-inline-start: calc(-1px - var(--space-1));
-		padding-block: 0;
-	}
-
-	.outdated {
-		color: var(--wait);
-	}
-}
-
 /* A destructive action stays quiet until its row has the pointer or focus; touch has no hover. */
 @media (hover: hover) and (pointer: fine) {
 	.rows > li:not(:hover, :focus-within) .quiet-action {
@@ -2319,7 +2192,13 @@ svg.ring {
 	}
 }
 
-/* A popover with panes: the header and body pad themselves. A module a row, as a runner is: its dot, its name, what it does, on or off at the end. */
+.rows .actions {
+	display: flex;
+	flex: none;
+	gap: var(--space-1);
+}
+
+/* Popovers, sections and Settings */
 .popover:has(> :is(.panes, .sections)) {
 	padding: 0;
 	overflow: hidden;
@@ -2423,7 +2302,6 @@ svg.ring {
 	}
 }
 
-/* A modal of sections, Settings: one size whichever section is open, and the unsaved bar under both columns. */
 .popover.modal:has(> .sections) {
 	--popover-width: 52rem;
 	height: min(38rem, calc(100dvh - 4rem));
@@ -2453,13 +2331,12 @@ svg.ring {
 	}
 }
 
-/* Sections: a search over a list, the open one's rows beside it on a wide screen, over it on a phone. */
 .sections {
 	flex: 1;
 	min-height: 0;
 
 	.panes > section > header {
-		height: 3rem;
+		height: var(--header-height);
 
 		> h2 {
 			margin: 0;
@@ -2482,7 +2359,6 @@ svg.ring {
 		}
 	}
 
-	/* The list, its open section's row tinted, then the sections at its foot. */
 	.panes > section:first-child > div {
 		display: flex;
 		flex-direction: column;
@@ -2501,7 +2377,6 @@ svg.ring {
 		}
 	}
 
-	/* A section's rows: what it is and what it does on the left, its control on the right, a hairline between. */
 	section + section .rows {
 		gap: 0;
 
@@ -2641,7 +2516,63 @@ svg.ring {
 	}
 }
 
-/* A name and a button; then the command, once, with its copy in the corner. */
+/* Runners (runner.js) */
+.runner-page {
+	.connect-runner {
+		margin-top: var(--space-2);
+	}
+
+	pre {
+		font-size: var(--text-small);
+	}
+
+	/* Let the folder and commands use the whole row, even beside two buttons on a phone. */
+	> li:has(> .dot) {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		row-gap: 0;
+
+		> div {
+			grid-column: 2 / -1;
+		}
+	}
+
+	.runner-folder {
+		display: flex;
+		width: 100%;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--mute);
+		font-size: var(--text-small);
+		white-space: nowrap;
+
+		span {
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		span + span {
+			flex-shrink: 0;
+			max-width: 75%;
+		}
+
+		span:empty + span {
+			max-width: 100%;
+		}
+	}
+
+	input.bare {
+		width: 100%;
+		margin-inline-start: calc(-1px - var(--space-1));
+		padding-block: 0;
+	}
+
+	.outdated {
+		color: var(--wait);
+	}
+}
+
 connect-runner {
 	display: block;
 }
@@ -2673,6 +2604,22 @@ connect-runner {
 	}
 }
 
+/* Sharing (people.js) */
+.sections section > div > header {
+	display: grid;
+	gap: var(--space-1);
+	padding: var(--space-2);
+
+	> span {
+		font-size: 1.125em;
+		font-weight: 600;
+	}
+
+	> small {
+		color: var(--mute);
+	}
+}
+
 [data-find='share'][aria-disabled='true'] form {
 	opacity: 0.5;
 }
@@ -2689,97 +2636,123 @@ connect-runner {
 	}
 }
 
-/* The list's foot: settings, runners, scheduled and What's new (or Update) in one quiet line. */
-.thread-list > footer {
-	position: sticky;
-	bottom: 0;
-	margin-top: auto;
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: var(--space-1);
-	/* Same height and padding as the composer's bar below it, so the two rows share a baseline across the divider. */
-	height: var(--foot-height);
-	background: Canvas;
+/* Matrix in Settings (settings.js) */
+.rows.matrix {
+	& + .rows.matrix {
+		margin-top: var(--space-5);
+	}
 
-	/* Its dot where a row's sits, so the words line up with the threads above; a row has no border to make up for. */
-	> button {
-		position: relative;
-		flex: none;
+	> li > div:has(> .dot) {
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		padding-inline: calc(var(--space-2) - 1px);
-
-		> span:last-child {
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-
-		/* Plain text beside the label, the same mute colour, like Archived's count in the thread list. */
-		> small {
-			font-variant-numeric: tabular-nums;
-		}
-
-		/* An unread dot on the corner, so the foot needs no more room while it shows. */
-		> .dot {
-			position: absolute;
-			top: 2px;
-			right: 0;
-			height: var(--dot);
-
-			&::before {
-				display: block;
-			}
-		}
 	}
 
-	/* Runners gives way first. */
-	> button:has(> small) {
-		flex: 0 1 auto;
+	> li > input.small {
+		width: 16rem;
 	}
 
-	/* The gear and the house's name, which gives way before anything else. */
-	> .house-name {
-		flex: 0 100 auto;
-		min-width: var(--small-button);
-
-		&[hidden] {
-			display: none;
-		}
+	> li > :is([aria-hidden], .asks) {
+		flex: none;
+		color: var(--mute);
 	}
 
-	/* Renaming takes the whole line; the rest come back once it's saved. */
-	&:has(> input) > :not(input) {
-		display: none;
+	> li > :is(select, .asks) {
+		width: 9rem;
 	}
 
-	> input {
-		flex: 1;
-		min-width: 0;
-		height: var(--small-button);
+	> li > .asks {
+		color: inherit;
+		padding-left: var(--space-2);
+	}
+}
+
+/* What changed and feedback (version.js, feedback.js) */
+.version-list {
+	/* Insets as the sidebar's: a date where a section's heading sits, an entry where a thread's title does, its dot
+	 * where the thread's dot does */
+	padding: var(--space-3) var(--space-2) var(--space-4);
+
+	> p {
+		margin: 0 0 var(--space-4);
+	}
+
+	ul {
+		padding-inline-start: calc(var(--dot) + var(--space-2));
+	}
+
+	> ol > li + li {
+		margin-top: var(--space-5);
+	}
+
+	> ol > li > h3 {
+		margin: 0 0 var(--space-2);
 		font-size: var(--text-small);
+		line-height: var(--text-small-line);
+		font-weight: 500;
+		color: var(--mute);
 	}
 
-	/* The gear */
-	> button:has(> svg.icon:only-child) {
-		width: var(--small-button);
-		padding: 0;
-	}
+	ul > li {
+		position: relative;
 
-	/* Update and Restarting… share one grid cell, so the button's width is the longer label's and never changes
-	   when the busy label takes over; the other label stays laid out but invisible. */
-	> .update {
-		display: grid;
-
-		> span {
-			grid-area: 1 / 1;
-
-			/* Solid writes a true boolean attribute as present-but-empty, not the string 'true'. */
-			&[aria-hidden] {
-				visibility: hidden;
-			}
+		& + li {
+			margin-top: var(--space-4);
 		}
+
+		> small {
+			display: block;
+			margin-top: 2px;
+			color: var(--mute);
+			line-height: var(--text-small-line);
+		}
+
+		/* The internal changes, folded */
+		> small:only-child {
+			margin-top: 0;
+		}
+
+		&[data-new]::before {
+			content: '';
+			position: absolute;
+			left: calc(-1 * (var(--dot) + var(--space-2)));
+			top: calc((var(--text-ui-line) - var(--dot)) / 2);
+			width: var(--dot);
+			height: var(--dot);
+			border-radius: var(--radius-circle);
+			background: var(--pick);
+		}
+	}
+}
+
+.feedback-pane {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	padding: var(--space-3) var(--space-2) var(--space-4);
+
+	> p {
+		margin: 0;
+	}
+
+	> textarea {
+		resize: vertical;
+	}
+
+	> label {
+		color: var(--mute);
+	}
+
+	> div {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+	}
+
+	> p[role='alert'] {
+		color: var(--danger);
+		font-size: var(--text-small);
+		line-height: var(--text-small-line);
 	}
 }
 
@@ -2827,7 +2800,6 @@ body.resizing {
 	user-select: none;
 }
 
-/* A button that asks by changing its words; why it asks sits on its own line beneath. */
 .sure {
 	display: contents;
 
@@ -2853,7 +2825,7 @@ body.resizing {
 	}
 }
 
-/* What went wrong: above the input, reserving its own space in the composer. */
+/* Notices (notice.js, runner.js) */
 .notice {
 	display: flex;
 	align-items: center;
@@ -2871,13 +2843,13 @@ body.resizing {
 		margin-left: auto;
 	}
 
-	/* Its buttons keep together at the end */
+	/* The offline-runner notice can offer several alternatives. */
 	button ~ button {
 		margin-left: 0;
 	}
 }
 
-/* A thread's images over the page, dimmed: the open one as big as the window allows, never upscaled; every image in the thread down the left, the open one outlined, along the foot on a phone. */
+/* Lightbox (thread.js) */
 .lightbox {
 	&[open] {
 		display: grid;
@@ -3052,62 +3024,7 @@ body.resizing {
 	}
 }
 
-/* The thread as a tape: before the cut faint, a segment per memory line; after it solid, read word for word. */
-.tape {
-	display: grid;
-	gap: var(--space-2);
-	padding: var(--space-2);
-
-	.reel {
-		display: flex;
-		gap: 2px;
-		height: 4px;
-
-		> span {
-			min-width: 2px;
-			border-radius: var(--radius-small);
-		}
-	}
-
-	.old {
-		display: flex;
-		gap: 1px;
-		background: var(--line);
-
-		> span {
-			min-width: 1px;
-			background: var(--line);
-		}
-	}
-
-	.old:has(> span) {
-		background: none;
-	}
-
-	.new {
-		background: var(--mute);
-	}
-
-	small {
-		color: var(--mute);
-	}
-
-	/* Memory catching up: written so far solid, still to write faint, filling as batches land */
-	.reel.writing {
-		margin-top: var(--space-2);
-		gap: 0;
-		background: var(--line);
-		border-radius: var(--radius-small);
-		overflow: hidden;
-
-		> span:first-child {
-			background: var(--pick);
-			transition: flex-grow 0.6s ease-out;
-		}
-	}
-}
-
-/* A phone: one thread, an app bar on top, all threads in a drawer on the left, the thread's family and runners on the right. */
+/* Phone layout (client.js) */
 .app-bar {
 	display: none;
 }
@@ -3119,7 +3036,6 @@ body.resizing {
 		--bar-height: calc(var(--control) + 2 * var(--space-2) + var(--window-inset-top));
 	}
 
-	/* The bar, on the page's own surface so the messages scroll under it, not through it. */
 	:where(body.chat) .app-bar {
 		display: grid;
 		grid-template-columns: 1fr auto 1fr;
@@ -3190,7 +3106,6 @@ body.resizing {
 			overscroll-behavior: contain;
 		}
 
-		/* The same composer as on a big screen, edge to edge and clear of the home bar. */
 		form.compose {
 			width: calc(100% - 2 * var(--space-4));
 			margin-bottom: calc(var(--space-4) + var(--window-inset-bottom));
@@ -3251,7 +3166,7 @@ body.resizing {
 	}
 }
 
-/* The side column: beside the thread, as wide as a narrow thread, its pages in one frame whose body scrolls on its own. */
+/* Side column (side.js) */
 .side {
 	display: flex;
 	flex: 0 1 var(--side-width, var(--column-width));
@@ -3331,7 +3246,179 @@ body.resizing {
 	max-height: none;
 }
 
-/* A canvas takes the column's whole height and more of its width; tldraw draws everything inside its board. */
+/* Agent memory (agent-memory.js, also used in the walkthrough) */
+.memory {
+	font-size: var(--text-ui);
+
+	ul {
+		margin-block: var(--space-2);
+	}
+
+	li {
+		padding: var(--space-1) var(--space-2);
+		border-left: 2px solid var(--line);
+		margin: var(--space-1) 0;
+		cursor: pointer;
+
+		small {
+			color: var(--mute);
+			font-family: var(--font-mono);
+			margin-right: var(--space-2);
+		}
+
+		&.pending {
+			color: var(--mute);
+			font-style: italic;
+		}
+
+		&.pending > small::after {
+			content: ' ●';
+			color: var(--ok);
+			animation: blink 1s ease-in-out infinite;
+		}
+
+		/* The cut an agent reads is lit; lines above it fade to one line, lines opened below it are fainter. */
+		&.cut {
+			border-left-color: var(--pick);
+			background: color-mix(in srgb, var(--pick) 7%, Canvas);
+		}
+
+		&.above {
+			cursor: default;
+			color: var(--mute);
+
+			> span {
+				display: block;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				opacity: 0.6;
+			}
+		}
+
+		&.below {
+			color: var(--mute);
+		}
+
+		@media (hover: hover) and (pointer: fine) {
+			&:hover {
+				border-left-color: var(--pick);
+				background: var(--tint);
+			}
+		}
+	}
+
+	ul ul {
+		margin-left: var(--space-4);
+	}
+
+	.whole {
+		cursor: default;
+		white-space: pre-wrap;
+		background: var(--tint);
+	}
+}
+
+agent-memory {
+	display: block;
+}
+
+.reads {
+	.room {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		font-size: var(--text-ui);
+
+		input {
+			flex: 1;
+		}
+
+		span {
+			min-width: 4.5rem;
+			font-family: var(--font-mono);
+			font-size: var(--text-small);
+			color: var(--mute);
+		}
+	}
+
+	/* One segment per line, as wide as the messages it stands for, darker the more it squeezes. */
+	.bar {
+		display: flex;
+		gap: 2px;
+		height: var(--space-5);
+		margin: var(--space-2) 0;
+
+		span {
+			border-radius: var(--radius-small);
+			min-width: 3px;
+			cursor: pointer;
+			transition: flex-grow var(--duration-popover) var(--ease-out);
+
+			@media (hover: hover) and (pointer: fine) {
+				&:hover {
+					outline: 2px solid var(--pick);
+				}
+			}
+		}
+	}
+}
+
+.tape {
+	display: grid;
+	gap: var(--space-2);
+	padding: var(--space-2);
+
+	.reel {
+		display: flex;
+		gap: 2px;
+		height: 4px;
+
+		> span {
+			min-width: 2px;
+			border-radius: var(--radius-small);
+		}
+	}
+
+	.old {
+		display: flex;
+		gap: 1px;
+		background: var(--line);
+
+		> span {
+			min-width: 1px;
+			background: var(--line);
+		}
+	}
+
+	.old:has(> span) {
+		background: none;
+	}
+
+	.new {
+		background: var(--mute);
+	}
+
+	small {
+		color: var(--mute);
+	}
+
+	/* Memory catching up: written so far solid, still to write faint, filling as batches land */
+	.reel.writing {
+		margin-top: var(--space-2);
+		gap: 0;
+		background: var(--line);
+		border-radius: var(--radius-small);
+		overflow: hidden;
+
+		> span:first-child {
+			background: var(--pick);
+			transition: flex-grow 0.6s ease-out;
+		}
+	}
+}
+
+/* Canvas (modules/canvas/client.js) */
 .side.canvas {
 	flex-basis: var(--side-width, 44rem);
 
@@ -3356,10 +3443,12 @@ body.resizing {
 	}
 }
 
-/* A thread's notes are one sticky note: paper in either theme, ink on it, a soft lift off the column. Read, its lines
- * tick; clicked, the same paper takes the text as it is, so writing never jumps. */
-.notes .sticky {
+/* Notes (modules/notes/client.js) */
+.notes {
 	--paper-ink: #3a3410;
+}
+
+.notes .sticky {
 	color-scheme: light;
 	display: flex;
 	flex-direction: column;
@@ -3508,8 +3597,6 @@ body.resizing {
 	}
 }
 
-/* A note out of the column floats over the thread as the same paper, its top edge the strip a post-it sticks by: it
- * moves the note, and holds pin and close. The paper fills the rest and scrolls; its lower right corner sizes it. */
 .notes.floating {
 	position: fixed;
 	z-index: 7;
@@ -3530,7 +3617,7 @@ body.resizing {
 		padding: 2px var(--space-1) 0 var(--space-3);
 		border-radius: 2px 2px 0 0;
 		background: #f7e98c;
-		color: #3a3410;
+		color: var(--paper-ink);
 		color-scheme: light;
 		cursor: grab;
 		touch-action: none;
@@ -3561,8 +3648,7 @@ body.resizing {
 		}
 	}
 
-	&:hover > header > button,
-	&:focus-within > header > button {
+	&:is(:hover, :focus-within) > header > button {
 		opacity: 1;
 	}
 
@@ -3609,103 +3695,11 @@ body.resizing {
 	}
 }
 
-/* What changed: one surface, no rows to press. A day's date, or a release's tag on an installed copy, heads its
- * entries; each is a headline with a quieter line under it, and a commit you haven't seen, or one a restart would
- * bring, gets a dot in the gutter. Commits that said nothing changes for you fold into one line at the end. */
-.version-list {
-	/* Insets as the sidebar's: a date where a section's heading sits, an entry where a thread's title does, its dot
-	 * where the thread's dot does */
-	padding: var(--space-3) var(--space-2) var(--space-4);
-
-	> p {
-		margin: 0 0 var(--space-4);
-	}
-
-	ul {
-		padding-inline-start: calc(var(--dot) + var(--space-2));
-	}
-
-	> ol > li + li {
-		margin-top: var(--space-5);
-	}
-
-	> ol > li > h3 {
-		margin: 0 0 var(--space-2);
-		font-size: var(--text-small);
-		line-height: var(--text-small-line);
-		font-weight: 500;
-		color: var(--mute);
-	}
-
-	ul > li {
-		position: relative;
-
-		& + li {
-			margin-top: var(--space-4);
-		}
-
-		> small {
-			display: block;
-			margin-top: 2px;
-			color: var(--mute);
-			line-height: var(--text-small-line);
-		}
-
-		/* The internal changes, folded */
-		> small:only-child {
-			margin-top: 0;
-		}
-
-		&[data-new]::before {
-			content: '';
-			position: absolute;
-			left: calc(-1 * (var(--dot) + var(--space-2)));
-			top: calc((var(--text-ui-line) - var(--dot)) / 2);
-			width: var(--dot);
-			height: var(--dot);
-			border-radius: var(--radius-circle);
-			background: var(--pick);
-		}
-	}
-}
-
-.feedback-pane {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
-	padding: var(--space-3) var(--space-2) var(--space-4);
-
-	> p {
-		margin: 0;
-	}
-
-	> textarea {
-		resize: vertical;
-	}
-
-	> label {
-		color: var(--mute);
-	}
-
-	> div {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-	}
-
-	> p[role='alert'] {
-		color: var(--danger);
-		font-size: var(--text-small);
-		line-height: var(--text-small-line);
-	}
-}
-
-/* A done topic's check sits where an open one's dot does. */
 .recap .rows > li > svg.icon {
 	margin-inline: calc((var(--dot) - var(--icon)) / 2);
 }
 
-/* The inbox and its sibling pages take the threads' place. */
+/* Inbox (inbox.js) */
 .thread.inbox {
 	--compose-height: 0px;
 
@@ -3752,8 +3746,7 @@ body.resizing {
 		font-size: var(--text-ui);
 		line-height: var(--text-ui-line);
 
-		> .thread-link,
-		> .preview {
+		> :is(.thread-link, .preview) {
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
@@ -3830,7 +3823,7 @@ body.resizing {
 	}
 }
 
-/* Search results show the words around a match, tinted as a lit message is. */
+/* Search (modules/search/client.js) */
 .thread.search > ul > li.result {
 	margin: 0;
 	padding: var(--space-2) var(--space-2) var(--space-4);
@@ -3850,7 +3843,7 @@ body.resizing {
 	}
 }
 
-/* Usage: the house's page is the inbox's column; its sections are list items, each with a small heading. */
+/* Usage (usage.js) */
 .thread.usage > ul > li {
 	padding-bottom: var(--space-4);
 
@@ -3865,7 +3858,6 @@ body.resizing {
 	}
 }
 
-/* A usage row is one plain line: its name, then its numbers muted after it, or under it once they don't fit. */
 .rows.usage > li {
 	> div,
 	> .row > div {
@@ -3913,7 +3905,6 @@ body.resizing {
 	}
 }
 
-/* What the tokens were: one bar in four parts, named under it in the same colours. */
 .usage-mix {
 	--cacheRead: color-mix(in srgb, var(--ok) 45%, Canvas);
 	--cacheWrite: var(--wait);
@@ -3976,7 +3967,6 @@ body.resizing {
 	}
 }
 
-/* A bar a day, its height the day's share of the busiest. */
 .usage-days {
 	display: flex;
 	align-items: stretch;
@@ -4007,7 +3997,7 @@ body.resizing {
 	}
 }
 
-/* arbe desktop hides the OS title bar so the top rows double as the window's own, clear of its buttons: a pane's header by as much as desktop.js measures the pane reaching under them. */
+/* Desktop window (desktop.js) */
 :root[data-desktop] {
 	.thread-list > :is(menu:first-of-type, header) {
 		min-height: max(var(--header-height), var(--mygo-titlebar-height, 0px));
@@ -4029,7 +4019,6 @@ body.resizing {
 		--app-region: drag;
 	}
 
-	/* The rightmost side column shares its top row with the window's buttons, so it's that much wider still. */
 	.threads > .side:not(:has(~ .thread)) {
 		min-width: calc(14rem + var(--mygo-titlebar-inset-right, 0px));
 	}
@@ -4057,7 +4046,7 @@ body.resizing {
 	}
 }
 
-/* A hover card: a popover tethered beside its row, its top on the row's, flipping up or to the other side to stay in the window; quiet lines under the row's own words, rows of threads as the other popovers list them. */
+/* Hover cards (hover-card.js) */
 @media (hover: hover) and (pointer: fine) {
 	@supports (anchor-name: --x) {
 		.hover-card {
@@ -4084,7 +4073,6 @@ body.resizing {
 				padding: 0 var(--space-2);
 				overflow-wrap: anywhere;
 
-				/* The whole title */
 				&:first-child {
 					font-weight: 500;
 					text-wrap: pretty;
@@ -4104,7 +4092,6 @@ body.resizing {
 				}
 			}
 
-			/* The last message: who and when on one line, then its first two lines */
 			> div {
 				padding: 0 var(--space-2);
 
@@ -4174,7 +4161,6 @@ body.resizing {
 				}
 			}
 
-			/* The app's: its picture, then one download */
 			&:has(> img) {
 				width: 18rem;
 				gap: var(--space-2);
@@ -4190,28 +4176,7 @@ body.resizing {
 	}
 }
 
-/* Above the sidebar's foot, a line of mute words that sits with the foot, as narrow as its words. */
-.thread-list > aside {
-	position: sticky;
-	bottom: var(--foot-height);
-	margin-top: auto;
-	flex: none;
-	display: flex;
-	background: Canvas;
-
-	> button {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		padding-inline: calc(var(--space-2) - 1px);
-	}
-
-	+ footer {
-		margin-top: 0;
-	}
-}
-
-/* A browser the house doesn't let in: why, a field for the invite link, and where one comes from */
+/* Shut out (shut-out.js) */
 .shut-out {
 	margin: 22vh auto 0;
 	max-width: 30rem;
@@ -4261,8 +4226,7 @@ body.resizing {
 	}
 }
 
-/* Over the app until the sidebar has what it draws, so it shows once, whole; arbe desktop's own starting page looks
-   the same, so going from one to the other changes nothing. Its words wait a moment, so a quick load shows none. */
+/* Keep this in step with the desktop starting page. */
 .starting {
 	position: fixed;
 	inset: 0;
@@ -4313,93 +4277,11 @@ body.resizing {
 	}
 }
 
-/* A new thread's Import a pi session, quiet in the empty middle. */
-.import-pi {
-	flex: 1;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: var(--space-4);
-}
-
-/* Sharing's head: the house as others reach it, before who's in. */
-.sections section > div > header {
-	display: grid;
-	gap: var(--space-1);
-	padding: var(--space-2);
-
-	> span {
-		font-size: 1.125em;
-		font-weight: 600;
-	}
-
-	> small {
-		color: var(--mute);
-	}
-}
-
-/* A row with more than one button keeps them together at its end. */
-.rows .actions {
-	display: flex;
-	flex: none;
-	gap: var(--space-1);
-}
-
-/* A long press opens a thing's menu, so a finger resting on a row or the title doesn't also select it or call up the system's link preview. */
+/* Keep long-press menus from fighting the system's selection or link preview. */
 @media (pointer: coarse) {
 	:is(.thread-list .row, .thread-name, button.more) {
 		-webkit-touch-callout: none;
 		-webkit-user-select: none;
 		user-select: none;
-	}
-}
-
-/* Arrows: which way the latest message went, then the thread; the model small, once */
-.thread > ul .exchange > details > summary > .byline {
-	> .arrow {
-		margin-right: 0.5ch;
-		color: var(--ink);
-	}
-
-	> :is(.count, .by) {
-		margin-left: 1ch;
-		color: var(--mute);
-	}
-
-	> .by {
-		font-size: 0.9em;
-		opacity: 0.8;
-	}
-}
-
-/* Settings → Matrix: its account, what a mention reaches, the threads it started; a gap between, no headings */
-.rows.matrix {
-	& + .rows.matrix {
-		margin-top: var(--space-5);
-	}
-
-	> li > div:has(> .dot) {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
-	> li > input.small {
-		width: 16rem;
-	}
-
-	> li > :is([aria-hidden], .asks) {
-		flex: none;
-		color: var(--mute);
-	}
-
-	/* The bot each mention asks, in one column, a name lined up with the picker's */
-	> li > :is(select, .asks) {
-		width: 9rem;
-	}
-
-	> li > .asks {
-		color: inherit;
-		padding-left: var(--space-2);
 	}
 }

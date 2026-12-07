@@ -237,7 +237,8 @@ client/                  the web client, Solid 2, no build (README.md there)
   images.js, markdown.js image shrinking; markdown, threadMention
   mermaid.js             messageDiagrams, storyDiagram
   base.css               tokens, reset, every control's look, popover, rows, panes, dot
-  app.css                the chat's layout
+  app.css                layout by component: Thread list and family rows includes the sidebar Inbox toggle and foot; Thread and transcript includes question rows (`.question`, `.asks-line`), turns and the composer; Inbox has its own question detail (`.question-detail`)
+                         Popovers, sections and Settings covers the Settings frame and lists; House, Runners, Sharing, Matrix and What changed follow it; Phone layout and Desktop window hold the app-wide overrides
   walkthrough.css        the story page and live system, under body:not(.chat)
 scripts/
   echo.js                echo/try scripted model responses
