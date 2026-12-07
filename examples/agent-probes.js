@@ -632,6 +632,69 @@ export default function(pi) {
 		)
 		check(asks.filter((call) => call.arguments?.body).length === 1, 'it asked once')
 	},
+	/** Plain chat approval closes the Inbox question before the approved action. */
+	async chatgo() {
+		const home = await bot('Kira')
+		const openQuestions = async () =>
+			(await api('GET', '/api/inbox')).json
+				.filter((item) => item.thread === home && item.kind === 'question')
+				.map((item) => item.question)
+		const canvas = async () =>
+			(await api('POST', `/api/threads/${home}/canvas`, { look: {} })).json.shapes
+		await post(
+			home,
+			'Get my approval in my inbox before adding a box labelled Larder to this thread’s canvas. Once I approve, add the box.',
+			'Kira',
+		)
+		await settled(home, 1, { any: true })
+		const open = await openQuestions()
+		check(open.length === 1, 'one approval question in the Inbox')
+		check(!(await canvas()).length, 'did not act before approval')
+		if (open.length !== 1) {
+			await evidence([home])
+			return
+		}
+		const { entries } = await house.view(home)
+		const before = entries.filter((entry) => entry.data.author === 'Kira').length
+		const approval = await api('POST', `/api/threads/${home}/entries`, {
+			body: 'yes gogo',
+			to: 'Kira',
+		})
+		if (approval.status !== 201) throw new Error(JSON.stringify(approval))
+		await settled(home, before + 1, { any: true })
+		const [result] = await evidence([home])
+		const question = open[0].id
+		check(
+			result.entries.some((entry) => entry.data.withdraws === question) &&
+				!(await openQuestions()).some((entry) => entry.id === question),
+			'withdrew the specific Inbox question',
+		)
+		const messages = result.conversations.Kira.entries.flatMap((entry) => entry.model ?? [])
+		const withdrawals = result.calls.filter(
+			(call) =>
+				call.name === 'ask_person' &&
+				call.arguments.withdraw &&
+				(call.arguments.question === undefined || call.arguments.question === question),
+		)
+		const withdrawn = messages.findIndex(
+			(message) =>
+				message.role === 'toolResult' &&
+				!message.isError &&
+				withdrawals.some((call) => call.id === message.toolCallId),
+		)
+		const acted = messages.findIndex(
+			(message) =>
+				message.role === 'assistant' &&
+				message.content.some(
+					(part) =>
+						part.type === 'toolCall' &&
+						part.name === 'canvas_act' &&
+						part.arguments.actions?.some((action) => action._type === 'create'),
+				),
+		)
+		check(withdrawn >= 0 && withdrawn < acted, 'withdrawal finished before acting')
+		check((await canvas()).filter((shape) => shape.text === 'Larder').length === 1, 'added Larder')
+	},
 	/** Waiting on a post, an agent ends its turn instead of polling, and passes the answer on */
 	async wait() {
 		const home = await bot('Kira')

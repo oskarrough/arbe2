@@ -25,7 +25,7 @@ export function server(core) {
 			'Use links the person can open from their device, not localhost or a runner-only address.\n\n' +
 			"If another thread already has this question open, a worker's say, don't ask again; point to that one.\n" +
 			'If their answer is a question, answer it, and if the decision still waits, ask again with that answer in the body.\n' +
-			'If the answer reached you another way, say in another thread, take the question back with `withdraw`.',
+			'If the person answers without replying to the question, even with a plain yes in this thread, use `withdraw` on that question before acting on the answer.',
 		parameters: obj({
 			body: opt(
 				str({
