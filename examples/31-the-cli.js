@@ -10,6 +10,7 @@ import {
 	base,
 	check,
 	configDir,
+	db,
 	dir,
 	home,
 	done,
@@ -86,7 +87,7 @@ const launch = (folder, ...words) =>
 const boxed = await runner('boxed', { dir: `${dir}/review`, env: { ARBE_BOX: '1' } })
 const nowhere = await launch(`${dir}/review`, 'look', 'around')
 check(
-	nowhere.code === 1 &&
+	nowhere.code === 3 &&
 		/No runner on this machine/.test(nowhere.stderr) &&
 		!nowhere.stdout &&
 		(await api('GET', '/api/threads')).json.length === 0,
@@ -316,7 +317,36 @@ check(
 	await until(async () => (await view(stopped)).status === 'blocked'),
 	'CLI waits for the offline runner',
 )
-await cli('stop', String(stopped))
+const unreached = await promisify(execFile)(
+	process.execPath,
+	['bin.js', '--server', 'http://127.0.0.1:9', 'threads'],
+	{ cwd: repo, timeout: 8000 },
+).catch((error) => error)
+check(
+	unreached.code === 4,
+	'every command exits 4 when the house cannot be reached',
+	JSON.stringify(unreached.stderr),
+)
+// Plain `arbe stop <n>`, as typed in a shell, with no flag before it: that thread, never the house
+const scratch = path.dirname(configDir)
+const plainStop = await promisify(execFile)(process.execPath, ['bin.js', 'stop', String(stopped)], {
+	cwd: repo,
+	timeout: 8000,
+	env: {
+		...process.env,
+		ARBE_SERVER: base,
+		XDG_CONFIG_HOME: scratch,
+		XDG_DATA_HOME: scratch,
+		DB_PATH: db,
+	},
+}).catch((error) => error)
+check(
+	!plainStop.code &&
+		plainStop.stdout === '' &&
+		(await api('GET', '/api/server').catch(() => null)) !== null,
+	'arbe stop <thread> stops that thread and leaves the house running',
+	JSON.stringify([plainStop.code, plainStop.stdout, plainStop.stderr]),
+)
 const result = await pending
 check(
 	!('error' in result),

@@ -49,8 +49,8 @@ const usage = `arbe [--server url | --house name] <command>
                    --json as for read; --for 10m stops waiting after ten minutes, not the work
                    (90s, 5m, 1h30m or 2d; at most 24d)
 
-  send/read/wait exit 0 on success, 3 for a missing thread, message or runner, 4 if the house cannot be
-                   reached or refuses access, 124 when --for expires; other errors exit 1
+  Every command exits 0 on success, 3 for a missing thread, message or runner, 4 if the house cannot
+                   be reached or refuses access, and wait 124 when --for expires; other errors exit 1
   runners          every runner holding a key: online, offline, outdated or updating, its machine,
                    runner version and models. An outdated runner updates itself once it's idle
   update           the owner: fetch the newest release, or on a global install the newest of
@@ -139,7 +139,7 @@ const ownerKey = process.env.ARBE_OWNER_KEY || (localServer(server) ? ownerKeyHe
 const auth = ownerKey ? { authorization: `Bearer ${ownerKey}` } : {}
 const socketTo = () => new WebSocket(`${server.replace(/^http/, 'ws')}/ws`, { headers: auth })
 
-/** An error with the exit code send, read and wait leave with: 3 for something missing, 4 for a house unreachable or refusing */
+/** An error with the exit code arbe leaves with: 3 for something missing, 4 for a house unreachable or refusing */
 const withExit = (error, exitCode) => Object.assign(error, { exitCode })
 
 /** @returns {never} */
@@ -321,8 +321,11 @@ async function thread() {
 		.filter((one) => one.host === os.hostname() && !one.box)
 		.sort((one, other) => other.online - one.online || depth(other) - depth(one))[0]
 	if (!runner)
-		throw new Error(
-			`No runner on this machine (${os.hostname()}) to work in ${here}; start one with \`arbe runner --dir .\``,
+		throw withExit(
+			new Error(
+				`No runner on this machine (${os.hostname()}) to work in ${here}; start one with \`arbe runner --dir .\``,
+			),
+			3,
 		)
 	const { id, to } = await api('POST', '/api/threads', {
 		title: flags.title ?? defaultTitle(body),
@@ -425,7 +428,7 @@ const commands = {
 						: `${new Date(row.at).toLocaleTimeString()}  ${row.text}`,
 				)
 		}
-		throw new Error('Server disconnected')
+		disconnected(new Error('Server disconnected'))
 	},
 	async wait() {
 		const id = threadNumber(rest[0], 'wait needs a thread number')
@@ -497,7 +500,7 @@ const commands = {
 				: `on ${install.tag ? `${install.tag} (${brief(commit)})` : brief(commit)}, from ${install.from}; fetching the newest with ${install.by}…`,
 		)
 		const socket = socketTo()
-		await once(socket, 'open')
+		await once(socket, 'open').catch(disconnected)
 		const closed = once(socket, 'close')
 		const { staged, restarts } = await api('POST', '/api/update').catch((error) => {
 			socket.close()
@@ -636,5 +639,5 @@ await commands[command]().catch((error) => {
 			? `Cannot reach the arbe server. Check --server and that arbe is running.`
 			: errorLine(error),
 	)
-	process.exit(['send', 'read', 'wait'].includes(command) ? (error.exitCode ?? 1) : 1)
+	process.exit(error.exitCode ?? 1)
 })

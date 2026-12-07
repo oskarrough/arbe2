@@ -75,7 +75,23 @@ House: ${process.env.ARBE_SERVER ? `${process.env.ARBE_SERVER} (ARBE_SERVER)` : 
 		args.includes('--json') ? console.error : console.log,
 	)
 	if (failed) throw new Error(`arbe didn't start, since ${failed}`)
-	if (args[0] === 'house' || args[0] === 'stop') await import('./cli/house.js')
+	// Skip CLI option values too: `--title runner send hi` still asks the CLI.
+	const {
+		positionals: [command, thread],
+	} = parseArgs({
+		args,
+		strict: false,
+		allowPositionals: true,
+		options: Object.fromEntries(
+			['server', 'thread', 'to', 'thinking', 'dir', 'title', 'last', 'after', 'for'].map((name) => [
+				name,
+				{ type: 'string' },
+			]),
+		),
+	})
+	// `arbe stop` stops the house; `arbe stop <thread>` is the CLI's, and stops that thread's agents
+	if (args[0] === 'house' || (args[0] === 'stop' && thread === undefined))
+		await import('./cli/house.js')
 	else if (args[0] === 'start') {
 		// Only the server's own flags, as its parser reads them: anything else is a typo or a newer arbe's, never a
 		// reason to start a house
@@ -100,19 +116,6 @@ House: ${process.env.ARBE_SERVER ? `${process.env.ARBE_SERVER} (ARBE_SERVER)` : 
 		process.argv.splice(2, 1)
 		await import('./runner/runner.js')
 	} else {
-		// Skip CLI option values too: `--title runner send hi` still asks the CLI.
-		const {
-			positionals: [command],
-		} = parseArgs({
-			args,
-			strict: false,
-			allowPositionals: true,
-			options: Object.fromEntries(
-				['server', 'thread', 'to', 'thinking', 'dir', 'title', 'last', 'after', 'for'].map(
-					(name) => [name, { type: 'string' }],
-				),
-			),
-		})
 		if (command) return void (await import('./cli/cli.js'))
 		// Flags alone used to start a house
 		console.error(

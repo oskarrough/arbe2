@@ -207,7 +207,7 @@ async function stop() {
 const verbs = { start: startInBackground, stop }
 const run =
 	(Object.hasOwn(verbs, verb) ? verbs[verb] : undefined) ??
-	(command in houses ? houses[command] : undefined)
+	(Object.hasOwn(houses, command) ? houses[command] : undefined)
 if (!run) {
 	console.log(usage)
 	if (command && !['--help', '-h'].includes(command)) process.exitCode = 1
