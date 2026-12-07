@@ -13,6 +13,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
+import { setTimeout as sleep } from 'node:timers/promises'
 import {
 	dataDir,
 	houseDir,
@@ -45,6 +46,8 @@ function house(called = 'default') {
 	const label = called === 'default' ? "this machine's first house" : called
 	return { name: called, label, dir, env, store: path.join(dir, 'arbe.sqlite') }
 }
+/** The house ARBE_HOUSE means */
+const currentHouse = () => house(process.env.ARBE_HOUSE || undefined)
 const defaultDir = () => {
 	const was = process.env.ARBE_HOUSE
 	delete process.env.ARBE_HOUSE
@@ -71,7 +74,7 @@ const free = (port) =>
 		const probe = net.createServer().once('error', () => resolve(false))
 		probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)))
 	})
-const all = () => [
+const everyHouse = () => [
 	house(),
 	...(existsSync(housesDir())
 		? readdirSync(housesDir(), { withFileTypes: true })
@@ -89,7 +92,9 @@ const houses = {
 		if (existsSync(dir)) throw new Error(`there's a house called ${name} already, in ${tilde(dir)}`)
 		// Ports by tens from 3100, none another house keeps, so each keeps its own across restarts
 		const taken = new Set(
-			all().flatMap(({ store }) => Object.values(whereHouse(store)).filter(Number.isInteger)),
+			everyHouse().flatMap(({ store }) =>
+				Object.values(whereHouse(store)).filter(Number.isInteger),
+			),
 		)
 		let port = 3100
 		while (taken.has(port) || taken.has(port + 1) || !(await free(port)) || !(await free(port + 1)))
@@ -108,14 +113,10 @@ const houses = {
 		const { dir, store } = house(name)
 		const folder = lstatSync(dir, { throwIfNoEntry: false })
 		if (!folder?.isDirectory()) throw new Error(`there's no house called ${name} here`)
+		const valid = (port) => Number.isInteger(port) && port > 0 && port <= 65535
 		const checkRemoval = () => {
 			const { port, servePort } = whereHouse(store)
-			if (
-				![port, servePort].every(
-					(value) => Number.isInteger(value) && value > 0 && value <= 65535,
-				) ||
-				port === servePort
-			)
+			if (!valid(port) || !valid(servePort) || port === servePort)
 				throw new Error(`${name} doesn't have a valid ports.json; nothing removed`)
 			if (serving(store))
 				throw new Error(`${name} is running; stop it with arbe stop --house ${name}`)
@@ -142,7 +143,7 @@ Type ${name} to remove it:`)
 		console.log(`${name} not removed`)
 	},
 	async ls() {
-		for (const one of all()) {
+		for (const one of everyHouse()) {
 			const { port } = whereHouse(one.store)
 			const pid = serving(one.store)
 			console.log(
@@ -154,38 +155,34 @@ Type ${name} to remove it:`)
 
 /** `arbe start -d`: the house ARBE_HOUSE means, started in the background, once it says where it listens */
 async function startInBackground() {
-	const one = house(process.env.ARBE_HOUSE || undefined)
+	const one = currentHouse()
 	const pid = serving(one.store)
 	if (pid) throw new Error(`${one.label} is up already, process ${pid}`)
 	const flags = process.argv.slice(3).filter((arg) => arg !== '-d' && arg !== '--detach')
-	const child = spawn(
-		process.execPath,
-		[path.join(import.meta.dirname, '..', 'bin.js'), 'start', ...flags],
-		{
-			detached: true,
-			stdio: 'ignore',
-			env: one.env,
-		},
-	)
+	const bin = path.join(import.meta.dirname, '..', 'bin.js')
+	const child = spawn(process.execPath, [bin, 'start', ...flags], {
+		detached: true,
+		stdio: 'ignore',
+		env: one.env,
+	})
 	child.unref()
 	// Up once it writes where it listens; a server that stops first left its reason in the log
 	const log = tilde(path.join(one.dir, 'arbe.log'))
 	const began = Date.now()
 	while (Date.now() - began < 30_000) {
-		await new Promise((resolve) => setTimeout(resolve, 200))
+		await sleep(200)
 		const where = whereHouse(one.store)
 		if (where.pid === child.pid)
 			return console.log(
 				`${one.label} is up at http://127.0.0.1:${where.port}, process ${child.pid}`,
 			)
 		if (!alive(child.pid)) {
-			if (one.name !== 'default') {
+			if (one.name !== 'default')
 				for (const port of [where.port, where.servePort])
 					if (port && !(await free(port)))
 						throw new Error(
 							`${one.label} couldn't start: port ${port} from ${tilde(path.join(one.dir, 'ports.json'))} is in use; see ${log}`,
 						)
-			}
 			throw new Error(`${one.label} stopped as it started; see ${log}`)
 		}
 	}
@@ -194,7 +191,7 @@ async function startInBackground() {
 
 /** `arbe stop`: the house ARBE_HOUSE means, as Ctrl-C would stop it */
 async function stop() {
-	const one = house(process.env.ARBE_HOUSE || undefined)
+	const one = currentHouse()
 	const pid = serving(one.store)
 	if (!pid) return console.log(`${one.label} isn't running`)
 	process.kill(pid, 'SIGTERM')
@@ -202,19 +199,15 @@ async function stop() {
 	while (alive(pid)) {
 		if (Date.now() - began > 30_000)
 			throw new Error(`${one.label} is still stopping, process ${pid}`)
-		await new Promise((resolve) => setTimeout(resolve, 100))
+		await sleep(100)
 	}
 	console.log(`${one.label} stopped`)
 }
 
+const verbs = { start: startInBackground, stop }
 const run =
-	verb === 'start'
-		? startInBackground
-		: verb === 'stop'
-			? stop
-			: command in houses
-				? houses[command]
-				: undefined
+	(Object.hasOwn(verbs, verb) ? verbs[verb] : undefined) ??
+	(command in houses ? houses[command] : undefined)
 if (!run) {
 	console.log(usage)
 	if (command && !['--help', '-h'].includes(command)) process.exitCode = 1

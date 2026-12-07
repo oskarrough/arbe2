@@ -94,7 +94,7 @@ runner/
     FILE_METHODS                      Pi's remote file methods (including flushDir), read-only restrictions, and reader handles
 cli/
   house.js               `arbe house create|ls|remove`: the houses on this machine, each a folder under houses/; `arbe start -d` and `arbe stop`
-  cli.js                 the API from a terminal; `send` JSON receipts, `show` for `read` and `wait` JSON lines, `waitThread` for the feed; `thread` (start), a thread working in this shell's folder on a runner on this machine, its link printed; `link`, the owner's browser link (POST /api/link), --qr as a QR code (qr); `update` (POST /api/update); `runners`
+  cli.js                 the API from a terminal (bin.js hands it every command but start, stop, house and runner); `parse` the flags, `api` and `withExit` the exit codes (3 missing, 4 unreachable or refused, 124 `wait --for`), `subscribe` a feed view; `send` JSON receipts, `show` for `read` and `wait` JSON lines, `waitThread` for the feed; `thread` (start), a thread working in this shell's folder on a runner on this machine, its link printed; `link`, the owner's browser link (POST /api/link), --qr as a QR code (qr); `update` (POST /api/update); `runners`
 lib/
   util.js                shared helpers: serveLine (a named house's Serve line takes its own https port), errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, summoned, keyOf, authorLine, said,
                          written, byAgent, finished, background, collect, firstIn, complete (module model calls), stepText

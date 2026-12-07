@@ -6,6 +6,7 @@ import { addressOf } from '../client/address.js'
 import { statusLine } from '../modules/thread-status/lines.js'
 import { parseArgs } from 'node:util'
 import { on, once } from 'node:events'
+import { setTimeout as sleep } from 'node:timers/promises'
 import os from 'node:os'
 import path from 'node:path'
 import WebSocket from 'ws'
@@ -88,6 +89,9 @@ const size = (bytes) => {
 	return `${bytes} B`
 }
 
+/** The arbe running this command, which needn't be the house's */
+const thisCopy = () => copyAt(path.dirname(import.meta.dirname))
+
 /** A link as a QR code in half-height blocks, its light squares in the terminal's text colour, for a dark terminal */
 const qr = (link) => renderUnicodeCompact(link, { border: 2 })
 
@@ -127,20 +131,42 @@ const {
 	help: { type: 'boolean', short: 'h' },
 })
 
-flags.server = serverFor(flags.server)
+const server = serverFor(flags.server)
+const threadLink = (id) => `${server.replace(/\/$/, '')}/?thread=${id}`
 
 /** The owner's key: ARBE_OWNER_KEY when given; on the server's own machine, the one beside its store */
-const ownerKey = process.env.ARBE_OWNER_KEY || (localServer(flags.server) ? ownerKeyHere() : '')
+const ownerKey = process.env.ARBE_OWNER_KEY || (localServer(server) ? ownerKeyHere() : '')
 const auth = ownerKey ? { authorization: `Bearer ${ownerKey}` } : {}
-const socketTo = () => new WebSocket(`${flags.server.replace(/^http/, 'ws')}/ws`, { headers: auth })
+const socketTo = () => new WebSocket(`${server.replace(/^http/, 'ws')}/ws`, { headers: auth })
+
+/** An error with the exit code send, read and wait leave with: 3 for something missing, 4 for a house unreachable or refusing */
+const withExit = (error, exitCode) => Object.assign(error, { exitCode })
 
 /** @returns {never} */
 function disconnected(error) {
-	throw Object.assign(error, { exitCode: 4 })
+	throw withExit(error, 4)
 }
 
+/** A socket subscribed to a feed view, and its frames */
+async function subscribe(view) {
+	const socket = socketTo()
+	const frames = on(socket, 'message', { close: ['close'] })
+	await once(socket, 'open').catch(disconnected)
+	socket.send(JSON.stringify({ sub: view }))
+	return { socket, frames }
+}
+
+const threadNumber = (value, error) => {
+	const id = Number(value)
+	if (!Number.isSafeInteger(id) || id < 1) throw new Error(error)
+	return id
+}
+
+/** An ISO time to the minute: 2026-12-07 16:15 */
+const minute = (at) => at.slice(0, 16).replace('T', ' ')
+
 async function api(method, route, body) {
-	const res = await fetch(flags.server + route, {
+	const res = await fetch(server + route, {
 		method,
 		headers: { 'content-type': 'application/json', ...auth },
 		body: body && JSON.stringify(body),
@@ -152,17 +178,18 @@ async function api(method, route, body) {
 		})
 	const { error } = await res.json().catch(() => ({}))
 	const message = error ?? res.statusText
-	throw Object.assign(
+	throw withExit(
 		new Error(
 			res.status === 401 && !ownerKey
 				? `${message}. From another machine, set ARBE_OWNER_KEY to the key in the link \`arbe link\` prints on the house's machine.`
 				: message,
 		),
-		{ exitCode: res.status === 404 ? 3 : [401, 403, 421].includes(res.status) ? 4 : 1 },
+		res.status === 404 ? 3 : [401, 403, 421].includes(res.status) ? 4 : 1,
 	)
 }
 
-function agent(name) {
+/** A --to value as the API takes it: a name as is, or with --thinking or --dir an agent's model, runner and folder */
+function parseTo(name) {
 	if (!flags.thinking && !flags.dir) return name
 	if (!name.includes('@'))
 		throw new Error('--thinking and --dir require a model@runner, not a bot name')
@@ -173,10 +200,10 @@ function agent(name) {
 	}
 }
 
-function show({ id, data: message }) {
-	if (flags.json) return console.log(JSON.stringify({ id, data: message }))
+function show({ id, data }) {
+	if (flags.json) return console.log(JSON.stringify({ id, data }))
 	console.log(
-		`#${id} ${message.author}${message.to ? ` → ${message.to.join(', ')}` : ''}${message.from ? ` (from thread ${message.from})` : ''}\n${message.withdrawn ? `(taken back by ${message.author})` : message.body}\n`,
+		`#${id} ${data.author}${data.to ? ` → ${data.to.join(', ')}` : ''}${data.from ? ` (from thread ${data.from})` : ''}\n${data.withdrawn ? `(taken back by ${data.author})` : data.body}\n`,
 	)
 }
 
@@ -190,7 +217,7 @@ async function waitThread(frames, id, minSeq, onFrame = (_row, _messages) => fal
 		if (frame.view !== `thread/${id}`) continue
 		const put = frame.put ?? []
 		row = put.find((item) => item.key === 'thread')?.row ?? row
-		if (frame.reset && !row) throw Object.assign(new Error('Thread not found'), { exitCode: 3 })
+		if (frame.reset && !row) throw withExit(new Error('Thread not found'), 3)
 		const enough =
 			row &&
 			onFrame(
@@ -209,15 +236,10 @@ async function send() {
 		? (await api('POST', '/api/threads', { title: flags.title ?? defaultTitle(body) })).id
 		: Number(flags.thread)
 	const seen = (await api('GET', `/api/threads/${id}?last=1`)).entries.at(-1)?.id ?? 0
-	const to = flags.to && (flags.to.includes('nobody') ? null : flags.to.map(agent))
-	/** Subscribe before sending so even an immediate answer can't slip between sending and waiting */
-	const socket = flags['no-wait'] || flags.json ? null : socketTo()
-	const frames = socket && on(socket, 'message', { close: ['close'] })
+	const to = flags.to && (flags.to.includes('nobody') ? null : flags.to.map(parseTo))
+	// Subscribed before sending, so even an immediate answer can't slip between sending and waiting
+	const { socket, frames } = flags['no-wait'] || flags.json ? {} : await subscribe(`thread/${id}`)
 	try {
-		if (socket) {
-			await once(socket, 'open').catch(disconnected)
-			socket.send(JSON.stringify({ sub: `thread/${id}` }))
-		}
 		const sent = await api('POST', `/api/threads/${id}/entries`, {
 			body,
 			...(flags.to ? { to } : {}),
@@ -227,7 +249,7 @@ async function send() {
 			// A new thread that never got its message isn't worth keeping
 			if (fresh) await api('POST', `/api/threads/${id}/archive`, { archived: true }).catch(() => {})
 			if (error.message.startsWith('No runner named ')) {
-				error.exitCode = 3
+				withExit(error, 3)
 				const names = (await api('GET', '/api/runners')).map((runner) => runner.name)
 				error.message += names.length
 					? `. Runners: ${names.join(', ')}`
@@ -237,11 +259,7 @@ async function send() {
 		})
 		if (flags.json)
 			console.log(
-				JSON.stringify({
-					thread: id,
-					link: `${flags.server.replace(/\/$/, '')}/?thread=${id}`,
-					address: `${id}/${sent.entry}`,
-				}),
+				JSON.stringify({ thread: id, link: threadLink(id), address: `${id}/${sent.entry}` }),
 			)
 		else if (fresh) console.log(`thread ${id}`)
 		// The director's pick comes after the message; waiting shows whomever it asks, or ends once it asks no one
@@ -251,9 +269,9 @@ async function send() {
 		if (!socket || !asked) return
 		let last = sent.entry ?? seen
 		let waiting = ''
-		/** The director's route for this message, once it's on it; asking nobody, there's nothing to wait for */
+		// The director's route for this message, once it's on it; asking nobody, there's nothing to wait for
 		let route
-		/** Each message once, as the feed brings it: a pick re-sends one already shown */
+		// Each message once, as the feed brings it: a pick re-sends one already shown
 		const shows = (messages) => {
 			for (const entry of messages.sort((one, other) => one.id - other.id))
 				if (entry.id > last) {
@@ -291,7 +309,7 @@ async function send() {
 /** `arbe thread`: a launcher, not a chat. Only a runner on this machine outside a box, so a path can't mean another
  * machine's folder: online first, then the one offering the deepest folder that holds this shell's. Its agent runs
  * on the runner's default model, as `pi` would there; opening @s ask those bots, as in the page */
-async function start() {
+async function thread() {
 	const body = rest.join(' ')
 	if (!body) throw new Error('start with what?')
 	const here = process.cwd()
@@ -315,9 +333,10 @@ async function start() {
 	console.error(
 		`${to?.length ? to.join(', ') : 'nobody'} in ${here.replace(os.homedir(), '~')}${runner.online ? '' : `, once ${runner.name} is online`}`,
 	)
-	console.log(`${flags.server.replace(/\/$/, '')}/?thread=${id}`)
+	console.log(threadLink(id))
 }
 
+/** The newest message in a thread that asked someone, or 0 */
 async function lastAsk(id) {
 	for (let last = 50; ; last *= 2) {
 		const { entries } = await api('GET', `/api/threads/${id}?last=${last}`)
@@ -329,12 +348,10 @@ async function lastAsk(id) {
 
 const commands = {
 	send,
-	thread: start,
+	thread,
 	async threads() {
 		if (flags.under !== undefined) {
-			const under = Number(flags.under)
-			if (!Number.isSafeInteger(under) || under < 1)
-				throw new Error('--under needs a thread number')
+			const under = threadNumber(flags.under, '--under needs a thread number')
 			const { modules } = await api('GET', '/api/server')
 			if (!modules.includes('thread-status'))
 				throw new Error('Turn on thread-status in Settings → Modules on this house')
@@ -350,7 +367,7 @@ const commands = {
 	async read() {
 		const address = addressOf(rest[0] ?? '')
 		/** A message whole, by its address; a number alone is a thread's when one has it, ids being the house's */
-		const message = async () => {
+		const readMessage = async () => {
 			const { message, thread: id } = address
 			const {
 				thread: at,
@@ -360,7 +377,7 @@ const commands = {
 			if (!flags.json) console.log(`thread ${at} ${title}`)
 			show(entry)
 		}
-		if (address && (address.thread || !/^#?\d+$/.test(rest[0]))) return message()
+		if (address && (address.thread || !/^#?\d+$/.test(rest[0]))) return readMessage()
 		const query = [
 			flags.after !== undefined && `after=${Number(flags.after)}`,
 			flags.last !== undefined && `last=${Number(flags.last)}`,
@@ -373,7 +390,7 @@ const commands = {
 			if (address && error.exitCode === 3) return null
 			throw error
 		})
-		if (!read) return message()
+		if (!read) return readMessage()
 		const { entries } = read
 		for (const entry of entries.slice(-(Number(flags.last) || entries.length))) show(entry)
 	},
@@ -392,10 +409,7 @@ const commands = {
 				? `?under=${Number(flags.under)}`
 				: ''
 		const view = `events${scope}`
-		const socket = socketTo()
-		const frames = on(socket, 'message', { close: ['close'] })
-		await once(socket, 'open')
-		socket.send(JSON.stringify({ sub: view }))
+		const { frames } = await subscribe(view)
 		let first = true
 		for await (const [data] of frames) {
 			const frame = JSON.parse(String(data))
@@ -414,8 +428,7 @@ const commands = {
 		throw new Error('Server disconnected')
 	},
 	async wait() {
-		const id = Number(rest[0])
-		if (!Number.isSafeInteger(id) || id < 1) throw new Error('wait needs a thread number')
+		const id = threadNumber(rest[0], 'wait needs a thread number')
 		let deadline
 		if (flags.for !== undefined) {
 			const ms = duration(flags.for, '--for')
@@ -425,11 +438,8 @@ const commands = {
 				process.exit(124)
 			}, ms).unref()
 		}
-		const socket = socketTo()
-		const frames = on(socket, 'message', { close: ['close'] })
+		const { socket, frames } = await subscribe(`thread/${id}`)
 		try {
-			await once(socket, 'open').catch(disconnected)
-			socket.send(JSON.stringify({ sub: `thread/${id}` }))
 			await waitThread(frames, id, 0)
 			// What came after the newest message that asked someone
 			const after = flags.after ? Number(flags.after) : await lastAsk(id)
@@ -466,15 +476,14 @@ const commands = {
 		const { release, commit, install } = await api('GET', '/api/server')
 		// This terminal's arbe can be another copy than the house's, with commands the house's has and it lacks. Two
 		// copies on one commit can't be told apart, so this only says what it sees, and never writes either
-		const mine = copy()
-		const house = { release, commit }
+		const mine = thisCopy()
 		const differs =
 			mine.release || release
 				? mine.release !== release
 				: Boolean(mine.commit && commit && mine.commit !== commit)
 		if (differs)
 			console.log(
-				`This terminal runs ${mine.what}, on ${versionOf(mine)}. The house is on ${versionOf(house)}.\narbe update leaves this terminal copy alone. To update it:\n  ${mine.update}`,
+				`This terminal runs ${mine.what}, on ${versionOf(mine)}. The house is on ${versionOf({ release, commit })}.\narbe update leaves this terminal copy alone. To update it:\n  ${mine.update}`,
 			)
 		if (!release && !install)
 			return console.log(
@@ -508,7 +517,7 @@ const commands = {
 			if (up === staged) return console.log(`now on ${brief(staged)}`)
 			if (now) throw new Error(`${brief(staged)} didn't come up; back on ${brief(up)}`)
 			if (tries === 240) throw new Error(`the server isn't back after two minutes`)
-			await new Promise((resolve) => setTimeout(resolve, 500))
+			await sleep(500)
 		}
 	},
 	async key() {
@@ -583,8 +592,7 @@ const commands = {
 	},
 	async invites() {
 		const { invites } = await api('GET', '/api/invites')
-		for (const { name, at } of invites)
-			console.log(`  ${name}  invited ${at.slice(0, 16).replace('T', ' ')}`)
+		for (const { name, at } of invites) console.log(`  ${name}  invited ${minute(at)}`)
 	},
 	async import() {
 		const [runner, session] = rest
@@ -593,7 +601,7 @@ const commands = {
 			const query = new URLSearchParams({ runner, ...(flags.dir ? { dir: flags.dir } : {}) })
 			for (const found of await api('GET', `/api/pi-sessions?${query}`))
 				console.log(
-					`${found.id}  ${found.modified.slice(0, 16).replace('T', ' ')}  ${found.messageCount} messages  ${found.name ?? found.firstMessage.slice(0, 60)}`,
+					`${found.id}  ${minute(found.modified)}  ${found.messageCount} messages  ${found.name ?? found.firstMessage.slice(0, 60)}`,
 				)
 			return
 		}
@@ -607,15 +615,12 @@ const commands = {
 	},
 }
 
-/** The arbe running this command, which needn't be the house's */
-const copy = () => copyAt(path.dirname(import.meta.dirname))
-
 if (flags.help) {
 	console.log(usage)
 	process.exit(0)
 }
 if (!Object.hasOwn(commands, command)) {
-	const mine = copy()
+	const mine = thisCopy()
 	console.error(
 		`This arbe, ${versionOf(mine)}, ${mine.what}, has no command \`${command}\`. A newer one may: ${mine.update}. See arbe --help.`,
 	)
