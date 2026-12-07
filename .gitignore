@@ -19,3 +19,5 @@ bun.lock
 server.pid
 owner.key
 .review/
+
+/AGENTS.local.md
