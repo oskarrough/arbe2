@@ -128,8 +128,8 @@ const stop = (message) => {
 const config = configDir()
 const keyFile = args['key-file'] || path.join(config, `key.${name}`)
 const lent = Boolean(process.env.ARBE_LENT)
-/** Started by an updater that can update it: an updater from before the rename, which never updates itself, says so as ADE_LAUNCHER */
-const launched = (process.env.ARBE_LAUNCHER || process.env.ADE_LAUNCHER) === '1'
+/** Started by an updater that can update it */
+const launched = process.env.ARBE_LAUNCHER === '1'
 const inherited = process.env.ARBE_KEY
 const ownerKeyGiven = process.env.ARBE_OWNER_KEY
 // Agents' commands inherit this process's environment: they get neither key nor the mark of the server's own runner

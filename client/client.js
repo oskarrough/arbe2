@@ -1,5 +1,4 @@
 /** Just the chat, or the live system around it. */
-import './from-ade.js'
 import html from '@solidjs/html'
 import { Icon } from './icons.js'
 import { render } from '@solidjs/web'

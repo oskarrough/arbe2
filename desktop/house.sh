@@ -13,10 +13,8 @@ set -u
 state="${XDG_STATE_HOME:-$HOME/.local/state}/arbe-desktop"
 own="${XDG_DATA_HOME:-$HOME/.local/share}/arbe-desktop"
 mkdir -p "$state" "$own"
-# The release this app keeps. One set up while arbe was called ade sits in $own/ade, until start moves it while nothing
-# runs from it; till then update stages beside it, where the server running it looks
+# The release this app keeps
 release="$own/arbe"
-[ -d "$own/ade" ] && [ ! -e "$release" ] && release="$own/ade"
 log="$state/house.log"
 pidfile="$state/house.pid"
 # Holds the house's token while its first-time setup runs
@@ -330,12 +328,6 @@ start)
 		echo "No folder $HOUSE_DIR" >&2
 		exit 1
 	}
-	if [ "$release" = "$own/ade" ]; then
-		for suffix in "" .next .old .bad; do
-			[ -e "$own/ade$suffix" ] && { mv "$own/ade$suffix" "$own/arbe$suffix" || exit 1; }
-		done
-		release="$own/arbe"
-	fi
 	[ -f "$log" ] && [ "$(wc -c < "$log")" -gt 5000000 ] && mv "$log" "$log.1"
 	touch "$log" || exit 1
 	from=$(( $(wc -c < "$log") + 1 ))
@@ -464,10 +456,8 @@ verify)
 	;;
 key)
 	# The owner key, from beside the store as the CLI reads it, for the window to come in as the owner
-	# A house still running from before the rename keeps it in ade's folder, until the server's next start moves it
-	data="${XDG_DATA_HOME:-$HOME/.local/share}"
-	store="${DB_PATH:-$data/arbe/arbe.sqlite}"
-	cat "$(dirname "$store")/owner.key" 2> /dev/null || cat "$data/ade/owner.key" 2> /dev/null
+	store="${DB_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/arbe/arbe.sqlite}"
+	cat "$(dirname "$store")/owner.key" 2> /dev/null
 	;;
 login)
 	# pi in a terminal of its own, where you log in to a model with /login; the runner reads its logins as they change

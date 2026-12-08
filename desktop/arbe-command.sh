@@ -1,8 +1,6 @@
 #!/bin/sh
 own="${XDG_DATA_HOME:-$HOME/.local/share}/arbe-desktop"
-release="$own/arbe"
-[ -d "$own/ade" ] && [ ! -e "$release" ] && release="$own/ade"
-entry="$release/bin.js"
+entry="$own/arbe/bin.js"
 if [ ! -f "$entry" ]; then
 	echo 'This command needs the house set up by the Arbe app. Open Arbe and let it set up its own house, then try again.' >&2
 	exit 1

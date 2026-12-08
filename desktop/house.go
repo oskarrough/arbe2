@@ -522,17 +522,14 @@ func ownerKey() {
 		return
 	}
 	houseKey = key
-	// ade_key_ is the cookie of a server from before arbe was called ade
-	for _, name := range []string{"arbe_key_", "ade_key_"} {
-		_ = mygo.Cookies.Set(mygo.Cookie{
-			Name:     name + port(origin),
-			Value:    key,
-			Domain:   u.Hostname(),
-			Secure:   u.Scheme == "https",
-			HTTPOnly: true,
-			SameSite: mygo.CookieSameSiteStrict,
-		})
-	}
+	_ = mygo.Cookies.Set(mygo.Cookie{
+		Name:     "arbe_key_" + port(origin),
+		Value:    key,
+		Domain:   u.Hostname(),
+		Secure:   u.Scheme == "https",
+		HTTPOnly: true,
+		SameSite: mygo.CookieSameSiteStrict,
+	})
 }
 
 // houseMenu is the switch, Join another house and the log, which Settings'
