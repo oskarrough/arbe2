@@ -244,7 +244,8 @@ export function Settings() {
 		memory: 'One short line per message, so an agent reads the lines instead of every word.',
 		director: 'Picks who answers a group message that names no one.',
 		matrix: 'Invite its bot to a Matrix room and mention it to ask a bot here.',
-		sentry: 'Sends errors from the house, its runners and its pages to your Sentry project.',
+		sentry:
+			'Sends errors from the house, its runners and its pages, and how fast the pages feel, to your Sentry project.',
 	}
 	const moduleFinds = (name, label, rows) => () => [
 		{ id: name, label, text: MODULE_ABOUT[name] },
