@@ -404,5 +404,11 @@ check(
 	JSON.stringify([taken.json, extraDel]),
 )
 
+const page = (await api('GET', `/api/threads/${slowThread}?before=${extra.entry + 1}&last=2`)).json
+check(
+	page.entries.length === 2 && page.earlier === true,
+	'a withdrawn message takes no place on a page or hides the page before it',
+)
+
 again.socket.close()
 done()

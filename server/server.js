@@ -2502,10 +2502,12 @@ async function shapeMessages(threadId, list, viewer, { seed = undefined, row = u
 
 /** A window of non-withdrawn messages from `handle`, plus `earlier` and the 1-entry `seed` before it when `last` is given */
 async function windowOf(handle, { after = undefined, before = undefined, last = undefined } = {}) {
-	const limit = last !== undefined ? last + 1 : Infinity
-	const found = (await newest(handle, { after, before, last: limit })).filter(
-		(entry) => !entry.data.withdrawn,
-	)
+	const found = await newest(handle, {
+		after,
+		before,
+		last: last === undefined ? Infinity : last + 1,
+		matches: (entry) => !entry.data.withdrawn,
+	})
 	if (last === undefined) return { entries: found, earlier: undefined, seed: undefined }
 	const earlier = found.length > last
 	return {
@@ -2597,7 +2599,7 @@ async function trail(id, { entry = undefined, last = 200 } = {}) {
  */
 async function newest(
 	handle,
-	{ after = -1, before = undefined, since = '', last = Infinity, matches = (_) => true } = {},
+	{ after = -1, before = undefined, since = '', last = Infinity, matches = undefined } = {},
 ) {
 	const routes = new Map()
 	// Picks or withdrawals appended after `before` can target messages before `before`
@@ -2626,7 +2628,7 @@ async function newest(
 				break read
 			noteRoute(entry, routes)
 			const message = entry.kind === KIND && withRoute(entry, routes)
-			if (message && matches(message) && found.push(message) >= last) break read
+			if (message && (!matches || matches(message)) && found.push(message) >= last) break read
 		}
 		if (!(cursor = page.next)) break
 	}
