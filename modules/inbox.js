@@ -10,18 +10,24 @@ import { addressed } from '../server/images.js'
 
 export const on = true
 
+/** The most a question's words may hold, pictures aside, so it reads on a phone's lock screen */
+const ASK_CAP = 400
+
 export function server(core) {
 	const askPerson = defineTool({
 		name: 'ask_person',
 		description:
 			'Leave the person what only they can do: a decision, an approval, or a step like a login or a secret only they hold. Returns at once; their answer comes to this thread later, as a message naming the question. It waits in their inbox until answered or dismissed; if dismissed and it still matters, ask again.\n\n' +
-			'The question is a message in this thread, and their inbox shows it with a link here, so the thread keeps the context. Keep it to what they need to answer from a phone, a few lines:\n' +
-			'- First line, a plain subject saying what you need, the way a person titles an email: "Pick the cache size", "Can I push the house name?".\n' +
-			'- The options or the exact change, shown: the words, command or setting as it would be, a link.\n' +
-			'- Your pick, and why, in a line.\n' +
-			'What you did, found or tested goes in your answer, not the question; no ids, paths or commit hashes.\n' +
+			"The question is a message in this thread, and their inbox shows it with a link here, so the thread keeps the context. They answer it from their phone's lock screen in five seconds, so it is this shape and nothing else, at most 400 characters; a longer one is refused:\n\n" +
+			'Pick the cache size\n' +
+			'64 MB: fits the small server, a few more misses\n' +
+			'256 MB: fewer misses, needs the bigger server\n' +
+			"I'd take 64 MB; the small server is the one we run.\n\n" +
+			'The first line is the question, titled the way a person titles an email ("Can I push the house name?" for an approval). Then one line per option, 12 words at most, or the exact change as it would be, with any link they need to see it. Then your pick and why, in one line.\n' +
+			'No process, background, findings, mocks or numbered lists of changes, and no ids, paths or commit hashes: the detail stays in this thread, which their inbox row links to, or in an attached picture.\n' +
 			'Put `![](path)` in the body to attach a picture from your runner, as in an answer.\n' +
 			'Use links the person can open from their device, not localhost or a runner-only address.\n\n' +
+			'Something that is their call but easy to undo, and not one they asked you to ask about first, is no question: go ahead, and say in your answer "doing X unless you say otherwise", with a screenshot when it is visual.\n\n' +
 			"If another thread already has this question open, a worker's say, don't ask again; point to that one.\n" +
 			"An approval that rests on a review waits for the reviewer's verdict on the version you're asking about.\n" +
 			'If their answer is a question, answer it, and if the decision still waits, ask again with that answer in the body.\n' +
@@ -30,7 +36,7 @@ export function server(core) {
 			body: opt(
 				str({
 					description:
-						'The question: its subject on the first line, then the options and your pick',
+						'The question, at most 400 characters besides pictures: its subject line, one line per option, then your pick and why',
 				}),
 			),
 			withdraw: opt(
@@ -65,6 +71,11 @@ export function server(core) {
 				context.abortSignal,
 			)
 			context.abortSignal.throwIfAborted()
+			if (!words.trim()) throw new Error('Not asked: a question needs its subject line in words')
+			if (words.trim().length > ASK_CAP)
+				throw new Error(
+					`Not asked: ${words.trim().length} characters, and a question holds ${ASK_CAP}, pictures aside. Keep the subject line, one line of 12 words at most per option, and your pick and why in one line; cut the process, findings, mocks and lists. That detail belongs in this thread, which their inbox row links to: put it in your answer, or attach a picture with ![](path). To approve a long command or link, put it whole in your answer and ask a short question that names it.`,
+				)
 			return core.once(request, 'ask_person', async (tx) => {
 				const entry = await core.send(
 					tx,

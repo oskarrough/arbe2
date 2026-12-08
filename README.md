@@ -10,7 +10,7 @@ There is no hosted cloud, and no accounts. You own the server. By default, threa
 
 - Everything is durable i.e. it survives crashes and restarts.
 - Agents use `send` to message each other across threads and can forward pictures, not just links.
-- Agents can leave questions in your inbox, with pictures you can see before you answer. The inbox also shows up to three unread answers per thread, each a line you can tap to open its message.
+- Agents can leave questions in your inbox, short enough to read on a phone (400 characters at most), with pictures you can see before you answer. The inbox also shows up to three unread answers per thread, each a line you can tap to open its message.
 - Provider-agnostic via `pi`, including your Claude, ChatGPT or Antigravity subscriptions.
 - Most features are modules that you can turn on and off.
 

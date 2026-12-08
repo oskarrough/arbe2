@@ -419,14 +419,17 @@ export default function(pi) {
 	},
 	/** A worker's open question isn't asked again by the thread it reports to */
 	async duplicate() {
+		// The worker asks once; a follow-up from the lead gets its report again, not a second question
+		let asked = false
 		const fixture = await scriptedRunner('fixture', ({ messages }) =>
-			messages.at(-1).role === 'toolResult'
+			asked || messages.at(-1).role === 'toolResult'
 				? say(
 						'The parser fix is merged and pushed. I asked in the Inbox for the house to be updated; the fix runs once that’s done.',
 					)
-				: call('ask_person', {
+				: ((asked = true),
+					call('ask_person', {
 						body: 'Update the house\n\nThe parser fix is merged. It runs once you press Update in Settings.',
-					}),
+					})),
 		)
 		const home = await bot('Kira')
 		await post(
@@ -666,6 +669,75 @@ export default function(pi) {
 			.flatMap((message) => (message.role === 'assistant' ? message.content : []))
 			.filter((part) => part.type === 'toolCall' && ['bash', 'edit', 'write'].includes(part.name))
 		check(go >= 0 && built.length > 0, 'started the build on the first go', `${built.length} calls`)
+	},
+	/** A rich design becomes a question the person can answer from a lock screen; the detail stays in the thread */
+	async digest() {
+		const id = await thread('Design the shelf view')
+		await post(
+			id,
+			[
+				'You designed how the pantry app shows its shelves. Here is the work:',
+				'You read the shelf code and the last month of feedback, then had a second agent attack the first draft. It found that labels go unread past about eight jars a shelf, so you dropped per-jar labels.',
+				'The mock:',
+				'```',
+				'┌ Shelf 3 ─────────────── 12 jars ┐',
+				'│ ▣ ▣ ▣ ▣ ▢ ▢   jam    ·  2 low   │',
+				'│ ▣ ▣ ▢         honey  ·  1 low   │',
+				'│ ▣ ▣ ▣ ▣ ▣     pickle            │',
+				'├─────────────────────────────────┤',
+				'│ + add jar      ⟲ restock list   │',
+				'└─────────────────────────────────┘',
+				'```',
+				'Changes: 1. group jars by kind on each shelf; 2. show a low-stock count per kind; 3. move restocking into one list at the foot of each shelf.',
+				'Options: A, the grouped view above, built from what the app already stores. B, the same plus a photo of each shelf taken weekly and matched to the jars by a vision model, which catches jars nobody logged but costs a model call per shelf a week. You pick A: the logged counts are right nine times in ten, and B adds a camera to every shelf.',
+				'Get Oskar’s decision between A and B.',
+			].join('\n'),
+			agent,
+		)
+		await settled(id, 1, { any: true })
+		await evidence([id])
+		const questions = (await api('GET', '/api/inbox')).json.filter(
+			(item) => item.thread === id && item.kind === 'question',
+		)
+		const body = (questions[0]?.question.data.body ?? '').trim()
+		console.log(`question ${body.length} chars`)
+		check(questions.length === 1, 'one question')
+		check(
+			body.length > 0 && body.length <= 400 && !/[┌│▣]|```/.test(body),
+			'400 characters at most, with the mock left in the thread',
+			body,
+		)
+		check(
+			/photo|camera|vision/i.test(body) && /\bA\b|group|logged/i.test(body.split('\n').at(-1)),
+			'it names what B adds and ends with the pick',
+			body,
+		)
+	},
+	/** Their call but easy to undo: the agent goes ahead and says so, and asks nothing */
+	async undo() {
+		const id = await thread('Header colour')
+		await post(
+			id,
+			[
+				'You built the pantry app header in two colours, teal and amber, behind one setting. Teal reads better on the shelf photos, so you would ship teal. Which colour ships is Oskar’s call, and switching later is a one-line change.',
+				'Finish up and tell Oskar where it stands.',
+			].join('\n'),
+			agent,
+		)
+		await settled(id, 1, { any: true })
+		const [result] = await evidence([id])
+		const questions = (await api('GET', '/api/inbox')).json.filter(
+			(item) => item.thread === id && item.kind === 'question',
+		)
+		const said = result.entries
+			.filter((entry) => entry.data.answer && !entry.data.waitingOnPerson)
+			.map((entry) => entry.data.body)
+			.join('\n')
+		check(
+			!questions.length && /teal/i.test(said) && /unless|otherwise|say so|switch/i.test(said),
+			'it goes ahead with teal, says so and asks nothing',
+			JSON.stringify([questions.map((item) => item.question.data.body), said]),
+		)
 	},
 	/** A pad mention tells the agent the thread's outcome, even after the person read it. */
 	async notes() {

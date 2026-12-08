@@ -536,4 +536,22 @@ check(
 	'an answer where you never wrote shows blue only to who did',
 	JSON.stringify([chatRow.status, idaChat?.status]),
 )
+// A question holds 400 characters: one more and the agent hears how to shorten it, and nothing reaches the inbox
+const cap = await createThread('cap')
+const fits = `Which port? ${'8080 or 9090. '.repeat(40)}`.slice(0, 399) + '?'
+await settled(cap, await post(cap, `ask: ${fits}`))
+const over = await settled(cap, await post(cap, `ask: ${fits}?`))
+const capped = (await inbox()).filter((item) => item.thread === cap)
+check(
+	capped.length === 1 &&
+		capped[0].question.data.body === fits &&
+		/Not asked: 401 characters/.test(
+			over.entries.findLast((entry) => entry.data.answer)?.data.body ?? '',
+		),
+	'a question of 400 characters is asked, and one of 401 is refused with how to shorten it',
+	JSON.stringify([
+		capped.map((item) => item.question.data.body.length),
+		over.entries.at(-1)?.data.body,
+	]),
+)
 done()
