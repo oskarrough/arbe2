@@ -654,7 +654,7 @@ button.note-toggle {
 				margin-top: var(--space-1);
 			}
 
-			&:is(.same, .mine) > small {
+			&:is(.same, .owner) > small {
 				display: none;
 			}
 
@@ -668,13 +668,12 @@ button.note-toggle {
 				white-space: nowrap;
 			}
 
-			&.mine,
-			&.person {
+			&:is(.owner, .person) {
 				width: fit-content;
 				max-width: min(85%, 32rem);
 			}
 
-			&.mine,
+			&.owner,
 			&.person,
 			&.question.open {
 				padding: var(--space-3) var(--space-4);
@@ -682,15 +681,38 @@ button.note-toggle {
 				background: var(--tint);
 			}
 
-			&.mine {
-				margin-left: auto;
+			&.person {
+				padding-top: 0;
+				isolation: isolate;
+				background: transparent;
 
-				/* Not read by any agent yet, so still yours to take back: an outline with no fill, filling in the moment one reads it */
-				&.waiting {
-					background: transparent;
-					outline: 1px dashed color-mix(in srgb, CanvasText 28%, Canvas);
-					outline-offset: -1px;
+				> small {
+					margin-inline: calc(-1 * var(--space-4));
+					margin-bottom: calc(var(--space-1) + var(--space-3));
 				}
+
+				/* Start the fill below the byline without taking it out of the row's layout. */
+				&::before {
+					content: '';
+					position: absolute;
+					inset: calc(var(--text-small-line) + var(--space-1)) 0 0;
+					z-index: -1;
+					border-radius: inherit;
+					background: color-mix(in srgb, var(--tint) 70%, Canvas);
+					transition: inherit;
+				}
+			}
+
+			&.owner {
+				margin-left: auto;
+			}
+
+			/* Not read by any agent yet, so still yours to take back: an outline with no fill, filling in the moment one reads it */
+			&.owner.waiting,
+			&.person.waiting::before {
+				background: transparent;
+				outline: 1px dashed color-mix(in srgb, CanvasText 28%, Canvas);
+				outline-offset: -1px;
 			}
 
 			> .asks-line {
@@ -716,7 +738,10 @@ button.note-toggle {
 			}
 
 			&.handed {
-				background: color-mix(in srgb, var(--pick) 12%, Canvas);
+				&:where(:not(.person)),
+				&:where(.person)::before {
+					background: color-mix(in srgb, var(--pick) 12%, Canvas);
+				}
 			}
 
 			&:is(.line, .turn) summary > small {
@@ -1131,7 +1156,7 @@ button.note-toggle {
 				}
 			}
 
-			&.mine > .foot {
+			&.owner > .foot {
 				flex-direction: row-reverse;
 				text-align: end;
 			}
@@ -1204,8 +1229,13 @@ button.note-toggle {
 				top: calc(-1 * var(--space-1));
 			}
 
-			&.mine .withdraw {
+			&.owner .withdraw {
 				top: calc(-1 * var(--space-3));
+				right: calc(-1 * var(--space-2));
+			}
+
+			&.person .withdraw {
+				top: calc(var(--text-small-line) + var(--space-1) - var(--space-3));
 				right: calc(-1 * var(--space-2));
 			}
 		}

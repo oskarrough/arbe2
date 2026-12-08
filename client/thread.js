@@ -952,6 +952,11 @@ function Message(props) {
 		() => entry().sentAt != null && performance.now() - entry().sentAt < 1000,
 	)
 	const data = () => entry().data
+	const byPerson = () =>
+		(row().voice === 'mine' || row().voice === 'said') && isPerson(row().author)
+	const owner = () => byPerson() && row().author === server().settings?.owner
+	const person = () => byPerson() && !owner()
+	const name = () => (person() ? row().author : row().name)
 	const href = () =>
 		entry().sending ? undefined : messageHref(props.thread, entry().id, columns())
 	const forkHere = busy(() => fork(props.thread, entry().id))
@@ -987,9 +992,10 @@ function Message(props) {
 				exchange: crossed(),
 				failed: row().failed,
 				mine: row().voice === 'mine',
-				person: row().voice === 'said' && isPerson(row().author),
+				owner: owner(),
+				person: person(),
 				waiting: row().waiting,
-				same: row().voice === 'said' && !row().name && !row().asks,
+				same: row().voice === 'said' && !name() && !row().asks,
 				question: !!row().asks,
 				open: row().asks === 'open',
 			})}
@@ -999,12 +1005,8 @@ function Message(props) {
 					<${Show}
 						when=${() => row().asks}
 						fallback=${html`
-							<${Show} when=${() => row().name}>
-								<${Name}
-									author=${() => row().name}
-									home=${() => homeOf(data())}
-									to=${() => row().to}
-								/>
+							<${Show} when=${name}>
+								<${Name} author=${name} home=${() => homeOf(data())} to=${() => row().to} />
 							<//>
 						`}
 					>

@@ -70,11 +70,11 @@ export const unmarked = (author) =>
 
 /** An author as a message shows it: a person's or bot's name, or an agent written out, older `provider/id` ones too */
 export const authorLabel = (author) =>
-	author?.includes('@') ? writtenTo(agentTo(author)) : unmarked(author)
+	author?.includes('@') && !author.startsWith('@') ? writtenTo(agentTo(author)) : unmarked(author)
 
 /** An author in a few words, as an ask's line says it: a bot's or person's name, or an agent's model alone */
 export const shortLabel = (author) => {
-	if (!author?.includes('@')) return unmarked(author)
+	if (!author?.includes('@') || author.startsWith('@')) return unmarked(author)
 	const to = agentTo(author)
 	return to.name ?? (to.model ? modelWord(to.runner, to.model) : author)
 }

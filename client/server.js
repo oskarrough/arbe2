@@ -925,9 +925,10 @@ export const hues = Array.from(
 	(_, index) => Math.round(50 + index * 137.508) % 360,
 ).sort((a, b) => a - b)
 export const paint = (hue) => `light-dark(oklch(0.56 0.15 ${hue}), oklch(0.74 0.13 ${hue}))`
-/** A person writes as `~name`, or as the owner by the bare name; anyone else is an agent or a bot */
+/** Guests write as `~name`, Matrix sends `@user:server`, and the owner writes by name. */
 export const isPerson = (author) =>
-	!!author && (author.startsWith('~') || author === server().settings?.owner)
+	!!author &&
+	(author.startsWith('~') || author.startsWith('@') || author === server().settings?.owner)
 /** People's hues sit halfway between the bots', so a person never wears a bot's colour */
 const personHues = hues.map((hue, index) => ((hue + (hues[index + 1] ?? hues[0] + 360)) / 2) % 360)
 /** A person's hue, from their name alone, so every device agrees and nothing is stored */
