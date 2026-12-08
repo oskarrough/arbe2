@@ -1,7 +1,7 @@
 /**
  * A runner renamed, as Tailscale renames a machine: everything that asks it follows, the thread agent, the bot, the
  * scheduled task and the composer's pick, and a runner connected at the time keeps working under the new name without
- * a restart, its saved key moving with it. A name already taken is refused. The server's own runner keeps its new
+ * a restart, its saved key moving with it. A task waiting for it to come online waits for it under the new name. A name already taken is refused. The server's own runner keeps its new
  * name across a restart.
  */
 import { execFile } from 'node:child_process'
@@ -45,6 +45,18 @@ const task = (
 		in: '1h',
 	})
 ).json
+// Online already, it runs at once, then waits for the runner to come online again
+const watch = (
+	await api('POST', '/api/schedule', {
+		instructions: 'back online',
+		to: { runner: 'osk1', model: 'echo/echo' },
+		when: { event: 'online', runner: 'osk1' },
+		count: 2,
+	})
+).json
+const runsOf = async (task) =>
+	(await api('GET', '/api/threads')).json.filter((row) => row.parent === task.thread)
+await until(async () => (await runsOf(watch)).length === 1)
 await api('POST', `/api/threads/${id}/draft`, {
 	key: 'next',
 	pick: { agent: { model: 'echo/echo', runner: 'osk1' }, bots: [] },
@@ -123,6 +135,23 @@ check(
 	JSON.stringify([draft?.pick, kept.name]),
 )
 
+// Gone while connected under its new name, it goes offline under that name
+const gone = (
+	await api('POST', '/api/schedule', {
+		instructions: 'hetzner went',
+		to: { runner: 'hetzner', model: 'echo/echo' },
+		when: { event: 'offline', runner: 'hetzner' },
+	})
+).json
+await kill(machine)
+const wentOffline = await until(async () => (await runsOf(gone)).length === 1, 8000)
+check(
+	Boolean(wentOffline),
+	'a runner renamed while connected goes offline under its new name, and a task waiting for that runs',
+	JSON.stringify(await runsOf(gone)),
+)
+await runner('hetzner')
+
 // The server's own runner: renamed, it comes back under that name when the server starts again
 async function restartWithOwnRunner(name) {
 	await kill(house)
@@ -142,6 +171,12 @@ check(
 		after.some((one) => one.name === 'hetzner' && one.online),
 	"the server's own runner starts again under its new name, and a renamed runner reconnects under its own",
 	JSON.stringify(after.map((one) => [one.name, one.own, one.online])),
+)
+const watched = await until(async () => (await runsOf(watch)).length === 2, 8000)
+check(
+	Boolean(watched),
+	'a task waiting for it to come online runs when it comes back under its new name',
+	JSON.stringify(await runsOf(watch)),
 )
 await sendEntry(id, 'after the restart')
 thread = await answered(id, 3)

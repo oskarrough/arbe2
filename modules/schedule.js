@@ -31,8 +31,9 @@
  * instructions, once, or again each time with `count` or `until`. `{event, thread}` is one thread, `{event, under}` a
  * thread and every thread below it, neither the whole house, which only a task with a script may wait for, so no model
  * turn is spent until the script finds something; `{event, runner}` a runner coming online or going offline, which is
- * also a state, run at once if it holds. A task never runs on what its own runs did (ownRun). Nothing polls: the
- * server tells the module (ended, runner, entryStored) and signalHappened signals the tasks whose trigger that makes true.
+ * also a state, run at once if it holds, and follows the runner when it's renamed. A task never runs on what its own
+ * runs did (ownRun). Nothing polls: the server tells the module (ended, runner, entryStored) and signalHappened signals
+ * the tasks whose trigger that makes true.
  * With hooks on, one `on` an outside event (hooks.js) sleeps on its next Hooked signal and posts each event beside its
  * instructions as `event`, which the agent reads as outside data.
  *
@@ -298,6 +299,8 @@ const Control = defineSignal({
 		// A move's runner, from before a move was an edit: kept so a word stored then still reads
 		runner: opt(str()),
 		edit: opt(unknown()),
+		// The edit is its runner's new name: it keeps its place, its count and the events it holds
+		renamed: opt(bool()),
 	}),
 })
 
@@ -888,7 +891,7 @@ export function server(core) {
 					// Edited, it does what it says now; a new schedule starts its wait, and its count, over from now
 					if (word.edit) {
 						const edited = { ...moved, ...word.edit }
-						if (word.edit.schedule)
+						if (word.edit.schedule && !word.renamed)
 							Object.assign(edited, {
 								at: firstRun(word.edit.schedule, rt.now()),
 								since: rt.now(),
@@ -1517,21 +1520,41 @@ export function server(core) {
 			for (const { id } of theirs)
 				if ((await core.abortTask(id)) === 'marked') await core.waitForTask(id)
 		},
-		/** A runner got a new name: each task that asks an agent there asks it there under that name, as an edit would */
+		/**
+		 * A runner got a new name: each task that asks an agent there asks it there under that name, and one waiting for it
+		 * to come online or go offline waits for it under that name, as an edit would, in the rename's own commit. Every
+		 * signal starts before the first lands, since a signal reads its task and a commit reads nothing once it writes; a
+		 * task that can't take its edit now refuses the rename, so none is left on the old name.
+		 */
 		async renamedRunner(tx, from, renamed) {
 			const kind = ScheduledTask.definition.name
-			// Every task is read before the first signal, which writes
 			const tasks = []
-			for (const status of /** @type {const} */ (['sleeping', 'waiting', 'pending']))
+			for (const status of /** @type {const} */ (['sleeping', 'waiting', 'pending', 'running']))
 				tasks.push(...(await collect((cursor) => tx.scanTasks({ kind, status }, 200, cursor))))
+			const edits = []
 			for (const { id, input, state, abortRequested } of tasks) {
+				if (abortRequested) continue
 				const { checkpoint } = /** @type {any} */ (state)
-				const to = !abortRequested && current(input, checkpoint).to
-				if (to?.runner === from)
-					await tx.signal(id, Control, `control-${checkpoint?.c ?? 0}`, {
-						edit: { to: { ...to, runner: renamed } },
-					})
+				const { to, schedule } = current(input, checkpoint)
+				const edit = {
+					...(to?.runner === from ? { to: { ...to, runner: renamed } } : {}),
+					...(schedule.when?.runner === from
+						? { schedule: { ...schedule, when: { ...schedule.when, runner: renamed } } }
+						: {}),
+				}
+				if (Object.keys(edit).length)
+					edits.push(
+						tx.signal(id, Control, `control-${checkpoint?.c ?? 0}`, { edit, renamed: true }),
+					)
 			}
+			const sent = await Promise.all(edits)
+			if (sent.some((result) => result === 'duplicate' || result === 'closed'))
+				throw Object.assign(
+					new Error(
+						`A scheduled task on ${from} is running or taking a change; try again in a moment`,
+					),
+					{ status: 409 },
+				)
 		},
 		/** A runner came online or went offline */
 		runner: (name, online, event) =>

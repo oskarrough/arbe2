@@ -5353,9 +5353,10 @@ async function upgrade(req, raw, head, serve = false) {
 	const close = () => {
 		clearInterval(pinging)
 		feed.disconnect(socket)
+		// Under the name it has now, which a rename while connected moves
 		if (connection && runners.disconnect(connection)) {
-			console.log(`runner ${name} offline`)
-			tellRunner(name, false)
+			console.log(`runner ${connection.name} offline`)
+			tellRunner(connection.name, false)
 		}
 	}
 	socket.on('close', close)
