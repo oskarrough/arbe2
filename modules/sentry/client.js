@@ -63,11 +63,13 @@ export function startSentry(/** @type {{dsn?: string, release?: string} | undefi
 				delete event.user
 				return event
 			},
-			// Each span goes with no query, where a key or a search's words ride, and nothing about who you are
+			// Each span goes with no query, where a key or a search's words ride, and nothing about who you are. The
+			// page's referer is a link too, and rides as a list, so it goes whole rather than through bare.
 			beforeSendSpan(span) {
 				span.name = bare(span.name)
 				for (const [field, value] of Object.entries(span.attributes ?? {}))
-					if (/query|fragment|user|client\.address/.test(field)) delete span.attributes[field]
+					if (/query|fragment|user|referer|client\.address/.test(field))
+						delete span.attributes[field]
 					else if (typeof value === 'string' && /^(\/|https?:)/.test(value))
 						span.attributes[field] = bare(value)
 				return span
