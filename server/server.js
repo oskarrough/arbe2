@@ -3438,31 +3438,18 @@ let familiesCache = null
 let movedFamilies = null
 function families() {
 	if (familiesCache) return familiesCache
-	const sorted = [...placed.keys()].filter((id) => !placed.get(id).hidden).sort((a, b) => b - a)
-	const open = new Set(sorted)
-	const children = new Map()
-	for (const id of sorted) {
-		const parent = placed.get(id).parent
-		if (parent && open.has(parent)) children.set(parent, [...(children.get(parent) ?? []), id])
-	}
+	const open = new Set(threadIds().filter((id) => !placed.get(id).hidden))
+	const children = Map.groupBy(open, (id) => {
+		const { parent } = placed.get(id)
+		return open.has(parent) ? parent : null
+	})
 	const built = new Map()
-	const byRoot = new Map()
-	for (const id of sorted) {
-		let root = id
-		for (let hops = 0; open.has(placed.get(root)?.parent) && hops < 20; hops++)
-			root = placed.get(root).parent
-		if (!byRoot.has(root)) {
-			const family = [{ id: root, depth: 0 }]
-			const seen = new Set([root])
-			for (let index = 0; index < family.length; index++)
-				for (const child of children.get(family[index].id) ?? [])
-					if (!seen.has(child)) {
-						seen.add(child)
-						family.push({ id: child, depth: family[index].depth + 1 })
-					}
-			byRoot.set(root, family)
+	for (const root of children.get(null) ?? []) {
+		const family = [{ id: root, depth: 0 }]
+		for (const { id, depth } of family) {
+			built.set(id, family)
+			for (const child of children.get(id) ?? []) family.push({ id: child, depth: depth + 1 })
 		}
-		built.set(id, byRoot.get(root))
 	}
 	return (familiesCache = built)
 }
@@ -3470,7 +3457,7 @@ const familyOf = (id) => families().get(id) ?? [{ id, depth: 0 }]
 /** Only a family's root carries the full `family` array; descendants carry `root` so wire size stays O(N) instead of O(N²) */
 const familyField = (id) => {
 	const list = familyOf(id)
-	const root = list[0]?.id ?? id
+	const root = list[0].id
 	return root === id ? { family: list } : { root }
 }
 const place = (id, value, record = records.get(id)) => {
@@ -3478,20 +3465,18 @@ const place = (id, value, record = records.get(id)) => {
 	const parent = value.parent ?? record?.parent?.conversationId ?? before?.parent ?? null
 	const now = { hidden: Boolean(value.hidden), parent, title: value.title }
 	const moved = !before || before.hidden !== now.hidden || before.parent !== now.parent
-	const roots = () => [familyOf(id)[0]?.id, parent && familyOf(parent)[0]?.id].filter(Boolean)
-	const prevRoots = moved && movedFamilies ? roots() : []
+	if (moved) movedFamilies?.add(familyOf(id)[0].id)
 	placed.set(id, now)
 	if (moved) {
 		familiesCache = null
 		if (movedFamilies) {
-			for (const tid of [id, ...prevRoots, ...roots()]) movedFamilies.add(tid)
-			if (before?.hidden !== now.hidden)
-				for (const [tid, meta] of placed) if (meta.parent === id) movedFamilies.add(tid)
+			movedFamilies.add(id)
+			movedFamilies.add(familyOf(id)[0].id)
+			if (before) for (const child of descendants(id)) movedFamilies.add(child)
 		}
 	}
 	for (const { conversation } of Object.values(value.agents ?? {}))
 		agentThreads.set(conversation, id)
-	return { before, now }
 }
 /** Every thread under `id`, archived ones too: its children, theirs and so on, each once */
 function descendants(id) {

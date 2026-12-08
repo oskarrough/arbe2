@@ -263,6 +263,14 @@ check(
 	'renaming a thread updates only that row on the feed',
 	JSON.stringify([renamed.json, putSince]),
 )
+// All the way down a deep branch, rows name the same open root.
+const branch = (await api('POST', '/api/threads', { title: 'branch', parent: child.id })).json
+let tip = branch
+for (let depth = 3; depth <= 21; depth++)
+	tip = (await api('POST', '/api/threads', { title: `depth ${depth}`, parent: tip.id })).json
+const deep = await reached(again.frames, 'threads', tip.seq, (rows) => rows.has(tip.id))
+check(deep?.get(tip.id)?.root === parent.id, 'a deep branch names its open root on the feed')
+
 // Archiving deletes from threads (and updates parent family) and puts on archived
 const archived = await api('POST', `/api/threads/${child.id}/archive`, {
 	archived: true,
@@ -272,7 +280,10 @@ const archDel = await reached(
 	again.frames,
 	'threads',
 	archived.json.seq,
-	(rows) => !rows.has(child.id) && rows.get(parent.id)?.family?.length === 1,
+	(rows) =>
+		!rows.has(child.id) &&
+		rows.get(parent.id)?.family?.length === 1 &&
+		rows.get(tip.id)?.root === branch.id,
 )
 const archPut = await reached(
 	again.frames,
@@ -282,7 +293,7 @@ const archPut = await reached(
 )
 check(
 	Boolean(archDel && archPut),
-	'archiving deletes from threads, updates the parent family, and puts on archived',
+	'archiving splits the open family down to its tip, and puts the thread on archived',
 	JSON.stringify([archDel, archPut]),
 )
 
