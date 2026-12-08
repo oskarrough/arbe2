@@ -918,6 +918,8 @@ func main() {
 				// notifications and the clipboard without asking.
 				TrustedOrigins: []string{origin},
 				PreloadScript:  preload,
+				// Ctrl+wheel zooms the page, on a Windows webview too
+				ZoomControl: true,
 			},
 		})
 		win.OnReadyToShow(win.Show)
