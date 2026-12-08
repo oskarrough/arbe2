@@ -102,7 +102,7 @@ modules/                 one file each, or a folder with its server.js and clien
   talk.js                `send` and `threads` tools; resolveThread, reply, member; opened, a message by its address
   auto-title.js          AutoTitle, sanitizeThreadTitle, TITLE_RULES, fits, agentTitled (a new thread an agent titled); serve
   memory.js              memory lines (Line task), `zoom`, writerOf, demand, beforeCompact, inTurn, writeLines,
-                         indexOf, messagesAt, checked, remembers, turn, view, opened, views, layOut, render, rendered,
+                         indexOf, messagesAt, checked, remembers, setMemory, view, opened, views, layOut, render, rendered,
                          progress and its `backlog/` feed (what's left to write, the pace in `paces`)
   bots.js                bots: their doc, `bot` tool, /api/bots (serve, change, remove, requireBotEditor, botKey, write), askedHome,
                          answeredAt, posted, homesOf, botAgent, botAt, names, botOf, botInstructions, botThreads, volatility, withoutProject
@@ -110,7 +110,7 @@ modules/                 one file each, or a folder with its server.js and clien
   director.js            the `direct` hook and Pick task: directing, picks, typing, beatOf, typingIn, sent, Nudge,
                          pick, decide, covers, turns, botTurns, section; off, settle: leftover picks once it's off
   mermaid.js             nudges agents toward Mermaid diagrams
-  recap.js               a thread's recap: WRITER, Recap doc, Write task, walk, since, start, misshapen, checklist, looking,
+  recap.js               a thread's recap: WRITER, Recap doc, Write task, walkMessages, newMessages, recentStart, misshapen, looking,
                          serve, the `recap` tool
   canvas/                a tldraw canvas per thread
     server.js            Canvas doc, rooms, `canvas_look` (look, seen, report, present), `canvas_act` (apply, created,
@@ -268,11 +268,11 @@ Where a feature lives:
 - Talk between threads: modules/talk.js, server.js append/whom and Admit (tells the receiving agent how to reply), thread.js `Message`, run.js `Exchange`.
 - Models: composer.js pick/choose, model-picker.js, server.js whom/reconfigure.
 - Live work: server.js work/liveOf/`agents/`, agent.js doing, run.js heardAgents and Turn.
-- Recaps: modules/recap.js (shown: its links as message addresses), client recap.js, side.js.
+- Recaps: modules/recap.js (shown: catch-up and links as message addresses), client recap.js, side.js. Dismissing a question calls questionDismissed from modules/inbox.js for both the thread and its parent.
 - Message addresses: client/address.js addressOf; server.js messageAt and GET /api/messages/:id; talk.js `threads({message})`; cli.js read; client thread.js showMessage, followMessage, messageHref (timestamp links and Copy link) and the `?message=` link on load. The talk section tells agents how to write links; markdown.js marks `/?thread=N` links so thread.js `MessageMarkdown` opens them in place.
 - Canvas: modules/canvas/, server.js upgrade, side.js.
 - Notes: modules/notes/, side.js, composer.js saveNote (Alt+Enter), system.js `floating` (notes floating over the threads), thread.js and run.js LASTING for its row.
-- Memory and compaction: modules/memory.js, server.js compact and seenBy (what an agent had read by an entry), agent-memory.js, thread.js rows, run.js cutOf.
+- Memory and compaction: modules/memory.js (newestSeenBy: the newest message delivered before a cut, including in a fork), server.js compact, agent-memory.js, thread.js rows, run.js cutOf.
 - Shared instructions: `server/server.js` installs the `shared-instructions` prompt section from `DEFAULT_SHARED_INSTRUCTIONS` or arbe.json's `sharedInstructions` (empty means none). `client/settings.js` edits it via `pendingSettings` and `POST /api/settings` (`saveSettings`); `client/bot.js` Prompt links there with `openSettings('shared-instructions')`. Pi's global `AGENTS.md` is separate.
 - What an agent was told: `server/server.js` `promptOf` reads the last answer's saved prompt, not today's settings; `client/bot.js` `Prompt` and `shownSections` label and split that text for display.
 - Bots: modules/bots.js, bot.js, composer.js PickerBot, client server.js homeBot/botAgent/colorOf, an author's colour by its bot's home homeOf/tintOf, settings.js. A person's colour and bubble: client server.js isPerson/hueOf, thread.js Message.

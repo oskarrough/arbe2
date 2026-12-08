@@ -51,14 +51,14 @@ const bytes = (text) => Buffer.byteLength(text)
 const key = (l, i) => `${l}:${i}`
 const RULER = '-'.repeat(LINE)
 /** A message as memory keeps it: who wrote it, then its text, later lines indented so none can pass for an author */
-const kept = ({ data: message }) =>
+const kept = (message) =>
 	`${
 		byAgent(message)
 			? `${message.author} (agent${message.from ? `, ${message.re ? 'answering' : 'writing'} from thread ${message.from}` : ''})`
 			: message.author
 	}: ${written(message).replace(/\n/g, '\n  ')}`
-const keptOf = (entry, withdrawn) =>
-	kept(withdrawn.has(entry.id) ? { data: { author: entry.data.author, withdrawn: true } } : entry)
+const visibleMessage = (entry, withdrawn) =>
+	withdrawn.has(entry.id) ? { author: entry.data.author, withdrawn: true } : entry.data
 const cut = (text) => {
 	let head = Buffer.from(text).subarray(0, LINE).toString()
 	while (bytes(head) > LINE) head = head.slice(0, -1)
@@ -136,6 +136,28 @@ const SECTION = `Older parts of this thread may come as <chat> lines \`id+n|text
 
 A person's latest word on a thing is the truth; an agent's, yours included, is a claim: zoom or search to what a person said before you rely on it. When you need something said earlier, find its latest mention and zoom until you have it whole before you act, guess or ask. Lines keep little tool output, so say in your answer what you learned that will matter later.`
 
+/** Scan the agent's deliveries up to the cut, forks included. A cut inside a tool turn needs Pi's summary instead:
+ * memory has the messages but not what those tools found. */
+async function newestSeenBy(api, cut, context) {
+	let newest
+	for (let cursor; ;) {
+		const page = await api.entries({ maxEntryId: cut, order: 'descending' }, 500, cursor, context)
+		for (const entry of page.items) {
+			if (entry.kind === 'arbe.delivery') {
+				newest ??= -1
+				for (const id of entry.data.held) newest = Math.max(newest, id)
+			} else if (
+				newest === undefined &&
+				entry.model?.some((message) =>
+					message.content?.some?.((block) => block.type === 'toolCall'),
+				)
+			)
+				return undefined
+		}
+		if (!(cursor = page.next)) return newest
+	}
+}
+
 export function server(core) {
 	const name = process.env.MEMORY_MODEL || core.config?.memory?.model
 	if (name && !name.includes('@'))
@@ -193,20 +215,17 @@ export function server(core) {
 				thread: threadId,
 				purpose: 'memory',
 			})
-			const answers = new Map(),
-				duplicates = new Set()
+			const answers = new Map()
 			if (pending.length === 1) answers.set(pending[0], messageText(reply).trim())
 			else
 				for (const match of messageText(reply).matchAll(/^(\d+)\|[ \t]*(.*)$/gm)) {
 					const index = Number(match[1]) - 1
 					if (!pending.includes(index)) continue
-					if (answers.has(index)) duplicates.add(index)
-					answers.set(index, match[2].trim())
+					answers.set(index, answers.has(index) ? undefined : match[2].trim())
 				}
 			const again = []
 			for (const index of pending) {
-				const line =
-					!duplicates.has(index) && checked(answers.get(index), sourceOf(items[index].source))
+				const line = checked(answers.get(index), sourceOf(items[index].source))
 				if (line) result[index] = line
 				else again.push(index)
 			}
@@ -257,10 +276,16 @@ export function server(core) {
 			}
 		}
 		queue.running = false
-		if (queues.get(threadId) === queue) queues.delete(threadId)
+		queues.delete(threadId)
 	}
 
-	function needed(have, T, budget) {
+	function missingLines({ ids, have }, { fill, upTo, budget }) {
+		const T = Math.min(upTo, ids.length)
+		if (fill === 'leaves') {
+			const leaves = []
+			for (let i = 0; i < T; i++) if (!have.has(key(0, i))) leaves.push({ l: 0, i })
+			return leaves
+		}
 		const want = new Map()
 		const add = (l, i) => {
 			if (have.has(key(l, i)) || want.has(key(l, i))) return
@@ -279,13 +304,9 @@ export function server(core) {
 	 * this fill already `failed` to write. `leaves` writes only message lines below `upTo`; `cut` writes what the cut over
 	 * `upTo` messages within `budget` bytes shows.
 	 */
-	function due({ ids, have }, { fill, upTo, budget }, failed = []) {
-		const T = Math.min(upTo, ids.length)
-		const wanted =
-			fill === 'cut'
-				? needed(have, T, budget)
-				: Array.from({ length: T }, (_, i) => ({ l: 0, i })).filter(({ i }) => !have.has(key(0, i)))
-		const ready = wanted
+	function due(index, input, failed = []) {
+		const { have } = index
+		const ready = missingLines(index, input)
 			.filter(({ l, i }) => !failed.includes(key(l, i)))
 			.filter(({ l, i }) => !l || (have.has(key(l - 1, 2 * i)) && have.has(key(l - 1, 2 * i + 1))))
 			.sort((a, b) => (a.i + 1) * 2 ** a.l - (b.i + 1) * 2 ** b.l || a.l - b.l)
@@ -350,15 +371,26 @@ export function server(core) {
 		})
 	}
 
+	async function messageLine(tx, { ids, withdrawn }, i) {
+		const entry = await tx.entry(ids[i])
+		return {
+			l: 0,
+			i,
+			gone: withdrawn.has(entry.id),
+			source: kept(visibleMessage(entry, withdrawn)),
+		}
+	}
+
 	const Line = defineTask({
-		name: 'arbe.line',
+		name: KIND,
 		version: 1,
 		initial: ({ fill }) => (fill ? { phase: 'fill', round: 0 } : { phase: 'write' }),
 		phases: {
 			/** Short message lines, which need no model: a backfill's up to its message, else its message's alone */
 			write: ({ conversationId: threadId, input }, rt, ctx) =>
 				inTurn(threadId, rt, async () => {
-					const { ids, have, long, positions, withdrawn } = await indexOf(core, threadId)
+					const index = await indexOf(core, threadId)
+					const { ids, have, long, positions } = index
 					const mine = input.backfill
 						? (id) => input.entry === undefined || id <= input.entry
 						: (id) => id === input.entry
@@ -371,22 +403,14 @@ export function server(core) {
 									mine(id) && !have.has(key(0, i)) && !long.has(i) ? [i] : [],
 								)
 							: []
-					const found = await core.commit(async (tx) => {
-						const read = []
-						for (const i of missing)
-							read.push({
-								l: 0,
-								i,
-								gone: withdrawn.has(ids[i]),
-								text: keptOf(await tx.entry(ids[i]), withdrawn),
-							})
-						return read
-					})
+					const found = await core.commit((tx) =>
+						Promise.all(missing.map((i) => messageLine(tx, index, i))),
+					)
 					const now = await indexOf(core, threadId)
 					return rt.commit(async (tx) => {
 						const current = await unchanged(tx, threadId, now)
 						for (const line of found.filter(current))
-							await append(tx, threadId, 0, line.i, line.text)
+							await append(tx, threadId, 0, line.i, line.source)
 						return finished()
 					}, ctx)
 				}),
@@ -404,31 +428,26 @@ export function server(core) {
 						if (!batch.length) return rt.commit(() => finished(), ctx)
 						if (!paces.has(threadId))
 							paces.set(threadId, { since: Date.now(), written: 0, batches: 0 })
-						const { ids, have, withdrawn } = index
-						const messages = await core.commit(async (tx) => {
-							const read = new Map()
-							for (const { l, i } of batch)
-								if (!l) read.set(i, keptOf(await tx.entry(ids[i]), withdrawn))
-							return read
-						})
-						const items = batch.map(({ l, i }) => {
-							if (!l)
-								return {
-									l,
-									i,
-									gone: withdrawn.has(ids[i]),
-									ask: `Line: compress message ${i}`,
-									source: messages.get(i),
-								}
-							const half = 2 ** (l - 1),
-								id = i * 2 ** l
-							return {
-								l,
-								i,
-								ask: `Line: merge lines ${id}+${half} and ${id + half}+${half}`,
-								source: `${have.get(key(l - 1, 2 * i)).text} ${have.get(key(l - 1, 2 * i + 1)).text}`,
-							}
-						})
+						const { have } = index
+						const items = await core.commit((tx) =>
+							Promise.all(
+								batch.map(async ({ l, i }) => {
+									if (!l)
+										return {
+											...(await messageLine(tx, index, i)),
+											ask: `Line: compress message ${i}`,
+										}
+									const half = 2 ** (l - 1),
+										id = i * 2 ** l
+									return {
+										l,
+										i,
+										ask: `Line: merge lines ${id}+${half} and ${id + half}+${half}`,
+										source: `${have.get(key(l - 1, 2 * i)).text} ${have.get(key(l - 1, 2 * i + 1)).text}`,
+									}
+								}),
+							),
+						)
 						const { l, i } = items[0]
 						const chat = render(shown(have, l ? (items.at(-1).i + 1) * 2 ** l : i, CONTEXT))
 						const texts = await writeLines(items, chat, threadId, rt.signal)
@@ -475,18 +494,8 @@ export function server(core) {
 				? { kind: /** @type {const} */ ('decline') }
 				: undefined
 		}
-		// A cut inside a turn that called tools: only Pi's summary keeps what those tools found, since no line holds it yet
-		const latest = await firstIn(
-			(cursor) =>
-				api.entries({ maxEntryId: firstKept - 1, order: 'descending' }, 100, cursor, context),
-			(entry) =>
-				entry.kind === 'arbe.delivery' ||
-				entry.model?.some((message) =>
-					message.content?.some?.((block) => block.type === 'toolCall'),
-				),
-		)
-		if (latest && latest.kind !== 'arbe.delivery') return undefined
-		const newest = Math.max(-1, ...(await core.seenBy(api.conversationId, firstKept - 1)))
+		const newest = await newestSeenBy(api, firstKept - 1, context)
+		if (newest === undefined) return undefined
 		const T = ((await indexOf(core, home.thread)).positions.get(newest) ?? -1) + 1
 		if (T <= 0) return undefined
 		const most = Math.min(await budget(api.conversationId), PANEL)
@@ -535,7 +544,8 @@ export function server(core) {
 		const { ids, have } = await indexOf(core, thread)
 		if (!Number.isInteger(n) || n < 1 || !Number.isInteger(id) || id < 0 || id >= ids.length)
 			throw new Error(`No line ${id}+${n}; zoom one from your memory`)
-		const read = async () => (await messagesAt(core, thread, id, id + n)).map(kept)
+		const read = async () =>
+			(await messagesAt(core, thread, id, id + n)).map(({ data }) => kept(data))
 		if (n === 1) return (await read())[0]
 		return (
 			halves(have, ids.length, id, n) ??
@@ -555,22 +565,16 @@ export function server(core) {
 		replay: 'safe',
 		execute: async ({ id, n, at = 0 }, api) => {
 			const opened = await open((await core.home(api.conversationId)).thread, id, n)
-			return {
-				output: [
-					{
-						type: 'text',
-						text:
-							typeof opened === 'string' ? page(opened, id, at, n) : opened.map(show).join('\n'),
-					},
-				],
-			}
+			const text =
+				typeof opened === 'string' ? page(opened, id, at, n) : opened.map(show).join('\n')
+			return { output: [{ type: 'text', text }] }
 		},
 	})
 
 	async function serve(thread, query, body) {
 		if (thread === undefined) throw new Error('Memory is per thread: /api/threads/:id/memory')
 		if (body?.lines) {
-			const total = (await indexOf(core, thread)).ids.length
+			const { ids, have } = await indexOf(core, thread)
 			for (const { id, n } of body.lines)
 				if (
 					!Number.isInteger(id) ||
@@ -578,14 +582,14 @@ export function server(core) {
 					!Number.isInteger(n) ||
 					!Number.isInteger(Math.log2(n)) ||
 					id % n ||
-					id + n > total
+					id + n > ids.length
 				)
 					throw new Error(`No line ${id}+${n} in this thread`)
-			const have = new Set((await indexOf(core, thread)).have.keys())
+			const present = new Set(have.keys())
 			// Halves first, so a merge is checked against them
 			const fresh = body.lines
 				.map(({ id, n, text }) => ({ l: Math.log2(n), i: id / n, text, size: bytes(text) }))
-				.filter(({ l, i }) => !have.has(key(l, i)) && have.add(key(l, i)))
+				.filter(({ l, i }) => !present.has(key(l, i)) && present.add(key(l, i)))
 				.sort((a, b) => a.l - b.l)
 			return core.commit(async (tx) => {
 				const row = await core.threadIn(tx, thread)
@@ -594,7 +598,7 @@ export function server(core) {
 				return { memory: true }
 			})
 		}
-		if (body !== undefined) return turn(thread, body)
+		if (body !== undefined) return setMemory(thread, body)
 		if (query.has('room')) return view(thread, Number(query.get('room')))
 		if (query.has('zoom')) {
 			const opened = await open(thread, ...query.get('zoom').split(',').map(Number))
@@ -612,10 +616,9 @@ export function server(core) {
 	async function view(thread, room) {
 		if (!(room >= 0 && room <= 100)) throw new Error('room goes from 0 to 100')
 		await core.conversation(thread)
-		const T = (await indexOf(core, thread)).ids.length
+		const { ids, have, revision } = await indexOf(core, thread)
+		const T = ids.length
 		if (!T) return { total: 0, least: 0, full: 0, budget: 0, cut: [], tree: [] }
-		// The lines this thread's index keeps; the same messages and lines at the same room give the same view
-		const { have, revision } = await indexOf(core, thread)
 		const version = `${T} ${revision} ${room}`
 		if (views.get(thread)?.version !== version)
 			views.set(thread, { version, view: layOut(have, T, room) })
@@ -645,8 +648,8 @@ export function server(core) {
 	const paces = new Map()
 	async function progress(thread) {
 		const row = await core.thread(thread)
-		const { ids, have } = await indexOf(core, thread)
-		const total = ids.length
+		const index = await indexOf(core, thread)
+		const total = index.ids.length
 		if (!remembers(row)) return { total, left: 0, writing: false }
 		const fills = (await core.commit((tx) => lineTasks(tx, thread)))
 			.map(({ input }) => input)
@@ -655,18 +658,13 @@ export function server(core) {
 			paces.delete(thread)
 			return { total, left: 0, writing: false }
 		}
-		const due = new Set()
-		for (const { fill, upTo, budget } of fills)
-			if (fill === 'leaves')
-				for (let i = 0; i < Math.min(upTo, total); i++) {
-					if (!have.has(key(0, i))) due.add(i)
-				}
-			else
-				for (const line of needed(have, Math.min(upTo, total), budget)) if (!line.l) due.add(line.i)
+		const missing = new Set()
+		for (const fill of fills)
+			for (const { l, i } of missingLines(index, fill)) if (!l) missing.add(i)
 		const pace = paces.get(thread)
 		return {
 			total,
-			left: due.size,
+			left: missing.size,
 			writing: true,
 			done: pace?.written ?? 0,
 			...(pace?.batches >= 2 &&
@@ -679,7 +677,7 @@ export function server(core) {
 		return !home?.thread || remembers(await core.thread(home.thread)) ? SECTION : undefined
 	}
 
-	async function turn(threadId, { on }) {
+	async function setMemory(threadId, { on }) {
 		if (typeof on !== 'boolean') throw new Error('on is true or false')
 		await core.conversation(threadId)
 		return core.commit(async (tx) => {
@@ -695,7 +693,7 @@ export function server(core) {
 		const to = entry.data.to ?? []
 		if (!remembers(row, to)) return
 		const first = !remembers(row)
-		const short = bytes(kept(entry)) <= LINE
+		const short = bytes(kept(entry.data)) <= LINE
 		if (short || first)
 			await tx.createTask(
 				Line,
@@ -737,7 +735,7 @@ export function server(core) {
 				return conversationId === id && (kind === KIND || kind === 'arbe.message')
 			}
 			if (change.type === 'task')
-				return change.value.kind === 'arbe.line' && change.value.conversationId === id
+				return change.value.kind === KIND && change.value.conversationId === id
 			if (change.type === 'document')
 				return change.record.kind === 'arbe.thread' && change.conversationId === id
 			return false
@@ -759,7 +757,7 @@ export function server(core) {
 		},
 		catchUp,
 		serve,
-		remembers: (row) => remembers(row),
+		remembers,
 		compactAt,
 	}
 }
@@ -837,7 +835,7 @@ export async function indexOf(core, threadId) {
 		)
 		for (const entry of page.items) {
 			if (entry.kind === 'arbe.message' && !index.positions.has(entry.id)) {
-				const text = kept(entry)
+				const text = kept(entry.data)
 				if (bytes(text) > LINE) {
 					index.long.add(index.ids.length)
 					index.sources.set(index.ids.length, sourceOf(text))
@@ -885,9 +883,7 @@ export async function messagesAt(core, threadId, from, to) {
 		Promise.all(
 			ids.slice(from, to).map(async (id) => {
 				const entry = await tx.entry(id)
-				return withdrawn.has(id)
-					? { ...entry, data: { author: entry.data.author, withdrawn: true } }
-					: entry
+				return { ...entry, data: visibleMessage(entry, withdrawn) }
 			}),
 		),
 	)
@@ -972,7 +968,7 @@ export function memory(lines, T, budget, from = 0) {
  * and a recorded merge may come without its halves: those are only cut to size.
  */
 function read({ have, rejected, sources }, { l, i, text }) {
-	if (!l) return sources.has(i) ? checked(text, sources.get(i)) : checked(text, sourceOf(text))
+	if (!l) return checked(text, sources.get(i) ?? sourceOf(text))
 	const at = [key(l - 1, 2 * i), key(l - 1, 2 * i + 1)]
 	if (at.some((half) => rejected.has(half))) return undefined
 	const halves = at.map((half) => have.get(half))
@@ -980,7 +976,7 @@ function read({ have, rejected, sources }, { l, i, text }) {
 	return checked(text, sourceOf(source))
 }
 
-function page(text, id, at, n = 1) {
+function page(text, id, at, n) {
 	if (!Number.isInteger(at) || at < 0 || (at && at >= text.length))
 		throw new Error(`Message ${id} has ${text.length} characters; no page at ${at}`)
 	const head = text.slice(at, at + PAGE)

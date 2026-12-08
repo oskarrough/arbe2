@@ -84,15 +84,22 @@ export function server(core) {
 	 * The recap as people and agents read it: the model writes messages by their place in the thread, as memory counts
 	 * them, and each becomes that message's address, so a recap read anywhere opens the right one
 	 */
-	const shown = async (threadId) => {
+	const shown = async (threadId, catchUp = false) => {
 		const { questionsChanged, ...recap } = await read(threadId)
+		if (
+			catchUp &&
+			!recap.writing &&
+			(questionsChanged || recap.through < (await indexOf(core, threadId)).ids.length)
+		) {
+			await core.commit((tx) => ask(tx, threadId))
+			return shown(threadId)
+		}
 		if (!recap.page) return recap
 		const { ids } = await indexOf(core, threadId)
-		const page = recap.page.replace(/\[#\d+\]\(#message-(\d+)\)/g, (link, at) =>
-			ids[Number(at)]
-				? `[#${ids[Number(at)]}](/?thread=${threadId}&message=${ids[Number(at)]})`
-				: link,
-		)
+		const page = recap.page.replace(/\[#\d+\]\(#message-(\d+)\)/g, (link, at) => {
+			const id = ids[Number(at)]
+			return id ? `[#${id}](/?thread=${threadId}&message=${id})` : link
+		})
 		return { ...recap, page }
 	}
 
@@ -115,7 +122,7 @@ export function server(core) {
 	}
 
 	/** The thread's messages from position `from`, forward or `back`, read a batch at a time */
-	async function* walk(threadId, from, total, back = false) {
+	async function* walkMessages(threadId, from, total, back = false) {
 		for (let at = from; back ? at > 0 : at < total; at += back ? -BATCH : BATCH) {
 			const batch = back
 				? (await messagesAt(core, threadId, Math.max(0, at - BATCH), at)).reverse()
@@ -124,7 +131,7 @@ export function server(core) {
 		}
 	}
 
-	async function since(threadId, through, total, titles) {
+	async function newMessages(threadId, through, total, titles) {
 		const head = (index, data) => {
 			const text = written(data)
 			const cut =
@@ -139,7 +146,7 @@ export function server(core) {
 		const shown = []
 		let size = 0,
 			end = through
-		for await (const { data } of walk(threadId, through, total)) {
+		for await (const { data } of walkMessages(threadId, through, total)) {
 			const text = head(end, data)
 			if (size + text.length > NEW && shown.length) break
 			shown.push(text)
@@ -149,18 +156,19 @@ export function server(core) {
 		return { text: shown.join('\n\n'), end }
 	}
 
-	async function start(threadId, total) {
+	async function recentStart(threadId, total) {
 		let size = 0,
 			at = total
-		for await (const { data } of walk(threadId, total, total, true)) {
-			if (size + Math.min(written(data).length, MESSAGE) >= NEW) break
-			size += Math.min(written(data).length, MESSAGE) + 40
+		for await (const { data } of walkMessages(threadId, total, total, true)) {
+			const length = Math.min(written(data).length, MESSAGE)
+			if (size + length >= NEW) break
+			size += length + 40
 			at--
 		}
 		return at
 	}
 
-	async function write(threadId, previous, through, questionsChanged, signal) {
+	async function write(threadId, { page: previous, through }, questionsChanged, signal) {
 		const total = (await indexOf(core, threadId)).ids.length
 		if (!total || (total <= through && !questionsChanged)) return undefined
 		const rows = await core.threadList()
@@ -191,10 +199,8 @@ export function server(core) {
 				),
 			)
 		).flat()
-		// A first page of a long thread starts from the newest messages that fit, and says so
-		const from = previous ? through : Math.max(0, await start(threadId, total))
-		const { text, end } = await since(threadId, from, total, titles)
-		// Older than a first page can read: memory's lines, when the thread has them
+		const from = previous ? through : await recentStart(threadId, total)
+		const { text, end } = await newMessages(threadId, from, total, titles)
 		const older =
 			from > through
 				? memory((await indexOf(core, threadId)).have, from, OLDER).filter(
@@ -227,7 +233,7 @@ export function server(core) {
 			{ role: 'system', content: WRITER, timestamp: Date.now() },
 			{ role: 'user', content: task, timestamp: Date.now() },
 		]
-		let page
+		let items = []
 		for (let attempt = 0; attempt < 2; attempt++) {
 			const reply = await complete(core, to, messages, {
 				signal,
@@ -235,21 +241,23 @@ export function server(core) {
 				thread: threadId,
 				purpose: 'recap',
 			})
-			page = tidy(
-				messageText(reply)
-					.replace(/^```(?:markdown|md)?\n([\s\S]*)\n```$/, '$1')
-					.trim(),
-			)
-			const wrong = misshapen(page)
-			if (!wrong) break
-			// Once more, told what was wrong; a second miss is kept as it came
+			items = messageText(reply)
+				.replace(/^```(?:markdown|md)?\n([\s\S]*)\n```$/, '$1')
+				.split('\n')
+				.map((item) => item.trim())
+				.filter(Boolean)
+			const wrong = misshapen(items)
+			if (!wrong || attempt === 1) break
 			messages.push(reply, {
 				role: 'user',
 				timestamp: Date.now(),
 				content: `Not in the shape: ${wrong}. Write the recap again as the checklist, nothing else.`,
 			})
 		}
-		page = checklist(page ?? '')
+		const page = items
+			.filter((item) => ITEM.test(item))
+			.slice(-ITEMS)
+			.join('\n')
 		if (!page) throw new Error('the model wrote no checklist')
 		return { page, through: end, more: end < total }
 	}
@@ -261,21 +269,14 @@ export function server(core) {
 		initial: ({ questionsChanged = false }) => ({ phase: 'write', round: 0, questionsChanged }),
 		phases: {
 			async write({ conversationId: threadId, state }, rt, ctx) {
-				const { round } = state.checkpoint
+				const { round, questionsChanged } = state.checkpoint
 				/** @type {any} */
 				let done = await rt.memo(`round ${round}`, ctx)
 				if (done === undefined) {
-					const { page, through } = await read(threadId)
-					let next = null
+					const previous = await read(threadId)
+					let next
 					try {
-						next =
-							(await write(
-								threadId,
-								page,
-								through,
-								state.checkpoint.questionsChanged,
-								rt.signal,
-							)) ?? null
+						next = await write(threadId, previous, questionsChanged, rt.signal)
 					} catch (error) {
 						if (rt.signal.aborted) throw error
 						console.error(`recap: thread ${threadId}: ${error.message}`)
@@ -298,7 +299,6 @@ export function server(core) {
 							checkpoint: { phase: 'write', round: round + 1, questionsChanged },
 						}
 					}
-					doc.again = false
 					return finished()
 				}, ctx)
 			},
@@ -317,13 +317,7 @@ export function server(core) {
 		all: async (_viewer, param) => {
 			const threadId = Number(param)
 			await core.conversation(threadId)
-			const page = await read(threadId)
-			if (
-				!page.writing &&
-				(page.questionsChanged || page.through < (await indexOf(core, threadId)).ids.length)
-			)
-				await core.commit((tx) => ask(tx, threadId))
-			return [{ key: 'recap', ...(await shown(threadId)) }]
+			return [{ key: 'recap', ...(await shown(threadId, true)) }]
 		},
 		match: (change, param) => {
 			const id = Number(param)
@@ -349,11 +343,8 @@ export function server(core) {
 			doc.through = 0
 		}
 		doc.again = false
-		const task = await tx.createTask(
-			Write,
-			{ questionsChanged: !!doc.questionsChanged },
-			background(threadId),
-		)
+		const input = { questionsChanged: !!doc.questionsChanged }
+		const task = await tx.createTask(Write, input, background(threadId))
 		doc.questionsChanged = false
 		doc.taskId = task
 		return task
@@ -364,17 +355,9 @@ export function server(core) {
 		await core.conversation(threadId)
 		if (body === undefined) {
 			if (!query.has('open')) return shown(threadId)
-			// Opened, a page with new messages catches up
 			const before = looked(threadId)
 			looking.set(threadId, Date.now())
-			const page = await read(threadId)
-			if (
-				!before &&
-				!page.writing &&
-				(page.questionsChanged || page.through < (await indexOf(core, threadId)).ids.length)
-			)
-				await core.commit((tx) => ask(tx, threadId))
-			return shown(threadId)
+			return shown(threadId, !before)
 		}
 		const task = await core.commit((tx) => ask(tx, threadId, { fresh: body.fresh === true }))
 		await core.waitForTask(task)
@@ -390,16 +373,10 @@ export function server(core) {
 		execute: async ({ thread }, api) => {
 			const id = thread ?? (await core.home(api.conversationId))?.thread
 			const { page, through } = await shown(id)
-			return {
-				output: [
-					{
-						type: 'text',
-						text: page
-							? `${page}\n\n(written from messages 0 to ${through - 1})`
-							: 'This thread has no recap yet.',
-					},
-				],
-			}
+			const text = page
+				? `${page}\n\n(written from messages 0 to ${through - 1})`
+				: 'This thread has no recap yet.'
+			return { output: [{ type: 'text', text }] }
 		},
 	})
 
@@ -435,10 +412,9 @@ export function server(core) {
 
 const ITEM = /^- \[[ x]\] \S/
 
-function misshapen(page) {
-	if (/\p{Extended_Pictographic}/u.test(page)) return 'it has emoji'
-	const items = page.split('\n')
-	if (items.some((item) => !ITEM.test(item)))
+function misshapen(items) {
+	if (items.some((item) => /\p{Extended_Pictographic}/u.test(item))) return 'it has emoji'
+	if (!items.length || items.some((item) => !ITEM.test(item)))
 		return 'every line must start with `- [x] ` or `- [ ] `, and there are no other lines'
 	if (items.length > ITEMS) return `it has ${items.length} lines, not at most ${ITEMS}`
 	return undefined
@@ -453,17 +429,3 @@ const opening = (text = '') => {
 		.join(' / ')
 	return lines.length > OPENING ? `${lines.slice(0, OPENING)}…` : lines
 }
-
-const tidy = (page) =>
-	page
-		.split('\n')
-		.map((item) => item.trim())
-		.filter(Boolean)
-		.join('\n')
-
-const checklist = (page) =>
-	page
-		.split('\n')
-		.filter((item) => ITEM.test(item))
-		.slice(-ITEMS)
-		.join('\n')

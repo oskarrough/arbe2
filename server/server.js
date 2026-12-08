@@ -3166,15 +3166,6 @@ async function heldNow(conversationId) {
 	return /** @type {number[]} */ (delivery?.data.held ?? [])
 }
 
-/** The thread messages an agent had seen by its entry `cut`, a fork's parent's included */
-async function seenBy(id, cut) {
-	const handle = await harness.conversation(id, context)
-	const entries = await collect((cursor) =>
-		handle.entries({ maxEntryId: cut, order: 'ascending' }, 500, cursor, context),
-	)
-	return entries.filter((entry) => entry.kind === DELIVERY).flatMap((entry) => entry.data.held)
-}
-
 /**
  * An agent's position in a fork at `at`, its conversation forked at its `answer`: the thread messages up to `at` it
  * still hasn't seen, and those it was handed since, placed or still queued, are unseen again. Only its own
@@ -3618,7 +3609,6 @@ const core = {
 	tasks: (query) => collect((cursor) => storage.scanTasks(query, 200, cursor, context)),
 	/** Delivers a signal to a sleeping task: Pi's `delivered`, `duplicate`, `closed` or `not_found` */
 	signal: (taskId, kind, key, value) => harness.signal(taskId, kind, key, value, context),
-	seenBy,
 	commit,
 	once,
 	receipt,
