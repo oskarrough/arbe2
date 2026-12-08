@@ -11,6 +11,10 @@ import { questionName } from './markdown.js'
 
 const byAt = (one, other) => one.at - other.at
 
+/** The answers that came back to a send and show inside its row */
+const answersInSends = (rows) =>
+	new Set(rows.filter((row) => row.ask && row.answer).map((row) => row.answer.id))
+
 /** Every message and every turn as stored, among the messages on screen, in order */
 export function storedRows(ctx) {
 	const { messages: all, agents, doing } = ctx
@@ -133,7 +137,6 @@ const lasting = {
 						agent: row.agent,
 						answer,
 						at: answer ? answer.id : at,
-						first: at,
 						time,
 						voice: 'sent',
 						otherAuthor,
@@ -174,7 +177,7 @@ const answerInExchange = {
 	label: 'Answer inside its send',
 	always: true,
 	run(rows) {
-		const answers = new Set(rows.filter((row) => row.ask && row.answer).map((row) => row.answer.id))
+		const answers = answersInSends(rows)
 		return rows.filter((row) => !(row.entry && answers.has(row.entry.id)))
 	},
 }
@@ -188,9 +191,7 @@ const replies = {
 	on: true,
 	run(rows, ctx) {
 		// From every message loaded, so a reply on screen finds its question above the page too
-		const inExchange = new Set(
-			rows.filter((row) => row.ask && row.answer).map((row) => row.answer.id),
-		)
+		const inExchange = answersInSends(rows)
 		const received = new Map(
 			ctx.messages
 				.filter(
@@ -230,25 +231,22 @@ const askedHere = {
 	on: true,
 	run(rows, ctx) {
 		const added = ctx.askedHere
-			.flatMap((other) => {
-				const got = ctx.questions[other.id]
-				if (!got) return []
-				return [
-					{
-						key: `asked:${other.id}`,
-						asked: other.id,
-						question: got.question,
-						answer: got.answer,
-						at: got.answer?.id ?? got.question.id,
-						first: got.question.id,
-						time: ctx.timeOf(got.question),
-						voice: 'received',
-						otherAuthor: got.question.data.author,
-						otherHome: homeOf(got.question.data),
-						otherThread: other.id,
-						otherLabel: other.title,
-					},
-				]
+			.filter((other) => ctx.questions[other.id])
+			.map((other) => {
+				const { question, answer } = ctx.questions[other.id]
+				return {
+					key: `asked:${other.id}`,
+					asked: other.id,
+					question,
+					answer,
+					at: answer?.id ?? question.id,
+					time: ctx.timeOf(question),
+					voice: 'received',
+					otherAuthor: question.data.author,
+					otherHome: homeOf(question.data),
+					otherThread: other.id,
+					otherLabel: other.title,
+				}
 			})
 			.filter(ctx.inPage)
 		return added.length ? [...rows, ...added].sort(byAt) : rows
@@ -321,7 +319,7 @@ const cut = {
 }
 
 /** A plain turn keeps its own disclosure. A stretch of housekeeping gets one above its original rows. */
-export function activityRow(activity) {
+function activityRow(activity) {
 	const first = activity[0]
 	if (activity.length === 1 && first.turn) return first
 	return {

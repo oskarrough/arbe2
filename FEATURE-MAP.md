@@ -166,12 +166,14 @@ client/                  the web client, Solid 2, no build (README.md there)
   request-key.js         requestKey, a random UUID for writes and draft pages, including over plain HTTP
   copy-text.js           copyText, the copy buttons and menus, including over plain HTTP
   thread.js              one thread on screen
-    Thread               `thread/<id>` (shaped messages, people, earlier) and `agents/<id>` (turns, cuts, live work, `?from=` for earlier pages) feeds; follow, onScreen, shownFrom, nearTop, hold
-    rows                 server-shaped messages laid out with agent turns, grouped housekeeping, lasting calls, cuts and memory lines
-    Message              one message: author (owner bubble right, guest and Matrix bubbles left with names), pick, fork link, waiting, an agent's question (asks you, Answer and Dismiss, answered by), Body, Images; `Exchange` for one that crossed threads
+    Thread               `thread/<id>` (shaped messages, people, earlier) and `agents/<id>` (turns, cuts, live work, `?from=` for earlier pages) feeds; follow, onScreen, shownFrom, nearTop, hold; renderRow picks each row's component; readIfVisible
+    rows                 the projection of rows.js's stages; `built` keeps unchanged rows the same object
+    Message              one message: author (owner bubble right, guest and Matrix bubbles left with names), pick, fork link, waiting, an agent's question (asks you, Answer and Dismiss, answered by), Body, Clamp (Show more), Images; `Exchange` for one that crossed threads
+    showMessage, reveal, wanted   open a thread on one message, unfolding memory lines and loading earlier pages until its row shows, then light it
     Body, MessageMarkdown, threadLink   a message's markdown; thread titles as links; markdown.js `dragAttribute` leaves a drag in a message link to text selection
     Images               a message's images; a click opens the thread or Inbox Lightbox
     Lightbox             every image in the thread over the page, thumbnails down the side, arrows and swipes between, go to message (`images`, `showRow`)
+  rows.js                storedRows, then STAGES in order via runStages: taken-back, lasting calls, merged asks, replies, askedHere, inbox questions, cut and memory lines, housekeeping folded, `breaks` (day and hour dividers, time.js breakOf), `names` (who wrote it, once per run)
   run.js                 an agent's turns
     heardAgents, conversations   each agent's entries, cut and live work from `agents/<id>`
     turnsOf, cutOf       turns, and the newest compaction cut

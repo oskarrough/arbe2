@@ -110,6 +110,15 @@ const firstLine = (text) =>
 		.replace(/[*_`]/g, '')
 		.trim()
 
+/** A memory line over messages the agent hasn't summarized yet, whose lines open from the server */
+const unsummarized = (row) => row.text.includes('not summarized yet')
+
+/** The message a row's `li` carries as `data-entry`: its own, else an exchange's answer, else its question; a group's newest that has one */
+const entryOf = (row) =>
+	row.group
+		? row.group.map(entryOf).findLast((id) => id !== undefined)
+		: (row.entry?.id ?? row.answer?.id ?? row.question?.id)
+
 /** Each asked thread's first message, the question, and its answer if it had one yet, for the home of the bot it asks; `null` when it isn't one */
 const [questions, setQuestions] = createStore({}, { shallow: true })
 /** Each asked thread's latest look, with its status then; an unanswered one is looked at again when that moves */
@@ -203,11 +212,6 @@ export function Thread(props) {
 			)
 		return memos.get(conversation)
 	}
-	/**
-	 * The thread's messages with each agent turn after the last message its delivery held, and a live one while it works.
-	 * A turn that only answered is its answer; an answer to an ask shows with its ask.
-	 */
-	let built = new Map()
 	/** The newest compaction's cut, once the messages on screen reach it */
 	const cut = createMemo(() => {
 		const newest = newestCut(
@@ -225,6 +229,12 @@ export function Thread(props) {
 		}
 		if (earlier[props.id] && (!cut() || unfolded())) loadEarlier(props.id)
 	}
+	/** Each row as last built, by key, so one that didn't change is handed back as the same object */
+	let built = new Map()
+	/**
+	 * The thread's messages with each agent turn after the last message its delivery held, and a live one while it works,
+	 * shaped by rows.js's stages
+	 */
 	const rows = createProjection(
 		() => {
 			const all = messages()
@@ -257,14 +267,13 @@ export function Thread(props) {
 				unfolded: unfolded(),
 				// Only what lies among the messages on screen; older rows come with their page
 				inPage: (row) => row.at >= from,
-				home: homeBot(props.id),
 			}
 			const rows = runStages(storedRows(ctx), ctx, PIPELINE, stageOn)
-			// A row that didn't change is handed back as the same object, so the diff skips it and an update costs the rows it touched
+			// The diff skips a row handed back as the same object, so an update costs the rows it touched
 			const next = new Map()
 			const keep = (row) => {
 				const before = built.get(row.key)
-				for (const field of ['activity', 'group', 'gap'])
+				for (const field of ['activity', 'group'])
 					if (row[field]) {
 						row[field] = row[field].map(keep)
 						if (before?.[field] && sameItems(row[field], before[field])) row[field] = before[field]
@@ -299,23 +308,15 @@ export function Thread(props) {
 	 * message landing below adds a row instead of moving the top. A memo instead of an effect-set signal, so it never
 	 * tears against `onScreen` reading the same settle.
 	 */
-	const initialFrom = createMemo((prev) =>
-		prev !== undefined
-			? prev
-			: ready() && rows.length
-				? ((rows.at(-SHOWN) ?? rows[0])?.at ?? -Infinity)
-				: ready() && !messages().length
-					? -Infinity
-					: undefined,
-	)
+	const initialFrom = createMemo((prev) => {
+		if (prev !== undefined || !ready()) return prev
+		if (rows.length) return (rows.at(-SHOWN) ?? rows[0]).at
+		return messages().length ? undefined : -Infinity
+	})
 	const effectiveFrom = () => shownFrom() ?? initialFrom() ?? -Infinity
 	const onScreen = createMemo(
-		() => {
-			if (!ready()) return []
-			return rows.filter((row) => row.at >= effectiveFrom())
-		},
-		// `rows` keeps its row objects' identity; `.filter` doesn't, so an unrelated store write that changes none
-		// of the rows shown still built a fresh, equal array every time and reran every subscriber on it.
+		() => (ready() ? rows.filter((row) => row.at >= effectiveFrom()) : []),
+		// `.filter` builds a fresh array even when it holds the same rows; equal, it reruns nobody
 		{ equals: sameItems },
 	)
 	/** Every image in the messages loaded so far, in order, each with the message it came in */
@@ -326,8 +327,7 @@ export function Thread(props) {
 					? []
 					: (entry.data.images ?? []).map((image) => ({ image, entry: entry.id })),
 			),
-		// A fresh wrapper per image every run, even when `messages()` only grew or changed somewhere that carries
-		// no images; the lightbox and its strip of thumbnails both read this, so an unrelated message holds them still.
+		// A fresh wrapper per image every run; equal by what they hold, a message without images leaves the lightbox be
 		{
 			equals: (a, b) =>
 				a.length === b.length &&
@@ -376,9 +376,7 @@ export function Thread(props) {
 		}
 		let frames = 0
 		const look = () => {
-			// An exchange's row goes by its answer, else its question
-			const at = row.entry?.id ?? row.answer?.id ?? row.question?.id
-			const element = list?.querySelector(`:scope > li[data-entry="${at}"]`)
+			const element = list?.querySelector(`:scope > li[data-entry="${entryOf(row)}"]`)
 			if (element) reveal(element, behavior)
 			else if (++frames < 60) requestAnimationFrame(look)
 		}
@@ -421,7 +419,7 @@ export function Thread(props) {
 		changes?.disconnect()
 	})
 	/** Marks the thread read for me, but only while I'm actually looking: a hidden tab shouldn't clear the dot for an answer nobody saw */
-	const markRead = (id) => {
+	const readIfVisible = (id) => {
 		if (document.visibilityState === 'visible') api(`/api/threads/${id}/read`, {}).catch(report)
 	}
 	// New messages arriving on the `thread/<id>` feed: stick to bottom on your own send, and mark read for others'
@@ -435,7 +433,7 @@ export function Thread(props) {
 			if (!latest || !previous || latest.split(':')[0] !== previous.split(':')[0]) return
 			const [id, , voice] = latest.split(':')
 			if (voice === 'mine' && scrollMode.kind === 'detached') setScrollMode({ kind: 'following' })
-			markRead(Number(id))
+			readIfVisible(Number(id))
 		},
 	)
 	createEffect(
@@ -480,8 +478,8 @@ export function Thread(props) {
 			answerRoom = null
 			padded = false
 			if (room) room.style.height = '0px'
-			markRead(id)
-			const onVisible = () => markRead(id)
+			readIfVisible(id)
+			const onVisible = () => readIfVisible(id)
 			document.addEventListener('visibilitychange', onVisible)
 			// Its messages stay, so coming back shows them at once while the feed catches up.
 			return () => {
@@ -753,7 +751,7 @@ export function Thread(props) {
 					<details>
 						<summary
 							onClick=${() => {
-								if (row().text.includes('not summarized yet'))
+								if (unsummarized(row()))
 									api(`/api/threads/${props.id}/memory?zoom=${row().at},${row().n}`).then(
 										(opened) =>
 											setOpenedGaps((all) => {
@@ -767,7 +765,7 @@ export function Thread(props) {
 						</summary>
 						<div
 							class="body markdown"
-							innerHTML=${() => markdown(stripSummaryTag(openedGaps[row().key] ?? (row().text.includes('not summarized yet') ? 'Opening…' : row().text)), links)}
+							innerHTML=${() => markdown(stripSummaryTag(openedGaps[row().key] ?? (unsummarized(row()) ? 'Opening…' : row().text)), links)}
 						/>
 					</details>
 				</li>
@@ -796,10 +794,7 @@ export function Thread(props) {
 			<${Match} when=${() => row().ask || row().asked || row().group}>
 				<li
 					class=${() => ({ exchange: true, handed: litIn(props.id, row().answer?.id) })}
-					data-entry=${() => {
-						const last = row().group?.at(-1) ?? row()
-						return last.answer?.id ?? last.question?.id ?? last.entry?.id
-					}}
+					data-entry=${() => entryOf(row())}
 				>
 					<${Exchange} thread=${() => props.id} row=${() => row()} />
 				</li>
@@ -964,7 +959,7 @@ function Message(props) {
 	/** Its menu: the selection, else the whole message, quoted or copied, its fork, and its story */
 	const messageMenu = (element) => {
 		const text = selectedIn(element) || data().body || ''
-		const thread = props.thread
+		const { thread } = props
 		const link = href()
 		return [
 			text.trim() ? { label: 'Quote', run: () => appendQuote(thread, text) } : null,
@@ -974,7 +969,7 @@ function Message(props) {
 			entry().sending || row().waiting ? null : { label: 'Fork from here', run: () => forkHere() },
 			entry().sending
 				? null
-				: { label: 'What happened', run: () => openSide(props.thread, 'story', entry().id) },
+				: { label: 'What happened', run: () => openSide(thread, 'story', entry().id) },
 		]
 	}
 	const crossed = () => ['sent', 'received'].includes(row().voice)
@@ -1256,8 +1251,8 @@ export function MessageMarkdown(props) {
 		const text = props.text ?? ''
 		const mermaid = server().modules.includes('mermaid')
 		if (props.live && !(mermaid && /(?:`{3,}|~{3,})mermaid\b/i.test(text))) return null
-		const markup = markdown(text, { ...links, mermaid, selectableLinks: true })
-		return props.live && !markup.includes('<pre data-mermaid>') ? null : markup
+		const rendered = markdown(text, { ...links, mermaid, selectableLinks: true })
+		return props.live && !rendered.includes('<pre data-mermaid>') ? null : rendered
 	})
 	return html`<${Show} when=${() => markup() !== null} fallback=${() => props.text}>
 		${() => {

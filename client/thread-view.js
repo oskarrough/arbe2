@@ -1,6 +1,6 @@
 /**
  * Settings → Thread view: a switch for each stage that builds a thread's rows, kept per browser.
- * Scaffolding only; the winners move into thread.js and run.js and this file goes.
+ * Scaffolding only; the winners move into rows.js and this file goes.
  */
 import html from '@solidjs/html'
 import { createStore, For, snapshot } from 'solid-js'
