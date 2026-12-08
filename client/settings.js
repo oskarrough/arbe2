@@ -244,6 +244,7 @@ export function Settings() {
 		memory: 'One short line per message, so an agent reads the lines instead of every word.',
 		director: 'Picks who answers a group message that names no one.',
 		matrix: 'Invite its bot to a Matrix room and mention it to ask a bot here.',
+		sentry: 'Sends errors from the house, its runners and its pages to your Sentry project.',
 	}
 	const moduleFinds = (name, label, rows) => () => [
 		{ id: name, label, text: MODULE_ABOUT[name] },
@@ -618,6 +619,35 @@ export function Settings() {
 			page: matrixPage,
 		},
 		{
+			id: 'sentry',
+			label: 'Sentry',
+			find: moduleFinds('sentry', 'Sentry', () => [
+				{ id: 'sentry-dsn', label: 'DSN', text: 'sentry dsn errors crash reports' },
+			]),
+			page: rowsPage(
+				() => html`
+					${moduleRow('sentry', 'Sentry', MODULE_ABOUT.sentry)}
+					<${Show} when=${() => moduleOn('sentry')}>
+						${settingRow(
+							'sentry-dsn',
+							'DSN',
+							'From the project’s Settings → Client Keys. Message text, console lines and clicked text stay out.',
+							html`<input
+								type="url"
+								class="small"
+								aria-label="DSN"
+								autocomplete="off"
+								placeholder="https://…@….ingest.sentry.io/…"
+								disabled=${() => !editable()}
+								value=${() => setting('sentry', 'dsn')}
+								onChange=${(event) => setDraftField('sentry', 'dsn', event.currentTarget.value)}
+							/>`,
+						)}
+					<//>
+				`,
+			),
+		},
+		{
 			id: 'thread-view',
 			label: 'Thread view',
 			find: viewFinds,
@@ -808,11 +838,12 @@ const [draft, setDraft] = createStore({
 	memory: {},
 	director: {},
 	matrix: {},
+	sentry: {},
 	sharedInstructions: undefined,
 })
 const setDraftField = (section, field, value) =>
 	setDraft((store) => void (store[section][field] = value))
-const EDITABLE_SECTIONS = ['usage', 'memory', 'director', 'matrix']
+const EDITABLE_SECTIONS = ['usage', 'memory', 'director', 'matrix', 'sentry']
 const discard = () =>
 	setDraft((store) => {
 		store.modules = {}
@@ -824,6 +855,7 @@ const DEFAULTS = {
 	memory: { model: '', compactAt: 100000 },
 	director: {},
 	matrix: { user: '', password: '', users: '', bot: 'Arbe', homeserver: '' },
+	sentry: { dsn: '' },
 }
 const running = (section, field) =>
 	server().settings?.[section]?.[field] ?? DEFAULTS[section][field]

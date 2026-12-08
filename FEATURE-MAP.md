@@ -143,6 +143,11 @@ modules/                 one file each, or a folder with its server.js and clien
     server.js            search, matchOf; serve, the `search` tool
     client.js            SearchField, Search, Result, marked; client/app.css keeps the field above the results in the phone's drawer
   jump.js                Cmd-K's switch; the client does the rest
+  sentry/                errors to Sentry, with the DSN from Settings → Sentry
+    server.js            configure (checks the DSN), start (@sentry/node, console breadcrumbs off), server (`error`, a request
+                         that answered 500, from server.js listener), runner (its own arbe.json's DSN)
+    client.js            startSentry (Sentry's pinned CDN script, from client.js once settings carry a DSN), caught (client.js's
+                         Errored boundary); client settings.js has the Sentry page
   house.js               the house asked about itself in SQL (its name, settings, restart and update are server.js houseName,
                          saveSettings, restart, checkCheckout): VIEWS (house_run_calls, house_threads, house_runs, house_questions,
                          house_tool_calls, house_days; RUN_SPANS, each run's entries up to the next), CHILD (the process a query runs

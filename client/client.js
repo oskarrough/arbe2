@@ -32,10 +32,17 @@ import { Jump, openJump } from './jump.js'
 import { Menu, MoreButton, withMenu } from './menu.js'
 import { threadMenu } from './thread-list.js'
 import { noteToggle } from '../modules/notes/client.js'
+import { caught, startSentry } from '../modules/sentry/client.js'
 import { ShutOut } from './shut-out.js'
 
 function Client() {
 	document.body.classList.toggle('grid', params.has('grid'))
+	createEffect(
+		() => server().modules.includes('sentry') && server().settings?.sentry,
+		(settings) => {
+			if (settings) startSentry(settings)
+		},
+	)
 	createEffect(chat, (on) => {
 		document.body.classList.toggle('chat', on)
 		if (!on) void storyDiagram()
@@ -73,9 +80,12 @@ function Client() {
 				</button>
 			<//>
 			<${Errored}
-				fallback=${(error, retry) => html`
-					<p class="mute">${() => String(error())} <button onClick=${retry}>Retry</button></p>
-				`}
+				fallback=${(error, retry) => {
+					caught(error())
+					return html`
+						<p class="mute">${() => String(error())} <button onClick=${retry}>Retry</button></p>
+					`
+				}}
 			>
 				<${Loading}>
 					<header class="app-bar">
