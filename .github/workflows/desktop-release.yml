@@ -1,4 +1,4 @@
-# Builds arbe desktop for Windows, Linux and macOS when a desktop-v* tag is pushed, and publishes the release as the
+# Builds the Arbe app for Windows, Linux and macOS when a desktop-v* tag is pushed, and publishes the release as the
 # repository's latest, so releases/latest/download/arbe-desktop-<system>.<ext> always gets the newest. See desktop/README.md.
 name: Desktop release
 on:

@@ -1,6 +1,6 @@
 /**
  * Send feedback straight to arbe's inkast list: a note from the user, plus (opt-in by default) arbe's version, desktop
- * version if running in arbe desktop, and platform.
+ * version if running in the Arbe app, and platform.
  */
 import html from '@solidjs/html'
 import { createSignal, onSettled, Show } from 'solid-js'

@@ -1,4 +1,4 @@
-/** What a browser or arbe desktop the house doesn't let in shows: why, a field for the invite link, and where one comes from */
+/** What a browser or the Arbe app the house doesn't let in shows: why, a field for the invite link, and where one comes from */
 import html from '@solidjs/html'
 import { createSignal } from 'solid-js'
 import { shutOut, url } from './server.js'

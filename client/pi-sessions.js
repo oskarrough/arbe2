@@ -31,7 +31,7 @@ export function ImportPiSession() {
 }
 
 /** A folder and its pi sessions; picking one starts a thread from it and calls `onStarted`. */
-export function PiSessionList(props) {
+function PiSessionList(props) {
 	const id = createUniqueId()
 	const [where, setWhere] = createSignal('')
 	const [found, setFound] = createSignal([])

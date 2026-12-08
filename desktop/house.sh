@@ -1,4 +1,4 @@
-# arbe desktop's house: starts, updates or tells the state of the arbe server and runner it started, in a login shell
+# The Arbe app's house: starts, updates or tells the state of the arbe server and runner it started, in a login shell
 # on the machine (inside WSL on Windows). main.go puts HOUSE_DIR, HOUSE_COMMAND, HOUSE_PORT, the window's server's
 # port, and HOUSE_SCRIPT, this script's own text, above it. The first line it prints is "<WSL distro>:<log file>", the
 # last the state: running, elsewhere, stopped, started, installing or updating; for key, the owner key.
@@ -103,7 +103,7 @@ node_on_path() {
 }
 
 # The newest release on GitHub, a tag v<major>.<minor>.<patch>: prints its tag and commit, and writes it as JSON to $1
-# with its notes and signature, from the tag's message, and the arbe desktop it needs, from its package.json, unchecked
+# with its notes and signature, from the tag's message, and the Arbe app it needs, from its package.json, unchecked
 # until fetch_arbe has verified the files. The tags come from the list git fetches, which GitHub doesn't count against
 # its API's 60 requests an hour; the tag's message, through the API, only for a tag $1 doesn't already hold.
 # ARBE_REPO and ARBE_TAGS point a rehearsal elsewhere.
@@ -234,7 +234,7 @@ published_app() {
 
 # The newest release into $release.next with its packages, unless $release runs it, it's already there or it didn't
 # come up here before (2). It's built in arbe.staging and moved in whole, so a folder named arbe.next is always complete.
-# A release that isn't signed with the update key fails (1); one that needs a newer arbe desktop waits for it (3).
+# A release that isn't signed with the update key fails (1); one that needs a newer Arbe app waits for it (3).
 fetch_arbe() {
 	staging="$release.staging"
 	found="$state/newest.json"

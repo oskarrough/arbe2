@@ -472,7 +472,7 @@ func updateHouse() {
 // toldTooOld is the release tooOld last told you about.
 var toldTooOld string
 
-// tooOld tells you a release of arbe needs a newer arbe desktop, and offers
+// tooOld tells you a release of arbe needs a newer Arbe app, and offers
 // the app's own update; until then the house keeps the release it has.
 func tooOld(release, need string) {
 	mygo.RunOnMain(func() {

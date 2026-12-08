@@ -1,6 +1,6 @@
 /**
  * A thing's menu: a thread row's, a bot row's, the title pill's, a message's. One list of items, `{label, run,
- * disabled}`, `null` for a separator, `false`/`undefined` for one left out. arbe desktop draws it as the system's own
+ * disabled}`, `null` for a separator, `false`/`undefined` for one left out. The Arbe app draws it as the system's own
  * menu; a browser as a popover at the pointer, run by the same keys as Cmd-K's list. It opens on a right-click, a
  * long press on touch, or the context-menu key or Shift-F10 on a focused row. A field keeps the browser's own menu.
  */

@@ -62,7 +62,7 @@ signature=$(KEY="$key" node -e '
 	const key = Buffer.from(process.env.KEY.trim(), "base64")
 	const jwk = { kty: "OKP", crv: "Ed25519", d: key.subarray(0, 32).toString("base64url"), x: key.subarray(32).toString("base64url") }
 	if (jwk.x !== Buffer.from(process.argv[2], "base64").toString("base64url"))
-		throw new Error("This update key isn'"'"'t the one arbe desktop checks with, mygo.config.ts'"'"'s publicKey")
+		throw new Error("This update key isn'"'"'t the one the Arbe app checks with, mygo.config.ts'"'"'s publicKey")
 	const privateKey = crypto.createPrivateKey({ key: jwk, format: "jwk" })
 	console.log(crypto.sign(null, Buffer.from(process.argv[1], "hex"), privateKey).toString("base64"))
 ' "$digest" "$(sed -n 's/^update_key=//p' desktop/house.sh)")

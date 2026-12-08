@@ -1,5 +1,5 @@
 /**
- * What arbe desktop adds to the page: its window's buttons kept clear of, its own right-click menus, notifications, its
+ * What the Arbe app adds to the page: its window's buttons kept clear of, its own right-click menus, notifications, its
  * version and updates. In a browser there's no `window.mygo`, and none of it.
  */
 import { createEffect, createRoot, createSignal } from 'solid-js'
@@ -71,7 +71,7 @@ const [desktopVersion, setDesktopVersion] = createSignal('')
 mygo?.call('Desktop.Version').then(setDesktopVersion, () => {})
 export { desktopVersion }
 
-/** The newer arbe desktop the app's last check found, empty for none; installing it opens the app's update window */
+/** The newer Arbe app its last check found, empty for none; installing it opens the app's update window */
 const [shellUpdate, setShellUpdate] = createSignal('')
 mygo?.call('Desktop.ShellUpdate').then(setShellUpdate, () => {})
 mygo?.on('shell-update', (version) => setShellUpdate(String(version ?? '')))

@@ -14,7 +14,7 @@ const GITHUB =
 	/^(?:github:|(?:git\+)?(?:https|ssh):\/\/(?:git@)?github\.com\/)?([\w.-]+\/[\w.-]+?)(?:\.git)?(?:#(.+))?$/
 
 /** The commit a folder's `.commit` names, or null */
-export const commitIn = (dir) => {
+const commitIn = (dir) => {
 	try {
 		const commit = readFileSync(path.join(dir, '.commit'), 'utf8').trim()
 		return /^[\da-f]{40}$/.test(commit) ? commit : null
@@ -88,8 +88,8 @@ export function findInstall(root) {
 }
 
 /**
- * The arbe in `root`, as a terminal runs it: `install` when a package manager put it there, `release` arbe desktop's
- * tag, else a checkout; `commit` what it runs, `what` it is in a few words, and `update` the one line that brings it up
+ * The arbe in `root`, as a terminal runs it: `install` when a package manager put it there, `release` a release tag the
+ * Arbe app installed, else a checkout; `commit` what it runs, `what` it is in a few words, and `update` the one line that brings it up
  * @param {string} root
  */
 export function copyAt(root) {
@@ -147,7 +147,7 @@ export const versionOf = (copy) =>
  * @param {Map<string, string>} refs
  * @param {string | null} ref
  */
-export function newestIn(refs, ref) {
+function newestIn(refs, ref) {
 	if (!ref) return refs.get('HEAD') ?? null
 	const tag = (name) => refs.get(`refs/tags/${name}^{}`) ?? refs.get(`refs/tags/${name}`)
 	if (ref.startsWith('semver:')) {
@@ -162,7 +162,7 @@ export function newestIn(refs, ref) {
 }
 
 /** The release tag that names `commit`, or null */
-export const tagIn = (refs, commit) =>
+const tagIn = (refs, commit) =>
 	[...refs]
 		.map(
 			([name, sha]) =>

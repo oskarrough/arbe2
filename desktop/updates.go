@@ -63,7 +63,7 @@ func watchUpdates() {
 // offered is the newest app version the update window has shown for.
 var offered string
 
-// lookForApp opens the update window for a newer arbe desktop it hasn't shown
+// lookForApp opens the update window for a newer Arbe app it hasn't shown
 // yet, or one you skipped. The updater's own check, an hour after its last,
 // asks GitHub's API and offers again a version you put off.
 func lookForApp() {
@@ -79,7 +79,7 @@ func lookForApp() {
 	updater.CheckForUpdates()
 }
 
-// latestApp is the version of the repo's latest release, arbe desktop's: the
+// latestApp is the version of the repo's latest release, the Arbe app's: the
 // workflow marks each one latest, and arbe's own releases are tags, not
 // GitHub releases.
 func latestApp() string {

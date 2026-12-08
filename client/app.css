@@ -3257,7 +3257,7 @@ body.resizing {
 			margin-right: 0;
 		}
 
-		/* More tabs than room, beside the toggle or arbe desktop's window buttons, scroll sideways rather than pushing past them. */
+		/* More tabs than room, beside the toggle or the Arbe app's window buttons, scroll sideways rather than pushing past them. */
 		> nav {
 			display: flex;
 			flex: 1;

@@ -1120,7 +1120,7 @@ function Message(props) {
  * A long message folded to its first lines, fading out over a Show more; only when it really runs past them, measured as it
  * lays out. Each starts folded, and stays as you leave it while it's on screen.
  */
-export function Clamp(props) {
+function Clamp(props) {
 	const [open, setOpen] = createSignal(false)
 	const [long, setLong] = createSignal(false)
 	let box, sizes, fold
@@ -1178,7 +1178,7 @@ export const links = { threadLink, botColor }
 const unfollow = new WeakMap()
 /** Scrolls a message's row into the middle of its thread and lights it a moment, as a recap link or search result does;
  * the thread stops following its bottom, so rows still landing don't take it away */
-export function reveal(row, behavior = /** @type {ScrollBehavior} */ ('smooth')) {
+function reveal(row, behavior = /** @type {ScrollBehavior} */ ('smooth')) {
 	unfollow.get(row.parentElement)?.()
 	row.scrollIntoView({ block: 'center', behavior })
 	row.classList.add('handed')

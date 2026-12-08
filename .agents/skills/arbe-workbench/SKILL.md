@@ -59,7 +59,7 @@ To share a scratch house on the same tailnet without changing Serve, start `serv
 - Give it absolute paths, and read a screenshot only after its command returned.
 - Headless it reports no mouse, so `@media (hover: hover)` rules and hover cards never show. Launch the session with `--args "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2"` and they do; `hover @ref` (a ref from `snapshot -i`) then opens a row's card after its 400ms delay.
 - `--init-script <repo>/scripts/page-spy.js` records what a page fetches and hears (read `spy` with `eval`); `--init-script <repo>/scripts/solid-attribution.js` attributes Solid cost warnings.
-- To fake arbe desktop, set `window.mygo = {call: () => Promise.reject(new Error('fake')), on: () => () => {}}` and the CSS vars `desktop.js` reads, `--mygo-titlebar-height: 48px; --mygo-titlebar-inset-right: 138px` (Windows values), on `:root`; put both in an `--init-script` so they're there again after a reload.
+- To fake the Arbe app, set `window.mygo = {call: () => Promise.reject(new Error('fake')), on: () => () => {}}` and the CSS vars `desktop.js` reads, `--mygo-titlebar-height: 48px; --mygo-titlebar-inset-right: 138px` (Windows values), on `:root`; put both in an `--init-script` so they're there again after a reload.
 
 ## Real data, a real model, measuring
 

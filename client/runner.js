@@ -282,7 +282,7 @@ function RunnerItem(props) {
 /** A name makes a key and the command that connects it; a name already in the list gets a new one. */
 const desktop = /** @type {any} */ (window).mygo
 
-/** Whether this window can open a terminal on the runner's machine: arbe desktop, on its server's own runner, here */
+/** Whether this window can open a terminal on the runner's machine: the Arbe app, on its server's own runner, here */
 export const canLogIn = (runner) =>
 	Boolean(desktop) && runner.own && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 

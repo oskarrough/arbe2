@@ -117,7 +117,6 @@ House: ${process.env.ARBE_SERVER ? `${process.env.ARBE_SERVER} (ARBE_SERVER)` : 
 		await import('./runner/runner.js')
 	} else {
 		if (command) return void (await import('./cli/cli.js'))
-		// Flags alone used to start a house
 		console.error(
 			`arbe ${args.join(' ')} starts nothing: \`arbe start ${args.join(' ')}\` starts a house. See arbe --help.`,
 		)

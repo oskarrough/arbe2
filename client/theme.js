@@ -1,7 +1,7 @@
 /**
  * Theme: Auto follows the system (how the page always worked, in `light-dark()` and system colours like CanvasText);
  * Light and Dark pin it regardless. Chosen from Cmd-K's "Choose theme", a second step in the same list, applied at
- * once, kept per device in localStorage — nothing asks the server, so it's the same choice in arbe desktop's webview
+ * once, kept per device in localStorage — nothing asks the server, so it's the same choice in the Arbe app's webview
  * as in a browser tab.
  */
 import { createEffect, createRoot, createSignal } from 'solid-js'

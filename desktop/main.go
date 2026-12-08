@@ -1,4 +1,4 @@
-// arbe desktop: arbe in its own window. One window around an arbe server's URL
+// The Arbe app: arbe in its own window. One window around an arbe server's URL
 // that remembers where it was, sends other sites to the browser, waits with a
 // page of its own while the server is down, turns threads that finish or ask
 // you something into the system's notifications, keeps to the tray when

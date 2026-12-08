@@ -171,7 +171,7 @@ const app = (() => {
 		return { os: 'Linux', command: `curl -fsSL ${LATEST}install.sh | sh` }
 })()
 
-/** A quiet line above a browser's sidebar foot, never in arbe desktop: its card shows the app and one download */
+/** A quiet line above a browser's sidebar foot, never in the Arbe app: its card shows the app and one download */
 function GetApp() {
 	const [hidden, setHidden] = createSignal(localStorage.getItem(HIDE_APP) === '1')
 	const [copied, setCopied] = createSignal(false)

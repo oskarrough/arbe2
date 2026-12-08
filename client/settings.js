@@ -364,7 +364,7 @@ export function Settings() {
 			label: 'House',
 			find: () => [
 				{ id: 'identity', label: server().house, text: 'name rename copy address server' },
-				{ id: 'version', label: 'Version', text: 'update about arbe desktop' },
+				{ id: 'version', label: 'Version', text: 'update about arbe app desktop' },
 				{ id: 'changes', label: 'Changes', text: 'what changed changelog news' },
 				...(houseRestartShown(checkoutCheck())
 					? [{ id: 'restart', label: 'Restart', text: 'server' }]

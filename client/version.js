@@ -27,7 +27,7 @@ const runningVersion = () =>
 	(server().install ? server().commit : server().startedCommit)
 const shownVersion = (value) => value && shortCommit(value).replace(/^v(?=\d)/, '')
 /** Whether the owner's restart is waiting: a server whose code changed, that has a newer release staged, or a global
- * install whose source has a newer commit; in arbe desktop, a newer app */
+ * install whose source has a newer commit */
 const restarts = () =>
 	(server().stale || server().staged || server().install?.newest) &&
 	server().settings?.restarts &&
@@ -82,7 +82,7 @@ const groupChanges = (commits, release) => {
 	return groups
 }
 
-/** Restart into the waiting update: the server's own restart, a global install's fetch first, or arbe desktop's
+/** Restart into the waiting update: the server's own restart, a global install's fetch first, or the Arbe app's
  * install */
 export function restartUpdate() {
 	return busy(async () =>
@@ -93,7 +93,7 @@ export function restartUpdate() {
 				: restart(),
 	)
 }
-/** What a waiting update brings: how many commits since the server started, the staged release, or arbe desktop's
+/** What a waiting update brings: how many commits since the server started, the staged release, or the Arbe app's
  * newer app */
 const updateHead = () => {
 	if (!restarts()) return `The Arbe app ${shellUpdate()} is out`
@@ -333,5 +333,5 @@ export function HouseVersion(props) {
 	</div>`
 }
 
-/** Arbe desktop's tray offers Update and restart while one waits, and runs this page's own */
+/** The Arbe app's tray offers Update and restart while one waits, and runs this page's own */
 export const updateFromDesktop = () => houseControls?.updates(updateShown, restartUpdate())
