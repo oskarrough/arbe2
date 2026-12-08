@@ -22,11 +22,18 @@
 	display: none;
 }
 
-/* Pinned to the window, so a keyboard that pans the page can't scroll the chat away; client.js sizes it to what's visible. */
+/* The chat is exactly the window, in the page's flow: nothing for iOS to scroll as you type, and nothing fixed around the composer, whose caret Safari draws out of place (WebKit bug 300952). */
+html:has(body.chat),
+body.chat,
+body.chat main.page {
+	height: 100%;
+	overflow: hidden;
+	overscroll-behavior: none;
+}
+
 :where(body.chat) .stage {
-	position: fixed;
-	inset: 0 0 auto;
-	height: 100dvh;
+	position: relative;
+	height: 100%;
 	overflow: hidden;
 }
 
@@ -3109,9 +3116,20 @@ body.resizing {
 			overscroll-behavior: contain;
 		}
 
+		/* Under the list rather than over it, so the keyboard resizing the window moves nothing else. */
 		form.compose {
+			position: static;
 			width: calc(100% - 2 * var(--space-4));
 			margin-bottom: calc(var(--space-4) + var(--window-inset-bottom));
+		}
+
+		> ul {
+			padding-bottom: var(--space-2);
+		}
+
+		&::after {
+			bottom: var(--compose-height);
+			height: var(--fade-bottom);
 		}
 	}
 

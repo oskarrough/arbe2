@@ -38,7 +38,6 @@ function Client() {
 	document.body.classList.toggle('grid', params.has('grid'))
 	createEffect(chat, (on) => {
 		document.body.classList.toggle('chat', on)
-		follow()
 		if (!on) void storyDiagram()
 		drawer(null)
 		const next = new URL(location.href)
@@ -53,14 +52,10 @@ function Client() {
 		}
 		const resize = () => drawer(null)
 		const phone = matchMedia('(max-width: 700px)')
-		visualViewport?.addEventListener('resize', follow)
-		visualViewport?.addEventListener('scroll', follow)
 		addEventListener('keydown', close)
 		phone.addEventListener('change', resize)
 		return () => {
 			removeEventListener('keydown', close)
-			visualViewport?.removeEventListener('resize', follow)
-			visualViewport?.removeEventListener('scroll', follow)
 			phone.removeEventListener('change', resize)
 		}
 	})
@@ -143,17 +138,6 @@ function Client() {
 }
 
 const stage = document.getElementById('stage')
-/**
- * The chat fills what's visible. Before iOS 27.3 the keyboard shrinks only the visual viewport and Safari pans it
- * over the page, so the stage takes its size and place; the page itself is never scrolled back. Pinch-zoomed, it
- * lets go, so you can pan around.
- */
-const follow = () => {
-	const viewport = visualViewport
-	const on = viewport && viewport.scale === 1 && document.body.classList.contains('chat')
-	stage.style.height = on ? `${viewport.height}px` : ''
-	stage.style.translate = on && viewport.offsetTop ? `0 ${viewport.offsetTop}px` : ''
-}
 render(Client, stage)
 notifyChanges(() => threadRows().open)
 updateFromDesktop()
