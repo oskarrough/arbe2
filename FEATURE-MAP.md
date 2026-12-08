@@ -168,7 +168,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   thread.js              one thread on screen
     Thread               `thread/<id>` (shaped messages, people, earlier) and `agents/<id>` (turns, cuts, live work, `?from=` for earlier pages) feeds; follow, onScreen, shownFrom, nearTop, hold; renderRow picks each row's component; readIfVisible
     rows                 the projection of rows.js's stages; `built` keeps unchanged rows the same object
-    Message              one message: author (owner bubble right, guest and Matrix bubbles left with names), pick, fork link, waiting, an agent's question (asks you, Answer and Dismiss, answered by), Body, Clamp (Show more), Images; `Exchange` for one that crossed threads
+    Message              one message: author (your bubble right, other people’s bubbles left with names), pick, fork link, waiting, an agent's question (asks you, Answer and Dismiss, answered by), Body, Clamp (Show more), Images; `Exchange` for one that crossed threads
     showMessage, reveal, wanted   open a thread on one message, unfolding memory lines and loading earlier pages until its row shows, then light it
     Body, MessageMarkdown, threadLink   a message's markdown; thread titles as links; markdown.js `dragAttribute` leaves a drag in a message link to text selection
     Images               a message's images; a click opens the thread or Inbox Lightbox

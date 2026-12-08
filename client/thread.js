@@ -34,6 +34,7 @@ import {
 	entries,
 	familyOf,
 	loadEarlier,
+	me,
 	pagers,
 	prependOlder,
 	fork,
@@ -949,8 +950,8 @@ function Message(props) {
 	const data = () => entry().data
 	const byPerson = () =>
 		(row().voice === 'mine' || row().voice === 'said') && isPerson(row().author)
-	const owner = () => byPerson() && row().author === server().settings?.owner
-	const person = () => byPerson() && !owner()
+	const mine = () => byPerson() && row().author === me()
+	const person = () => byPerson() && row().author !== me()
 	const name = () => (person() ? row().author : row().name)
 	const href = () =>
 		entry().sending ? undefined : messageHref(props.thread, entry().id, columns())
@@ -986,8 +987,7 @@ function Message(props) {
 				handed: litIn(props.thread, entry().id),
 				exchange: crossed(),
 				failed: row().failed,
-				mine: row().voice === 'mine',
-				owner: owner(),
+				mine: mine(),
 				person: person(),
 				waiting: row().waiting,
 				same: row().voice === 'said' && !name() && !row().asks,
