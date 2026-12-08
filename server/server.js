@@ -553,26 +553,20 @@ const Admit = defineTask({
 			const row = await thread(threadId)
 			const recipient = recipientOf(row, agent)
 			const { note } = recipient
-			// It reads only from its position, however long the thread
 			const since = await messages(threadId, { after: readFrom(recipient) })
-			/** Its turn comes after the answer before it, so it takes that answer and other agents' since, but no
-			 * person's newer message, which asks it on its own */
-			const waiting = new Set(row.unpicked ?? [])
-			const answers = new Set(
-				turn
-					? since.filter((entry) => entry.id > upTo && byAgent(entry.data)).map((entry) => entry.id)
-					: [],
+			const unpicked = new Set(row.unpicked ?? [])
+			const pending = since.filter(
+				(entry) =>
+					forAgent(entry, recipient) &&
+					unseen(recipient, entry.id) &&
+					!unpicked.has(entry.id) &&
+					(entry.id <= upTo || (turn && byAgent(entry.data))),
 			)
-			const held = unseenIn(recipient, since).filter(
-				(id) => (id <= upTo || answers.has(id)) && !waiting.has(id),
-			)
+			const held = pending.map(({ id }) => id)
 			if (!held.length) return rt.commit(() => finished('completed', { held }), ctx)
 			await prepare?.(threadId, agent, rt.signal)
-			const given = new Set(held)
 			const mine = await Promise.all(
-				since
-					.filter((entry) => given.has(entry.id))
-					.map((entry) => skillCommand(row, entry, agent, rt.signal)),
+				pending.map((entry) => skillCommand(row, entry, agent, rt.signal)),
 			)
 			const first = await firstWrote(threadId)
 			const people = (upTo) =>
@@ -585,7 +579,7 @@ const Admit = defineTask({
 			const joined =
 				!plain && before.length === 1 && `[Every message above without a tag is ${before[0]}'s.]`
 			const asked = await questionsAnswered(threadId, mine)
-			const key = nameOf(row, agent)
+			const key = agentKey(row, agent)
 			const say = (entry) => {
 				const words = said(entry, plain && person(row, entry), asked)
 				const { from, re, author, to } = entry.data
@@ -607,8 +601,9 @@ const Admit = defineTask({
 			const deliver = await deliverOf(threadId, id)
 			await rt.commit(async (tx) => {
 				// A message withdrawn while this read the thread is no longer unseen: read it again without
-				const left = recipientOf(await tx.doc(Thread, threadId), agent)
-				if (held.some((id) => !unseen(left, id)))
+				const currentRow = await tx.doc(Thread, threadId)
+				const current = recipientOf(currentRow, agent)
+				if (held.some((id) => !unseen(current, id)))
 					return {
 						status: 'running',
 						checkpoint: {
@@ -624,11 +619,10 @@ const Admit = defineTask({
 					...(deliver && { notify: { taskId: deliver, key: ANSWERED } }),
 					whenBusy: steer ? 'steer' : 'followUp',
 				})
-				const row = await tx.doc(Thread, threadId)
-				hand(recipientOf(row, agent), held, since)
-				if (note && recipient.note === note) delete recipient.note
+				hand(current, held, since)
+				if (note && current.note === note) delete current.note
 				await trailed(tx, threadId, Math.max(...held), 'started', {
-					agent: await nameIn(tx, row, agent),
+					agent: await nameIn(tx, currentRow, agent),
 					held,
 					...(deliver && { run: deliver }),
 				})
@@ -650,15 +644,17 @@ async function skillCommand(row, entry, agent, signal) {
 
 /** The Deliver that tells the thread what admission `admit` brings; it waits on it, so it's still waiting */
 async function deliverOf(threadId, admit) {
-	const waiting = await collect((cursor) =>
-		storage.scanTasks(
-			{ conversationId: threadId, kind: Deliver.definition.name, status: 'waiting' },
-			100,
-			cursor,
-			context,
-		),
+	const deliver = await firstIn(
+		(cursor) =>
+			storage.scanTasks(
+				{ conversationId: threadId, kind: Deliver.definition.name, status: 'waiting' },
+				100,
+				cursor,
+				context,
+			),
+		(task) => /** @type {any} */ (task.input).admit === admit,
 	)
-	return waiting.find((task) => /** @type {any} */ (task.input).admit === admit)?.id
+	return deliver?.id
 }
 
 /** The key a Deliver sleeps on until its submission settles */
@@ -674,14 +670,18 @@ const Deliver = defineTask({
 	initial: () => ({ phase: 'wait' }),
 	phases: {
 		wait: ({ input: { admit } }, rt, ctx) => rt.commit(() => waiting([admit], 'tell'), ctx),
-		async tell({ id, conversationId: threadId, input: { admit, agent, upTo } }, rt, ctx) {
+		async tell(task, rt, ctx) {
+			const {
+				conversationId: threadId,
+				input: { admit, agent, upTo },
+			} = task
 			const [result] = /** @type {any[]} */ (await rt.outcomes([admit], ctx))
 			const submitted = result.status === 'completed' ? result.result : null
 			if (submitted && !submitted.submission) return rt.commit(() => finished(), ctx)
 			const submission =
 				submitted?.submission && (await harness.submission(submitted.submission, ctx))
-			const now = submission && (await submission.status(ctx))
-			if (now?.notify && now.status !== 'done' && now.status !== 'unanswered')
+			const state = submission && (await submission.status(ctx))
+			if (state?.notify && state.status !== 'done' && state.status !== 'unanswered')
 				return rt.commit(
 					() => ({
 						status: 'sleeping',
@@ -694,30 +694,25 @@ const Deliver = defineTask({
 				? await submission.wait(ctx)
 				: { id: admit, status: 'unanswered', reason: result.error?.detail?.reason ?? result.status }
 			const told = await outcome(threadId, agent, settled, submitted?.held ?? [upTo])
-			await rt.commit(
-				async (tx) => (
-					await tell(tx, threadId, agent, settled, submitted, told, upTo, id),
-					finished()
-				),
-				ctx,
-			)
+			await rt.commit(async (tx) => {
+				await tell(tx, task, settled, submitted, told)
+				return finished()
+			}, ctx)
 		},
 	},
 	/** Pi's abort of the thread withdrew its input if still queued. */
-	abort: ({ id, conversationId: threadId, input: { admit, agent, upTo } }, rt, ctx) =>
+	abort: (task, rt, ctx) =>
 		rt.commit(async (tx) => {
+			const {
+				conversationId: threadId,
+				input: { admit, agent, upTo },
+			} = task
 			const submitted = /** @type {any} */ ((await tx.task(admit)).state.outcome?.result)
 			const record = submitted?.submission && (await tx.submissionByRequest(agent, String(admit)))
 			if (record && record.entry === undefined && record.reason !== WITHDRAWN)
 				await restore(tx, threadId, agent, submitted)
 			const held = submitted?.held ?? [upTo]
-			if (held.length)
-				await trailed(tx, threadId, Math.max(...held), 'stopped', {
-					agent: await nameIn(tx, await tx.doc(Thread, threadId), agent),
-					conversation: agent,
-					held,
-					run: id,
-				})
+			if (held.length) await endRun(tx, task, held, 'stopped')
 			return finished('aborted')
 		}, ctx),
 })
@@ -1495,7 +1490,7 @@ async function send(tx, threadId, message, options = {}) {
 	/** A bot that opens a thread joins it after its first message, which it has said and so never reads back */
 	if (options.opener) {
 		const row = await tx.doc(Thread, threadId)
-		const key = keyOf(storedTo(options.opener))
+		const key = keyed(options.opener)
 		row.agents[key] = await newAgent(tx, threadId, { after: entry.entry })
 		await setUp(tx, row.agents[key].conversation, threadId, options.opener)
 	}
@@ -1572,8 +1567,7 @@ async function append(
 async function ask(tx, row, threadId, upTo, to, { steer, behind }) {
 	let turn
 	for (const one of to) {
-		const key = keyOf(storedTo(one))
-		// New, it hasn't seen any of the thread
+		const key = keyed(one)
 		if (!row.agents[key]) {
 			row.agents[key] = await newAgent(tx, threadId, { after: 0 })
 			await setUp(tx, row.agents[key].conversation, threadId, one)
@@ -1625,7 +1619,7 @@ async function route(
 		if (row.paused && to.length) [to, picked] = [[], PAUSED]
 	}
 	const behind = {}
-	for (const key of to.map((one) => keyOf(storedTo(one))))
+	for (const key of to.map(keyed))
 		if (row.agents[key]) behind[key] = await waits(tx, threadId, row.agents[key])
 	await tx.appendEntry(threadId, {
 		kind: ROUTE,
@@ -1710,7 +1704,7 @@ const ranAs = (to, cwd) => ({
 
 /** @param {To} to */
 const setUp = async (tx, conversation, threadId, to) => {
-	const key = keyOf(storedTo(to))
+	const key = keyed(to)
 	const tools = await toolsFor(tx, threadId, key)
 	const cwd = folder((await tx.doc(Runners))[to.runner], to)
 	await trailed(tx, threadId, undefined, 'joined', {
@@ -1771,7 +1765,7 @@ function withheld(tools) {
  */
 async function writerKey(row, data) {
 	const by = writtenBy(data)
-	if (by) return nameOf(row, by)
+	if (by) return agentKey(row, by)
 	const key = memberKey(row, data.author)
 	return row.agents[key] ? key : undefined
 }
@@ -1793,8 +1787,8 @@ const person = (row, { data }) =>
 const recipientOf = (row, conversation) =>
 	Object.values(row.agents).find((candidate) => candidate.conversation === conversation)
 
-/** The name an agent goes by in a thread */
-const nameOf = (row, conversation) =>
+/** The key of a conversation in its thread (a bot's home, not its name) */
+const agentKey = (row, conversation) =>
 	Object.keys(row.agents).find((key) => row.agents[key].conversation === conversation)
 
 /** Whether a message is one for an agent to read: every thread message but its own answers */
@@ -1808,12 +1802,6 @@ const unseen = (recipient, id) =>
 /** Where to read a thread from to find all a recipient hasn't been handed */
 const readFrom = (recipient) =>
 	Math.min(recipient.after, ...(recipient.earlier ?? []).map((id) => id - 1))
-
-/** The messages a recipient hasn't been handed among a thread's, read from its `readFrom`: ids, oldest first */
-const unseenIn = (recipient, entries) =>
-	entries
-		.filter((entry) => forAgent(entry, recipient) && unseen(recipient, entry.id))
-		.map(({ id }) => id)
 
 /** Sets a recipient's list, or leaves it out when empty, so its row stays a few bytes */
 function listed(recipient, name, ids) {
@@ -1881,7 +1869,7 @@ async function restore(tx, threadId, conversation, { held, note }) {
 
 async function outcome(threadId, agent, settled, mine) {
 	const done = settled.status === 'done'
-	if (!done && (settled.reason === 'aborted' || settled.reason === WITHDRAWN)) return []
+	if (!done && stopped(settled)) return []
 	const group = done
 		? (
 				await collect((cursor) =>
@@ -1906,17 +1894,16 @@ async function outcome(threadId, agent, settled, mine) {
 	/** A thread answers the thread that started it on its own; a post from anywhere else gets an answer only through `send` */
 	const row = await thread(threadId)
 	const { parent } = row
-	const asks = held.filter((entry) => entry.data.from && !entry.data.re)
-	const posts = asks.filter((entry) => entry.data.from === parent)
+	const isPost = ({ data }) => data.from && !data.re
+	const posts = held.filter((entry) => isPost(entry) && entry.data.from === parent)
 	const asksIt = (entry) => entry.data.to?.some((stored) => memberKey(row, stored) === key)
-	const re = held
-		.filter((entry) => !asks.includes(entry) || posts.includes(entry))
-		.filter(asksIt)
+	const asked = held.filter(asksIt)
+	const re = asked
+		.filter((entry) => !isPost(entry) || entry.data.from === parent)
 		.map((entry) => entry.id)
 	/** Its own scheduled tasks and the answers its posts got back: work it set going for whoever asked it last */
 	const ownWork = (entry) =>
 		writtenBy(entry.data) === agent || Boolean(entry.data.from && entry.data.re)
-	const asked = held.filter(asksIt)
 	/** A turn only its own work started answers the parent too, when the parent's post is still the newest that asked it */
 	const carried =
 		!posts.length && parent && asked.length && asked.every(ownWork)
@@ -1966,17 +1953,18 @@ async function outcome(threadId, agent, settled, mine) {
 			},
 		},
 	]
-	if ((posts.length || carried.length) && reply)
-		return [
-			...told,
-			...(posts.length
-				? await reply(posts, threadId, agent, name, words, images)
-				: await reply(carried, threadId, agent, name, words, images, held[0].data.createdAt)
-			).map((answer) => ({
-				...answer,
-				steer: true,
-			})),
-		]
+	if (reply && (posts.length || carried.length)) {
+		const replies = await reply(
+			posts.length ? posts : carried,
+			threadId,
+			agent,
+			name,
+			words,
+			images,
+			posts.length ? undefined : held[0].data.createdAt,
+		)
+		for (const answer of replies) told.push({ ...answer, steer: true })
+	}
 	return told
 }
 
@@ -2063,39 +2051,49 @@ async function shown(agent, body, signal) {
 }
 
 /** Posts what a settled input told; a submitted input Pi never placed gives its messages back */
-async function tell(tx, threadId, agent, settled, submitted, told, upTo, run) {
-	const posted = []
-	for (const { thread, data, steer } of told)
-		posted.push({ thread, ...(await append(tx, thread, data, { steer })) })
+async function tell(tx, task, settled, submitted, told) {
+	const {
+		conversationId: threadId,
+		input: { agent, upTo },
+	} = task
+	let answer, reason
+	for (const { thread, data, steer } of told) {
+		const { entry } = await append(tx, thread, data, { steer })
+		if (thread === threadId && answer === undefined) {
+			answer = entry
+			reason = data.body
+		}
+	}
 	if (submitted?.submission && settled.entry === undefined && settled.reason !== WITHDRAWN)
 		await restore(tx, threadId, agent, submitted)
-	const held = submitted?.held ?? [upTo]
-	const answer = posted.find((one) => one.thread === threadId)?.entry
-	const stopped = settled.reason === 'aborted' || settled.reason === WITHDRAWN
-	await trailed(
-		tx,
-		threadId,
-		Math.max(...held),
-		settled.status === 'done' ? 'answered' : stopped ? 'stopped' : 'failed',
-		{
-			agent: await nameIn(tx, await tx.doc(Thread, threadId), agent),
-			conversation: agent,
-			held,
-			run,
-			...(answer === undefined ? {} : { answer }),
-			...(settled.status === 'done' || stopped
-				? {}
-				: {
-						reason:
-							told.find((one) => one.thread === threadId)?.data.body ?? errorLine(settled.reason),
-					}),
-		},
-	)
+	const kind = settled.status === 'done' ? 'answered' : stopped(settled) ? 'stopped' : 'failed'
+	await endRun(tx, task, submitted?.held ?? [upTo], kind, {
+		...(answer !== undefined && { answer }),
+		...(kind === 'failed' && { reason: reason ?? errorLine(settled.reason) }),
+	})
+}
+
+const stopped = ({ reason }) => reason === 'aborted' || reason === WITHDRAWN
+
+async function endRun(
+	tx,
+	{ id, conversationId: threadId, input: { agent } },
+	held,
+	kind,
+	details = {},
+) {
+	await trailed(tx, threadId, Math.max(...held), kind, {
+		agent: await nameIn(tx, await tx.doc(Thread, threadId), agent),
+		conversation: agent,
+		held,
+		run: id,
+		...details,
+	})
 }
 
 /** The name an agent's conversation goes by in a thread: a bot's, or the thread agent's model@runner */
 async function nameIn(tx, row, conversation) {
-	const key = Object.keys(row.agents).find((key) => row.agents[key].conversation === conversation)
+	const key = agentKey(row, conversation)
 	if (!key) return String(conversation)
 	if (key !== AGENT) return (await whoIs(key, undefined, tx)).name
 	const agent = await agentOf(conversation, key, tx)
@@ -2104,16 +2102,16 @@ async function nameIn(tx, row, conversation) {
 
 /** Work that threw, or that crashes kept cutting off, Pi ends instead of running again, and the thread says so */
 async function faulted({ task, reason }) {
+	// Admission faults already reach the thread through Deliver.
+	if (task.kind !== Deliver.definition.name) return
 	const record = /** @type {any} */ (await harness.getTask(task.id, context))
 	const threadId = task.conversationId
-	// Reporter faults remain best-effort; admission faults have the durable wait above.
-	if (task.kind !== Deliver.definition.name) return
 	const { admit, agent, upTo } = record.input
 	const placed = await storage.submissionByRequest(agent, String(admit), context)
 	const submitted = (await harness.getTask(admit, context)).state.outcome?.result ?? null
 	const settled = { id: admit, status: 'unanswered', reason, entry: placed?.entry }
 	const told = await outcome(threadId, agent, settled, submitted?.held ?? [upTo])
-	await commit((tx) => tell(tx, threadId, agent, settled, submitted, told, upTo, task.id))
+	await commit((tx) => tell(tx, record, settled, submitted, told))
 }
 
 // ── Read views: threads, lists, people ────────────────────────────────────
@@ -2637,8 +2635,7 @@ async function newest(
 async function home(conversationId) {
 	const threadId = (await storage.conversation(conversationId, context))?.owner?.conversationId
 	const row = threadId && (await thread(threadId))
-	const key =
-		row && Object.keys(row.agents).find((key) => row.agents[key].conversation === conversationId)
+	const key = row && agentKey(row, conversationId)
 	if (!key) return null
 	const name =
 		key === AGENT ? writtenTo(await agentOf(conversationId, key)) : (await whoIs(key)).name
@@ -3307,7 +3304,7 @@ async function forkThread(id, { at, title }, person) {
 			read.push(entry)
 			const message = /** @type {Message} */ (entry.data)
 			const key =
-				entry.kind === KIND && message.answer && nameOf(source, message.answer.conversation)
+				entry.kind === KIND && message.answer && agentKey(source, message.answer.conversation)
 			if (key) latest[key] ??= message.answer
 		}
 		// and its place before it, so its own answers past that place are read too
@@ -3321,7 +3318,7 @@ async function forkThread(id, { at, title }, person) {
 	const asked = new Set()
 	for (const { data } of shown) {
 		// An answer from a conversation it doesn't have now, a fork's source's, counts as none
-		const key = data.answer && nameOf(source, data.answer.conversation)
+		const key = data.answer && agentKey(source, data.answer.conversation)
 		if (key) answers[key] = data.answer
 		for (const stored of data.to ?? []) asked.add(memberKey(source, stored))
 	}
@@ -4581,7 +4578,7 @@ feed.define('runners', {
 	keyOf: (row) => row.name,
 	all: runnerList,
 	match: (change) => {
-		if (change.type === 'task') return isWork(change.value.kind) && runsOnRunner(change.value.kind)
+		if (change.type === 'task') return runsOnRunner(change.value.kind)
 		if (change.type === 'document')
 			return [
 				'arbe.runners',

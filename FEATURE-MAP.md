@@ -9,7 +9,7 @@ server/
     Thread, Runners, Keys, Receipts   its docs (defineDoc); sessionDoc, shared session defaults
     Anchor, Admit, Deliver            tasks: own an agent, take a message in, hand it over
     person                            whether a person wrote a message
-    ownAnswer, writerKey, whoIs, toNames   which agent wrote a message, by its conversation; a bot's key (its home) and name
+    ownAnswer, agentKey, writerKey, whoIs, toNames   which agent wrote a message, by its conversation; a bot's key (its home) and name
     PI_SCHEMA_CONVERTED               a store Pi last opened before schema 3 is refused, naming the last release that converts it
     adeCookie                         a browser's key under ade's cookie name, kept again under arbe's
     memberKey                         a bot an older message names, by the thread's `aliases`
@@ -34,7 +34,8 @@ server/
     reconfigure, newAgent, setUp      an agent starting, or switching model/thinking/runner/folder in place
     botTool                           the `bot` tool, offered only to a bot in its home
     scriptTools                       Code Mode's prompt section: each tool scripts can call, named once
-    outcome, tell, restore, faulted   what a finished or failed delivery posts back
+    outcome, tell, endRun, faulted    an answer or failure posted back; the answered, stopped or failed step in the trail
+    Admit, hand, restore, withdraw    messages held for a run: Admit steers or queues a follow-up; hand advances the agent's position, restore gives unplaced input back
     shown, picturePaths               images an answer, `send` or `ask_person` shows as `![](path)`, read through its runner and attached
     reachable                         a message waits for its agent's runner
     moveAgent, askAgain               move an agent to another runner (POST /api/threads/:id/move); a turn stuck on the offline one starts again there, unless it had called a tool
