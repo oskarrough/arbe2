@@ -25,8 +25,10 @@ await scriptedRunner('laptop', (request) => {
 	if (last.role === 'toolResult') return say(text(last))
 	const within = /open in (\d+) (\S+)/.exec(text(last))
 	if (within) return call('threads', { thread: Number(within[1]), message: within[2] })
-	const address = /open (\S+)/.exec(text(last))?.[1]
-	return address ? call('threads', { message: address }) : say('noted')
+	const [, address, at] = /open (\S+)(?: at (\d+))?/.exec(text(last)) ?? []
+	return address
+		? call('threads', { message: address, ...(at && { at: Number(at) }) })
+		: say('noted')
 })
 const cli = async (...args) =>
 	(
@@ -95,5 +97,25 @@ check(
 	'a malformed address is refused, not a server error',
 	JSON.stringify(broken),
 )
+
+// The emoji straddles the page limit in UTF-16. Follow the tool's offset, then join the pages.
+const split = `${'x'.repeat(16 * 1024 - 1)}🌱END OF LOG`
+const splitId = (await sendEntry(source, split)).json.entry
+await sendEntry(reader, `open ${source}/${splitId}`)
+const firstPage = (await answered(reader, 3)).entries.at(-1).data.body
+const next = /at: (\d+)}/.exec(firstPage)?.[1]
+const bodyOf = (page) => page.slice(page.indexOf('\n') + 1).split('\n\n[characters')[0]
+check(Boolean(next), 'a long message gives the agent an offset for the next page')
+if (next) {
+	await sendEntry(reader, `open ${source}/${splitId} at ${next}`)
+	const secondPage = (await answered(reader, 4)).entries.at(-1).data.body
+	check(
+		firstPage.isWellFormed() &&
+			secondPage.isWellFormed() &&
+			bodyOf(firstPage) + bodyOf(secondPage) === split,
+		'an emoji at the page break stays whole, with no text skipped or repeated',
+		JSON.stringify([firstPage.slice(-150), secondPage.slice(0, 150)]),
+	)
+}
 
 done()

@@ -362,7 +362,9 @@ export function server(core) {
 		const body = message.body ?? ''
 		if (!Number.isInteger(at) || at < 0 || (at && at >= body.length))
 			throw new Error(`Message ${entry.id} has ${body.length} characters; no page at ${at}`)
-		const end = Math.min(body.length, at + MESSAGE_PAGE)
+		let end = Math.min(body.length, at + MESSAGE_PAGE)
+		// Offsets are UTF-16 indices, but an emoji belongs to just one page.
+		if (body.codePointAt(end - 1) > 0xffff) end--
 		return `${head}\n${body.slice(at, end)}${end < body.length ? `\n\n[characters ${at} to ${end} of ${body.length}: threads({message: "${thread}/${entry.id}", at: ${end}}) goes on]` : ''}`
 	}
 
