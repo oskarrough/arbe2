@@ -74,6 +74,7 @@ export function server(core) {
 		perViewer: true,
 		keyOf: (row) => row.home,
 		all: list,
+		sources: [core.presence],
 		match: (change) => {
 			if (change.type === 'document')
 				return ['arbe.bots', 'arbe.thread', 'arbe.runners', core.agentDocKind].includes(

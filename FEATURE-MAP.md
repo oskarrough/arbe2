@@ -28,7 +28,7 @@ server/
     afterCommit                       best-effort work after a commit
     isWork, busy, workIn              whether a thread has work
     shapeMessages, families, familyField   per-viewer message shaping (`showName`, `voice`, `to`, `other*`) and open families
-    core.*                            what modules call: trailed, conversations, feed, snapshot, spent, task, tasks, signal, threadRows, threadMatch, houseAddress
+    core.*                            what modules call: trailed, conversations, feed, presence and serverSources, snapshot, spent, task, tasks, signal, threadRows, threadMatch, houseAddress
     entryStored, documentStored, endedHooks, runnerHooks, withdrawn   modules' hooks of the same names (`ended` for endedHooks, `runner` for runnerHooks, `uninvited` for uninvitedHooks)
     committed                         modules' hook of that name: each commit Pi stored, whole, with its seq
     reconfigure, newAgent, setUp      an agent starting, or switching model/thinking/runner/folder in place
@@ -72,7 +72,7 @@ server/
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild
                          and FACTS); createRead: told of every commit from when Pi opens, exact for rows once the worker has applied every commit the read started with, stop, serve (GET /api/read, ?check, POST {rebuild})
-  feed.js                createFeed: versioned /ws views, subscriptions, row deltas, replay and eviction
+  feed.js                createFeed: versioned /ws views, subscriptions, row deltas, replay and eviction; `source` and `sourceMap`, state no commit carries, whose writes reread the views that list them in `sources` (a map's entry, just its row)
   images.js              addressed, serveImage: image URLs and dimensions in thread pages, cached bytes at GET /api/threads/:id/images/:entry-:n
   image-store.js         openImageStorage: one payload per identical image in Pi entries; withImages restores them for Pi's reads and replay
   version.js             watchVersion: the client version and whether server code changed since startup
@@ -90,7 +90,7 @@ runner/
   runner.js              a runner: offers models and folders, refreshModels picks up Pi providers when the picker opens, `model-auth` tells plainError whether a provider has a login and which others offer the model, runs agents on its machine; writeKey/remembered, the key file with how it started (server, folders, --docker) so `--name` alone starts it again, a key saved for another server never tried
   box.js                 `--docker`: the box's image, its firewall, its home at the host's path as the host's user (`settle` hands the volume over as root with a no-follow chown, then `settle-home.cjs`, as the user, moves an old `/home/node` volume over and writes the box-home marker last), logins and the runner started inside it; piSettings, packageSources and carryDefaults bring over pi packages and defaults; boxLogin, `--login`'s shell; a house on the same Linux machine is dialled at its Serve port on Docker's bridge (dockerBridge in server/modules.js, which the server's Serve also listens on)
   runner-updater.js      what `curl <server>/connect-runner | sh` starts; keeps the runner up to date
-  protocol.js            the runner protocol: createRunners (server), serveRunner (runner, keeps Claude Code prompt updates in place after tool redefinitions), runnerProvider, remoteEnv
+  protocol.js            the runner protocol: createRunners (server; a phase change or rename tells `changed`, the feed's `presence`; its `calls` are the feed's `runnerCalls`), serveRunner (runner, keeps Claude Code prompt updates in place after tool redefinitions), runnerProvider, remoteEnv
     FILE_METHODS                      Pi's remote file methods (including flushDir), read-only restrictions, and reader handles
 cli/
   house.js               `arbe house create|ls|remove`: the houses on this machine, each a folder under houses/; `arbe start -d` and `arbe stop`

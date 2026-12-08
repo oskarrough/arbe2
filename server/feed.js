@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 
 /**
  * One versioned feed per socket: each subscribed view holds its last sent rows and `seq` (Pi Durable's commit seq,
- * bumped on non-commit `touch`es too). Commits and touches recompute only affected views and send minimal `put`/`del`
+ * bumped when a source changes too). Commits and sources recompute only affected views and send minimal `put`/`del`
  * envelopes; reconnecting with `after` gets a delta while the view stays cached, else `reset: true`.
  */
 export function createFeed() {
@@ -50,6 +50,16 @@ export function createFeed() {
 		}
 		state.dirtySeq = seq
 		scheduleFlush(state)
+	}
+
+	/**
+	 * A source's change marks the views that list it: `keys` are row keys, for a view with `rows`. One still on its first
+	 * read keeps them, and rereads them before its first frame
+	 */
+	const publish = (source, keys) => {
+		seq++
+		for (const state of states.values())
+			if (state.spec.sources?.includes(source)) markDirty(state, keys ?? true)
 	}
 
 	const applyDiff = (state, nextRows, partial, targetSeq) => {
@@ -218,14 +228,59 @@ export function createFeed() {
 				if (dirty) markDirty(state, dirty)
 			}
 		},
-		touch: (views, key) => {
-			seq++
-			const names = Array.isArray(views) ? views : [views]
-			for (const state of states.values()) {
-				if (!state.ready) continue
-				if (names.some((view) => state.view === view || state.view.startsWith(`${view}/`)))
-					markDirty(state, key === undefined ? true : [key])
+		/**
+		 * State no commit carries, like who's online, kept where views read it: setting `value` to something new rereads
+		 * every view whose spec lists it in `sources`
+		 */
+		source: (initial) => {
+			let value = initial
+			const source = {
+				get value() {
+					return value
+				},
+				set value(next) {
+					if (JSON.stringify(next) === JSON.stringify(value)) return
+					value = next
+					publish(source)
+				},
 			}
+			return source
+		},
+		/**
+		 * A Map whose `set` and `delete` reread the views that list it in `sources`: in a view with `rows`, only the row
+		 * `rowOf(key, value)` names, the entry's own key unless given. With `settle`, the rows it changed are reread
+		 * that many ms after the first change, together, so an entry that comes and goes sooner never shows
+		 */
+		sourceMap: (rowOf = (key, _value) => key, settle = 0) => {
+			/** @type {Set<any>} */
+			const rows = new Set()
+			/** @type {NodeJS.Timeout | undefined} */
+			let settling
+			const changed = (row) => {
+				if (!settle) return publish(source, [row])
+				rows.add(row)
+				settling ??= setTimeout(() => {
+					settling = undefined
+					const keys = [...rows]
+					rows.clear()
+					publish(source, keys)
+				}, settle).unref()
+			}
+			const source = new (class extends Map {
+				set(key, value) {
+					super.set(key, value)
+					changed(rowOf(key, value))
+					return this
+				}
+				delete(key) {
+					if (!this.has(key)) return false
+					const row = rowOf(key, this.get(key))
+					super.delete(key)
+					changed(row)
+					return true
+				}
+			})()
+			return source
 		},
 		subscribe: (socket, view, after, afterBoot) =>
 			onView(socket, view, async () => {

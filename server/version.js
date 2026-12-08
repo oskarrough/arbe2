@@ -40,19 +40,16 @@ const serverCodeNow = async () => {
 	return hash.digest('hex')
 }
 
-export async function watchVersion(changed) {
+/** Keeps `version.value` up to date: `client` what a reload of the page gets, `stale` whether the server's code changed since it started, so only a restart takes it up */
+export async function watchVersion(version) {
 	const serverCodeThen = await serverCodeNow()
-	/** Whether the server's code changed since it started, so only a restart takes it up */
-	const version = { client: '', stale: false }
 	let rehashingServer
 	const serverChanged = (pattern) => (_event, name) => {
 		if (!pattern.test(String(name))) return
 		clearTimeout(rehashingServer)
 		rehashingServer = setTimeout(async () => {
-			const now = (await serverCodeNow()) !== serverCodeThen
-			if (now === version.stale) return
-			version.stale = now
-			changed()
+			const stale = (await serverCodeNow()) !== serverCodeThen
+			version.value = { ...version.value, stale }
 		}, 150)
 	}
 	watchFiles(root, serverChanged(codeFile)).unref()
@@ -64,18 +61,16 @@ export async function watchVersion(changed) {
 		for (const part of parts) hash.update(part)
 		return hash.digest('hex').slice(0, 12)
 	}
-	version.client = await clientVersion()
+	const client = await clientVersion()
+	version.value = { ...version.value, client }
 	let rehashing
 	/** Unref'd, so watching never keeps a stopping server alive */
 	const clientChanged = () => {
 		clearTimeout(rehashing)
 		rehashing = setTimeout(async () => {
-			const now = await clientVersion()
-			if (now === version.client) return
-			version.client = now
-			changed()
+			const client = await clientVersion()
+			version.value = { ...version.value, client }
 		}, 150)
 	}
 	for (const dir of pageDirs) watchFiles(dir, { recursive: true }, clientChanged).unref()
-	return version
 }

@@ -211,35 +211,33 @@ export function server(core) {
 	const users = new Set(config.users ?? [])
 	const chosen = config.bot || DEFAULT_BOT
 	/** How the bot stands, for Settings: who it's signed in as, or why it isn't */
-	const status = {
+	const status = core.feed.source({
 		me: '',
 		error: token ? '' : 'Not signed in',
 		/** The rooms it's in, by id: their names */
 		rooms: /** @type {Record<string, string>} */ ({}),
 		/** The arbe threads mentions started, newest last */
 		threads: /** @type {number[]} */ ([]),
-	}
+	})
 	/** Settings shows the status as it changes */
-	const setStatus = (change) => {
-		Object.assign(status, change)
-		core.feed.touch('server')
-	}
+	core.serverSources.push(status)
+	const setStatus = (change) => (status.value = { ...status.value, ...change })
 	const settings = {
 		user: user ?? '',
 		users: [...users].join(', '),
 		bot: chosen,
 		signedIn: Boolean(token),
 		get me() {
-			return status.me
+			return status.value.me
 		},
 		get error() {
-			return status.error
+			return status.value.error
 		},
 		get rooms() {
-			return Object.values(status.rooms)
+			return Object.values(status.value.rooms)
 		},
 		get threads() {
-			return status.threads.slice(-5).reverse()
+			return status.value.threads.slice(-5).reverse()
 		},
 	}
 
@@ -549,17 +547,18 @@ export function server(core) {
 			const { entry } = await core.send(tx, thread, { author, body, to: asked }, { steer: true })
 			// What answers it goes back to this Matrix thread
 			bridge.asked[entry] = key || at(room, start)
-			if (fresh) core.afterCommit(tx, () => setStatus({ threads: [...status.threads, thread] }))
+			if (fresh)
+				core.afterCommit(tx, () => setStatus({ threads: [...status.value.threads, thread] }))
 			return thread
 		})
 	}
 
 	/** The rooms it joined and left in a sync, so Settings shows where an invite took it */
 	async function roomsIn(batch) {
-		const rooms = { ...status.rooms }
+		const rooms = { ...status.value.rooms }
 		for (const room of Object.keys(batch.rooms?.join ?? {})) rooms[room] ??= await roomName(room)
 		for (const room of Object.keys(batch.rooms?.leave ?? {})) delete rooms[room]
-		if (JSON.stringify(rooms) !== JSON.stringify(status.rooms)) setStatus({ rooms })
+		setStatus({ rooms })
 	}
 
 	async function retry(what, fn) {

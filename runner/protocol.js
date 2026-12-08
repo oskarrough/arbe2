@@ -131,13 +131,16 @@ const FILE_METHODS = {
  * connection, while another process under the name is refused until the first is gone. A closed one never comes back.
  * @typedef {{ name: string, instance: string, connectionId: symbol, updates: boolean, outdated?: boolean, phase: 'authenticating' | 'registering' | 'online' | 'updating' | 'closed', end: (code?: number, reason?: string) => void, calls: Set<number>, send?: (value: unknown) => void, held?: Map<string, unknown[]> }} Connection
  */
-export function createRunners() {
+/**
+ * `changed` hears whenever a runner comes online, goes, starts updating or is renamed. `calls` holds the calls under
+ * way, by id; the server's is a feed source, so what each runner is asked shows as it changes
+ */
+export function createRunners({ changed = () => {}, calls = new Map() } = {}) {
 	/** @type {Map<string, Connection>} */
 	const connections = new Map()
 	/** Names told to update that went to do it, until they connect again */
 	const updated = new Set()
 	const waiting = new Map()
-	const calls = new Map()
 	let next = 0
 	/** A runner's old names, to the name it has now, so work begun under one still reaches it; a runner that takes the old name back ends it */
 	const renamed = new Map()
@@ -247,15 +250,26 @@ export function createRunners() {
 		 * A connection that has yet to show its key; `end` closes its socket, with a code or at once. `instance` is the
 		 * runner process's own, and `updates` that it can update itself.
 		 */
-		connection: (name, end, { instance = '', updates = false } = {}) => ({
-			name,
-			instance,
-			updates,
-			phase: 'authenticating',
-			connectionId: Symbol(),
-			end,
-			calls: new Set(),
-		}),
+		connection: (name, end, { instance = '', updates = false } = {}) => {
+			let phase = 'authenticating'
+			const shown = (each) => each === 'online' || each === 'updating'
+			return {
+				name,
+				instance,
+				updates,
+				get phase() {
+					return phase
+				},
+				set phase(next) {
+					const was = phase
+					phase = next
+					if (shown(was) || shown(next)) changed()
+				},
+				connectionId: Symbol(),
+				end,
+				calls: new Set(),
+			}
+		},
 		/**
 		 * Its key held: it takes the name, replacing its own process's older connection or one going to update. While
 		 * another process holds the name it's refused with 4009, which the runner doesn't retry.
@@ -277,7 +291,7 @@ export function createRunners() {
 			connection.phase = 'registering'
 			connections.set(connection.name, connection)
 			renamed.delete(connection.name)
-			updated.delete(connection.name)
+			if (updated.delete(connection.name)) changed()
 			return true
 		},
 		/** Registered and still current: it takes calls from now on */
@@ -313,6 +327,7 @@ export function createRunners() {
 				waiting.set(to, new Set([...(waiting.get(to) ?? []), ...waiters]))
 			}
 			if (current(to)) wakeWaiters(to)
+			changed()
 		},
 		/** Cuts off the name's connection at once, whatever its phase, so it never comes online */
 		kick(name, code, reason) {

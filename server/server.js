@@ -751,14 +751,23 @@ const Deliver = defineTask({
 
 // ── State, Pi harness and snapshots ───────────────────────────────────────
 
-const runners = createRunners()
+const feed = createFeed()
+/** Which runners are online or updating, and the name each goes by */
+const presence = feed.source(0)
+/**
+ * The calls under way to runners, which only the runners view shows. Most last a few ms, so a runner's row is reread
+ * a moment after its calls change: one still running shows by then, and one already done never flashed
+ */
+const runnerCalls = feed.sourceMap((_id, call) => call.connection.name, 300)
+const runners = createRunners({ changed: () => presence.value++, calls: runnerCalls })
 /** How often the house pings each runner; one that misses a ping is offline, so silence ends within two of these */
 const RUNNER_PING = 15_000
 const bundleLoading = runnerBundle(root)
 const updaterLoading = readFile(new URL('../runner/runner-updater.js', import.meta.url))
-/** Until the feed exists, a code change only updates the version a page reads when it connects */
-let touchServer = () => {}
-const versionLoading = watchVersion(() => touchServer())
+const version = feed.source({ client: '', stale: false })
+const versionLoading = watchVersion(version)
+/** What the server view, Settings', shows that no commit carries */
+const serverSources = [version]
 
 const models = createModels()
 /** Tokens past which a module compacts each agent early; Pi reads it from the start, before the modules load */
@@ -967,8 +976,6 @@ harness.closed.then(
  */
 let stopping
 const CLOSE_DEADLINE = 5_000
-const feed = createFeed()
-touchServer = () => feed.touch('server')
 /** What a runner coming or going set off in the modules, which a stop lets finish before the store closes */
 const heard = new Set()
 /**
@@ -2857,7 +2864,6 @@ async function moveAgent(threadId, input) {
 	const { admission } = agents[key]
 	if (was.runner !== runner && !runners.isOnline(was.runner) && admission)
 		await askAgain(threadId, key, was.runner, to, admission)
-	touchThread(threadId)
 	return { conversation: input.conversation, to }
 }
 
@@ -3439,11 +3445,6 @@ async function workingIn(runner, dir, except) {
 	}
 	return [...ids]
 }
-const touchThread = (threadId) => {
-	const meta = placed.get(threadId)
-	feed.touch(meta ? (meta.hidden ? 'archived' : 'threads') : ['threads', 'archived'], threadId)
-	feed.touch(`thread/${threadId}`)
-}
 
 // ── Modules ───────────────────────────────────────────────────────────────
 
@@ -3461,6 +3462,10 @@ const core = {
 	factsOf,
 	agentDocKind: AgentDoc.definition.kind,
 	feed,
+	/** Changes when a runner comes, goes, updates or is renamed: a view that shows it lists it in `sources` */
+	presence,
+	/** The sources the server view, Settings', reads; a module adds its status */
+	serverSources,
 	scopedKey,
 	/** The offline runners a thread's work waits for */
 	waitingFor: async (threadId) => [
@@ -3794,21 +3799,28 @@ async function serverInfo(viewer) {
 		port,
 		file,
 		/** What a reload of the page would get; a page loaded with another is behind */
-		client: version.client,
+		client: version.value.client,
 		/** The server's code changed since it started: a restart takes it up */
-		stale: version.stale,
+		stale: version.value.stale,
 		/** The commit a global install or the server's checkout is on; null for a release */
 		commit: install?.commit ?? (await gitHead()),
 		startedCommit: release || install ? null : startedCommit,
 		checkout,
 		release: release?.tag ?? null,
 		/** The newer release or commit its next restart runs */
-		staged: staged?.tag ?? fetched ?? null,
+		staged: staged.value?.tag ?? fetched.value ?? null,
 		/**
 		 * A global install: which package manager installed it, from what, the release tag of the commit it runs if it's
 		 * one, the newer commit what it was installed from has, if any, and when it last looked and why that failed
 		 */
-		install: install && { by: install.by, from: install.from, tag, newest: newer, checked },
+		install: install && {
+			by: install.by,
+			from: install.from,
+			tag: looked.value.tag,
+			newest: looked.value.newest,
+			checked:
+				looked.value.error === undefined ? null : { at: lookedAt, error: looked.value.error },
+		},
 		/** For display, not proof of identity */
 		me: viewer,
 		house: houseName(),
@@ -3870,7 +3882,7 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 		'POST /api/restart': () => restartSoon('updating'),
 		'POST /api/checkout/check': checkCheckout,
 		'POST /api/update': updateServer,
-		'GET /api/runners': runnerList,
+		'GET /api/runners': () => runnerList(),
 		// Anyone in the house adds, re-keys or revokes a runner.
 		'POST /api/runners': async (req) => {
 			const body = await readJson(req)
@@ -3933,7 +3945,6 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 					const runner = (await tx.doc(Runners))[name]
 					if (runner) setOffers(runner, offered)
 				})
-				feed.touch('runners')
 			}
 			return available
 		},
@@ -4051,7 +4062,7 @@ function* moduleHttpRoutes() {
 	}
 }
 
-const version = await versionLoading
+await versionLoading
 
 function runGit(args, timeout = 5000) {
 	return new Promise((resolve, reject) =>
@@ -4119,12 +4130,11 @@ async function updateServer(req) {
 	if (install) {
 		const now = await fetchNewest(install)
 		// An install of a release from before `.commit` names no commit, but still is the newer one
-		fetched = now !== install.commit ? (now ?? newer) : null
-		feed.touch('server')
+		fetched.value = now !== install.commit ? (now ?? looked.value.newest) : null
 		return {
 			commit: install.commit,
-			staged: fetched,
-			...(fetched && restartSoon(`updating to ${fetched.slice(0, 7)}`)),
+			staged: fetched.value,
+			...(fetched.value && restartSoon(`updating to ${fetched.value.slice(0, 7)}`)),
 		}
 	}
 	if (checkout) {
@@ -4157,8 +4167,8 @@ async function updateServer(req) {
 	await stageNewest()
 	return {
 		release: release.tag,
-		staged: staged?.tag ?? null,
-		...(staged && restartSoon(`updating to ${staged.tag}`)),
+		staged: staged.value?.tag ?? null,
+		...(staged.value && restartSoon(`updating to ${staged.value.tag}`)),
 	}
 }
 
@@ -4182,14 +4192,11 @@ const readRelease = (dir) => {
 }
 const release = readRelease(root)
 const nextDir = `${root}.next`
-let staged = release && readRelease(nextDir)
+const staged = feed.source(release && readRelease(nextDir))
+serverSources.push(staged)
 if (release) {
 	watchFiles(path.dirname(nextDir), (_event, name) => {
-		if (name !== path.basename(nextDir)) return
-		const now = readRelease(nextDir)
-		if (now?.tag === staged?.tag) return
-		staged = now
-		feed.touch('server')
+		if (name === path.basename(nextDir)) staged.value = readRelease(nextDir)
 	}).unref()
 }
 /**
@@ -4216,15 +4223,14 @@ const stageNewest = () =>
 							status: 502,
 						}),
 					)
-				staged = readRelease(nextDir)
-				feed.touch('server')
-				resolve(staged)
+				staged.value = readRelease(nextDir)
+				resolve(staged.value)
 			},
 		),
 	)
 /** Puts the staged release where this one is, for the restart to start it; this one waits beside it to be deleted */
 const takeStaged = () => {
-	if (!staged || readRelease(nextDir)?.tag !== staged.tag) return
+	if (!staged.value || readRelease(nextDir)?.tag !== staged.value.tag) return
 	rmSync(`${root}.old`, { recursive: true, force: true })
 	renameSync(root, `${root}.old`)
 	try {
@@ -4233,34 +4239,34 @@ const takeStaged = () => {
 		renameSync(`${root}.old`, root)
 		throw error
 	}
-	console.log(`restart: from ${release.tag} to ${staged.tag}`)
+	console.log(`restart: from ${release.tag} to ${staged.value.tag}`)
 }
 
 const install = release ? null : findInstall(root)
 /** The commit a global install's package manager fetched, for the next restart to run */
-let fetched = null
-/** A newer commit of what a global install was installed from, looked for every minute */
-let newer = null
-/** The release a global install runs, once GitHub's tags say its commit is one */
-let tag = null
-/** When the last look ended, and its failure if it failed; null before the first one ends. Pages hear of it only when
- * the outcome changes, not every minute; a page that shows the time asks for it */
-let checked = null
+const fetched = feed.source(null)
+/**
+ * What the last look at a global install's source found: a newer commit, the release tag of the commit it runs, once
+ * GitHub's tags say it's one, and its failure, null once one ended. Pages hear of it only when that changes, not every
+ * minute; a page that shows when it looked asks for it
+ */
+const looked = feed.source({ newest: null, tag: null, error: undefined })
+let lookedAt = 0
+serverSources.push(fetched, looked)
 if (install) {
 	const look = () =>
 		newestOf(install).then(
 			(found) => {
-				const next = found.newest && found.newest !== install.commit ? found.newest : null
-				const changed = next !== newer || found.tag !== tag || !checked || checked.error
-				newer = next
-				tag = found.tag
-				checked = { at: Date.now(), error: null }
-				if (changed) feed.touch('server')
+				lookedAt = Date.now()
+				looked.value = {
+					newest: found.newest && found.newest !== install.commit ? found.newest : null,
+					tag: found.tag,
+					error: null,
+				}
 			},
 			(error) => {
-				const changed = checked?.error !== error.message
-				checked = { at: Date.now(), error: error.message }
-				if (changed) feed.touch('server')
+				lookedAt = Date.now()
+				looked.value = { ...looked.value, error: error.message }
 			},
 		)
 	look()
@@ -4275,7 +4281,9 @@ const checkout =
 			? 'jj'
 			: 'git'
 		: null
-/** Pages hear when the checkout's HEAD moves, even if its code didn't change. */
+/** When the checkout's HEAD last moved, so pages hear of it even if its code didn't change */
+const headMoved = feed.source(0)
+serverSources.push(headMoved)
 if (checkout && gitDir) {
 	const logs = path.resolve(gitDir, 'logs')
 	let settling
@@ -4283,7 +4291,7 @@ if (checkout && gitDir) {
 		watchFiles(logs, (_event, name) => {
 			if (name !== 'HEAD') return
 			clearTimeout(settling)
-			settling = setTimeout(() => feed.touch('server'), 150)
+			settling = setTimeout(() => (headMoved.value = Date.now()), 150)
 		}).unref()
 }
 
@@ -4467,10 +4475,12 @@ exec "$run" "$data/runner-updater.js" "${server}" "$@"
 
 // ── Feed views ────────────────────────────────────────────────────────────
 
-async function runnerList() {
+/** The house's runners, or just those `only` names that still have a key */
+async function runnerList(only = undefined) {
 	const [all, last] = [await work(), await known()]
 	const makers = (await harness.snapshot(Makers, context)) ?? {}
-	return Object.keys(await keys()).map((name) => {
+	const names = Object.keys(await keys())
+	return (only ? names.filter((name) => only.includes(name)) : names).map((name) => {
 		const { models, offers, thinkingLevels, ...runner } = last[name] ?? {}
 		const here = all.filter((job) => job.runner === name)
 		/** Its agents' statuses, by row: a bot's name, or `provider/id@runner` whatever its thinking */
@@ -4509,7 +4519,13 @@ async function runnerList() {
 
 feed.define('runners', {
 	keyOf: (row) => row.name,
-	all: runnerList,
+	all: () => runnerList(),
+	/** A call starting or ending rereads its runner's row alone */
+	rows: async (names) => {
+		const found = new Map((await runnerList(names)).map((row) => [row.name, row]))
+		return names.map((name) => [name, found.get(name) ?? null])
+	},
+	sources: [presence, runnerCalls],
 	match: (change) => {
 		if (change.type === 'task') return runsOnRunner(change.value.kind)
 		if (change.type === 'document')
@@ -4557,11 +4573,13 @@ for (const name of ['threads', 'archived']) {
 		all: (viewer) => threadList(viewer, archived),
 		rows: (ids, viewer) => threadRows(ids, viewer, archived),
 		match: threadMatch,
+		sources: [presence],
 	})
 }
 feed.define('thread/', {
 	perViewer: true,
 	keyOf: (row) => row.key,
+	sources: [presence],
 	all: async (viewer, param, _query, state) => {
 		const id = Number(param)
 		if (!placed.has(id)) return []
@@ -4613,14 +4631,13 @@ feed.define('trail/', {
 })
 
 /** The newest runner events, by key, for the house's `events` view; nothing keeps them past a restart */
-const runnerEvents = new Map()
+const runnerEvents = feed.sourceMap()
 let runnerEventsSeen = 0
 const heardRunner = (name, online) => {
 	const key = `runner-${++runnerEventsSeen}`
 	const event = { kind: online ? 'online' : 'offline', runner: name, at: Date.now() }
 	runnerEvents.set(key, { ...event, text: eventText(event) })
 	for (const old of [...runnerEvents.keys()].slice(0, -50)) runnerEvents.delete(old)
-	feed.touch('events', key)
 }
 /** Whether an event is in a view's scope: `?thread=12` that thread, `?under=12` it and every thread below it, else all */
 const inEvents = (event, query) => {
@@ -4639,6 +4656,7 @@ const EVENTS_KEPT = 200
  * to the whole house's view.
  */
 feed.define('events', {
+	sources: [runnerEvents],
 	all: (_viewer, _param, _query, state) => [...state.rows.values()].map((kept) => kept.row),
 	rows: async (keys, _viewer, _param, query, state) => {
 		const found = []
@@ -4668,6 +4686,7 @@ feed.define('server', {
 	perViewer: true,
 	keyOf: () => 'server',
 	all: async (viewer) => [{ key: 'server', ...(await serverInfo(viewer)) }],
+	sources: serverSources,
 	match: (change) =>
 		(change.type === 'conversation' && !change.value.owner) ||
 		(change.type === 'document' && change.record.kind === 'arbe.keys'),
@@ -5183,7 +5202,6 @@ async function renameRunner(from, to) {
 	runners.rename(from, to)
 	runners.tell(to, { op: 'renamed', name: to })
 	if (lent?.name === from) lent.name = to
-	feed.touch(['runners', 'bots', 'threads', 'archived', 'thread'])
 	console.log(`runner ${from} is ${to} now`)
 	return { name: to, from }
 }
@@ -5195,7 +5213,10 @@ const inviteMessage = (link) =>
 	settings.config.share
 		? `1. Join my machine on Tailscale: ${settings.config.share}\n2. Then open ${houseName()} on arbe: ${link}`
 		: `Open ${houseName()} on arbe: ${link}`
-const houseName = () => settings.config.house || process.env.ARBE_HOUSE || os.hostname()
+/** The house's name as set in Settings, empty for the default */
+const houseSetting = feed.source(settings.config.house ?? '')
+serverSources.push(houseSetting)
+const houseName = () => houseSetting.value || process.env.ARBE_HOUSE || os.hostname()
 /** A house name as kept: spaces tidied, at most 60 characters; empty for the default */
 function houseNamed(given) {
 	if (typeof given !== 'string') throw new Error('a house name is text')
@@ -5351,7 +5372,6 @@ async function upgrade(req, raw, head, serve = false) {
 		feed.disconnect(socket)
 		if (connection && runners.disconnect(connection)) {
 			console.log(`runner ${name} offline`)
-			feed.touch(['runners', 'bots', 'threads', 'archived', 'thread'])
 			tellRunner(name, false)
 		}
 	}
@@ -5427,12 +5447,10 @@ async function upgrade(req, raw, head, serve = false) {
 			if (connection.phase !== 'closed' && all[name]) setOffers(all[name], offered)
 		})
 	if (connection.phase === 'closed') return
-	feed.touch(['runners', 'bots', 'threads', 'archived', 'thread'])
 	tellRunner(name, true)
 	socket.send(JSON.stringify({ op: 'ready' }))
 	if (runner.version && runner.version !== bundle.version) {
 		runners.outdated(connection)
-		feed.touch('runners')
 	}
 	console.log(
 		[
@@ -5551,11 +5569,7 @@ async function saveSettings({ house, ...others }) {
 	if (named) next.house = named
 	else if (named === '') delete next.house
 	writeConfig(next)
-	if (named !== undefined) {
-		if (named) settings.config.house = named
-		else delete settings.config.house
-		feed.touch('server')
-	}
+	if (named !== undefined) houseSetting.value = named
 	if (!restarts) return { saved: settings.file, house: houseName(), restarts: false }
 	return { saved: settings.file, ...restartSoon('settings saved') }
 }
@@ -5664,7 +5678,10 @@ async function restart(why, again) {
 	try {
 		takeStaged()
 	} catch (error) {
-		console.error(`restart: couldn't take up ${staged?.tag}; the same release starts again`, error)
+		console.error(
+			`restart: couldn't take up ${staged.value?.tag}; the same release starts again`,
+			error,
+		)
 	}
 	process.execve(process.execPath, process.argv, {
 		...process.env,

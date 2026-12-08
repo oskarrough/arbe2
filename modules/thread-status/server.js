@@ -88,10 +88,10 @@ export function server(core) {
 				core.descendants(under).includes(change.conversationId)
 			)
 		},
+		sources: [core.presence],
 	})
 	return {
 		threadStatusList,
-		runner: () => core.feed.touch('thread-status'),
 		serve: (id, _query, body) => {
 			if (body !== undefined)
 				throw Object.assign(new Error('Thread status is read-only'), { status: 405 })

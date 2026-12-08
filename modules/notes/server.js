@@ -103,6 +103,7 @@ export function server(core) {
 
 	core.feed.define('notes/', {
 		keyOf: () => 'notes',
+		sources: [core.presence],
 		async all(_viewer, param, _query, view) {
 			const seq = core.feed.seq()
 			const row = await pad(Number(param), view)
@@ -178,7 +179,6 @@ export function server(core) {
 		extension: defineExtension({ name: 'arbe.notes', tools: [tool], sections: [section] }),
 		/** The notes change as people type, so they go after every other module's section */
 		volatility: 3,
-		runner: () => core.feed.touch('notes'),
 		async serve(threadId, query, body, user) {
 			if (threadId === undefined) throw new Error("A thread's notes are at /api/threads/:id/notes")
 			if (body === undefined) return pad(threadId)
