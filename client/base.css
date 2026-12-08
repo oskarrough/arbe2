@@ -151,9 +151,11 @@ a[href] {
 	-webkit-touch-callout: none;
 }
 
-.selectable {
+.selectable,
+a[href][draggable='false'] {
 	-webkit-user-select: text;
 	user-select: text;
+	-webkit-touch-callout: default;
 }
 
 @media (pointer: coarse) {

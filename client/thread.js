@@ -1240,7 +1240,7 @@ export function MessageMarkdown(props) {
 		const text = props.text ?? ''
 		const mermaid = server().modules.includes('mermaid')
 		if (props.live && !(mermaid && /(?:`{3,}|~{3,})mermaid\b/i.test(text))) return null
-		const markup = markdown(text, { ...links, mermaid })
+		const markup = markdown(text, { ...links, mermaid, selectableLinks: true })
 		return props.live && !markup.includes('<pre data-mermaid>') ? null : markup
 	})
 	return html`<${Show} when=${() => markup() !== null} fallback=${() => props.text}>
@@ -1251,8 +1251,19 @@ export function MessageMarkdown(props) {
 				class="body markdown"
 				ref=${(element) => (draw = messageDiagrams(element))}
 				onClick=${(event) => {
-					const link = event.target.closest('a[data-thread]')
-					if (link) followThread(event, Number(link.dataset.thread))
+					const link = event.target.closest('a[href]')
+					if (!link) return
+					// Releasing a selection inside one link also fires a click on that link.
+					if (
+						event.detail &&
+						!event.ctrlKey &&
+						!event.metaKey &&
+						!event.shiftKey &&
+						!event.altKey &&
+						selectedIn(link)
+					)
+						return event.preventDefault()
+					if (link.dataset.thread) followThread(event, Number(link.dataset.thread))
 					else followMessage(event)
 				}}
 			/>`

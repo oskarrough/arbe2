@@ -5,13 +5,15 @@
  */
 import { marked } from 'marked'
 
-/** @typedef {import('marked').MarkedOptions & { mermaid?: boolean, threadLink?: (title: string) => { href: string, id: number, title: string, label?: string }, threadLabel?: (id: number, link: import('marked').Tokens.Link) => string | undefined, botColor?: (name: string) => string }} LinkOptions */
+/** @typedef {import('marked').MarkedOptions & { mermaid?: boolean, selectableLinks?: boolean, threadLink?: (title: string) => { href: string, id: number, title: string, label?: string }, threadLabel?: (id: number, link: import('marked').Tokens.Link) => string | undefined, botColor?: (name: string) => string }} LinkOptions */
 
 const escape = (text) =>
 	text.replace(
 		/[&<>"']/g,
 		(char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char],
 	)
+/** A mouse drag in message prose selects the link's words instead of carrying its URL. */
+const dragAttribute = (options) => (options.selectableLinks ? ' draggable="false"' : '')
 const SAFE = /^(https?:|mailto:|#|\/(?!\/))/i
 
 /** Keep a picked thread's title literal inside its Markdown link, even when the title contains a link itself. */
@@ -49,8 +51,9 @@ marked.use({
 						}
 				}
 			},
-			renderer: ({ href, id, title, label }) =>
-				`<a class="thread-link" href="${escape(href)}" data-thread="${id}">${escape(title)}${label ? ` <small>${escape(label)}</small>` : ''}</a>`,
+			renderer({ href, id, title, label }) {
+				return `<a${dragAttribute(this.parser.options)} class="thread-link" href="${escape(href)}" data-thread="${id}">${escape(title)}${label ? ` <small>${escape(label)}</small>` : ''}</a>`
+			},
 		},
 		{
 			name: 'botMention',
@@ -88,7 +91,7 @@ marked.use({
 			const thread = /^\/\?thread=([1-9]\d*)$/.exec(href)?.[1]
 			const state =
 				thread && /** @type {LinkOptions} */ (this.options).threadLabel?.(Number(thread), link)
-			return `<a${state ? ' class="thread-link"' : ''} href="${escape(href)}"${title ? ` title="${escape(title)}"` : ''}${thread ? ` data-thread="${thread}"` : ' target="_blank" rel="noopener noreferrer"'}>${label}${state ? ` <small>${escape(state)}</small>` : ''}</a>`
+			return `<a${dragAttribute(this.options)}${state ? ' class="thread-link"' : ''} href="${escape(href)}"${title ? ` title="${escape(title)}"` : ''}${thread ? ` data-thread="${thread}"` : ' target="_blank" rel="noopener noreferrer"'}>${label}${state ? ` <small>${escape(state)}</small>` : ''}</a>`
 		},
 		image: ({ href, text }) =>
 			/^https?:/i.test(href.trim())
