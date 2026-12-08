@@ -192,7 +192,7 @@ export function server(core) {
 		const open = (
 			await Promise.all(
 				asking.map(async ({ id, title }) =>
-					((await core.openQuestions(id, await core.thread(id))) ?? []).map(
+					((await core.openQuestions(id)) ?? []).map(
 						(question) =>
 							`- ${id === threadId ? 'here' : `in @"${title}"`} (/?thread=${id}&message=${question.id}): ${opening(written(question.data))}`,
 					),

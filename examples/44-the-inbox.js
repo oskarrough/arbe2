@@ -356,6 +356,45 @@ check(
 )
 socket.close()
 
+// A fork of a fork inherits the question too, and an answer or a dismissal closes it only in the thread it happened
+// in: not in forks cut before it, nor in the thread they were forked from. A fork cut after the answer inherits it closed
+const forkAt = async (id) =>
+	(await api('POST', `/api/threads/${id}/fork`, { at: asked.question.id })).json.id
+const middle = await forkAt(source)
+const nested = await forkAt(middle)
+const dismissing = await forkAt(nested)
+const openIn = async () =>
+	new Set(
+		(await inbox())
+			.filter((item) => item.question.id === asked.question.id)
+			.map((item) => item.thread),
+	)
+const inherited = await until(async () =>
+	((open) => [source, middle, nested, dismissing].every((id) => open.has(id)) && open)(
+		await openIn(),
+	),
+)
+await api('POST', `/api/threads/${dismissing}/inbox`, { dismiss: asked.question.id })
+await api('POST', `/api/threads/${middle}/entries`, { body: 'maybe', re: [asked.question.id] })
+const sourceAnswer = await answer(source, asked, 'yes')
+const closed = await until(async () =>
+	((open) => ![source, middle, dismissing].some((id) => open.has(id)) && open)(await openIn()),
+)
+const cutAfter = await api('POST', `/api/threads/${source}/fork`, { at: sourceAnswer.json.entry })
+const nestedRow = (await api('GET', '/api/threads')).json.find((one) => one.id === nested)
+check(
+	Boolean(inherited) &&
+		closed.has(nested) &&
+		nestedRow?.status === 'blocked' &&
+		!(await openIn()).has(cutAfter.json.id),
+	"a fork's fork inherits the question, and its parent's answer, a sibling's dismissal or its source's later answer leave it open there, while a fork cut after the answer has it closed",
+	JSON.stringify([
+		[...(await openIn())],
+		{ middle, nested, dismissing, cutAfter: cutAfter.json },
+		nestedRow?.status,
+	]),
+)
+
 // After the questions come the thread list's own `unread` rows: answers or failures you haven't read, only where you wrote.
 // The inbox feed lists questions alone.
 const rows = async (reader) => (await api('GET', '/api/threads', undefined, reader)).json

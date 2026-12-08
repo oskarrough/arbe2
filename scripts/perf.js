@@ -161,7 +161,7 @@ async function measure() {
 	const stopServer = (proc) =>
 		new Promise((resolve) => (proc.once('exit', resolve), proc.kill('SIGINT')))
 	/** A copy of a running house has its SQL tables a beat behind Pi, or written by other code, so its first start
-	 * makes them again, as after a crash, and lists read the slow way meanwhile. Times are for a restart: this start
+	 * makes them again, as after a crash. Times are for a restart: this start
 	 * makes them, a clean stop keeps them, and the next start is the one measured. */
 	const first = await boot(false)
 	const made = (read) => {

@@ -119,7 +119,10 @@ export function server(core) {
 				if (candidate.outcome)
 					return {
 						output: [
-							{ type: 'text', text: `Question ${question} was already ${candidate.outcome}.` },
+							{
+								type: 'text',
+								text: `Question ${question} was already ${candidate.outcome}.`,
+							},
 						],
 					}
 				found = candidate.entry
@@ -160,32 +163,41 @@ export function server(core) {
 		})
 	}
 
-	async function questionItemsOf(thread) {
-		const row = await core.thread(thread)
-		if (!row || row.hidden) return []
-		const facts = await core.factsOf(thread)
-		if (facts && !facts.question) return []
-		const questions = await openQuestions(thread, row)
-		return Promise.all(
-			questions.map(async (question) => {
-				const key = await core.writerKey(row, question.data)
-				return {
-					thread,
-					kind: 'question',
-					question: addressed(thread, question),
-					asker: (key && row.agents[key]?.conversation) ?? null,
-				}
+	/** The open questions of `threads`, or of every thread, as inbox rows: one read of the tables, from their questions */
+	async function questionItems(threads = undefined) {
+		const asked = await core.exact((all) =>
+			threads?.length === 1 ? open(all, threads[0]) : open(all),
+		)
+		const wanted = threads && new Set(threads)
+		const byThread = Map.groupBy(
+			asked.filter((found) => !wanted || wanted.has(found.thread_id)),
+			(found) => found.thread_id,
+		)
+		const items = await Promise.all(
+			[...byThread].map(async ([thread, found]) => {
+				const row = await core.thread(thread)
+				if (!row || row.hidden) return []
+				return Promise.all(
+					found.map(async ({ id }) => {
+						const question = await core.entry(id)
+						const key = await core.writerKey(row, question.data)
+						return {
+							thread,
+							kind: 'question',
+							question: addressed(thread, question),
+							asker: (key && row.agents[key]?.conversation) ?? null,
+						}
+					}),
+				)
 			}),
 		)
+		return items.flat()
 	}
-	const questionItems = async (threads) => (await Promise.all(threads.map(questionItemsOf))).flat()
 	const time = (item) => item.question.data.createdAt ?? ''
 	/** A fork has its own row for a question it inherited. */
 	const keyOf = (item) => `question ${item.thread} ${item.question.id}`
 	const listQuestions = async () =>
-		(await questionItems(core.threadIds())).sort((left, right) =>
-			time(left) < time(right) ? 1 : -1,
-		)
+		(await questionItems()).sort((left, right) => (time(left) < time(right) ? 1 : -1))
 	core.feed.define('inbox', {
 		keyOf,
 		all: listQuestions,
@@ -207,20 +219,20 @@ export function server(core) {
 		const dismiss = body?.dismiss
 		if (!Number.isInteger(dismiss)) throw new Error('dismiss is the question message id')
 		await core.conversation(threadId)
-		const open = (await openQuestions(threadId, await core.thread(threadId))).some(
-			(question) => question.id === dismiss,
-		)
+		const waits = (await openQuestions(threadId)).some((question) => question.id === dismiss)
 		const request = `dismiss ${threadId}`
 		return core.once(core.scopedKey(request, body.key), request, async (tx) => {
 			const row = await core.threadIn(tx, threadId)
-			if (!open || row.dismissed.includes(dismiss)) return { dismissed: null }
+			if (!waits || row.dismissed.includes(dismiss)) return { dismissed: null }
 			await core.questionDismissed?.(
 				tx,
 				threadId,
 				row.parent ?? (await tx.conversation(threadId)).parent?.conversationId,
 			)
 			row.dismissed.push(dismiss)
-			await core.trailed(tx, threadId, dismiss, 'question-dismissed', { by: reader })
+			await core.trailed(tx, threadId, dismiss, 'question-dismissed', {
+				by: reader,
+			})
 			return { dismissed: dismiss }
 		})
 	}
@@ -248,35 +260,32 @@ export function server(core) {
 		return found
 	}
 
-	const openQuestions = async (id, row) => {
-		if (!(await core.isFork(id))) {
-			const indexed = await core.exact((all) =>
-				all(
-					`select asked.id from arbe_messages asked
-					where asked.thread_id = ? and asked.kind = 'question'
-						and not exists (select 1 from arbe_replies reply join arbe_messages answer on answer.id = reply.message_id
-							where reply.to_id = asked.id and answer.thread_id = asked.thread_id and answer.kind in ('said', 'withdrew'))
-					order by asked.id asc`,
-					id,
-				).map((found) => found.id),
-			)
-			if (indexed) {
-				const open = indexed.filter((qid) => !row.dismissed.includes(qid))
-				if (!open.length) return []
-				return (await Promise.all(open.map((qid) => core.entry(qid)))).filter(Boolean)
-			}
-		}
-		return (await questions(id, row)).reverse().map(({ entry }) => entry)
+	/** Each question that waits in a thread, oldest first, a fork's inherited ones included, as `{thread_id, id}`, of
+	 * one thread or every one: no person answered it there, its asker didn't withdraw it there, and nobody dismissed it
+	 * there */
+	const OPEN = (
+		where,
+	) => `select asked.shown_in_thread_id as thread_id, asked.id from arbe_thread_messages asked
+		where asked.kind = 'question' ${where}
+			and not exists (select 1 from json_each((select dismissed from arbe_threads where id = asked.shown_in_thread_id)) dismissed
+				where dismissed.value = asked.id)
+			and not exists (select 1 from arbe_replies reply join arbe_thread_messages answer on answer.id = reply.message_id
+				where reply.to_id = asked.id and answer.shown_in_thread_id = asked.shown_in_thread_id
+					and answer.kind in ('said', 'withdrew'))
+		order by asked.shown_in_thread_id, asked.id`
+	const ONE = OPEN('and asked.shown_in_thread_id = ?')
+	const EVERY = OPEN('')
+	const open = (all, id = undefined) => (id === undefined ? all(EVERY) : all(ONE, id))
+
+	/** A thread's open questions, oldest first */
+	const openQuestions = async (id) => {
+		const asked = await core.exact((all) => open(all, id))
+		return Promise.all(asked.map((found) => core.entry(found.id)))
 	}
-	/** Each thread with a question no person answered in it and its asker didn't withdraw, from the read model's
-	 * tables; one dismissed counts, which `openQuestions` then reads */
-	const unanswered = (all) =>
-		all(
-			`select distinct asked.thread_id as id from arbe_messages asked
-			where asked.kind = 'question'
-				and not exists (select 1 from arbe_replies reply join arbe_messages answer on answer.id = reply.message_id
-					where reply.to_id = asked.id and answer.thread_id = asked.thread_id and answer.kind in ('said', 'withdrew'))`,
-		).map((row) => row.id)
+	/** The threads where a question waits, or whether one waits in `id`, for `listFacts` in its own read */
+	const unanswered = (all, id = undefined) => [
+		...new Set(open(all, id).map((found) => found.thread_id)),
+	]
 
 	async function posted(tx, threadId, entry) {
 		if (!isReply(entry.data)) return

@@ -82,11 +82,9 @@ export function server(core) {
 		const query = matchOf(String(text ?? ''))
 		if (!query) return []
 		const { match, literals } = query
-		const rows = await core.caughtUp((all) =>
+		const rows = await core.exact((all) =>
 			all(find(literals.length), match, ...literals.map(within), limit),
 		)
-		if (!rows)
-			throw Object.assign(new Error('Search is down with the read tables'), { status: 503 })
 		return rows.map((row) => ({
 			thread: row.thread,
 			title: row.title,

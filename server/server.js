@@ -85,7 +85,6 @@ import {
 	dockerBridge,
 	configureModule,
 } from './modules.js'
-import { isReply } from '../client/reply.js'
 import { addressOf } from '../client/address.js'
 import { EVENTS } from '../client/events.js'
 import { WebSocketServer } from 'ws'
@@ -601,10 +600,10 @@ const Admit = defineTask({
 			const mine = await Promise.all(
 				pending.map((entry) => skillCommand(row, entry, agent, rt.signal)),
 			)
-			const first = await firstWrote(threadId)
+			const { writers } = await factsOf(threadId)
 			const people = (upTo) =>
-				[...first]
-					.filter(([author, at]) => at <= upTo && keyOf(author) !== AGENT)
+				[...writers]
+					.filter(([author, at]) => at !== null && at <= upTo && keyOf(author) !== AGENT)
 					.map(([author]) => author)
 			/** One person's words come as typed; once a second has written, each person's come tagged, and the agent hears whose the untagged ones were */
 			const plain = people(Math.max(...held)).length < 2
@@ -1065,24 +1064,10 @@ async function conversationRecord(id) {
 	if (!records.has(id)) records.set(id, await storage.conversation(id, context))
 	return records.get(id)
 }
-/** Each thread's people who wrote there, read once and kept as commits land; see `authors` below */
-const writers = new Map()
-const heardAuthor = (entry, wrote = writers.get(entry.conversationId)) => {
-	if (!wrote) return
-	if (entry.kind === KIND && !byAgent(entry.data)) {
-		const { author, stopped } = entry.data
-		wrote.authors.add(author)
-		if (!stopped) wrote.first.set(author, Math.min(wrote.first.get(author) ?? Infinity, entry.id))
-	}
-}
 harness.observeCommits({
 	advance: ({ changes }) => {
 		for (const change of changes) {
-			if (change.type === 'entry') {
-				heardEntry(change.value)
-				heardAuthor(change.value)
-				facts?.delete(change.value.conversationId)
-			}
+			if (change.type === 'entry') heardEntry(change.value)
 			if (change.type === 'conversation' && !change.value.owner)
 				records.set(change.value.id, change.value)
 		}
@@ -1392,11 +1377,8 @@ const busy = async (threadId) => (await work()).some((job) => job.thread === thr
 async function agentsIn(row, busy, all, facts, names) {
 	return Promise.all(
 		Object.entries(row.agents).map(async ([key, { conversation, visiting }]) => {
-			const settings = facts?.agents.get(conversation)
-			// No model there means Pi holds none in the agent's own conversation yet, as for a fork's: Pi's read finds it
-			const to = !settings?.model
-				? await agentOf(conversation, key, undefined, all)
-				: settings.runner && placedTo(settings, all, await whoIs(key, names))
+			const settings = facts.agents.get(conversation)
+			const to = settings?.runner ? placedTo(settings, all, await whoIs(key, names)) : null
 			const status = busiest(
 				busy.filter((job) => job.conversation === conversation).map((job) => job.status),
 			)
@@ -2143,40 +2125,25 @@ async function faulted({ task, reason }) {
 
 // ── Read views: threads, lists, people ────────────────────────────────────
 
-/** Whether a question waits on a person in the thread: the tables' `facts` say none, else its messages say which */
-const questionWaits = async (id, row, facts) =>
-	Boolean(
-		openQuestions &&
-		(!facts || facts.question) &&
-		(await openQuestions(id, row ?? (await thread(id)))).length,
-	)
-
 /** With no reader, anyone's read counts. */
 const readThrough = (reads, reader) =>
 	reader ? (reads[reader] ?? 0) : Math.max(0, ...Object.values(reads))
 
 /** A thread's own status, or when idle, `done` or `error` for an unread answer in a thread its reader wrote in. */
-async function status(id, row, busy, reader, facts = undefined, asked = undefined) {
-	if (asked ?? (await questionWaits(id, row, facts))) return 'blocked'
+function status(row, busy, reader, facts) {
+	if (facts.question) return 'blocked'
 	const now = busiest(busy.map((job) => job.status))
 	if (now !== 'idle') return now
-	const found = await answerStatus(id, facts, readThrough(row.reads, reader))
+	const found = answerStatus(facts, readThrough(row.reads, reader))
 	// An answer or failure is the reader's only where they wrote; in a thread agents keep among themselves, its asker got it
-	return found !== 'idle' && !(await concerns(id, reader, facts)) ? 'idle' : found
+	const wrote = persons([...facts.writers.keys()])
+	return (reader ? wrote.includes(reader) : wrote.length) ? found : 'idle'
 }
 
 /** The latest answer or failure, or idle if that answer has already been seen (for an unread dot). */
-async function answerStatus(id, facts, seen = 0) {
-	if (facts) {
-		if (!facts.said || seen >= facts.said) return 'idle'
-		return facts.failed ? 'error' : 'done'
-	}
-	return (
-		(await back(id, KIND, (entry) => {
-			if (entry.id <= seen) return 'idle'
-			if (entry.data?.answer || entry.data?.error) return entry.data.error ? 'error' : 'done'
-		})) ?? 'idle'
-	)
+function answerStatus(facts, seen = 0) {
+	if (!facts.said || seen >= facts.said) return 'idle'
+	return facts.failed ? 'error' : 'done'
 }
 
 /** The most recent settled run, even if it said nothing. */
@@ -2193,7 +2160,7 @@ async function threadStates(ids) {
 		await Promise.all(
 			[...ids].map(async (id) => {
 				const facts = await factsOf(id)
-				if (await questionWaits(id, undefined, facts)) return /** @type {const} */ ([id, 'waiting'])
+				if (facts.question) return /** @type {const} */ ([id, 'waiting'])
 				const running = busiest(jobs.filter((job) => job.thread === id).map((job) => job.status))
 				if (running !== 'idle')
 					return /** @type {const} */ ([id, running === 'blocked' ? 'offline' : running])
@@ -2203,89 +2170,26 @@ async function threadStates(ids) {
 						id,
 						last === 'answered' ? 'done' : last === 'stopped' ? 'idle' : last,
 					])
-				const answered = await answerStatus(id, facts)
+				const answered = answerStatus(facts)
 				return /** @type {const} */ ([id, answered === 'error' ? 'failed' : answered])
 			}),
 		),
 	)
 }
 
-/** Whether a thread's failures and answers are `reader`'s to read: they wrote there; with no reader, any person did. The sidebar's dots and the inbox both ask this. */
-async function concerns(id, reader, facts = undefined) {
-	const wrote = facts ? persons(facts.writers) : await authors(id)
-	return reader ? wrote.includes(reader) : wrote.length > 0
-}
 /** People only, as the server names them: a bot speaking in its own room writes with no agent's mark, and older stores
  * hold names anyone could claim */
 const persons = (names) => names.filter((name) => name === owner || name.startsWith('~'))
 
-let writerReader
-/** A thread's writers as `heardAuthor` counts them, each with its first message but a stop, read in SQL from Pi's own
- * entries rather than every old entry brought into memory */
-function writersOf(id) {
-	writerReader ??= new DatabaseSync(file, { readOnly: true })
-	const falsy = (field) => `ifnull(data -> '$.${field}', 'null') in ('null', 'false')`
-	return /** @type {{ author: string, first: number | null }[]} */ (
-		writerReader
-			.prepare(
-				`select data ->> '$.author' as author, min(iif(${falsy('stopped')}, id, null)) as first
-				from (select id, record -> '$.data' as data from entries
-					where conversation_id = ? and record ->> '$.kind' = '${KIND}')
-				where ${['answer', 'error', 'from', 'waitingOnPerson', 'posted'].map(falsy).join(' and ')}
-				group by 1 order by min(id)`,
-			)
-			.all(id)
-	)
-}
-/** Each thread's writers, read once from storage and kept current by `heardAuthor` above as commits land, so a
- * repeat call, like the inbox's on every change, costs no query */
-async function authors(id) {
-	let wrote = writers.get(id)
-	if (!wrote) {
-		wrote = { authors: new Set(), first: new Map(), ready: undefined }
-		writers.set(id, wrote)
-		const loading = wrote
-		wrote.ready = (async () => {
-			// A thread that isn't a fork has all its messages in its own entries: who wrote them, in one indexed read
-			if (!(await conversationRecord(id))?.parent) {
-				for (const { author, first } of writersOf(id)) {
-					loading.authors.add(author)
-					if (first !== null)
-						loading.first.set(author, Math.min(loading.first.get(author) ?? Infinity, first))
-				}
-				return
-			}
-			// A thread all in its newest, as most are, needs no read of its own
-			const tail = await recent(id)
-			for (const record of tail.whole ? tail.entries : await entries(id))
-				heardAuthor(record, loading)
-		})()
-		wrote.ready.catch(() => writers.get(id) === loading && writers.delete(id))
-	}
-	await wrote.ready
-	return persons([...wrote.authors])
-}
-/** When each one who isn't an agent first wrote in a thread, by name, a stop aside: a message id */
-async function firstWrote(id) {
-	await authors(id)
-	return writers.get(id).first
-}
+const authors = async (id) => persons([...(await factsOf(id)).writers.keys()])
 
 /** On a list, every thread shares the same runner settings and bot names. */
-async function threadRow(
-	id,
-	reader,
-	doc,
-	busy,
-	runnersKnown = undefined,
-	names = undefined,
-	facts = undefined,
-) {
+async function threadRow(id, reader, doc, busy, runnersKnown = undefined, names = undefined) {
 	const { reads, hidden, picks: __, trail: ___, ...row } = doc
 	names ??= { live: (await homesOf?.()) ?? {}, all: (await botLabels?.()) ?? {} }
+	const facts = await factsOf(id)
 	const agents = await agentsIn(row, busy, runnersKnown, facts, names)
-	const asked = await questionWaits(id, row, facts)
-	const rowStatus = await status(id, doc, busy, reader, facts, asked)
+	const rowStatus = status(doc, busy, reader, facts)
 	return {
 		id,
 		...row,
@@ -2301,55 +2205,50 @@ async function threadRow(
 		busy: busy.length > 0,
 		status: rowStatus,
 		/** What a blocked thread waits for, in the Program Status Protocol's words: `question` while a person must answer; none while only its runner is offline */
-		kind: asked ? 'question' : undefined,
+		kind: facts.question ? 'question' : undefined,
 		/** An archived thread's never waits in the inbox, and reading it back would cost the list a read of each */
 		unread:
 			!hidden && ['done', 'error'].includes(rowStatus)
-				? await unreadOf(id, readThrough(reads, reader))
+				? await unreadOf(facts, id, readThrough(reads, reader))
 				: null,
 		/** The id of its newest message, which sorts threads by latest activity; its own id before it has one */
-		latest:
-			(facts ? facts.latest : await back(id, KIND, (entry) => entry.kind === KIND && entry.id)) ||
-			id,
+		latest: facts.latest ?? id,
 		...(!hidden && familyField(id)),
 		conversation: await conversationRecord(id),
 	}
 }
 /** The newest unread answers and failures, and how many more there are; the newest decides where the row goes. */
-async function unreadOf(id, seen) {
-	const answers = []
-	let more = 0
-	let repliedTo = []
-	await back(id, KIND, (entry) => {
-		if (entry.id <= seen) return true
-		if (entry.kind !== KIND || !(entry.data.answer || entry.data.error)) return false
-		if (answers.length === 3) more++
-		else {
-			const { author, createdAt, body, error, re = [] } = entry.data
-			if (!answers.length) repliedTo = re
-			answers.push({
-				id: entry.id,
-				author,
-				createdAt,
-				opening: firstLine(body),
-				failed: Boolean(error),
-			})
-		}
-		return false
+async function unreadOf(facts, id, seen) {
+	if (facts.unread.has(seen)) return facts.unread.get(seen)
+	const unread = await read.exact((all) => {
+		const rows = all(
+			`select id, author, at, body, kind, count(*) over () as total from arbe_thread_messages
+			where shown_in_thread_id = ? and id > ? and kind in ('answer', 'error') order by id desc limit 3`,
+			id,
+			seen,
+		)
+		if (!rows.length) return null
+		const answers = rows.map(({ id, author, at, body, kind }) => ({
+			id,
+			author,
+			createdAt: at ?? undefined,
+			opening: firstLine(body),
+			failed: kind === 'error',
+		}))
+		const toPerson =
+			all(
+				`select 1 from arbe_replies reply join arbe_thread_messages asked on asked.id = reply.to_id
+			where reply.message_id = ? and asked.shown_in_thread_id = ? and asked.kind = 'said' limit 1`,
+				rows[0].id,
+				id,
+			).length > 0
+		return { answers, more: rows[0].total - answers.length, toPerson }
 	})
-	if (!answers.length) return null
-	const first = Math.min(...repliedTo)
-	const toPerson =
-		repliedTo.length > 0 &&
-		(await back(id, KIND, (entry) =>
-			entry.id < first
-				? 'no'
-				: entry.kind === KIND && repliedTo.includes(entry.id) && isReply(entry.data) && 'yes',
-		)) === 'yes'
-	return { answers, more, toPerson }
+	facts.unread.set(seen, unread)
+	return unread
 }
 /** `[id, row]` for each of `ids`, the row null for a thread the list doesn't show: the open ones, or the archived */
-const threadRows = async (ids, reader, archived = false, facts = undefined) => {
+const threadRows = async (ids, reader, archived = false) => {
 	const [jobs, homes, runnersKnown, labels] = await Promise.all([
 		work(new Set(ids)),
 		homesOf?.() ?? {},
@@ -2362,78 +2261,64 @@ const threadRows = async (ids, reader, archived = false, facts = undefined) => {
 		ids.map(async (id) => [
 			id,
 			placed.get(id)?.hidden === archived
-				? await threadRow(
-						id,
-						reader,
-						await thread(id),
-						byThread.get(id) ?? [],
-						runnersKnown,
-						names,
-						facts?.get(id),
-					)
+				? await threadRow(id, reader, await thread(id), byThread.get(id) ?? [], runnersKnown, names)
 				: null,
 		]),
 	)
 }
 const threadList = async (reader, archived = false) =>
-	(
-		await threadRows(
-			threadIds(),
-			reader,
-			archived,
-			await read.exact((all) => listFacts(all, archived)),
-		)
-	).flatMap(([, row]) => row ?? [])
-/**
- * What a list's rows read of each thread's messages and agents, from the read model's tables in a few queries, for
- * every thread but a fork, whose messages before it forked are its parent's: `latest`, the newest message; `said` and
- * `failed`, the newest answer or error and whether it was an error; `writers`, who wrote there not as an agent;
- * `question`, whether a question no person answered waits, dismissed or not; and its `agents`' settings by conversation
- */
-function listFacts(all, archived) {
-	const agents = new Map(
-		all('select conversation_id, runner, model, thinking, folder from arbe_agents').map(
-			({ conversation_id, ...settings }) => [conversation_id, settings],
-		),
-	)
-	const waiting = new Set(unanswered?.(all))
-	const rows = all(
-		`with facts as (select threads.id,
-			(select max(id) from arbe_messages where thread_id = threads.id) as latest,
-			(select max(id) from arbe_messages where thread_id = threads.id and kind in ('answer', 'error')) as said,
-			(select json_group_array(distinct author) from arbe_messages
-				where thread_id = threads.id and kind in ('said', 'scheduled', 'stopped')) as writers
-		from arbe_threads threads where forked_from_id is null and archived = ?)
-		select facts.*, (select kind = 'error' from arbe_messages where id = facts.said) as failed from facts`,
-		archived ? 1 : 0,
-	)
-	return new Map(
-		rows.map(({ id, writers, failed, ...row }) => [
-			id,
+	(await threadRows(threadIds(), reader, archived)).flatMap(([, row]) => row ?? [])
+
+/** A thread's facts include its own messages and the part of each ancestor it inherited. */
+function listFacts(all, id = undefined) {
+	const params = id === undefined ? [] : [id]
+	const where = id === undefined ? '' : 'where thread_id = ?'
+	const waiting = new Set(unanswered?.(all, id))
+	const rows = new Map(
+		all(
+			`select facts.*, (select kind = 'error' from arbe_messages where id = facts.said) as failed
+		from (select id as thread_id,
+			(select max(id) from arbe_thread_messages where shown_in_thread_id = threads.id) as latest,
+			(select max(id) from arbe_thread_messages where shown_in_thread_id = threads.id and kind in ('answer','error')) as said
+			from arbe_threads threads ${id === undefined ? '' : 'where id = ?'}) facts`,
+			...params,
+		).map(({ thread_id, ...row }) => [
+			thread_id,
 			{
 				...row,
-				failed: Boolean(failed),
-				writers: JSON.parse(writers),
-				question: waiting.has(id),
-				agents,
+				question: waiting.has(thread_id),
+				agents: new Map(),
+				writers: new Map(),
+				unread: new Map(),
 			},
 		]),
 	)
+	for (const { thread_id, conversation_id, ...settings } of all(
+		`select thread_id, conversation_id, runner, model, thinking, folder from arbe_agents ${where}`,
+		...params,
+	))
+		rows.get(thread_id).agents.set(conversation_id, settings)
+	for (const { thread_id, author, first } of all(
+		`select shown_in_thread_id as thread_id, author, min(iif(kind = 'stopped', null, id)) as first
+		from arbe_thread_messages where writer ${id === undefined ? '' : 'and shown_in_thread_id = ?'}
+		group by shown_in_thread_id, author order by min(id)`,
+		...params,
+	))
+		rows.get(thread_id).writers.set(author, first)
+	return rows
 }
-/** Every thread's `listFacts`, read from the tables once they're made after a start; a thread's leave at its next
- * entry, and its status reads its entries from then on */
-let facts
-let filling
-/** A thread's `listFacts` as the tables last said, if nothing was written there since */
+
+/** Filled together at startup. A changed thread reads only its own facts next time. Cache the promise before
+ * waiting for the worker so a commit during the wait still invalidates it. */
+const facts = new Map()
 async function factsOf(id) {
-	if (!facts) {
-		// Filled in the tables' own transaction, so no commit lands between their reading and the cache
-		filling ??= read
-			.exact((all) => (facts = new Map([...listFacts(all, false), ...listFacts(all, true)])))
-			.finally(() => (filling = undefined))
-		await filling
+	await filling
+	if (!facts.get(id)) {
+		const pending = read.exact((all) => listFacts(all, id).get(id))
+		facts.set(id, pending)
+		pending.catch(() => facts.get(id) === pending && facts.delete(id))
 	}
-	return facts?.get(id)
+	return facts.get(id)
 }
 /** Short display label for an author: a model's bare id, a tailnet login without `~` or `+provider`, or a name as is */
 const shortLabel = (author) =>
@@ -2871,7 +2756,7 @@ async function answering(id, re) {
 	if (re === undefined) return undefined
 	if (!Array.isArray(re) || !re.length || !re.every(Number.isSafeInteger))
 		throw new Error('re is the ids of the questions it answers')
-	const open = new Set((await openQuestions?.(id, await thread(id)))?.map((entry) => entry.id))
+	const open = new Set((await openQuestions?.(id))?.map((entry) => entry.id))
 	for (const asked of re)
 		if (!open.has(asked)) throw new Error(`Question ${asked} isn't open in this thread`)
 	return [...new Set(re)]
@@ -3572,8 +3457,7 @@ const core = {
 	work,
 	isWork,
 	familyOf,
-	statusOf: async (id, jobs, reader) =>
-		status(id, await thread(id), jobs, reader, await factsOf(id)),
+	statusOf: async (id, jobs, reader) => status(await thread(id), jobs, reader, await factsOf(id)),
 	factsOf,
 	agentDocKind: AgentDoc.definition.kind,
 	feed,
@@ -3605,7 +3489,7 @@ const core = {
 	threadRows,
 	threadStates,
 	latestRun,
-	openQuestions: (id, row) => openQuestions?.(id, row),
+	openQuestions: (id) => openQuestions?.(id),
 	/** For title mentions, pick an open thread first, then the newest of that title. */
 	async titledThreads() {
 		const homes = (await homesOf?.()) ?? {}
@@ -3711,11 +3595,8 @@ const knowInvites = (all) => {
 	for (const [name, { key }] of Object.entries(all)) guests.set(key, name)
 }
 knowInvites(storedInvites ?? {})
-/** `job(all)` on the read model's tables as of Pi's last commit or a beat before, `all(sql, ...params)` answering
- * rows; it waits while they're being made, and answers nothing if they couldn't be */
-core.caughtUp = read.caughtUp
+/** `job(all)` on the read tables once they hold Pi's last commit; `all(sql, ...params)` answers rows */
 core.exact = read.exact
-core.isFork = async (id) => Boolean((await conversationRecord(id))?.parent)
 core.entry = async (id) => (await storage.entry(id, context))?.entry ?? null
 const modules = await load('server', core, settings)
 // The prompt keeps its sections in this order, and a cached prompt survives up to its first change, so the sections
@@ -4824,6 +4705,13 @@ harness.observeCommits({
 		const ended = new Set()
 		movedFamilies = new Set()
 		for (const change of publication.changes) {
+			if (change.type === 'entry' && change.value.kind === KIND)
+				facts.set(change.value.conversationId, null)
+			if (change.type === 'document') {
+				if (change.record.kind === Thread.definition.kind) facts.set(change.conversationId, null)
+				if (change.record.kind === AgentDoc.definition.kind)
+					facts.set(agentThreads.get(change.conversationId), null)
+			}
 			if (
 				change.type === 'document' &&
 				change.kind === 'change' &&
@@ -4867,13 +4755,14 @@ for (let index = 0; index < topConvs.length; index++) {
 	place(topConvs[index].id, topDocs[index], topConvs[index])
 }
 for (const [name, runner] of Object.entries(knownRunners)) provide(name, runner.models)
+// Only readers wait for the worker. Don't warm a thread from a snapshot a commit has already invalidated.
+const filling = read
+	.exact((all) => {
+		for (const [id, row] of listFacts(all)) if (!facts.has(id)) facts.set(id, row)
+	})
+	.catch((error) => console.error(`First read of the tables: ${error.message}`))
 harness.resume()
 read.start()
-// The bots list and inbox read every thread's status: what the tables know of them is read once they're made, not on first ask
-read
-	.caughtUp(() => true)
-	.then(() => factsOf())
-	.catch((error) => console.error(`the bots' and inbox's first read: ${error.message}`))
 for (const module of modules) await module.start?.()
 
 /** Messages a thread opens on: few, so it shows at once, with only their agents' turns */
@@ -5225,16 +5114,11 @@ async function renameRunner(from, to) {
 	checkRunnerName(to)
 	if (to === from) return { name: to }
 	if (await botAgent?.(to)) throw new Error(`${to} is a bot; pick another name`)
-	/** Pi's agents that run there, from the read model's tables, else from every thread */
-	const agents =
-		(await read.exact((all) =>
-			all('select conversation_id as id from arbe_agents where runner = ?', from).map(
-				(row) => row.id,
-			),
-		)) ??
-		(await Promise.all(threadIds().map(thread))).flatMap((row) =>
-			Object.values(row?.agents ?? {}).map((agent) => agent.conversation),
-		)
+	const agents = await read.exact((all) =>
+		all('select conversation_id as id from arbe_agents where runner = ?', from).map(
+			(row) => row.id,
+		),
+	)
 	const drafts = await collect((cursor) =>
 		storage.scanDocuments(
 			{

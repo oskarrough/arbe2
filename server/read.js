@@ -31,7 +31,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
-import { stepText } from '../lib/util.js'
+import { byAgent, stepText } from '../lib/util.js'
 
 /** The projector's logic: raise it with any change to what a row holds, so `projection.version` names what wrote the file */
 const LOGIC = 6
@@ -63,6 +63,16 @@ create table arbe_threads (
 ) strict;
 create index arbe_threads_by_parent on arbe_threads (parent_id);
 
+-- What each thread shows of whose messages: itself whole, and each thread it was forked from, directly or not, up to
+-- the last entry it shares. A message m shows in thread t where t has a row (t, m.thread_id) with m.id <= until_id
+create table arbe_ancestry (
+	thread_id      integer not null references arbe_threads (id),
+	ancestor_id    integer not null references arbe_threads (id),   -- the thread itself included
+	until_id       integer,                    -- the last entry of ancestor_id it shows; null for the thread itself
+	primary key (thread_id, ancestor_id)
+) strict, without rowid;
+create index arbe_ancestry_by_ancestor on arbe_ancestry (ancestor_id, until_id);
+
 -- A bot is its home thread; its name is a label that can change
 create table arbe_bots (
 	home_id        integer primary key references arbe_threads (id),
@@ -80,7 +90,7 @@ create table arbe_agents (
 	thread_id      integer not null references arbe_threads (id),
 	key            text    not null,           -- 'agent', a bot's home id, or the name of a bot forgotten before bots had ids
 	runner         text,                       -- where it runs now; none for a model off any runner
-	model          text,                       -- none until Pi holds its settings in its own conversation, as a fork's agent before it changes
+	model          text,                       -- none when its pi.agent document sets none; a fork's is a copy of its source's as of the fork
 	thinking       text,
 	folder         text,                       -- the whole path, on its runner's machine
 	unique (thread_id, key)
@@ -93,6 +103,7 @@ create table arbe_messages (
 	author         text    not null,
 	kind           text    not null check (kind in ('said', 'answer', 'error', 'question', 'withdrew', 'posted', 'scheduled', 'stopped')),
 	body           text    not null,           -- empty once withdrawn, unless a fork still shows it
+	writer         integer not null,           -- counts among the thread's writers, even when stopping it
 	images         integer not null,           -- how many; the bytes stay in Pi
 	from_thread_id integer references arbe_threads (id),   -- the thread that posted it here
 	run_id         integer references arbe_runs (id),      -- the run that wrote it, for an answer or error
@@ -105,6 +116,8 @@ create index arbe_messages_by_thread on arbe_messages (thread_id, id);
 create index arbe_messages_by_kind on arbe_messages (thread_id, kind, id, author);
 create index arbe_messages_by_author on arbe_messages (author, id);
 create index arbe_messages_by_run on arbe_messages (run_id) where run_id is not null;
+create index arbe_messages_writers on arbe_messages (thread_id, id, author, kind) where writer;
+create index arbe_messages_questions on arbe_messages (thread_id, id) where kind = 'question';
 
 -- Whom a message asks, as it says: the thread's agent as model@runner, a bot by its home's id, or before bots had ids, its name
 create table arbe_asks (
@@ -263,19 +276,26 @@ create trigger arbe_messages_fts_body after update of body on arbe_messages begi
 	insert into arbe_messages_fts (rowid, body) values (new.id, new.body);
 end;
 
+-- Every message as seen from each thread that shows it, without copying the inherited rows into a fork
+create view arbe_thread_messages as
+select ancestry.thread_id as shown_in_thread_id, messages.*
+from arbe_ancestry ancestry join arbe_messages messages on messages.thread_id = ancestry.ancestor_id
+	and messages.id <= coalesce(ancestry.until_id, 9223372036854775807);
+
 -- Each thread a person wrote in whose newest answer or error they haven't read
 create view arbe_unread as
 select wrote.person, arbe_threads.id as thread_id, arbe_threads.title, newest.id as message_id, newest.kind = 'error' as failed
 from arbe_threads
-join (select distinct thread_id, author as person from arbe_messages where kind = 'said') wrote on wrote.thread_id = arbe_threads.id
+join (select distinct shown_in_thread_id as thread_id, author as person from arbe_thread_messages where kind = 'said') wrote on wrote.thread_id = arbe_threads.id
 left join arbe_reads on arbe_reads.thread_id = arbe_threads.id and arbe_reads.person = wrote.person
 join arbe_messages newest on newest.id = (
-	select max(id) from arbe_messages where thread_id = arbe_threads.id and kind in ('answer', 'error'))
+	select max(id) from arbe_thread_messages where shown_in_thread_id = arbe_threads.id and kind in ('answer', 'error'))
 where not arbe_threads.archived and newest.id > coalesce(arbe_reads.message_id, 0);
 `
 
 const TABLES = {
 	threads: 'id',
+	ancestry: 'thread_id, ancestor_id',
 	bots: 'home_id',
 	agents: 'conversation_id',
 	messages: 'id',
@@ -360,7 +380,7 @@ function open(file) {
 /** Takes the read model's tables out of `db`, if it has them: a transaction a table, the one that says they're
  * current first, so none of it holds Pi's commits up for long */
 function dropFrom(db) {
-	db.exec('drop view if exists arbe_unread')
+	db.exec('drop view if exists arbe_unread; drop view if exists arbe_thread_messages')
 	for (const table of ['projection', 'messages_fts', ...Object.keys(TABLES)])
 		db.exec(`drop table if exists arbe_${table}`)
 }
@@ -410,6 +430,21 @@ function projector(db) {
 			JSON.stringify(doc.dismissed ?? []),
 			doc.trail ?? null,
 		)
+		// A fork never moves, so its rows are written once, from its parent's, which an older thread has already
+		run(
+			'insert or ignore into arbe_ancestry (thread_id, ancestor_id, until_id) values (?, ?, null)',
+			id,
+			id,
+		)
+		if (forked)
+			run(
+				`insert or ignore into arbe_ancestry (thread_id, ancestor_id, until_id)
+				select ?, ancestor_id, min(ifnull(until_id, ?), ?) from arbe_ancestry where thread_id = ?`,
+				id,
+				forked.at,
+				forked.at,
+				forked.conversationId,
+			)
 		// Every post changes the thread's document, rarely its reads or agents: rows written again as they were still cost a page each
 		const reads = Object.entries(doc.reads ?? {}).map(([person, message]) => [id, person, message])
 		if (!same(all('select * from arbe_reads where thread_id = ?', id), reads)) {
@@ -453,14 +488,14 @@ function projector(db) {
 			conversation,
 		)
 	}
-	/** A fork's copy of a document carries no value: the one Pi stored for it */
-	const copied = (id) =>
-		JSON.parse(
-			get(
-				'select content from document_revisions where document_id = ? order by seq desc limit 1',
-				id,
-			).content,
+	/** A fork's copy of a document carries no value: the one Pi stored for it, none once a retirement has swept it away */
+	const copied = (id) => {
+		const stored = get(
+			'select content from document_revisions where document_id = ? order by seq desc limit 1',
+			id,
 		)
+		return stored && JSON.parse(stored.content)
+	}
 
 	function bots(doc) {
 		run('delete from arbe_bots')
@@ -505,14 +540,15 @@ function projector(db) {
 		const kind = kindOf(data)
 		const runId = (kind === 'answer' || kind === 'error') && byTaskId ? byTaskId : null
 		const { changes } = run(
-			`insert into arbe_messages (id, thread_id, at, author, kind, body, images, from_thread_id, run_id, schedule_id, picked)
-			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do nothing`,
+			`insert into arbe_messages (id, thread_id, at, author, kind, body, writer, images, from_thread_id, run_id, schedule_id, picked)
+			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do nothing`,
 			id,
 			conversationId,
 			data.createdAt ?? null,
 			data.author ?? '',
 			kind,
 			data.body ?? '',
+			byAgent(data) ? 0 : 1,
 			data.images?.length ?? 0,
 			data.from ?? null,
 			runId,
@@ -778,7 +814,9 @@ function projector(db) {
 	) {
 		for (const record of made) conversations.set(record.id, record)
 		for (const { kind, owner, value, copy } of documents.toSorted(
-			(a, b) => Number(b.kind === THREAD) - Number(a.kind === THREAD),
+			(a, b) =>
+				Number(b.kind === THREAD) - Number(a.kind === THREAD) ||
+				(a.kind === THREAD ? a.owner - b.owner : 0),
 		)) {
 			if (kind === THREAD && value) thread(owner, value)
 			else if (kind === AGENT) agent(owner, copy ? copied(copy) : value)
@@ -1005,6 +1043,17 @@ where documents.retired_at is null
 	and revisions.seq = (select max(seq) from document_revisions where document_id = documents.id);
 create temp table pi_thread as
 select owner as id, content as doc from pi_document where kind = '${THREAD}';
+create temp table pi_agent as
+select owner as conversation_id, content as doc from pi_document where kind = '${AGENT}';
+create index temp.pi_agent_by_conversation on pi_agent (conversation_id);
+create temp table pi_ancestry as
+with recursive line (thread_id, ancestor_id, until_id) as (
+	select id, id, null from pi_thread
+	union all select line.thread_id, conversations.record ->> '$.parent.conversationId',
+		min(ifnull(line.until_id, conversations.record ->> '$.parent.at'), conversations.record ->> '$.parent.at')
+	from line join conversations on conversations.id = line.ancestor_id
+	where conversations.record ->> '$.parent.conversationId' in (select id from pi_thread))
+select * from line;
 create temp table pi_message as
 select id, conversation_id as thread_id, record ->> '$.data.author' as author, record ->> '$.data.createdAt' as at,
 	record ->> '$.data.body' as body, record ->> '$.byTaskId' as task, record ->> '$.data.answer' is not null as answers,
@@ -1035,6 +1084,11 @@ union all select 'threads', id, 'not in Pi' from arbe_threads where id not in (s
 union all select 'threads', arbe_threads.id, 'title, parent, archived or paused' from arbe_threads join pi_thread using (id)
 	where arbe_threads.title is not doc ->> '$.title' or arbe_threads.parent_id is not doc ->> '$.parent'
 		or arbe_threads.archived is not coalesce(doc ->> '$.hidden', 0) or arbe_threads.paused is not coalesce(doc ->> '$.paused', 0)
+union all select 'ancestry', pi_ancestry.thread_id, 'missing or other cutoff: ' || pi_ancestry.ancestor_id from pi_ancestry
+	where not exists (select 1 from arbe_ancestry where thread_id = pi_ancestry.thread_id and ancestor_id = pi_ancestry.ancestor_id
+		and until_id is pi_ancestry.until_id)
+union all select 'ancestry', thread_id, 'not in Pi: ' || ancestor_id from arbe_ancestry
+	where not exists (select 1 from pi_ancestry where thread_id = arbe_ancestry.thread_id and ancestor_id = arbe_ancestry.ancestor_id)
 union all select 'threads', id, 'dismissed questions' from arbe_threads join pi_thread using (id)
 	where dismissed is not coalesce(doc -> '$.dismissed', '[]')
 union all select 'reads', pi_thread.id, 'differs' from pi_thread
@@ -1045,6 +1099,11 @@ union all select 'agents', pi_thread.id, 'missing or moved: ' || each.key from p
 union all select 'agents', conversation_id, 'not in its thread in Pi' from arbe_agents
 	where not exists (select 1 from pi_thread, json_each(pi_thread.doc, '$.agents') each
 		where pi_thread.id = arbe_agents.thread_id and each.key = arbe_agents.key and each.value ->> '$.conversation' = arbe_agents.conversation_id)
+union all select 'agents', arbe_agents.conversation_id, 'runner, model, thinking or folder' from arbe_agents
+	left join pi_agent using (conversation_id)
+	where json_array(arbe_agents.runner, arbe_agents.model, arbe_agents.thinking, arbe_agents.folder)
+		is not json_array(iif(doc ->> '$.model.provider' glob 'runner:?*', substr(doc ->> '$.model.provider', 8), null),
+			doc ->> '$.model.modelId', doc ->> '$.thinkingLevel', doc ->> '$.cwd')
 union all select 'messages', id, 'missing' from pi_message where id not in (select id from arbe_messages)
 union all select 'messages', id, 'not in Pi' from arbe_messages where id not in (select id from pi_message)
 union all select 'messages', arbe_messages.id, 'thread, author or time' from arbe_messages join pi_message using (id)
@@ -1359,7 +1418,6 @@ function keep(file) {
 		} else if (message.apply) {
 			clearTimeout(beat)
 			apply()
-			tell({ applied: true })
 		} else if (message.check) check(message.check)
 		else if (message.publication) {
 			stored.push(message.publication)
@@ -1380,21 +1438,20 @@ function projectionOf(db) {
 	}
 }
 
-/** The read model, kept by a worker thread; `exact(job)` runs `job(all)` on the server's thread, `all(sql, ...params)`
- * answering rows, in one transaction that sees the tables true as of Pi's last commit, and answers what it does, or
- * nothing while they're made. In the twentieth of a second they're behind a commit, it has them take it in first.
- * `caughtUp(job)` is for search: while the tables are made it waits for them, then reads them once they hold every
- * commit Pi had when it was asked, answering nothing only if they couldn't be made */
+/** Reads the projection in one transaction, once the worker has applied every commit already in Pi when asked. */
 export function createRead(file, harness) {
 	let keeper
 	let state = 'not made yet'
 	let seq = null
 	let asked = 0
 	const checks = new Map()
-	/** What waits for the tables while they're made */
-	const waiting = []
-	/** What waits for the worker to take in the commits it holds */
-	const applying = []
+	let changed = Promise.withResolvers()
+	let applying = false
+	function wake() {
+		applying = false
+		changed.resolve(undefined)
+		changed = Promise.withResolvers()
+	}
 
 	/** The worker, started with the tables' making */
 	function kept() {
@@ -1407,27 +1464,28 @@ export function createRead(file, harness) {
 			if (message.state) {
 				state = message.state
 				seq = message.seq
-				if (state !== 'being made') for (const resolve of waiting.splice(0)) resolve()
+				wake()
 			}
 			if (message.checked) {
 				checks.get(message.id)?.(message.checked)
 				checks.delete(message.id)
 			}
-			if (message.applied) for (const resolve of applying.splice(0)) resolve()
 			if (message.flushed) flushed?.()
 		})
 		keeper.once('error', (error) => {
 			console.error('read: its worker failed:', error)
 			state = `broken: its worker failed (${error.message})`
 			seq = null
-			for (const resolve of [...waiting.splice(0), ...applying.splice(0)]) resolve()
+			wake()
 		})
 		return keeper
 	}
 
 	/** Pi's `close`, then every commit it told into the tables, so the next start keeps them */
+	let closing = false
 	let flushed
 	async function stop(close) {
+		closing = true
 		kept().postMessage({ closing: true })
 		await close()
 		return new Promise((resolve) => {
@@ -1436,35 +1494,33 @@ export function createRead(file, harness) {
 		})
 	}
 
-	let reader
+	const reader = new DatabaseSync(file, { readOnly: true })
 	const statements = new Map()
-	/** A beat behind Pi, the tables take in the commits they're behind now rather than at the beat, and it reads again */
-	async function exact(job) {
-		const answer = look(job)
-		if (answer !== undefined || state !== 'current') return answer
-		await applied()
-		return look(job)
+	const all = (sql, ...params) => {
+		if (!statements.has(sql)) statements.set(sql, reader.prepare(sql))
+		return statements.get(sql).all(...params)
 	}
-	const applied = () =>
-		new Promise((resolve) => {
-			applying.push(resolve)
-			kept().postMessage({ apply: true })
-		})
-	/** `job` read once the tables hold commit `at`, or Pi's last commit as this transaction sees it */
-	function look(job, at = undefined) {
-		reader ??= new DatabaseSync(file, { readOnly: true })
-		const all = (sql, ...params) => {
-			if (!statements.has(sql)) statements.set(sql, reader.prepare(sql))
-			return statements.get(sql).all(...params)
-		}
-		reader.exec('begin')
-		try {
-			const ours = projectionOf(reader)
-			if (ours?.version !== version || ours.state !== 'current' || ours.seq < (at ?? piSeq(reader)))
-				return undefined
-			return job(all)
-		} finally {
-			reader.exec('commit')
+	async function exact(job) {
+		// Pi's close also writes unpublished commits; during close only the published ones can be waited for.
+		const at = closing ? published : piSeq(reader)
+		for (;;) {
+			if (state.startsWith('broken'))
+				throw Object.assign(new Error(`Read tables ${state}`), { status: 503 })
+			if (state === 'current') {
+				reader.exec('begin')
+				try {
+					const ours = projectionOf(reader)
+					if (ours?.version === version && ours.state === 'current' && ours.seq >= at)
+						return job(all)
+				} finally {
+					reader.exec('commit')
+				}
+				if (!applying) {
+					applying = true
+					kept().postMessage({ apply: true })
+				}
+			}
+			await changed.promise
 		}
 	}
 
@@ -1520,27 +1576,17 @@ export function createRead(file, harness) {
 		advance: (publication) => {
 			// A throw here would end Pi's telling the tables of commits
 			try {
+				published = publication.seq
 				committed(publication)
 			} catch (error) {
 				console.error(error)
+				kept().postMessage({ make: true })
 			}
 		},
 		end: () => {},
 	})
-	reader = new DatabaseSync(file, { readOnly: true })
-	kept().postMessage({ start: { at: piSeq(reader) } })
+	let published = piSeq(reader)
+	kept().postMessage({ start: { at: published } })
 
-	async function caughtUp(job) {
-		if (state === 'not made yet' || state === 'being made')
-			await new Promise((resolve) => waiting.push(resolve))
-		reader ??= new DatabaseSync(file, { readOnly: true })
-		const at = piSeq(reader)
-		for (let tries = 0; tries < 50; tries++) {
-			const answer = look(job, at)
-			if (answer !== undefined || state !== 'current') return answer
-			await applied()
-		}
-	}
-
-	return { start, serve, stop, exact, caughtUp }
+	return { start, serve, stop, exact }
 }

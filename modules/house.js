@@ -29,7 +29,7 @@ const QUEUE = 4
 const CELL = 2000
 /** What a query may read: arbe's tables, none of Pi's or the search index, and the views */
 const TABLES = [
-	...'threads bots agents messages asks replies reads turns runs run_messages spend tool_calls trail schedules projection'
+	...'threads ancestry thread_messages bots agents messages asks replies reads turns runs run_messages spend tool_calls trail schedules projection'
 		.split(' ')
 		.map((name) => `arbe_${name}`),
 	...'run_calls runs threads questions tool_calls days'.split(' ').map((name) => `house_${name}`),
@@ -198,7 +198,7 @@ export function server(core) {
 		if (typeof sql !== 'string' || !sql.trim()) throw queryError('Give a select')
 		if (pending.size > QUEUE)
 			throw queryError('The house is busy with other questions; ask again in a moment', 503)
-		await core.caughtUp(() => true)
+		await core.exact(() => true)
 		child ??= start()
 		const asking = child
 		const id = ++asked
@@ -224,7 +224,7 @@ export function server(core) {
 			`select m.name, group_concat(p.name, ', ') as columns from sqlite_temp_master m, pragma_table_info(m.name) p
 			where m.type = 'view' and m.name like 'house_%' group by m.name
 			union all select m.name, group_concat(p.name, ', ') from sqlite_master m, pragma_table_info(m.name) p
-			where m.type = 'table' and m.name in (${TABLES.map((name) => `'${name}'`).join(', ')}) group by m.name`,
+			where m.type in ('table', 'view') and m.name in (${TABLES.map((name) => `'${name}'`).join(', ')}) group by m.name`,
 		).catch(() => ({ rows: [] }))
 
 	async function serve(threadId, params, body) {

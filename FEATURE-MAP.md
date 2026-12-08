@@ -19,7 +19,7 @@ server/
     send, append, sendEntry           write a message and hand it to each agent it asks; setPaused
     ask, route, ROUTE, routed, fresh  whom a message asks; the director's saved pick
     TRAIL, trailed, trail, nameIn, ranAs   a thread's trail, in a conversation of its own: each step written in its commit, GET /api/threads/:id/trail, `trail/<id>`
-    messages, firstWrote, authors   a thread's messages, or only the newest, the ones since one or a time, or those that match, read back from its end; when each person first wrote
+    messages, authors   a thread's messages, or only the newest, the ones since one or a time, or those that match, read back from its end; when each person first wrote
     newest, routed, noteRoute, withRoute   reading messages back from a thread's end, each as its director's pick or withdrawal leaves it
     windowOf, threadView, threadPage, messageAt   the page of messages GET /api/threads/:id, `thread/<id>` and GET /api/messages/:id answer, shaped for the reader
     Draft, saveDraft, draftIn, NEW, spentUnder   a person's unsent draft per thread, and for a new one; `draft/<id>` feed view
@@ -41,8 +41,8 @@ server/
     moveAgent, askAgain               move an agent to another runner (POST /api/threads/:id/move); a turn stuck on the offline one starts again there, unless it had called a tool
     work, status, busiest, agentsIn   working / blocked / idle for agents, threads, runners
     threadIds, threadList, threadRows, threadRow, unreadOf, threadPage, threadView, newest   GET /api/threads and a thread's view, which `thread/<id>` shares; a row's `unread` answer or failure, which the inbox lists
-    listFacts, placedTo               what a whole list reads of messages and agents, from the `arbe_` tables while they're current
-    factsOf                           listFacts for one thread, read once after a start for the bots list and inbox, dropped at its next entry
+    listFacts, placedTo               what a whole list reads of messages and agents, from the `arbe_` tables, inherited messages included
+    factsOf                           listFacts for one thread, read together on startup and refreshed for just the threads that changed
     loadEntries                       the shared entry cache
     recent, older, back, conversationRecord   each thread's newest entries, older ones on demand
     anyRunner                         `bash` with a `runner`, and the `runners` tool
@@ -71,7 +71,7 @@ server/
   read.js                the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild
-                         and FACTS); createRead: told of every commit from when Pi opens, exact for the list, caughtUp for search and house (core.caughtUp), stop, serve (GET /api/read, ?check, POST {rebuild})
+                         and FACTS); createRead: told of every commit from when Pi opens, exact for rows once the worker has applied every commit the read started with, stop, serve (GET /api/read, ?check, POST {rebuild})
   feed.js                createFeed: versioned /ws views, subscriptions, row deltas, replay and eviction
   images.js              addressed, serveImage: image URLs and dimensions in thread pages, cached bytes at GET /api/threads/:id/images/:entry-:n
   image-store.js         openImageStorage: one payload per identical image in Pi entries; withImages restores them for Pi's reads and replay
@@ -128,7 +128,7 @@ modules/                 one file each, or a folder with its server.js and clien
     float.js             the note out of the column: floatNote, dockNote, pinNote, placeOf (kept whole in the window), track
                          (drag and resize); per thread in localStorage `notes-float`, the pin in `notes-pinned`
     client.js            Notes page (edit, save, replace, toggle, clear), last seen revision and change tint; Line, addNotes, NotesRow; noteToggle in both thread headers
-  inbox.js               `ask_person` and withdrawQuestion; questions (a numbered question and its outcome), openQuestions (from a thread's messages), unanswered (from the `arbe_` tables), questionItemsOf and listQuestions (the `inbox` feed and GET /api/inbox); serve (dismissals); posted (the trail's question-answered)
+  inbox.js               `ask_person` and withdrawQuestion; questions (a numbered question and its outcome), openQuestions and unanswered (from arbe_thread_messages), questionItems and listQuestions (the `inbox` feed and GET /api/inbox); serve (dismissals); posted (the trail's question-answered)
   schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (sleepOn, sleepUntil, endOf,
                          onward, Control, Hooked, Happened, triggerOf), run, whomToAsk, scheduleOf, startOf, firstRun, signalHappened, already, runIfAlready,
                          runner, uninvited, entryStored, live (tasks by Pi status), taskList (the API's list), taskForChange, cancel, control, scriptAgentKey, tellPaused, scriptOf, stillGoing (the overlap skip), steps (end, next, onward, post), the `scripted` phase; serve
@@ -286,7 +286,7 @@ Where a feature lives:
 - Bots: modules/bots.js, bot.js, composer.js PickerBot, client server.js homeBot/botAgent/colorOf, an author's colour by its bot's home homeOf/tintOf, settings.js. A person's colour and bubble: client server.js isPerson/hueOf, thread.js Message.
 - Runners and keys: runner/protocol.js, runner/runner.js, runner/box.js, server.js mintKey/revoke/upgrade, client runner.js.
 - Forks: server.js forkThread, client server.js fork, thread.js Message (forked →) and Thread (forked from).
-- Status dots and questions: server.js status/questionWaits/busiest/concerns (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestions, client reply.js isReply; a person's answer: server.js sendEntry/answering (`re`), questionsAnswered and lib/util.js said (what the agent reads); in its thread, thread.js rows `asks` and Message (Answer on the question sets the composer's `re`, Dismiss calls `dismissQuestion`).
+- Status dots and questions: server.js status/answerStatus/busiest (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestions, client reply.js isReply; a person's answer: server.js sendEntry/answering (`re`), questionsAnswered and lib/util.js said (what the agent reads); in its thread, thread.js rows `asks` and Message (Answer on the question sets the composer's `re`, Dismiss calls `dismissQuestion`).
 - Thread status: modules/thread-status/server.js `threadStatusList` (scoped API and feed), modules/thread-status/lines.js `statusReason`/`statusLine`; talk.js `threads({under})`, cli.js `threads --under`, client thread-details.js `pieces`. server.js `latestRun` (trail) and schedule.js `waitsAfter` give reasons that don't belong to the unread dot.
 - Inbox: modules/inbox.js serves shared questions. In server/server.js, threadRow/unreadOf put a reader's unread answer and failure openings on the `threads` feed and markRead clears it. client/server.js combines the feeds for client/inbox.js, the badge in client/thread-list.js and Jump, and the actions on a thread's open questions.
 - Pi session files: modules/pi-sessions.js, protocol.js serveRunner and RUNNER_FILES, cli.js `import`.
