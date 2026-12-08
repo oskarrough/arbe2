@@ -1353,8 +1353,7 @@ const isWork = (kind) => runsOnRunner(kind) || moduleWork.includes(kind)
 const busy = async (threadId) => (await work()).some((job) => job.thread === threadId)
 
 /** @returns {Promise<Agent[]>} */
-async function agentsIn(row, busy, all, facts = undefined, names = undefined) {
-	names ??= { live: (await homesOf?.()) ?? {}, all: (await botLabels?.()) ?? {} }
+async function agentsIn(row, busy, all, facts, names) {
 	return Promise.all(
 		Object.entries(row.agents).map(async ([key, { conversation, visiting }]) => {
 			const settings = facts?.agents.get(conversation)
@@ -2193,12 +2192,6 @@ async function concerns(id, reader, facts = undefined) {
  * hold names anyone could claim */
 const persons = (names) => names.filter((name) => name === owner || name.startsWith('~'))
 
-/** Who's in a thread needs no state of its own: the people who wrote there, or read, the owner and tailnet logins. Only an open thread needs it. */
-async function people(id) {
-	const wrote = await authors(id)
-	const { reads } = await thread(id)
-	return [...new Set([...wrote, ...persons(Object.keys(reads))])]
-}
 /** Each thread's writers, read once from storage and kept current by `heardAuthor` above as commits land, so a
  * repeat call, like the inbox's on every change, costs no query */
 async function authors(id) {
@@ -2224,32 +2217,26 @@ async function firstWrote(id) {
 	return writers.get(id).first
 }
 
-/** `homes`, each bot's home thread → its name, the `runners` as known and the bots' `names` save reading them for every row of a list */
+/** On a list, every thread shares the same runner settings and bot names. */
 async function threadRow(
 	id,
 	reader,
-	all,
-	homes,
-	runnersKnown,
-	facts = undefined,
+	doc,
+	busy,
+	runnersKnown = undefined,
 	names = undefined,
+	facts = undefined,
 ) {
-	const { reads, hidden, picks: __, trail: ___, ...row } = await thread(id)
-	const busy = all.filter((job) => job.thread === id)
-	const agents = await agentsIn(
-		row,
-		busy,
-		runnersKnown,
-		facts,
-		names && { live: homes ?? (await homesOf?.()) ?? {}, all: names },
-	)
+	const { reads, hidden, picks: __, trail: ___, ...row } = doc
+	names ??= { live: (await homesOf?.()) ?? {}, all: (await botLabels?.()) ?? {} }
+	const agents = await agentsIn(row, busy, runnersKnown, facts, names)
 	const asked = await questionWaits(id, row, facts)
-	const rowStatus = await status(id, { ...row, reads }, busy, reader, facts, asked)
+	const rowStatus = await status(id, doc, busy, reader, facts, asked)
 	return {
 		id,
 		...row,
 		/** A bot's home shows the bot's name; its stored title stays as it was */
-		title: (homes ?? (await homesOf?.()) ?? {})[id] ?? row.title,
+		title: names.live[id] ?? row.title,
 		/** Stored as `hidden` still; renaming the doc's own key would need migrating every already-archived thread */
 		archived: hidden,
 		/** With memory on, whether it remembers; without, nothing */
@@ -2298,22 +2285,31 @@ async function unreadOf(id) {
 }
 /** `[id, row]` for each of `ids`, the row null for a thread the list doesn't show: the open ones, or the archived */
 const threadRows = async (ids, reader, archived = false, facts = undefined) => {
-	const [busy, homes, runnersKnown, names] = await Promise.all([
-		work(),
+	const [jobs, homes, runnersKnown, labels] = await Promise.all([
+		work(new Set(ids)),
 		homesOf?.() ?? {},
 		known(),
 		botLabels?.() ?? {},
 	])
+	const names = { live: homes, all: labels }
+	const byThread = Map.groupBy(jobs, (job) => job.thread)
 	return Promise.all(
 		ids.map(async (id) => [
 			id,
 			placed.get(id)?.hidden === archived
-				? await threadRow(id, reader, busy, homes, runnersKnown, facts?.get(id), names)
+				? await threadRow(
+						id,
+						reader,
+						await thread(id),
+						byThread.get(id) ?? [],
+						runnersKnown,
+						names,
+						facts?.get(id),
+					)
 				: null,
 		]),
 	)
 }
-/** Each shown thread's row; the client works out families from `parent` and forks */
 const threadList = async (reader, archived = false) =>
 	(
 		await threadRows(
@@ -2519,12 +2515,14 @@ async function windowOf(handle, { after = undefined, before = undefined, last = 
 
 /** A thread's row and people, with `raw` messages shaped for `reader`; `seed` is the message before them */
 async function threadPage(id, reader, raw, seed) {
-	const [row, who, entries] = await Promise.all([
-		threadRow(id, reader, await work()),
-		people(id),
-		shapeMessages(id, raw, reader, { seed }),
+	const [doc, jobs] = await Promise.all([thread(id), work(new Set([id]))])
+	const [row, wrote, entries] = await Promise.all([
+		threadRow(id, reader, doc, jobs),
+		authors(id),
+		shapeMessages(id, raw, reader, { seed, row: doc }),
 	])
-	return { ...row, people: who, entries: entries.map((entry) => addressed(id, entry)) }
+	const people = [...new Set([...wrote, ...persons(row.readers)])]
+	return { ...row, people, entries: entries.map((entry) => addressed(id, entry)) }
 }
 /**
  * A thread's page with its newest `last` messages, the newest 50 unless it says, or those after `after` or before
@@ -3510,11 +3508,7 @@ async function workingIn(runner, dir, except) {
 }
 const touchThread = (threadId) => {
 	const meta = placed.get(threadId)
-	const views = [
-		...(!meta || !meta.hidden ? ['threads'] : []),
-		...(!meta || meta.hidden ? ['archived'] : []),
-	]
-	if (views.length) feed.touch(views, threadId)
+	feed.touch(meta ? (meta.hidden ? 'archived' : 'threads') : ['threads', 'archived'], threadId)
 	feed.touch(`thread/${threadId}`)
 }
 
@@ -3529,7 +3523,7 @@ const core = {
 	busy,
 	work,
 	isWork,
-	familyOf: (id) => familyOf(id),
+	familyOf,
 	statusOf: async (id, jobs, reader) =>
 		status(id, await thread(id), jobs, reader, await factsOf(id)),
 	factsOf,
@@ -3576,8 +3570,7 @@ const core = {
 		}
 		return titles
 	},
-	/** The threads a commit's change touches: their ids, `true` for all of them, or `false` */
-	threadMatch: (change) => threadMatch(change),
+	threadMatch,
 	entries,
 	messages,
 	messageAt,
@@ -4602,15 +4595,13 @@ feed.define('runners', {
 })
 
 /** Which threads a commit change touches: `true` for all, a list of thread ids, or `false` */
-const threadMatch = (change) => {
-	if (change.type === 'conversation')
-		return !change.value.owner
-			? movedFamilies?.size
-				? [...movedFamilies]
-				: [change.value.id]
-			: agentThreads.has(change.value.id)
-				? [agentThreads.get(change.value.id)]
-				: false
+function threadMatch(change) {
+	if (change.type === 'conversation') {
+		const { id, owner } = change.value
+		if (!owner) return movedFamilies?.size ? [...movedFamilies] : [id]
+		const threadId = agentThreads.get(id)
+		return threadId ? [threadId] : false
+	}
 	if (change.type === 'entry')
 		return change.value.kind.startsWith('arbe.') ? [change.value.conversationId] : false
 	if (change.type === 'task')
@@ -4622,41 +4613,39 @@ const threadMatch = (change) => {
 				? [...new Set([change.conversationId, ...movedFamilies])]
 				: [change.conversationId]
 		if (kind === AgentDoc.definition.kind) {
-			const tid = change.conversationId && agentThreads.get(change.conversationId)
-			return tid ? [tid] : true
+			const threadId = agentThreads.get(change.conversationId)
+			return threadId ? [threadId] : true
 		}
 		if (kind === 'arbe.bots' || kind === 'arbe.runners') return true
 	}
 	return false
 }
-const defineThreadView = (name, archived) =>
+for (const name of ['threads', 'archived']) {
+	const archived = name === 'archived'
 	feed.define(name, {
 		perViewer: true,
-		keyOf: (row) => row.id,
 		all: (viewer) => threadList(viewer, archived),
 		rows: (ids, viewer) => threadRows(ids, viewer, archived),
 		match: threadMatch,
 	})
-defineThreadView('threads', false)
-defineThreadView('archived', true)
+}
 feed.define('thread/', {
 	perViewer: true,
 	keyOf: (row) => row.key,
 	all: async (viewer, param, _query, state) => {
 		const id = Number(param)
 		if (!placed.has(id)) return []
-		const handle = await conversation(id)
-		let shown
-		if (state.minId === undefined) {
-			const page = await windowOf(handle, { last: FIRST })
-			shown = page.entries
-			state.earlier = page.earlier
+		const first = state.minId === undefined
+		const page = await windowOf(
+			await conversation(id),
+			first ? { last: FIRST } : { after: state.minId - 1 },
+		)
+		if (first) {
+			state.minId = page.entries[0]?.id ?? 0
 			state.seed = page.seed
-			state.minId = shown[0]?.id ?? 0
-		} else {
-			shown = (await windowOf(handle, { after: state.minId - 1 })).entries
+			state.earlier = page.earlier
 		}
-		const { entries, ...meta } = await threadPage(id, viewer, shown, state.seed)
+		const { entries, ...meta } = await threadPage(id, viewer, page.entries, state.seed)
 		return [
 			{ key: 'thread', ...meta, earlier: state.earlier },
 			...entries.map((entry) => ({ key: entry.id, ...entry })),
@@ -4664,7 +4653,7 @@ feed.define('thread/', {
 	},
 	match: (change, param) => {
 		const hit = threadMatch(change)
-		return hit === true || (Array.isArray(hit) && hit.includes(Number(param)))
+		return hit === true || (hit && hit.includes(Number(param)))
 	},
 })
 
@@ -4797,7 +4786,9 @@ harness.observeCommits({
 				if (!isWork(kind)) continue
 				const tasks = workIn.get(conversationId) ?? new Set()
 				if (state.status !== 'terminal') workIn.set(conversationId, tasks.add(id))
-				else if ((tasks.delete(id), !tasks.size)) {
+				else {
+					tasks.delete(id)
+					if (tasks.size) continue
 					workIn.delete(conversationId)
 					ended.add(conversationId)
 				}
@@ -4839,7 +4830,7 @@ for (const module of modules) await module.start?.()
 const FIRST = 15
 
 /** Where an agent's conversation reaches far enough back for the messages from `from` on: a turn before them */
-const covers = (from) => (entries) =>
+const covers = (entries, from) =>
 	entries.some(
 		(entry) =>
 			entry.kind === DELIVERY && entry.data?.held?.length && Math.max(...entry.data.held) < from,
@@ -4919,15 +4910,16 @@ async function agentRow(key, lives) {
 	).items
 	return entry?.id === what && entry.kind !== 'pi.system' ? agentEntry(agent, entry) : null
 }
-/** An agent's live work, its cut, and its conversation newest first, back as far as `enough` says, then oldest first */
-async function agentRows(agent, enough, live) {
+/** An agent's live work, its cut, and its conversation newest first, back to the delivery before `from`, then oldest first */
+async function agentRows(agent, from, live) {
 	const handle = await harness.conversation(agent, context)
 	if (!handle) return []
 	const entries = []
 	for (let cursor; ;) {
 		const page = await handle.entries({ order: 'descending' }, 50, cursor, context)
 		entries.push(...page.items)
-		if (enough(entries) || !(cursor = page.next)) break
+		if (!page.next || covers(page.items, from)) break
+		cursor = page.next
 	}
 	return [
 		{ key: `${agent}/live`, agent, live: await liveOf(handle, live) },
@@ -4979,7 +4971,7 @@ feed.define('agents/', {
 			await Promise.all(
 				agents.map(async (agent) => {
 					await followLive(state, agent)
-					return agentRows(agent, covers(from), state.lives.get(agent))
+					return agentRows(agent, from, state.lives.get(agent))
 				}),
 			)
 		).flat()

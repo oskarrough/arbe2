@@ -39,7 +39,7 @@ server/
     reachable                         a message waits for its agent's runner
     moveAgent, askAgain               move an agent to another runner (POST /api/threads/:id/move); a turn stuck on the offline one starts again there, unless it had called a tool
     work, status, busiest, agentsIn   working / blocked / idle for agents, threads, runners
-    threadIds, threadList, threadRows, threadRow, unreadOf, threadPage, threadView, people, newest   GET /api/threads and a thread's view, which `thread/<id>` shares; a row's `unread` answer or failure, which the inbox lists
+    threadIds, threadList, threadRows, threadRow, unreadOf, threadPage, threadView, newest   GET /api/threads and a thread's view, which `thread/<id>` shares; a row's `unread` answer or failure, which the inbox lists
     listFacts, placedTo               what a whole list reads of messages and agents, from the `arbe_` tables while they're current
     factsOf                           listFacts for one thread, read once after a start for the bots list and inbox, dropped at its next entry
     loadEntries                       the shared entry cache
@@ -58,6 +58,7 @@ server/
     httpRoutes, moduleHttpRoutes      the HTTP route table and the house-wide and per-thread routes each module's `serve` adds
     handleRequest, readJson, respond  HTTP request checks, POST /api/me (keeps the key in a cookie), static files, API dispatch and JSON replies
     listener, HOOK, webhook           owner and Serve listeners; the separate POST /hooks/:id listener for scheduled tasks
+    threadMatch, place, movedFamilies   which rows a commit updates on the `threads`, `archived` and `thread/<id>` feeds, including open families split or joined by archiving
     agents/, agentRows, agentRow, liveOf, followLive, cutOf, covers   `agents/<id>` feed view: a thread's agents' turns, cuts and live work
     mintKey, revoke, Makers, upgrade  runner keys, who made a guest's runner, and sockets; a module's `connect` socket
     renameRunner                      a runner's new name (POST /api/runners/:name/rename, `arbe runner rename`): keys, agents, picks and the own runner's name move in one commit, modules' `renamedRunner` (bots, scheduled tasks) with them; protocol.js `rename` keeps the live connection, runner.js `renamed` its key file
