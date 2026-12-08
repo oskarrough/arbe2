@@ -22,10 +22,11 @@
 	display: none;
 }
 
+/* Pinned to the window, so a keyboard that pans the page can't scroll the chat away; client.js sizes it to what's visible. */
 :where(body.chat) .stage {
-	position: relative;
-	height: 100vh;
-	height: var(--visual-height, 100dvh);
+	position: fixed;
+	inset: 0 0 auto;
+	height: 100dvh;
 	overflow: hidden;
 }
 
@@ -3112,9 +3113,11 @@ body.resizing {
 		}
 	}
 
-	/* With the keyboard up there's no home bar to clear: the composer sits on the keyboard. */
-	body.keyboard .thread form.compose {
-		margin-bottom: var(--space-2);
+	/* While you write there's a keyboard over the home bar, so the composer sits on it. */
+	@media (pointer: coarse) {
+		body:has(form.compose textarea:focus) .thread form.compose {
+			margin-bottom: var(--space-2);
+		}
 	}
 
 	/* All threads are a screen of their own, under the thread: back slides the thread off to the right and the list in after it, like a mail inbox. */

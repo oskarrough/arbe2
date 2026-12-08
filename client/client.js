@@ -38,10 +38,8 @@ function Client() {
 	document.body.classList.toggle('grid', params.has('grid'))
 	createEffect(chat, (on) => {
 		document.body.classList.toggle('chat', on)
-		if (!on) {
-			stage.style.translate = ''
-			void storyDiagram()
-		}
+		follow()
+		if (!on) void storyDiagram()
 		drawer(null)
 		const next = new URL(location.href)
 		if (on) next.searchParams.delete('story')
@@ -55,57 +53,14 @@ function Client() {
 		}
 		const resize = () => drawer(null)
 		const phone = matchMedia('(max-width: 700px)')
-		// iOS Safari ignores interactive-widget: the keyboard shrinks only the visual viewport, so the stage follows that.
-		const viewport = window.visualViewport
-		let pannedTo = 0
-		const fit = (event) => {
-			const { height, scale, offsetTop, pageTop } = viewport
-			const root = document.documentElement
-			const body = document.body
-			const keyboard = height * scale < root.clientHeight - 100
-			const followPan = keyboard && scale === 1 && body.classList.contains('chat')
-			if (event?.currentTarget === window && !followPan) return
-			root.style.setProperty('--visual-height', `${height}px`)
-			// The keyboard covers the home bar, so the composer can drop the room it keeps for it.
-			body.classList.toggle('keyboard', keyboard)
-			// Follow Safari's caret scroll without invalidating the whole page's styles on each pan.
-			stage.style.translate = followPan ? `0 ${pageTop}px` : ''
-			if (!followPan && offsetTop && offsetTop !== pannedTo) scrollTo(0, 0)
-			pannedTo = followPan ? 0 : offsetTop
-		}
-		// An installed app on iOS sometimes misses the resize as the keyboard slides in, so focus follows the viewport until it holds still.
-		let settling = 0
-		const settle = () => {
-			cancelAnimationFrame(settling)
-			let last = -1
-			let still = 0
-			let frames = 0
-			const step = () => {
-				fit()
-				still = viewport.height === last ? still + 1 : 0
-				last = viewport.height
-				if (still < 10 && ++frames < 120) settling = requestAnimationFrame(step)
-			}
-			step()
-		}
-		if (viewport) {
-			viewport.addEventListener('resize', fit)
-			viewport.addEventListener('scroll', fit)
-			// pageTop also changes on a document scroll, even when the visual viewport doesn't pan.
-			addEventListener('scroll', fit)
-			addEventListener('focusin', settle)
-			addEventListener('focusout', settle)
-		}
+		visualViewport?.addEventListener('resize', follow)
+		visualViewport?.addEventListener('scroll', follow)
 		addEventListener('keydown', close)
 		phone.addEventListener('change', resize)
 		return () => {
 			removeEventListener('keydown', close)
-			viewport?.removeEventListener('resize', fit)
-			viewport?.removeEventListener('scroll', fit)
-			removeEventListener('scroll', fit)
-			removeEventListener('focusin', settle)
-			removeEventListener('focusout', settle)
-			cancelAnimationFrame(settling)
+			visualViewport?.removeEventListener('resize', follow)
+			visualViewport?.removeEventListener('scroll', follow)
 			phone.removeEventListener('change', resize)
 		}
 	})
@@ -181,6 +136,17 @@ function Client() {
 }
 
 const stage = document.getElementById('stage')
+/**
+ * The chat fills what's visible. Before iOS 27.3 the keyboard shrinks only the visual viewport and Safari pans it
+ * over the page, so the stage takes its size and place; the page itself is never scrolled back. Pinch-zoomed, it
+ * lets go, so you can pan around.
+ */
+const follow = () => {
+	const viewport = visualViewport
+	const on = viewport && viewport.scale === 1 && document.body.classList.contains('chat')
+	stage.style.height = on ? `${viewport.height}px` : ''
+	stage.style.translate = on && viewport.offsetTop ? `0 ${viewport.offsetTop}px` : ''
+}
 render(Client, stage)
 notifyChanges(() => threadRows().open)
 updateFromDesktop()
