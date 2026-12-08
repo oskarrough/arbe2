@@ -4544,6 +4544,7 @@ async function handleRequest(req, res, serve) {
 			)
 		} catch (error) {
 			console.error(key, error)
+			for (const module of modules) module.error?.(error, error.status ?? 400)
 			respond(res, error.status ?? 400, { error: errorLine(error) })
 		}
 		return
@@ -5842,7 +5843,7 @@ function listener(serve) {
 		handleRequest(req, res, serve).catch((error) => {
 			// A request that breaks answers 500 instead of hanging, like the page when its file is gone
 			console.error(`${req.method} ${req.url}:`, error)
-			for (const module of modules) module.error?.(error)
+			for (const module of modules) module.error?.(error, 500)
 			if (res.headersSent) res.destroy()
 			else respond(res, 500, { error: error.message })
 		}),

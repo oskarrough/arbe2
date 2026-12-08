@@ -39,9 +39,13 @@ export async function server(core) {
 	const Sentry = dsn ? await start(dsn, { where: 'server' }) : null
 	return {
 		settings: { dsn, release: dsn ? release() : undefined },
-		/** A request that broke and answered 500 */
-		error(error) {
-			Sentry?.captureException(error)
+		/**
+		 * A request that failed: one that answered 500, or a bug, like a TypeError, that a route answered with a 400.
+		 * arbe's own refusals ("Thread not found") are a plain Error and stay out
+		 */
+		error(error, status) {
+			if (status >= 500 || (error instanceof Error && error.constructor !== Error))
+				Sentry?.captureException(error)
 		},
 	}
 }
