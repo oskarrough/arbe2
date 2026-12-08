@@ -54,7 +54,9 @@ import {
 	collect,
 	eventText,
 	finished,
+	inScope,
 	keyOf,
+	runnerEvent,
 	storedTo,
 	writtenTo,
 } from '../lib/util.js'
@@ -293,6 +295,7 @@ const Control = defineSignal({
 		paused: opt(bool()),
 		note: opt(str()),
 		run: opt(bool()),
+		// A move's runner, from before a move was an edit: kept so a word stored then still reads
 		runner: opt(str()),
 		edit: opt(unknown()),
 	}),
@@ -469,34 +472,34 @@ export function server(core) {
 	}
 
 	/**
-	 * Signals each task whose trigger `holds` for it, with `event`, what happened, for a `when` task; a `duplicate`
-	 * signal is fine
+	 * Signals each task, or only task `only`, whose trigger `holds` for it, with `event`, what happened, for a `when`
+	 * task; a `duplicate` signal is fine. Nobody waits on it, so it reports its own trouble.
 	 */
 	async function signalHappened(holds, event = undefined, only = undefined) {
-		const seen = new Set()
-		for (const task of await stillToRun()) {
-			if (seen.has(task.id) || (only !== undefined && task.id !== only)) continue
-			seen.add(task.id)
-			const trigger = triggerOf(task.schedule)
-			// Paused, it hears nothing, as a hook task refuses events: resumed, it waits for the next
-			if (trigger === undefined || task.checkpoint.paused || !(await holds(trigger, task))) continue
-			if (trigger.event === undefined) {
-				await core.signal(task.id, Happened, 'happened', {})
-				continue
+		try {
+			for (const task of await stillToRun()) {
+				if (only !== undefined && task.id !== only) continue
+				const trigger = triggerOf(task.schedule)
+				// Paused, it hears nothing, as a hook task refuses events: resumed, it waits for the next
+				if (trigger === undefined || task.checkpoint.paused || !(await holds(trigger, task)))
+					continue
+				if (trigger.event === undefined) {
+					await core.signal(task.id, Happened, 'happened', {})
+					continue
+				}
+				// Already online or offline when set: the state, as its event would have said
+				const value = event ?? runnerEvent(trigger.runner, trigger.event === 'online')
+				// Each event a key of its own, the next free one from where the task listens: events that come in a burst, or
+				// while it runs, wait in order for it there instead of falling on a key that's taken
+				const g = task.checkpoint.g ?? 0
+				for (let n = task.checkpoint.n ?? 0, tries = 0; tries < QUEUED; n++, tries++)
+					if ((await core.signal(task.id, Happened, happenedKey({ n, g }), value)) !== 'duplicate')
+						break
 			}
-			// Already online or offline when set: the state, as its event would have said
-			const now = { kind: trigger.event, runner: trigger.runner, at: Date.now() }
-			const value = event ?? { ...now, text: eventText(now) }
-			// Each event a key of its own, the next free one from where the task listens: events that come in a burst, or
-			// while it runs, wait in order for it there instead of falling on a key that's taken
-			const g = task.checkpoint.g ?? 0
-			for (let n = task.checkpoint.n ?? 0, tries = 0; tries < QUEUED; n++, tries++)
-				if ((await core.signal(task.id, Happened, happenedKey({ n, g }), value)) !== 'duplicate')
-					break
+		} catch (error) {
+			console.error(error)
 		}
 	}
-	const happened = (holds, event = undefined, only = undefined) =>
-		signalHappened(holds, event, only).catch((error) => console.error(error))
 	/** A state a task waits for that's true already: its thread idle, its runner online or offline */
 	const already = async (trigger) =>
 		trigger.idle !== undefined
@@ -504,13 +507,6 @@ export function server(core) {
 			: trigger.event === 'online'
 				? core.runners.isOnline(trigger.runner)
 				: trigger.event === 'offline' && !core.runners.isOnline(trigger.runner)
-	/** Whether thread `thread` is where `trigger` looks: that one, it or one below it, or anywhere */
-	const inScope = (trigger, thread) =>
-		trigger.thread !== undefined
-			? trigger.thread === thread
-			: trigger.under === undefined ||
-				trigger.under === thread ||
-				core.descendants(trigger.under).includes(thread)
 	/**
 	 * Whether a step is the task's own doing: it is one of the messages the task's runs posted, or the turn that set the
 	 * task answered, or a turn answering one of them did it; so waiting for `answered` or `asked` doesn't run on its own
@@ -553,7 +549,7 @@ export function server(core) {
 	/** Once `schedule` is in task `id`'s checkpoint and `done` holds, it runs at once if what it waits for already holds */
 	const runIfAlready = (id, schedule, done = undefined) => {
 		if (triggerOf(schedule))
-			void landed(id, schedule, done).then(() => happened(already, undefined, id))
+			void landed(id, schedule, done).then(() => signalHappened(already, undefined, id))
 	}
 
 	/** A task runs as whoever set it. An agent may only cancel its own conversation’s tasks. */
@@ -1067,7 +1063,7 @@ export function server(core) {
 			if (input.schedule.on !== undefined) await issue(tx, made)
 			return made
 		})
-		if (triggerOf(input.schedule)) happened(already, undefined, id)
+		if (triggerOf(input.schedule)) signalHappened(already, undefined, id)
 		return id
 	}
 
@@ -1504,14 +1500,15 @@ export function server(core) {
 		start: () => {
 			// Only a task that hasn't run yet: one that has saw the state already, and waits for it to change
 			const fresh = (trigger, task) => !(task.checkpoint.runs ?? []).length && already(trigger)
-			happened((trigger, task) => trigger.event !== 'offline' && fresh(trigger, task))
+			signalHappened((trigger, task) => trigger.event !== 'offline' && fresh(trigger, task))
 			setTimeout(
-				() => happened((trigger, task) => trigger.event === 'offline' && fresh(trigger, task)),
+				() =>
+					signalHappened((trigger, task) => trigger.event === 'offline' && fresh(trigger, task)),
 				60_000,
 			).unref()
 		},
 		/** A thread's work ended */
-		ended: (threadId) => happened((trigger) => trigger.idle === threadId && already(trigger)),
+		ended: (threadId) => signalHappened((trigger) => trigger.idle === threadId && already(trigger)),
 		/** Someone was put out of the house: the tasks that run as them end */
 		uninvited: async (name) => {
 			const theirs = (await live(undefined, 'sleeping', 'waiting', 'pending', 'running')).filter(
@@ -1537,21 +1534,17 @@ export function server(core) {
 			}
 		},
 		/** A runner came online or went offline */
-		runner: (name, online) => {
-			const kind = online ? 'online' : 'offline'
-			const event = { kind, runner: name, at: Date.now() }
-			happened((trigger) => trigger.event === kind && trigger.runner === name, {
-				...event,
-				text: eventText(event),
-			})
-		},
+		runner: (name, online, event) =>
+			signalHappened((trigger) => trigger.event === event.kind && trigger.runner === name, event),
 		/** A house event in a thread, as its trail says */
 		entryStored: (entry) => {
 			const step = entry.kind === 'arbe.trail' ? /** @type {any} */ (entry.data) : undefined
 			if (HOUSE_EVENTS[step?.kind]?.of !== 'thread') return
-			happened(
+			signalHappened(
 				(trigger, task) =>
-					trigger.event === step.kind && inScope(trigger, step.thread) && !ownRun(step, task),
+					trigger.event === step.kind &&
+					inScope(trigger, step.thread, core.descendants) &&
+					!ownRun(step, task),
 				{ ...step, text: eventText(step) },
 			)
 		},

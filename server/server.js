@@ -109,6 +109,8 @@ import {
 	PAUSED,
 	stepText,
 	eventText,
+	runnerEvent,
+	inScope,
 	errorLine,
 	plainError,
 	serveLine,
@@ -4614,21 +4616,20 @@ feed.define('trail/', {
 /** The newest runner events, by key, for the house's `events` view; nothing keeps them past a restart */
 const runnerEvents = feed.sourceMap()
 let runnerEventsSeen = 0
-const heardRunner = (name, online) => {
-	const key = `runner-${++runnerEventsSeen}`
-	const event = { kind: online ? 'online' : 'offline', runner: name, at: Date.now() }
-	runnerEvents.set(key, { ...event, text: eventText(event) })
+const heardRunner = (event) => {
+	runnerEvents.set(`runner-${++runnerEventsSeen}`, event)
 	for (const old of [...runnerEvents.keys()].slice(0, -50)) runnerEvents.delete(old)
 }
 /** Whether an event is in a view's scope: `?thread=12` that thread, `?under=12` it and every thread below it, else all */
-const inEvents = (event, query) => {
-	const thread = Number(query.get('thread')) || undefined
-	const under = Number(query.get('under')) || undefined
-	if (thread !== undefined) return event.thread === thread
-	if (under !== undefined)
-		return event.thread === under || descendants(under).includes(event.thread)
-	return true
-}
+const inEvents = (event, query) =>
+	inScope(
+		{
+			thread: Number(query.get('thread')) || undefined,
+			under: Number(query.get('under')) || undefined,
+		},
+		event.thread,
+		descendants,
+	)
 /** How many events a view keeps for whoever subscribes next */
 const EVENTS_KEPT = 200
 /**
@@ -4677,15 +4678,16 @@ const committed = modules.flatMap((module) => module.committed ?? [])
 const entryStored = modules.flatMap((module) => module.entryStored ?? [])
 const documentStored = modules.flatMap((module) => module.documentStored ?? [])
 const endedHooks = modules.flatMap((module) => module.ended ?? [])
-/** Told when a runner comes online, `true`, or goes offline, `false` */
+/** Told when a runner comes online, `true`, or goes offline, `false`, with the house event that is (lib/util.js runnerEvent) */
 const runnerHooks = modules.flatMap((module) => module.runner ?? [])
 /** Once the house is stopping, a runner going with it is no news */
 const tellRunner = (name, online) => {
 	if (stopping) return
-	heardRunner(name, online)
+	const event = runnerEvent(name, online)
+	heardRunner(event)
 	for (const hook of runnerHooks) {
 		const hearing = Promise.resolve()
-			.then(() => hook(name, online))
+			.then(() => hook(name, online, event))
 			.catch((error) => console.error(error))
 			.finally(() => heard.delete(hearing))
 		heard.add(hearing)
