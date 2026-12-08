@@ -6,8 +6,10 @@
  *           page saves it after each pause, which the line under it times
  *   socket  what one page open on the biggest thread hears per minute while three scripted runs happen: socket
  *           messages, and the list fetches they set off
- *   client  that page in agent-browser: time to a usable sidebar and to the open thread, Solid's [CODE] warnings
- *           (HUGE_FAN_IN apart), and the JS heap after load
+ *   client  the five moments, in agent-browser, timed before any API probe warms the server: a cold start (a fresh
+ *           server, then a page on the biggest thread), a restart's page load, the biggest thread's first open from the
+ *           sidebar, its second, and switching between the biggest open threads; Solid's [CODE] warnings (HUGE_FAN_IN
+ *           apart) and the JS heap after load
  * `pnpm perf --why` adds, under each server row, the statements that took longest, with their rows.
  * Rows and statements are counted by wrapping node:sqlite's StatementSync in the server: this file, loaded with
  * `--import`, does that when ARBE_PERF_HOOK is set, and answers its counts over the fork's IPC channel. */
@@ -156,6 +158,8 @@ async function measure() {
 		while (!(await ready('/api/server', () => true))) await sleep(50)
 		return { server, base, ready }
 	}
+	const stopServer = (proc) =>
+		new Promise((resolve) => (proc.once('exit', resolve), proc.kill('SIGINT')))
 	/** A copy of a running house has its SQL tables a beat behind Pi, or written by other code, so its first start
 	 * makes them again, as after a crash, and lists read the slow way meanwhile. Times are for a restart: this start
 	 * makes them, a clean stop keeps them, and the next start is the one measured. */
@@ -165,8 +169,150 @@ async function measure() {
 		return read.state === 'current'
 	}
 	while (!(await first.ready('/api/read', made))) await sleep(200)
-	await new Promise((resolve) => (first.server.once('exit', resolve), first.server.kill('SIGINT')))
-	const started = performance.now()
+	await stopServer(first.server)
+	/** The biggest open threads the sidebar lists, read once the SQL tables exist */
+	const prepared = new DatabaseSync(copy, { readOnly: true })
+	const openBiggest = /** @type {{id: number, n: number}[]} */ (
+		prepared
+			.prepare(
+				`select t.id, count(m.id) as n
+				 from arbe_threads t
+				 left join arbe_messages m on m.thread_id = t.id
+				 where t.archived = 0
+				   and (t.parent_id is null or t.parent_id not in (select id from arbe_threads where archived = 0))
+				 group by t.id
+				 having n > 0
+				 order by n desc
+				 limit 3`,
+			)
+			.all()
+	)
+	prepared.close()
+
+	const big = biggest.id
+	/** What the sidebar can click: the biggest thread it lists, which is the biggest thread unless that's archived */
+	const listed = openBiggest[0]?.id ?? big
+	const others = openBiggest.map((row) => row.id).filter((id) => id !== listed)
+	const init = path.join(work, 'init.js')
+	fs.writeFileSync(
+		init,
+		`${fs.readFileSync(path.join(repo, 'scripts', 'page-spy.js'), 'utf8')}
+{
+	const marks = (window['marks'] = {})
+	const check = () => {
+		const now = Math.round(performance.now())
+		if (!marks.sidebar && document.querySelector('nav.thread-list ul:not(.new-rows):not(.bots) li')) marks.sidebar = now
+		if (!marks.thread && document.querySelector('ul[aria-label="Messages"] > li:not(.mute):not(.room)')) {
+			marks.thread = now
+			requestAnimationFrame(() => setTimeout(() => { marks.threadPainted = Math.round(performance.now()) }))
+		}
+		if (marks.sidebar && marks.thread) observer.disconnect()
+	}
+	const observer = new MutationObserver(check)
+	observer.observe(document, { childList: true, subtree: true })
+	/** Each socket message's size, beside page-spy's first 160 characters */
+	const sizes = (window['sizes'] = [])
+	const Socket = window.WebSocket
+	window.WebSocket = new Proxy(Socket, {
+		construct(target, args) {
+			const socket = Reflect.construct(target, args)
+			socket.addEventListener('message', (event) => sizes.push(String(event.data).length))
+			return socket
+		},
+	})
+}
+`,
+	)
+	const waitMarks = async (need) =>
+		JSON.parse(
+			JSON.parse(
+				await browser(
+					'eval',
+					`new Promise((resolve) => { const timer = setInterval(() => { if (${need}) { clearInterval(timer); resolve(JSON.stringify(marks)) } }, 20); setTimeout(() => { clearInterval(timer); resolve(JSON.stringify(marks)) }, 10000) })`,
+				),
+			),
+		)
+	const clickThread = async (target) =>
+		JSON.parse(
+			JSON.parse(
+				await browser(
+					'eval',
+					`new Promise((resolve) => {
+						const link = [...document.querySelectorAll('nav a.row')].find((a) => new URL(a.href).searchParams.get('thread') === '${target}')
+						const heard = sizes.length
+						const said = spy.socket.length
+						const begun = performance.now()
+						link.click()
+						const check = () => {
+							const rows = document.querySelectorAll('article[data-thread="${target}"] ul[aria-label="Messages"] > li:not(.mute):not(.room)')
+							if (!rows.length) return requestAnimationFrame(check)
+							const shown = performance.now() - begun
+							requestAnimationFrame(() => setTimeout(() => resolve(JSON.stringify({
+								shown,
+								painted: performance.now() - begun,
+								rows: document.querySelectorAll('article[data-thread="${target}"] ul[aria-label="Messages"] li').length,
+								bytes: sizes.slice(heard).reduce((sum, size) => sum + size, 0),
+								heard: spy.socket.slice(said).map((line) => Number(line.split(' ')[0]) - begun),
+							}))))
+						}
+						check()
+					})`,
+				),
+			),
+		)
+
+	// Start the browser once before timing so Chrome's own daemon startup isn't mixed into page loads
+	await browser('close').catch(() => {})
+	await browser('--init-script', init, 'open', 'about:blank')
+
+	// ── Moment 2 (cold start): fresh server + fresh page load onto the longest thread ──
+	const coldStarted = performance.now()
+	const coldBoot = await boot(false)
+	const startup = Math.round(performance.now() - coldStarted)
+	await browser('open', `${coldBoot.base}/?thread=${big}`)
+	const coldMarks = await waitMarks('marks.sidebar && marks.threadPainted')
+	// A thread that never paints is most often the server refusing it: say what it answered rather than time nothing
+	if (!coldMarks.threadPainted) {
+		const response = await fetch(`${coldBoot.base}/api/threads/${big}`)
+		throw new Error(
+			`thread ${big} never painted; GET /api/threads/${big} answered ${response.status}: ${(await response.text()).slice(0, 300)}`,
+		)
+	}
+	await sleep(500)
+	// ── Moment 1 (the app restarting): the house keeps running, the page loads again on the longest thread ──
+	await browser('open', 'about:blank')
+	await browser('open', `${coldBoot.base}/?thread=${big}`)
+	const marks = await waitMarks('marks.sidebar && marks.threadPainted')
+	const heap = Number(await browser('eval', 'performance.memory.usedJSHeapSize'))
+	const console = await browser('console')
+	/** Each warning once: its own line, not the help lines under it that name its code again */
+	const codes =
+		console.match(/^\[(?:warning|error)\] \[[A-Z][A-Z_]+\]/gm)?.map((line) => line.split(' ')[1]) ??
+		[]
+	const fanIn = codes.filter((code) => code === '[HUGE_FAN_IN]').length
+	await stopServer(coldBoot.server)
+
+	// ── Moments 3, 4, 5: first open (fresh server), second open, switching between threads ──
+	const navBoot = await boot(false)
+	await browser('open', navBoot.base)
+	await browser('wait', 'nav.thread-list li')
+	await sleep(500)
+	const opened = await clickThread(listed)
+	let secondOpen = null
+	const switches = []
+	if (others.length) {
+		await sleep(300)
+		switches.push((await clickThread(others[0])).painted)
+		await sleep(300)
+		secondOpen = await clickThread(listed)
+		for (const target of [...others, listed, others[0]]) {
+			await sleep(200)
+			switches.push((await clickThread(target)).painted)
+		}
+	}
+	await stopServer(navBoot.server)
+
+	// ── Server: each read the client makes, cold then warm, on a fresh server ──
 	const { server, base } = await boot(true)
 	const api = async (method, route, body) => {
 		const response = await fetch(base + route, {
@@ -178,14 +324,6 @@ async function measure() {
 		if (!response.ok) throw new Error(`${method} ${route}: ${JSON.stringify(json)}`)
 		return json
 	}
-	while (
-		!(await fetch(`${base}/api/server`).then(
-			(response) => response.ok,
-			() => false,
-		))
-	)
-		await sleep(50)
-	const startup = Math.round(performance.now() - started)
 	/** @returns {Promise<{rows: number, statements: number, top: [string, {rows: number, statements: number, ms: number}][]}>} */
 	const take = () =>
 		new Promise((resolve) => {
@@ -193,8 +331,6 @@ async function measure() {
 			server.send('take')
 		})
 
-	// ── Server: each read the client makes ──
-	const big = biggest.id
 	const reads = [
 		['threads', '/api/threads'],
 		['archived', '/api/threads/archived'],
@@ -230,83 +366,10 @@ async function measure() {
 		})
 	}
 
-	// ── Client: the page opened on the biggest thread ──
-	const init = path.join(work, 'init.js')
-	fs.writeFileSync(
-		init,
-		`${fs.readFileSync(path.join(repo, 'scripts', 'page-spy.js'), 'utf8')}
-{
-	const marks = (window['marks'] = {})
-	const check = () => {
-		const now = Math.round(performance.now())
-		if (!marks.sidebar && document.querySelector('nav.thread-list ul:not(.new-rows):not(.bots) li')) marks.sidebar = now
-		if (!marks.thread && document.querySelector('ul[aria-label="Messages"] > li:not(.mute):not(.room)')) marks.thread = now
-		if (marks.sidebar && marks.thread) observer.disconnect()
-	}
-	const observer = new MutationObserver(check)
-	observer.observe(document, { childList: true, subtree: true })
-	/** Each socket message's size, beside page-spy's first 160 characters */
-	const sizes = (window['sizes'] = [])
-	const Socket = window.WebSocket
-	window.WebSocket = new Proxy(Socket, {
-		construct(target, args) {
-			const socket = Reflect.construct(target, args)
-			socket.addEventListener('message', (event) => sizes.push(String(event.data).length))
-			return socket
-		},
-	})
-}
-`,
-	)
-	await browser('close').catch(() => {})
-	await browser('--init-script', init, 'open', `${base}/?thread=${big}`)
-	const marks = JSON.parse(
-		JSON.parse(
-			await browser(
-				'eval',
-				`new Promise((resolve) => { const timer = setInterval(() => { if (marks.sidebar && marks.thread) { clearInterval(timer); resolve(JSON.stringify(marks)) } }, 50); setTimeout(() => resolve(JSON.stringify(marks)), 10000) })`,
-			),
-		),
-	)
-	await sleep(2000)
-	/** From a click on its row, in a page already open on a new thread, to its newest messages on screen */
-	await browser('open', base)
-	await browser('wait', 'nav.thread-list li')
+	// Open the page on the hooked server for the socket load test
+	await browser('open', `${base}/?thread=${big}`)
+	await waitMarks('marks.sidebar && marks.thread')
 	await sleep(500)
-	const opened = JSON.parse(
-		JSON.parse(
-			await browser(
-				'eval',
-				`new Promise((resolve) => {
-					const link = [...document.querySelectorAll('nav a.row')].find((a) => new URL(a.href).searchParams.get('thread') === '${big}')
-					const heard = sizes.length
-					const said = spy.socket.length
-					const begun = performance.now()
-					link.click()
-					const check = () => {
-						const rows = document.querySelectorAll('ul[aria-label="Messages"] > li:not(.mute):not(.room)')
-						if (!rows.length) return requestAnimationFrame(check)
-						const shown = performance.now() - begun
-						requestAnimationFrame(() => setTimeout(() => resolve(JSON.stringify({
-							shown,
-							painted: performance.now() - begun,
-							rows: document.querySelectorAll('ul[aria-label="Messages"] li').length,
-							bytes: sizes.slice(heard).reduce((sum, size) => sum + size, 0),
-							heard: spy.socket.slice(said).map((line) => Number(line.split(' ')[0]) - begun),
-						}))))
-					}
-					check()
-				})`,
-			),
-		),
-	)
-	const heap = Number(await browser('eval', 'performance.memory.usedJSHeapSize'))
-	const console = await browser('console')
-	/** Each warning once: its own line, not the help lines under it that name its code again */
-	const codes =
-		console.match(/^\[(?:warning|error)\] \[[A-Z][A-Z_]+\]/gm)?.map((line) => line.split(' ')[1]) ??
-		[]
-	const fanIn = codes.filter((code) => code === '[HUGE_FAN_IN]').length
 
 	// ── Socket and a post under load: three scripted runs while the page watches ──
 	const { key } = await api('POST', '/api/runners', { name: 'perf' })
@@ -444,14 +507,31 @@ async function measure() {
 		table(
 			['client', 'value'],
 			[
-				['sidebar ms', marks.sidebar ?? 'never'],
-				[`thread ${big} ms`, marks.thread ?? 'never'],
-				[`click to ${big}'s first page ms`, Math.round(opened.heard[0] ?? Number.NaN)],
-				[`click to its last socket message ms`, Math.round(opened.heard.at(-1) ?? Number.NaN)],
-				[`click to ${big} shown ms`, Math.round(opened.shown)],
-				[`click to ${big} painted ms`, Math.round(opened.painted)],
+				[
+					'cold start (server + page) ms',
+					coldMarks.threadPainted ? startup + coldMarks.threadPainted : 'never',
+				],
+				['  server up ms', startup],
+				['  cold page sidebar ms', coldMarks.sidebar ?? 'never'],
+				[`  cold page thread ${big} painted ms`, coldMarks.threadPainted ?? 'never'],
+				['app restart (reload, house up) sidebar ms', marks.sidebar ?? 'never'],
+				[`app restart thread ${big} painted ms`, marks.threadPainted ?? 'never'],
+				[
+					`first open ${listed} (fresh server) first socket ms`,
+					Math.round(opened.heard[0] ?? Number.NaN),
+				],
+				[`first open ${listed} last socket ms`, Math.round(opened.heard.at(-1) ?? Number.NaN)],
+				[`first open ${listed} shown ms`, Math.round(opened.shown)],
+				[`first open ${listed} painted ms`, Math.round(opened.painted)],
 				[`  rows rendered`, opened.rows],
 				[`  socket KB`, (opened.bytes / 1024).toFixed(0)],
+				[`second open ${listed} shown ms`, secondOpen ? Math.round(secondOpen.shown) : 'n/a'],
+				[`second open ${listed} painted ms`, secondOpen ? Math.round(secondOpen.painted) : 'n/a'],
+				[
+					'switch between threads median ms',
+					switches.length ? Math.round(median(switches)) : 'n/a',
+				],
+				['  switches ms', switches.length ? switches.map((t) => Math.round(t)).join(', ') : 'n/a'],
 				['[CODE] warnings', codes.length - fanIn],
 				['HUGE_FAN_IN', fanIn],
 				['heap MB', (heap / 2 ** 20).toFixed(1)],
