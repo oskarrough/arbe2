@@ -631,7 +631,7 @@ export function Settings() {
 						${settingRow(
 							'sentry-dsn',
 							'DSN',
-							'From the project’s Settings → Client Keys. Message text, console lines and clicked text stay out.',
+							'From the project’s Settings → Client Keys.',
 							html`<input
 								type="url"
 								class="small"

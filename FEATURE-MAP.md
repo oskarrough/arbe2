@@ -144,7 +144,7 @@ modules/                 one file each, or a folder with its server.js and clien
     client.js            SearchField, Search, Result, marked; client/app.css keeps the field above the results in the phone's drawer
   jump.js                Cmd-K's switch; the client does the rest
   sentry/                errors to Sentry, with the DSN from Settings → Sentry
-    server.js            configure (checks the DSN), start (@sentry/node, console breadcrumbs off), server (`error`, a request
+    server.js            configure, start (@sentry/node; no request, user or breadcrumbs), server (`error`, a request
                          that answered 500, from server.js listener), runner (its own arbe.json's DSN)
     client.js            startSentry (Sentry's pinned CDN script, from client.js once settings carry a DSN), caught (client.js's
                          Errored boundary); client settings.js has the Sentry page
