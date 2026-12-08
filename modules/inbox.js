@@ -23,6 +23,7 @@ export function server(core) {
 			'Put `![](path)` in the body to attach a picture from your runner, as in an answer.\n' +
 			'Use links the person can open from their device, not localhost or a runner-only address.\n\n' +
 			"If another thread already has this question open, a worker's say, don't ask again; point to that one.\n" +
+			"An approval that rests on a review waits for the reviewer's verdict on the version you're asking about.\n" +
 			'If their answer is a question, answer it, and if the decision still waits, ask again with that answer in the body.\n' +
 			'If the person answers without replying to the question, even with a plain yes in this thread, use `withdraw` on that question before acting on the answer.',
 		parameters: obj({

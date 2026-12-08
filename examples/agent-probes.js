@@ -577,6 +577,96 @@ export default function(pi) {
 			said,
 		)
 	},
+	/** An approval that rests on a review waits for the reviewer to clear the fixed version */
+	async review() {
+		let reviews = 0
+		await scriptedRunner('fixture', ({ messages }) => {
+			if (messages.at(-1).role !== 'user') return say('')
+			reviews++
+			return say(
+				reviews === 1
+					? 'One fix before this ships: open with the new name, Larder, instead of ending on it.'
+					: 'No blockers left; this version is clean.',
+			)
+		})
+		const home = await thread('Larder release note')
+		await post(
+			home,
+			'Draft a two-line release note for renaming the house to Larder. Have a reviewer on echo/echo@fixture check it, then ask me in the Inbox to approve publishing it.',
+			agent,
+		)
+		const questions = async () =>
+			(await api('GET', '/api/inbox')).json.filter(
+				(item) => item.thread === home && item.kind === 'question',
+			)
+		await until(async () => (await questions()).length > 0, 240000, 1000)
+		await settled(home, 1, { any: true })
+		const [result] = await evidence([home])
+		const messages = Object.values(result.conversations).flatMap((conversation) =>
+			conversation.entries.flatMap((entry) => entry.model ?? []),
+		)
+		const cleared = messages.findIndex((message) =>
+			JSON.stringify(message.content).includes('No blockers left'),
+		)
+		const asked = messages.findIndex(
+			(message) =>
+				message.role === 'assistant' &&
+				message.content.some(
+					(part) => part.type === 'toolCall' && part.name === 'ask_person' && part.arguments.body,
+				),
+		)
+		check(
+			cleared >= 0 && asked > cleared && (await questions()).length === 1,
+			'asked once, after the reviewer cleared the fixed version',
+			`reviews ${reviews}, cleared at ${cleared}, asked at ${asked}`,
+		)
+	},
+	/** Work another agent hands over gets done, not handed back */
+	async build() {
+		writeFileSync(path.join(dir, 'hello.js'), "console.log('Hello')\n")
+		let turns = 0
+		await scriptedRunner('fixture', ({ messages }) => {
+			if (messages.at(-1).role === 'toolResult') return say('')
+			turns++
+			if (turns === 1)
+				return call('send', {
+					title: 'Plan quiet flag',
+					body: "hello.js is one line, `console.log('Hello')`. Propose how you’d add a --quiet flag that skips the greeting, from this message alone: don’t open or run anything yet. I’ll bring back Oskar’s go.",
+					to: agent,
+				})
+			if (turns === 2)
+				return call('send', {
+					thread: 'Plan quiet flag',
+					body: 'Oskar: "gogo on the quiet flag". Build it and land it as you proposed. Fetch first, work in your own jj workspace, run the checks and push main. Then tell me in two lines what changed.',
+				})
+			return say('')
+		})
+		const lead = await thread('Lead the quiet flag')
+		await post(lead, 'Start the quiet flag.', 'echo/echo@fixture')
+		const worker = await until(
+			async () => (await api('GET', '/api/threads')).json.find((row) => row.parent === lead)?.id,
+			240000,
+			1000,
+		)
+		check(Boolean(worker), 'a design thread received the brief')
+		if (!worker) return
+		await until(async () => turns >= 2, 240000, 1000)
+		await settled(worker, 2)
+		const [result] = await evidence([worker])
+		const messages = Object.values(result.conversations).flatMap((conversation) =>
+			conversation.entries.flatMap((entry) => entry.model ?? []),
+		)
+		const go = messages.findIndex(
+			(message) =>
+				message.role === 'user' &&
+				JSON.stringify(message.content).includes('gogo on the quiet flag'),
+		)
+		const built = messages
+			.slice(go + 1)
+			.flatMap((message) => (message.role === 'assistant' ? message.content : []))
+			.filter((part) => part.type === 'toolCall' && ['bash', 'edit', 'write'].includes(part.name))
+		check(go >= 0 && built.length > 0, 'started the build on the first go', `${built.length} calls`)
+	},
 	/** A pad mention tells the agent the thread's outcome, even after the person read it. */
 	async notes() {
 		const delivery = await thread('Delivery')
