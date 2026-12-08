@@ -122,7 +122,6 @@ function CopyLink(props) {
 	return html`<button
 		type="button"
 		class="small"
-		title=${() => props.title}
 		disabled=${() => copy.state() === 'busy'}
 		onClick=${(_event) => copy()}
 	>
@@ -324,24 +323,21 @@ function Person(props) {
 							: `Invited ${new Date(props.person.at).toLocaleDateString()}`}</small
 				>
 			</div>
-			<span class="actions">
-				<${Sure}
-					class="ghost small quiet-action"
-					title="Put them out: their link opens nothing from their next request, and their runners go offline"
-					ask="Remove?"
-					disabled=${() => remove.state() === 'busy'}
-					onConfirm=${(_event) => remove()}
-					><${Busy} state=${remove.state}>Remove<//><//
-				>
-				<${CopyLink}
-					label=${() => (props.person.link ? 'Copy link' : 'New link')}
-					title=${() =>
-						props.person.link
-							? `The link that brings ${props.person.name} in`
-							: `A new link for ${props.person.name}; their old one stops working`}
-					get=${(_e) => link()}
-				/>
-			</span>
+			<${Sure}
+				class="small"
+				ask="Remove?"
+				why="Their link stops working and their runners go offline."
+				disabled=${() => remove.state() === 'busy'}
+				onConfirm=${(_event) => remove()}
+				><${Busy} state=${remove.state}>Remove<//><//
+			>
+			<${CopyLink}
+				label=${() => (props.person.link ? 'Copy link' : 'New link')}
+				get=${(_e) => link()}
+			/>
+			<${Show} when=${() => !props.person.link}
+				><small>Getting a new link revokes the old one.</small><//
+			>
 		</li>
 	`
 }

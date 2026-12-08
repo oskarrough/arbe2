@@ -2402,6 +2402,16 @@ svg.ring {
 				flex: none;
 			}
 
+			&:has(> .sure > small, > .sure ~ small) {
+				flex-wrap: wrap;
+
+				> small,
+				> .sure > small {
+					flex-basis: 100%;
+					order: 1;
+				}
+			}
+
 			&[data-found] {
 				background: var(--tint);
 			}
