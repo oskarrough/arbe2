@@ -4482,7 +4482,7 @@ const prepare = hook('prepare')
 
 /** Pi's own cap on an image, in base64 */
 const IMAGE_BYTES = 4.5 * 1024 * 1024
-async function input(req) {
+async function readJson(req) {
 	let body = ''
 	for await (const chunk of req) {
 		body += chunk
@@ -4613,7 +4613,6 @@ async function serverInfo(viewer) {
 		commit: install?.commit ?? ((await git('rev-parse', 'HEAD')) || null),
 		startedCommit: release || install ? null : startedCommit,
 		checkout,
-		/** The release an installed server runs */
 		release: release?.tag ?? null,
 		/** The newer release or commit its next restart runs */
 		staged: staged?.tag ?? fetched ?? null,
@@ -4622,9 +4621,8 @@ async function serverInfo(viewer) {
 		 * one, the newer commit what it was installed from has, if any, and when it last looked and why that failed
 		 */
 		install: install && { by: install.by, from: install.from, tag, newest: newer, checked },
-		/** Who the server takes the asker to be, for showing; it proves nothing */
+		/** For display, not proof of identity */
 		me: viewer,
-		/** Its name: the one set in Settings, else its `arbe house` name, else the machine's */
 		house: houseName(),
 		modules: modules.map((module) => module.name),
 		off: Object.keys(defaults).filter((name) => !modules.some((module) => module.name === name)),
@@ -4653,16 +4651,18 @@ const ownerOnly = (req, refusal) => {
 	if (user(req) !== owner) throw Object.assign(new Error(refusal), { status: 403 })
 }
 
+const readDraft = (req, id = NEW) => draftIn(id, user(req))
+const writeDraft = async (req, id = NEW) => saveDraft(id, user(req), await readJson(req))
+
 /** @type {[RegExp, Function][]} */
-const routes = /** @type {[string, Function][]} */ ([
+const httpRoutes = /** @type {[string, Function][]} */ ([
 	...Object.entries({
 		'GET /api/server': (req) => serverInfo(user(req)),
 		'POST /api/settings': async (req) => {
 			ownerOnly(req, 'Only the owner changes settings')
-			const body = await input(req)
+			const body = await readJson(req)
 			return inConfigTurn(() => saveSettings(body))
 		},
-		/** The link that brings another device in as whoever asks: the owner's key, or a guest's own invite's */
 		'POST /api/link': async (req) => {
 			const given = keyIn(req)
 			const key = user(req) === owner ? ownerKey : given && guestOf(given) && given
@@ -4677,65 +4677,19 @@ const routes = /** @type {[string, Function][]} */ ([
 		},
 		'POST /api/backup': async (req) => {
 			ownerOnly(req, 'Only the owner backs up the house')
-			return backup(field((await input(req)).folder, 'folder'))
+			return backup(field((await readJson(req)).folder, 'folder'))
 		},
 		'POST /api/restart': (req) => {
 			ownerOnly(req, 'Only the owner restarts the server')
 			return restartSoon('updating')
 		},
-		'POST /api/checkout/check': () => checkCheckout(),
-		'POST /api/update': async (req) => {
-			ownerOnly(req, 'Only the owner updates the server')
-			if (install) {
-				const now = await fetchNewest(install)
-				// An install of a release from before `.commit` names no commit, but still is the newer one
-				fetched = now !== install.commit ? (now ?? newer) : null
-				feed.touch('server')
-				return {
-					commit: install.commit,
-					staged: fetched,
-					...(fetched && restartSoon(`updating to ${fetched.slice(0, 7)}`)),
-				}
-			}
-			if (checkout) {
-				const found = await checkCheckout()
-				if (found?.error) throw Object.assign(new Error(found.error), { status: 502 })
-				if (!found?.canUpdate)
-					throw Object.assign(
-						new Error('Update needs a clean checkout on main that can fast-forward'),
-						{
-							status: 409,
-						},
-					)
-				await runGit(['merge', '--ff-only', '--no-autostash', 'refs/remotes/origin/main'], 0).catch(
-					() => {
-						throw Object.assign(new Error("Couldn't fast-forward main"), { status: 409 })
-					},
-				)
-				const staged = await git('rev-parse', 'HEAD')
-				return { staged, ...restartSoon(`updating to ${staged.slice(0, 7)}`) }
-			}
-			if (!release)
-				throw Object.assign(
-					new Error(
-						'no release to update here: pull a checkout, or run the line that installed it again',
-					),
-					{
-						status: 409,
-					},
-				)
-			await stageNewest()
-			return {
-				release: release.tag,
-				staged: staged?.tag ?? null,
-				...(staged && restartSoon(`updating to ${staged.tag}`)),
-			}
-		},
+		'POST /api/checkout/check': checkCheckout,
+		'POST /api/update': updateServer,
 		'GET /api/runners': runnerList,
 		// Anyone in the house adds a runner under a name nobody holds; a new key for a held name, which cuts off its
 		// runner, only its maker gets. Its maker or the owner revokes it.
 		'POST /api/runners': async (req) => {
-			const body = await input(req)
+			const body = await readJson(req)
 			const { address } = await reachableAt(req, { own: user(req) === owner })
 			return {
 				...(await mintKey(String(body.name ?? ''), address ?? origin(req), body.key, user(req))),
@@ -4744,7 +4698,7 @@ const routes = /** @type {[string, Function][]} */ ([
 			}
 		},
 		'POST /api/runners/:name/rename': async (req, name) =>
-			renameRunner(name, (await input(req)).name),
+			renameRunner(name, (await readJson(req)).name),
 		'DELETE /api/runners/:name': (req, name, url) =>
 			revoke(name, url.searchParams.get('key') ?? undefined, user(req)),
 		'GET /api/invites': async (req) => {
@@ -4770,10 +4724,9 @@ const routes = /** @type {[string, Function][]} */ ([
 				}),
 			}
 		},
-		/** Invites someone; `share`, the Tailscale share link, is kept for every invite after, and empty forgets it */
 		'POST /api/invites': async (req) => {
 			ownerOnly(req, 'Only the owner invites')
-			const body = await input(req)
+			const body = await readJson(req)
 			if (body.share !== undefined) await saveShare(body.share)
 			const { address, fix } = await reachableAt(req)
 			const invited = await invite(String(body.name ?? '').trim(), address ?? origin(req), body.key)
@@ -4789,13 +4742,13 @@ const routes = /** @type {[string, Function][]} */ ([
 		/** Keeps the Tailscale share link that every invite's message starts with; empty forgets it */
 		'POST /api/share': async (req) => {
 			ownerOnly(req, 'Only the owner shares the house')
-			return { share: await saveShare((await input(req)).share) }
+			return { share: await saveShare((await readJson(req)).share) }
 		},
 		'DELETE /api/invites/:name': (req, name, url) => {
 			ownerOnly(req, 'Only the owner takes an invite back')
 			return uninvite(name, url.searchParams.get('key') ?? undefined)
 		},
-		'GET /api/runners/:name/available': async (req, name) => {
+		'GET /api/runners/:name/available': async (_req, name) => {
 			if (!runners.isOnline(name)) throw new Error(`${name} is offline`)
 			const { available, offered } = await runners.call(name, { op: 'available' }, {})
 			if (offered) {
@@ -4827,10 +4780,10 @@ const routes = /** @type {[string, Function][]} */ ([
 		'GET /runner/bundle': () => bundle,
 		'GET /api/threads': (req) => threadList(user(req)),
 		'GET /api/threads/archived': (req) => threadList(user(req), true),
-		'POST /api/threads': async (req) => createThread(await input(req), user(req)),
-		'GET /api/draft': (req) => draftIn(NEW, user(req)),
-		'POST /api/draft': async (req) => saveDraft(NEW, user(req), await input(req)),
-		'POST /api/threads/shed': async (req) => exampleShed(await input(req)),
+		'POST /api/threads': async (req) => createThread(await readJson(req), user(req)),
+		'GET /api/draft': readDraft,
+		'POST /api/draft': writeDraft,
+		'POST /api/threads/shed': async (req) => exampleShed(await readJson(req)),
 		'GET /api/threads/:id': (req, id, url) => {
 			const number = (name) =>
 				url.searchParams.has(name) ? Number(url.searchParams.get(name)) : undefined
@@ -4842,22 +4795,23 @@ const routes = /** @type {[string, Function][]} */ ([
 			})
 		},
 		'POST /api/threads/:id/archive': async (req, id) => {
-			const body = await input(req)
+			const body = await readJson(req)
 			return archiveThread(id, body.archived, body.key)
 		},
-		'POST /api/threads/:id/entries': async (req, id) => sendEntry(id, user(req), await input(req)),
+		'POST /api/threads/:id/entries': async (req, id) =>
+			sendEntry(id, user(req), await readJson(req)),
 		'POST /api/threads/:id/withdraw': async (req, id) =>
-			withdraw(id, user(req), (await input(req)).entry),
-		'POST /api/threads/:id/fork': async (req, id) => forkThread(id, await input(req), user(req)),
-		'GET /api/threads/:id/draft': (req, id) => draftIn(id, user(req)),
-		'POST /api/threads/:id/draft': async (req, id) => saveDraft(id, user(req), await input(req)),
-		'POST /api/threads/:id/title': async (req, id) => setTitle(id, await input(req)),
-		'POST /api/threads/:id/tools': async (req, id) => setTools(id, await input(req)),
-		'POST /api/threads/:id/pause': async (req, id) => setPaused(id, await input(req)),
-		'POST /api/threads/:id/move': async (req, id) => moveAgent(id, await input(req)),
+			withdraw(id, user(req), (await readJson(req)).entry),
+		'POST /api/threads/:id/fork': async (req, id) => forkThread(id, await readJson(req), user(req)),
+		'GET /api/threads/:id/draft': readDraft,
+		'POST /api/threads/:id/draft': writeDraft,
+		'POST /api/threads/:id/title': async (req, id) => setTitle(id, await readJson(req)),
+		'POST /api/threads/:id/tools': async (req, id) => setTools(id, await readJson(req)),
+		'POST /api/threads/:id/pause': async (req, id) => setPaused(id, await readJson(req)),
+		'POST /api/threads/:id/move': async (req, id) => moveAgent(id, await readJson(req)),
 		'POST /api/threads/:id/typing': async (req, id) => {
 			await conversation(id)
-			const { typing: on, seq } = await input(req)
+			const { typing: on, seq } = await readJson(req)
 			await typing?.(id, user(req), on === true, Number.isSafeInteger(seq) ? seq : 0)
 			return { typing: on === true }
 		},
@@ -4868,7 +4822,7 @@ const routes = /** @type {[string, Function][]} */ ([
 				url.searchParams.has('thread') ? `${url.searchParams.get('thread')}/${id}` : String(id),
 				user(req),
 			),
-		'GET /api/threads/:id/trail': (req, id, url) =>
+		'GET /api/threads/:id/trail': (_req, id, url) =>
 			trail(id, {
 				entry: url.searchParams.has('entry') ? Number(url.searchParams.get('entry')) : undefined,
 			}),
@@ -4881,47 +4835,44 @@ const routes = /** @type {[string, Function][]} */ ([
 				await commit((tx) => append(tx, id, { author: user(req), body: 'stopped', stopped: true }))
 			return { stopped: id }
 		},
-		'POST /api/threads/:id/compact': async (req, id) => ({ compacted: await compact(id) }),
-		'GET /api/conversations/:id': (req, id) => conversationView(id),
-		'GET /api/conversations/:id/prompt': (req, id) => promptOf(id),
-		'GET /api/read': (req, _, url) => read.serve(undefined, url.searchParams),
+		'POST /api/threads/:id/compact': async (_req, id) => ({ compacted: await compact(id) }),
+		'GET /api/conversations/:id': (_req, id) => conversationView(id),
+		'GET /api/conversations/:id/prompt': (_req, id) => promptOf(id),
+		'GET /api/read': (_req, _id, url) => read.serve(undefined, url.searchParams),
 		'POST /api/read': async (req) => {
 			ownerOnly(req, 'Only the owner remakes the SQL tables')
-			return read.serve(undefined, new URLSearchParams(), await input(req))
+			return read.serve(undefined, new URLSearchParams(), await readJson(req))
 		},
 	}),
-	...modules.flatMap((module) =>
-		!module.serve
-			? []
-			: [
-					...['GET', 'POST'].flatMap((method) => {
-						const serve = async (req, id, url) =>
-							module.serve(
-								id,
-								url.searchParams,
-								method === 'POST' ? await input(req) : undefined,
-								user(req),
-							)
-						return [
-							[`${method} /api/${module.name}`, (req, _, url) => serve(req, undefined, url)],
-							[`${method} /api/threads/:id/${module.name}`, serve],
-						]
-					}),
-					...(module.remove
-						? [
-								[
-									`DELETE /api/${module.name}/:name`,
-									(req, name, url) =>
-										module.remove(name, url.searchParams.get('key') ?? undefined, user(req)),
-								],
-							]
-						: []),
-				],
-	),
+	...moduleHttpRoutes(),
 ]).map(([key, handle]) => [
 	new RegExp(`^${key.replace(':id', String.raw`(\d+)`).replace(':name', '([^/]+)')}$`),
 	handle,
 ])
+
+/** @returns {Generator<[string, Function]>} */
+function* moduleHttpRoutes() {
+	for (const module of modules) {
+		if (!module.serve) continue
+		for (const method of ['GET', 'POST']) {
+			const serve = async (req, id, url) =>
+				module.serve(
+					id,
+					url.searchParams,
+					method === 'POST' ? await readJson(req) : undefined,
+					user(req),
+				)
+			yield [`${method} /api/${module.name}`, (req, _id, url) => serve(req, undefined, url)]
+			yield [`${method} /api/threads/:id/${module.name}`, serve]
+		}
+		if (module.remove)
+			yield [
+				`DELETE /api/${module.name}/:name`,
+				(req, name, url) =>
+					module.remove(name, url.searchParams.get('key') ?? undefined, user(req)),
+			]
+	}
+}
 
 const version = await watchVersion(() => feed.touch('server'))
 
@@ -4983,6 +4934,54 @@ async function checkCheckout() {
 		}
 	} catch {
 		return { error: "Couldn't check", at: Date.now() }
+	}
+}
+
+async function updateServer(req) {
+	ownerOnly(req, 'Only the owner updates the server')
+	if (install) {
+		const now = await fetchNewest(install)
+		// An install of a release from before `.commit` names no commit, but still is the newer one
+		fetched = now !== install.commit ? (now ?? newer) : null
+		feed.touch('server')
+		return {
+			commit: install.commit,
+			staged: fetched,
+			...(fetched && restartSoon(`updating to ${fetched.slice(0, 7)}`)),
+		}
+	}
+	if (checkout) {
+		const found = await checkCheckout()
+		if (found?.error) throw Object.assign(new Error(found.error), { status: 502 })
+		if (!found?.canUpdate)
+			throw Object.assign(
+				new Error('Update needs a clean checkout on main that can fast-forward'),
+				{
+					status: 409,
+				},
+			)
+		await runGit(['merge', '--ff-only', '--no-autostash', 'refs/remotes/origin/main'], 0).catch(
+			() => {
+				throw Object.assign(new Error("Couldn't fast-forward main"), { status: 409 })
+			},
+		)
+		const staged = await git('rev-parse', 'HEAD')
+		return { staged, ...restartSoon(`updating to ${staged.slice(0, 7)}`) }
+	}
+	if (!release)
+		throw Object.assign(
+			new Error(
+				'no release to update here: pull a checkout, or run the line that installed it again',
+			),
+			{
+				status: 409,
+			},
+		)
+	await stageNewest()
+	return {
+		release: release.tag,
+		staged: staged?.tag ?? null,
+		...(staged && restartSoon(`updating to ${staged.tag}`)),
 	}
 }
 
@@ -5137,7 +5136,7 @@ const browserPackages = new Map([
 	['diff', new URL('./libesm/', import.meta.resolve('diff/package.json'))],
 	['uqr', new URL('./', import.meta.resolve('uqr'))],
 ])
-async function servePackage(res, pathname, head = false) {
+async function servePackage(res, pathname, head) {
 	for (const [name, root] of browserPackages) {
 		const prefix = `/packages/${name}/`
 		if (!pathname.startsWith(prefix)) continue
@@ -5167,17 +5166,15 @@ function respond(res, status, value) {
 	res.end(JSON.stringify(value))
 }
 
-async function handleRequest(req, res, serve = false) {
+async function handleRequest(req, res, serve) {
 	const url = new URL(req.url, 'http://localhost')
 	const adeKey = !cookie(req, keyCookie()) && cookie(req, adeCookie())
 	if (adeKey) keepKey(req, res, adeKey)
 	if (!answersTo(req, serve))
 		return respond(res, 421, { error: `This server doesn't answer to ${req.headers.host}` })
-	if (
-		!['GET', 'HEAD'].includes(req.method) &&
-		req.headers.origin &&
-		req.headers.origin !== origin(req)
-	)
+	const head = req.method === 'HEAD'
+	const readOnly = req.method === 'GET' || head
+	if (!readOnly && req.headers.origin && req.headers.origin !== origin(req))
 		return respond(res, 403, {
 			error: 'Cross-origin writes are refused; use the server’s own page',
 		})
@@ -5186,9 +5183,7 @@ async function handleRequest(req, res, serve = false) {
 		if (!sender) return respond(res, 401, { error: nobody(req) })
 		senders.set(req, sender)
 	}
-	if (!['GET', 'HEAD'].includes(req.method) && fromAgent(req))
-		return respond(res, 403, { error: agentRefused })
-	/** A browser brought in with the owner's key or an invite's keeps it as a cookie its scripts can't read */
+	if (!readOnly && fromAgent(req)) return respond(res, 403, { error: agentRefused })
 	if (req.method === 'POST' && url.pathname === '/api/me') {
 		const given = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
 		const me = given && (isOwnerKey(given) ? owner : guestOf(given))
@@ -5200,12 +5195,11 @@ async function handleRequest(req, res, serve = false) {
 		res.writeHead(204)
 		return res.end()
 	}
-	const head = req.method === 'HEAD'
-	const answer = (type, body) => {
-		res.writeHead(200, { 'Content-Type': type })
-		res.end(head ? undefined : body)
-	}
-	if (['GET', 'HEAD'].includes(req.method)) {
+	if (readOnly) {
+		const answer = (type, body) => {
+			res.writeHead(200, { 'Content-Type': type })
+			res.end(head ? undefined : body)
+		}
 		if (
 			url.pathname === '/' ||
 			(/\.(js|css)$/.test(url.pathname) && url.pathname !== '/runner/updater.js')
@@ -5224,7 +5218,7 @@ async function handleRequest(req, res, serve = false) {
 			return answer('text/plain; charset=utf-8', runnerScript(origin(req)))
 	}
 	const key = `${req.method} ${url.pathname}`
-	for (const [pattern, handle] of routes) {
+	for (const [pattern, handle] of httpRoutes) {
 		const match = pattern.exec(key)
 		if (!match) continue
 		try {
@@ -5234,7 +5228,6 @@ async function handleRequest(req, res, serve = false) {
 				url,
 				res,
 			)
-			// A route that answered by itself, like an image's bytes
 			if (res.headersSent) return
 			// A body too big to hold comes as pieces, sent as they're made
 			if (result?.[Symbol.asyncIterator]) {

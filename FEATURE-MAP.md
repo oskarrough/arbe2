@@ -58,14 +58,16 @@ server/
     newKey                            a new runner or invite key; a request key derives it, so a retry gets it again
     fromAgent, agentPeer              an agent's command on this machine (runner.js sets ARBE_AGENT_OF) writes nothing
     exampleShed                       the walkthrough's example thread (POST /api/threads/shed)
-    routes                            every HTTP route
+    httpRoutes, moduleHttpRoutes      the HTTP route table and the house-wide and per-thread routes each module's `serve` adds
+    handleRequest, readJson, respond  HTTP request checks, POST /api/me (keeps the key in a cookie), static files, API dispatch and JSON replies
+    listener, HOOK, webhook           owner and Serve listeners; the separate POST /hooks/:id listener for scheduled tasks
     agents/, agentRows, agentRow, liveOf, followLive, cutOf, covers   `agents/<id>` feed view: a thread's agents' turns, cuts and live work
     mintKey, revoke, Makers, upgrade  runner keys, who made a guest's runner, and sockets; a module's `connect` socket
     renameRunner                      a runner's new name (POST /api/runners/:name/rename, `arbe runner rename`): keys, agents, picks and the own runner's name move in one commit, modules' `renamedRunner` (bots, scheduled tasks) with them; protocol.js `rename` keeps the live connection, runner.js `renamed` its key file
     promptOf                          the instructions and tools an agent's last request ran on, from its context at that answer: GET /api/conversations/:id/prompt
     houseName, saveHouse                 the house's name: arbe.json `house`, else ARBE_HOUSE, else the hostname; POST /api/settings {house} alone takes no restart
     saveSettings, restartSoon, restart, connectSelf   settings, restart (POST /api/restart), the server's own machine as a runner
-    checkCheckout, routes (POST /api/update)   POST /api/checkout/check fetches origin/main on opening Settings; the update handler checks again before fast-forwarding a clean checkout on main
+    checkCheckout, updateServer       POST /api/checkout/check fetches origin/main on opening Settings; POST /api/update checks again before fast-forwarding a clean checkout on main
     backup                            POST /api/backup, `arbe backup <folder>`: VACUUM INTO in a worker, then arbe.json
   read.js                the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
