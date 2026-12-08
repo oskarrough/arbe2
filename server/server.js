@@ -132,10 +132,42 @@ import {
 
 /** The folder arbe is in, with bin.js at its top */
 const root = path.dirname(import.meta.dirname)
+/** The checkout's .git folder, resolving a worktree's gitdir pointer, or null when this isn't a checkout */
+function resolveGitDir() {
+	const dot = path.join(root, '.git')
+	if (!existsSync(dot)) return null
+	try {
+		const match = /^gitdir:\s*(.+)$/.exec(readFileSync(dot, 'utf8').trim())
+		return match ? path.resolve(root, match[1].trim()) : null
+	} catch (error) {
+		return error.code === 'EISDIR' ? dot : null
+	}
+}
+const gitDir = resolveGitDir()
+/** Reads HEAD directly from .git without spawning git, falling back to `git rev-parse HEAD` for packed refs */
+async function gitHead() {
+	if (!gitDir) return null
+	try {
+		const head = (await readFile(path.join(gitDir, 'HEAD'), 'utf8')).trim()
+		if (/^[0-9a-f]{40}$/i.test(head)) return head
+		const ref = /^ref:\s*(.+)$/.exec(head)?.[1]?.trim()
+		if (ref) {
+			const sha = (text) => (/^[0-9a-f]{40}$/i.test(text?.trim() ?? '') ? text.trim() : null)
+			const direct = sha(await readFile(path.join(gitDir, ref), 'utf8').catch(() => null))
+			if (direct) return direct
+			const common = await readFile(path.join(gitDir, 'commondir'), 'utf8').catch(() => null)
+			if (common) {
+				const shared = await readFile(path.resolve(gitDir, common.trim(), ref), 'utf8').catch(
+					() => null,
+				)
+				if (sha(shared)) return sha(shared)
+			}
+		}
+	} catch {}
+	return (await git('rev-parse', 'HEAD')) || null
+}
 /** Capture HEAD before the store opens: a pull during startup must not replace the commit we started on. */
-const startedCommit = existsSync(path.join(root, '.git'))
-	? (await git('rev-parse', 'HEAD')) || null
-	: null
+const startedCommit = await gitHead()
 
 /**
  * @typedef {{ runner: string, model: string, thinkingLevel?: import("@earendil-works/pi-ai").ThinkingLevel, dir?: string, name?: string, home?: number, forgotten?: true }} To  An agent as it runs:
@@ -723,8 +755,11 @@ const Deliver = defineTask({
 const runners = createRunners()
 /** How often the house pings each runner; one that misses a ping is offline, so silence ends within two of these */
 const RUNNER_PING = 15_000
-const bundle = await runnerBundle(root)
-const updater = await readFile(new URL('../runner/runner-updater.js', import.meta.url))
+const bundleLoading = runnerBundle(root)
+const updaterLoading = readFile(new URL('../runner/runner-updater.js', import.meta.url))
+/** Until the feed exists, a code change only updates the version a page reads when it connects */
+let touchServer = () => {}
+const versionLoading = watchVersion(() => touchServer())
 
 const models = createModels()
 /** Tokens past which a module compacts each agent early; Pi reads it from the start, before the modules load */
@@ -894,7 +929,11 @@ const provide = (name, runnerModels) => {
 	harnessed = undefined
 }
 
-const storage = await openImageStorage(file)
+const [bundle, updater, storage] = await Promise.all([
+	bundleLoading,
+	updaterLoading,
+	openImageStorage(file),
+])
 const harness = await Harness.open(
 	storage,
 	{
@@ -930,6 +969,7 @@ harness.closed.then(
 let stopping
 const CLOSE_DEADLINE = 5_000
 const feed = createFeed()
+touchServer = () => feed.touch('server')
 /** What a runner coming or going set off in the modules, which a stop lets finish before the store closes */
 const heard = new Set()
 /**
@@ -3613,9 +3653,12 @@ const core = {
 	once,
 	receipt,
 }
-const defaults = await builtIn()
+const [defaults, settings, storedInvites] = await Promise.all([
+	builtIn(),
+	readConfig(),
+	harness.snapshot(Invites, context),
+])
 /** arbe.json, as it started; the page changes it, and a restart takes it up */
-const settings = await readConfig()
 /** Only its owner reads it, since a module's settings can hold a sign-in, like the Matrix bot's token */
 const writeConfig = (config) => {
 	if (existsSync(settings.file)) chmodSync(settings.file, 0o600)
@@ -3639,7 +3682,7 @@ const knowInvites = (all) => {
 	guests.clear()
 	for (const [name, { key }] of Object.entries(all)) guests.set(key, name)
 }
-knowInvites((await harness.snapshot(Invites, context)) ?? {})
+knowInvites(storedInvites ?? {})
 /** `job(all)` on the read model's tables as of Pi's last commit or a beat before, `all(sql, ...params)` answering
  * rows; it waits while they're being made, and answers nothing if they couldn't be */
 core.caughtUp = read.caughtUp
@@ -3648,18 +3691,20 @@ const modules = await load('server', core, settings)
 // that change most go last: a module's `volatility`, 0 unless it says otherwise
 for (const module of modules.toSorted((a, b) => (a.volatility ?? 0) - (b.volatility ?? 0)))
 	if (module.extension) registry.install(module.extension)
-for (const extension of await leftovers(core)) registry.install(extension)
 const customModules = (settings.config.modules ?? [])
 	.map((entry) => entry.replace(/^[+-]/, ''))
 	.filter((entry) => entry.includes('/'))
-const aboutModules = Object.fromEntries(
-	await Promise.all(
+const [leftoverExtensions, aboutEntries] = await Promise.all([
+	leftovers(core),
+	Promise.all(
 		[...Object.keys(defaults), ...customModules].map(async (entry) => [
 			entry.includes('/') ? path.basename(entry, '.js') : entry,
 			await about(entry),
 		]),
 	),
-)
+])
+for (const extension of leftoverExtensions) registry.install(extension)
+const aboutModules = Object.fromEntries(aboutEntries)
 /** One module answers each of these; two claiming one is a mistake, not an order */
 const hook = (name) => {
 	const [first, second] = modules.filter((module) => module[name])
@@ -3841,7 +3886,7 @@ async function serverInfo(viewer) {
 		/** The server's code changed since it started: a restart takes it up */
 		stale: version.stale,
 		/** The commit a global install or the server's checkout is on; null for a release */
-		commit: install?.commit ?? ((await git('rev-parse', 'HEAD')) || null),
+		commit: install?.commit ?? (await gitHead()),
 		startedCommit: release || install ? null : startedCommit,
 		checkout,
 		release: release?.tag ?? null,
@@ -4094,7 +4139,7 @@ function* moduleHttpRoutes() {
 	}
 }
 
-const version = await watchVersion(() => feed.touch('server'))
+const version = await versionLoading
 
 function runGit(args, timeout = 5000) {
 	return new Promise((resolve, reject) =>
@@ -4310,14 +4355,17 @@ if (install) {
 	setInterval(look, 60_000).unref()
 }
 const checkout =
-	!install && !release && (await git('rev-parse', '--show-toplevel')) === realpathSync(root)
+	!install &&
+	!release &&
+	gitDir &&
+	(await git('rev-parse', '--show-toplevel')) === realpathSync(root)
 		? existsSync(path.join(root, '.jj', 'repo'))
 			? 'jj'
 			: 'git'
 		: null
 /** Pages hear when the checkout's HEAD moves, even if its code didn't change. */
-if (checkout) {
-	const logs = path.resolve(root, await git('rev-parse', '--git-dir'), 'logs')
+if (checkout && gitDir) {
+	const logs = path.resolve(gitDir, 'logs')
 	let settling
 	if (existsSync(logs))
 		watchFiles(logs, (_event, name) => {
@@ -4779,13 +4827,14 @@ harness.observeCommits({
 })
 
 // Work resumes and modules start only now that every commit is heard: one stored before would never reach a feed or a module
-for (const conv of await conversations()) {
-	if (!conv.owner) {
-		records.set(conv.id, conv)
-		place(conv.id, await thread(conv.id), conv)
-	}
+const [allConvs, knownRunners] = await Promise.all([conversations(), known()])
+const topConvs = allConvs.filter((conv) => !conv.owner)
+const topDocs = await Promise.all(topConvs.map((conv) => thread(conv.id)))
+for (let index = 0; index < topConvs.length; index++) {
+	records.set(topConvs[index].id, topConvs[index])
+	place(topConvs[index].id, topDocs[index], topConvs[index])
 }
-for (const [name, runner] of Object.entries(await known())) provide(name, runner.models)
+for (const [name, runner] of Object.entries(knownRunners)) provide(name, runner.models)
 harness.resume()
 read.start()
 // The bots list and inbox read every thread's status: what the tables know of them is read once they're made, not on first ask

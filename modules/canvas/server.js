@@ -8,9 +8,29 @@ import { errorLine } from '../../lib/util.js'
 import { readFileSync } from 'node:fs'
 import { arr, num, obj, opt } from '@earendil-works/pi-schema'
 import { defineDoc, defineExtension, defineTool } from '@earendil-works/pi-durable'
-import { InMemorySyncStorage, TLSocketRoom } from '@tldraw/sync-core'
-import { createTLSchema, toRichText } from '@tldraw/tlschema'
-import { getIndicesAbove } from '@tldraw/utils'
+
+let tldraw
+async function loadTldraw() {
+	if (!tldraw) {
+		const [
+			{ InMemorySyncStorage, TLSocketRoom },
+			{ createTLSchema, toRichText },
+			{ getIndicesAbove },
+		] = await Promise.all([
+			import('@tldraw/sync-core'),
+			import('@tldraw/tlschema'),
+			import('@tldraw/utils'),
+		])
+		tldraw = {
+			InMemorySyncStorage,
+			TLSocketRoom,
+			schema: createTLSchema(),
+			toRichText,
+			getIndicesAbove,
+		}
+	}
+	return tldraw
+}
 
 export const on = false
 
@@ -101,8 +121,6 @@ const FILLS = {
 }
 const NOTE = 200
 
-const schema = createTLSchema()
-
 export function server(core) {
 	const Canvas = defineDoc({
 		kind: 'arbe.canvas',
@@ -122,6 +140,7 @@ export function server(core) {
 	}
 
 	async function start(threadId) {
+		const { InMemorySyncStorage, TLSocketRoom, schema } = await loadTldraw()
 		await core.conversation(threadId)
 		// A doc's value is a live view of the store: copied before it leaves the commit
 		const stored = await core.commit(async (tx) =>
@@ -135,7 +154,7 @@ export function server(core) {
 				;(await tx.doc(Canvas, threadId)).snapshot = snapshot
 			})
 		}
-		/** @type {InMemorySyncStorage<import('@tldraw/tlschema').TLRecord>} */
+		/** @type {import('@tldraw/sync-core').InMemorySyncStorage<import('@tldraw/tlschema').TLRecord>} */
 		const storage = new InMemorySyncStorage({
 			...(stored && { snapshot: stored }),
 			onChange: () => {
@@ -591,7 +610,7 @@ function created(shape, records, by, renamed) {
 			x,
 			y,
 			rotation: 0,
-			index: getIndicesAbove(top, 1)[0],
+			index: tldraw.getIndicesAbove(top, 1)[0],
 			parentId: page.id,
 			isLocked: false,
 			opacity: 1,
@@ -605,12 +624,12 @@ function created(shape, records, by, renamed) {
 				...props,
 			},
 		}
-		schema.types.shape.validate(made)
+		tldraw.schema.types.shape.validate(made)
 		return made
 	}
 	const { x, y, h, text = '' } = shape
 	const w = shape.w ?? shape.maxWidth ?? undefined
-	const richText = toRichText(text)
+	const richText = tldraw.toRichText(text)
 	if (shape._type === 'arrow') {
 		if (!shape.fromId || !shape.toId)
 			throw new Error('an arrow joins two shapes: give fromId and toId')
@@ -654,7 +673,7 @@ function created(shape, records, by, renamed) {
 				},
 				meta: {},
 			}
-			schema.types.binding.validate(binding)
+			tldraw.schema.types.binding.validate(binding)
 			return binding
 		})
 		return [arrow, ...bindings]
@@ -721,7 +740,7 @@ function updated(id, change, records, by) {
 	}
 	if (text !== undefined) {
 		if (!('richText' in props)) throw new Error(`A ${shape.type} has no label`)
-		props.richText = toRichText(text)
+		props.richText = tldraw.toRichText(text)
 	}
 	if (color !== undefined) {
 		if (!('color' in props)) throw new Error(`A ${shape.type} has no colour`)
@@ -737,6 +756,6 @@ function updated(id, change, records, by) {
 		},
 		by,
 	)
-	schema.types.shape.validate(next)
+	tldraw.schema.types.shape.validate(next)
 	return next
 }

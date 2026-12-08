@@ -10,9 +10,11 @@ import path from 'node:path'
  */
 const hashOf = async (dir, recursive, pattern = /\.\w+$/) => {
 	const names = (await readdir(dir, { recursive })).filter((name) => pattern.test(name)).sort()
+	const bodies = await Promise.all(
+		names.map((name) => readFile(path.join(dir, name)).catch(() => '')),
+	)
 	const hash = createHash('sha256')
-	for (const name of names)
-		hash.update(name).update(await readFile(path.join(dir, name)).catch(() => ''))
+	for (let index = 0; index < names.length; index++) hash.update(names[index]).update(bodies[index])
 	return hash.digest('hex')
 }
 const root = path.dirname(import.meta.dirname)
@@ -29,8 +31,12 @@ const codeDirs = [
 	[path.join(root, 'modules'), moduleServerCode],
 ]
 const serverCodeNow = async () => {
-	const hash = createHash('sha256').update(await hashOf(root, false, codeFile))
-	for (const [dir, pattern] of codeDirs) hash.update(await hashOf(dir, true, pattern))
+	const parts = await Promise.all([
+		hashOf(root, false, codeFile),
+		...codeDirs.map(([dir, pattern]) => hashOf(dir, true, pattern)),
+	])
+	const hash = createHash('sha256')
+	for (const part of parts) hash.update(part)
 	return hash.digest('hex')
 }
 
@@ -53,8 +59,9 @@ export async function watchVersion(changed) {
 	for (const [dir, pattern] of codeDirs)
 		watchFiles(dir, { recursive: true }, serverChanged(pattern)).unref()
 	const clientVersion = async () => {
+		const parts = await Promise.all(pageDirs.map((dir) => hashOf(dir, true)))
 		const hash = createHash('sha256').update(serverCodeThen)
-		for (const dir of pageDirs) hash.update(await hashOf(dir, true))
+		for (const part of parts) hash.update(part)
 		return hash.digest('hex').slice(0, 12)
 	}
 	version.client = await clientVersion()

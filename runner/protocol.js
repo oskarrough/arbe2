@@ -5,14 +5,16 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { existsSync } from 'node:fs'
-import { createAssistantMessageEventStream } from '@earendil-works/pi-ai'
+import { createAssistantMessageEventStream } from '@earendil-works/pi-ai/utils/event-stream'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import { getCurrentTools, hasToolRedefinitions } from '@earendil-works/pi-ai/utils/transcript'
 import { BACKGROUND_CONTEXT, withCancel } from '@earendil-works/chord/context'
 import { ExecutionError, FileError } from '@earendil-works/pi-durable/env'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { tryEcho } from '../scripts/echo.js'
-import { listPiSessions, readPiSession, writePiSession } from '../modules/pi-sessions.js'
+
+let piSessions
+const loadPiSessions = () => (piSessions ??= import('../modules/pi-sessions.js'))
 
 /** What a runner is made of, as the server ships it */
 const RUNNER_FILES = [
@@ -502,11 +504,12 @@ export function serveRunner(config) {
 		...config.ops,
 		resolve: ({ model, prefer }) => resolved(model, prefer),
 		/** The pi session files of a folder, one of them read, and a conversation's new entries appended to its own */
-		'pi-session-list': async ({ cwd }) => listPiSessions({ cwd: at(cwd) }),
-		'pi-session-read': async ({ cwd, file }) => readPiSession({ cwd: at(cwd), file }),
+		'pi-session-list': async ({ cwd }) => (await loadPiSessions()).listPiSessions({ cwd: at(cwd) }),
+		'pi-session-read': async ({ cwd, file }) =>
+			(await loadPiSessions()).readPiSession({ cwd: at(cwd), file }),
 		'pi-session': async ({ session, cwd, entries, title }) => {
 			if (readOnly) throw new Error(`${config.name} is read-only`)
-			return writePiSession({ session, cwd: at(cwd), entries, title })
+			return (await loadPiSessions()).writePiSession({ session, cwd: at(cwd), entries, title })
 		},
 		stream: (message, context) => stream(message, context.abortSignal),
 		env,

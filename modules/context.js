@@ -4,13 +4,6 @@
  */
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import {
-	DefaultResourceLoader,
-	stripFrontmatter,
-	formatSkillsForPrompt,
-	getAgentDir,
-	SettingsManager,
-} from '@earendil-works/pi-coding-agent'
 import { defineExtension } from '@earendil-works/pi-durable'
 
 export const on = true
@@ -55,7 +48,14 @@ export function server({ runners, known }) {
 	}
 }
 
-export function runner() {
+export async function runner() {
+	const {
+		DefaultResourceLoader,
+		stripFrontmatter,
+		formatSkillsForPrompt,
+		getAgentDir,
+		SettingsManager,
+	} = await import('@earendil-works/pi-coding-agent')
 	async function context({ dir, skills: list, expand }) {
 		const loader = new DefaultResourceLoader({
 			cwd: dir,
@@ -68,7 +68,7 @@ export function runner() {
 		await loader.reload()
 		const all = loader.getSkills().skills
 		if (list) return all.map(({ name, description }) => ({ name, description }))
-		if (expand !== undefined) return skillCommand(expand, all)
+		if (expand !== undefined) return skillCommand(expand, all, stripFrontmatter)
 		const files = loader
 			.getAgentsFiles()
 			.agentsFiles.map(
@@ -87,7 +87,7 @@ export function runner() {
 	return { call: context }
 }
 
-async function skillCommand(text, skills) {
+async function skillCommand(text, skills, stripFrontmatter) {
 	const space = text.indexOf(' ')
 	const name = space === -1 ? text.slice(7) : text.slice(7, space)
 	const args = space === -1 ? '' : text.slice(space + 1).trim()

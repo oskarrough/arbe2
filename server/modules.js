@@ -205,7 +205,10 @@ export async function builtIn() {
 		.map((entry) => path.basename(entry.name, '.js'))
 	return Object.fromEntries(
 		await Promise.all(
-			names.sort().map(async (name) => [name, (await import(builtInFile(name).href)).on === true]),
+			names.sort().map(async (name) => {
+				const text = await readFile(builtInFile(name), 'utf8')
+				return [name, /^export\s+const\s+on\s*=\s*true\b/m.test(text)]
+			}),
 		),
 	)
 }
@@ -225,7 +228,14 @@ export async function configureModule(name, given, saved) {
 export async function leftovers(core) {
 	const off = Object.keys(await builtIn()).filter((name) => !core.modulesOn.includes(name))
 	return (
-		await Promise.all(off.map(async (name) => (await import(builtInFile(name).href)).off?.(core)))
+		await Promise.all(
+			off.map(async (name) => {
+				const file = builtInFile(name)
+				const text = await readFile(file, 'utf8')
+				if (!/^export\s+(?:async\s+)?(?:function|const|let)\s+off\b/m.test(text)) return null
+				return (await import(file.href)).off?.(core)
+			}),
+		)
 	).filter(Boolean)
 }
 
@@ -244,13 +254,15 @@ export async function load(end, core, settings) {
 		for (const name of on.filter(theirs)) console.warn(`no module named ${name}; skipping it`)
 	on = on.filter((name) => !theirs(name))
 	core.modulesOn = on
+	const loaded = await Promise.all(
+		on.map(async (name) => {
+			const own = name.includes('/')
+			const mod = await import((own ? pathToFileURL(path.resolve(name)) : builtInFile(name)).href)
+			return { named: own ? path.basename(name, '.js') : name, make: mod[end] }
+		}),
+	)
 	const modules = []
-	for (const name of on) {
-		const own = name.includes('/')
-		const make = (await import((own ? pathToFileURL(path.resolve(name)) : builtInFile(name)).href))[
-			end
-		]
-		const named = own ? path.basename(name, '.js') : name
+	for (const { named, make } of loaded) {
 		if (modules.some((module) => module.name === named))
 			throw new Error(`${file}: two modules are named ${named}; rename one`)
 		if (make) modules.push({ name: named, ...(await make(core)) })

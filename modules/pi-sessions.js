@@ -5,20 +5,14 @@ import { appendFile, mkdir, open as openFile, readdir, readFile } from 'node:fs/
 import os from 'node:os'
 import path from 'node:path'
 import {
-	convertToLlm,
-	CURRENT_SESSION_VERSION,
-	getAgentDir,
-	migrateSessionEntries,
-	parseSessionEntries,
-	SessionManager,
-	SettingsManager,
-} from '@earendil-works/pi-coding-agent'
-import {
 	AssistantEntry,
 	CompactionEntry,
 	ProviderDoc,
 	ToolResultEntry,
 } from '@earendil-works/pi-durable'
+
+let piAgent
+const loadPi = () => (piAgent ??= import('@earendil-works/pi-coding-agent'))
 
 export const on = false
 
@@ -300,7 +294,8 @@ const SUMMARY_PREFIX =
 	'The conversation history before this point was compacted into the following summary:\n\n<summary>\n'
 const SUMMARY_SUFFIX = '\n</summary>'
 
-function sessionDir(cwd) {
+async function sessionDir(cwd) {
+	const { getAgentDir, SettingsManager } = await loadPi()
 	const asked =
 		process.env.PI_CODING_AGENT_SESSION_DIR || SettingsManager.create(cwd).getSessionDir()
 	if (asked) return path.resolve(cwd, asked.replace(/^~(?=$|[/\\])/, os.homedir()))
@@ -314,6 +309,7 @@ function sessionDir(cwd) {
 const opened = new Map()
 
 async function open(dir, id) {
+	const { parseSessionEntries } = await loadPi()
 	const found =
 		existsSync(dir) && (await readdir(dir)).find((file) => file.endsWith(`_${id}.jsonl`))
 	const state = { file: found && path.join(dir, found), leaf: null, last: 0, kept: [], tail: true }
@@ -352,7 +348,8 @@ const iso = (time) => new Date(time ?? Date.now()).toISOString()
  * Which entries pi has no place for is decided here: the system messages never come, since pi would take their tools for its own.
  */
 export async function writePiSession({ session, cwd, entries, title }) {
-	const dir = sessionDir(cwd)
+	const { CURRENT_SESSION_VERSION } = await loadPi()
+	const dir = await sessionDir(cwd)
 	const key = `${dir}\n${session}`
 	const state = opened.get(key) ?? (await open(dir, session))
 	opened.set(key, state)
@@ -454,7 +451,8 @@ export async function writePiSession({ session, cwd, entries, title }) {
 }
 
 export async function listPiSessions({ cwd }) {
-	const dir = sessionDir(cwd)
+	const { SessionManager } = await loadPi()
+	const dir = await sessionDir(cwd)
 	if (!existsSync(dir)) return []
 	const sessions = await SessionManager.list(cwd, dir)
 	return Promise.all(
@@ -497,7 +495,9 @@ async function lastWords(file) {
 }
 
 export async function readPiSession({ cwd, file }) {
-	const dir = sessionDir(cwd)
+	const { convertToLlm, migrateSessionEntries, parseSessionEntries, SessionManager } =
+		await loadPi()
+	const dir = await sessionDir(cwd)
 	const full = path.resolve(file)
 	if (path.dirname(full) !== dir || !full.endsWith('.jsonl'))
 		throw new Error(`${file} isn't one of ${cwd}'s pi sessions`)
