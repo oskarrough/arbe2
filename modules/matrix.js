@@ -19,8 +19,8 @@ const LONGEST = 30000
 /** How long the bridge remembers a Matrix thread nothing was said or answered in */
 const KEPT = 30 * 24 * 60 * 60 * 1000
 
-// `threads` keys each bridged Matrix thread by its room and root event (`at`): its arbe thread, the link its first
-// answer carries, and when it was last `used`; `events` the bot's own messages, by room and event, by the Matrix thread they're in, so a plain reply
+// `threads` keys each bridged Matrix thread by its room and root event (`at`): its arbe thread, the room's id, `name`
+// and the bot's `server` (where matrix.to finds the room), the link its first answer carries, and when it was last `used`; `events` the bot's own messages, by room and event, by the Matrix thread they're in, so a plain reply
 // to one continues it; `asked` the Matrix thread each arbe message from Matrix came from, so what answers it goes back
 // there; `last` each room's newest send; `account` the bot's, user and homeserver, all of it belongs to.
 const emptyBridge = () => ({
@@ -34,17 +34,22 @@ const emptyBridge = () => ({
 })
 const MatrixBridge = defineDoc({
 	kind: 'arbe.matrix.bridge',
-	version: 3,
+	version: 4,
 	scope: 'session',
 	checkpointWhen: () => true,
 	initial: emptyBridge,
-	// Version 2 didn't say when a Matrix thread was used; each counts from the upgrade
-	migrate: (/** @type {any} */ bridge) => ({
+	// Version 2 didn't say when a Matrix thread was used, each counting from the upgrade; version 3 didn't say the
+	// bot's server, which is the account's
+	migrate: (/** @type {any} */ bridge, /** @type {number} */ from) => ({
 		...bridge,
 		threads: Object.fromEntries(
 			Object.entries(bridge.threads).map(([key, bridged]) => [
 				key,
-				{ ...bridged, used: Date.now() },
+				{
+					...bridged,
+					...(from < 3 ? { used: Date.now() } : {}),
+					server: serverOf((bridge.account ?? '').split(' ')[0]),
+				},
 			]),
 		),
 	}),
@@ -77,6 +82,8 @@ const clean = (text) =>
 		// oxlint-disable-next-line no-control-regex -- strip invisible control characters
 		.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '')
 const MATRIX_ID = /^@[^:\s]+:[^\s,]+$/
+/** The server part of a Matrix ID, `@name:server` */
+const serverOf = (id) => id.slice(id.indexOf(':') + 1)
 /** A Matrix event, room-scoped: an event id alone is anyone's to claim from another room */
 const at = (room, event) => `${room} ${event}`
 const roomPath = (room) => `/v3/rooms/${encodeURIComponent(room)}`
@@ -547,6 +554,7 @@ export function server(core) {
 					thread,
 					room,
 					name: fresh.name,
+					server: serverOf(user),
 					root: start,
 					...(start === id && root !== id ? { reply: true } : {}),
 					...(house ? { link: `${house}/?thread=${thread}` } : {}),
@@ -602,6 +610,13 @@ export function server(core) {
 		)
 		const rooms = {}
 		for (const room of joined) rooms[room] = await roomName(room)
+		// Threads bridged before their room's name was kept learn it now
+		await core.commit(async (tx) => {
+			for (const bridged of Object.values((await tx.doc(MatrixBridge)).threads))
+				// A name that failed to load comes back as the room's id; the next start asks again
+				if (!bridged.name && rooms[bridged.room] && rooms[bridged.room] !== bridged.room)
+					bridged.name = rooms[bridged.room]
+		})
 		setStatus({
 			me,
 			rooms,
@@ -661,14 +676,15 @@ export function server(core) {
 	}
 	if (token && home) sync().catch(() => {})
 
-	/** The Matrix rooms a thread talks to, by name */
-	const roomsOf = async (thread) => [
-		...new Set(
-			Object.values((await core.snapshot(MatrixBridge))?.threads ?? {})
-				.filter((bridged) => bridged.thread === thread)
-				.map((bridged) => bridged.name ?? bridged.room),
-		),
-	]
+	/** The Matrix rooms a thread talks to: each one's id, name and the bot's server */
+	const roomsOf = async (thread) => {
+		const rooms = new Map()
+		for (const { thread: of, room, name, server } of Object.values(
+			(await core.snapshot(MatrixBridge))?.threads ?? {},
+		))
+			if (of === thread) rooms.set(room, { room, name: name ?? room, server })
+		return [...rooms.values()]
+	}
 
 	/** An agent in a thread a Matrix thread talks to knows it, and that the Matrix IDs writing are people in that room */
 	const section = {
@@ -678,7 +694,7 @@ export function server(core) {
 			if (!home) return undefined
 			const rooms = await roomsOf(home.thread)
 			if (!rooms.length) return undefined
-			return `This thread is a conversation in the Matrix room ${rooms.map((name) => `"${name}"`).join(' and ')}: messages from a Matrix ID, like ${[...users][0] ?? '@name:server'}, are that person writing there, and your answers to them are posted back to the room as plain text.`
+			return `This thread is a conversation in the Matrix room ${rooms.map(({ name }) => `"${name}"`).join(' and ')}: messages from a Matrix ID, like ${[...users][0] ?? '@name:server'}, are that person writing there, and your answers to them are posted back to the room as plain text.`
 		},
 	}
 

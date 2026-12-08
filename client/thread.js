@@ -348,7 +348,9 @@ export function Thread(props) {
 		equals: sameItems,
 	})
 	/** The Matrix rooms this thread's answers go to, with the matrix module on */
-	const [matrixRooms, setMatrixRooms] = createSignal(/** @type {string[]} */ ([]))
+	const [matrixRooms, setMatrixRooms] = createSignal(
+		/** @type {{ room: string, name: string, server?: string }[]} */ ([]),
+	)
 	createEffect(
 		() => (server().modules.includes('matrix') ? props.id : undefined),
 		(id) => {
@@ -890,7 +892,17 @@ export function Thread(props) {
 						</li>
 					<//>
 					<${Show} when=${() => ready() && !earlier[props.id] && matrixRooms().length}>
-						<li class="mute">in Matrix: ${() => matrixRooms().join(', ')}</li>
+						<li class="mute">
+							in Matrix:${' '}<${For} each=${matrixRooms}
+								>${(/** @type {any} */ room, /** @type {any} */ i) =>
+									html`${() => (i() ? ', ' : '')}<a
+											href=${`https://matrix.to/#/${encodeURIComponent(room.room)}${room.server ? `?via=${encodeURIComponent(room.server)}` : ''}`}
+											target="_blank"
+											rel="noopener noreferrer"
+											>${room.name}</a
+										>`}<//
+							>
+						</li>
 					<//>
 					<${Show} when=${() => ready() && !earlier[props.id] && forkedFrom(thread())}>
 						<li class="mute">
