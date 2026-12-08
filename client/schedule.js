@@ -333,17 +333,16 @@ const whoOf = (task) =>
  */
 function TaskLine(props) {
 	const [open, setOpen] = createSignal(false)
-	/** Opened, a webhook task shows where its hook is and its secret */
-	const [hook, setHook] = createSignal('')
+	const [hookLine, setHookLine] = createSignal('')
 	const toggle = () => {
 		const opening = !open()
 		setOpen(opening)
 		const task = props.task
-		if (opening && task.schedule.on !== undefined && !hook())
-			api(`/api/threads/${task.thread}/hooks?task=${task.id}`).then(
-				(found) => setHook(`Its hook is ${found.path}, secret ${found.secret}`),
-				() => {},
-			)
+		if (!opening || task.schedule.on === undefined || hookLine()) return
+		api(`/api/threads/${task.thread}/hooks?task=${task.id}`).then(
+			({ path, secret }) => setHookLine(`Its hook is ${path}, secret ${secret}`),
+			() => {},
+		)
 	}
 	return html`
 		<li
@@ -374,7 +373,7 @@ function TaskLine(props) {
 					>
 					<${LastRun} task=${() => props.task} onOpen=${(_e) => props.onOpen?.()} />
 					<${OfflineRunner} task=${() => props.task} />
-					<${Show} when=${hook}><small>${hook}</small><//>
+					<${Show} when=${hookLine}><small>${hookLine}</small><//>
 					<div class="controls">
 						<button type="button" class="ghost small" onClick=${(_e) => props.onEdit()}>
 							edit

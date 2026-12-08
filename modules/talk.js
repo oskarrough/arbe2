@@ -16,8 +16,7 @@ const sendReceipt = 'post'
 
 export const on = true
 
-/** A long message's page, in characters */
-const PAGE = 16 * 1024
+const MESSAGE_PAGE = 16 * 1024
 
 export function server(core) {
 	const { agentOf, home } = core
@@ -35,31 +34,22 @@ export function server(core) {
 			)
 		return matches[0].id
 	}
-	/** Which of `messages`, questions from `thread`, thread `by` answered there: an answer comes after its question, so it reads back only that far */
-	const answered = async (thread, by, messages, since = undefined) =>
-		new Set(
-			messages.length
-				? (
-						await core.messages(thread, {
-							since:
-								since ??
-								messages.reduce(
-									(first, message) =>
-										message.data.createdAt < first ? message.data.createdAt : first,
-									messages[0].data.createdAt,
-								) ??
-								'',
-							matches: (entry) => entry.data.from === by,
-						})
-					).flatMap((entry) => entry.data.re ?? [])
-				: [],
-		)
+	// An answer comes after its question, so read back only as far as the oldest question.
+	async function answeredQuestions(thread, by, questions, since = undefined) {
+		if (!questions.length) return new Set()
+		const answers = await core.messages(thread, {
+			since:
+				since ??
+				questions.reduce(
+					(oldest, { data }) => (data.createdAt < oldest ? data.createdAt : oldest),
+					questions[0].data.createdAt,
+				) ??
+				'',
+			matches: (entry) => entry.data.from === by,
+		})
+		return new Set(answers.flatMap(({ data }) => data.re ?? []))
+	}
 
-	/**
-	 * A thread answers the thread that started it on its own; anywhere else, an agent answers with `send`.
-	 * A new thread's omitted or blank title is the first 60 characters of the trimmed body, or "An image" for an empty one, as in the client and CLI;
-	 * it stays with auto-title off. With it on, that one and any title breaking its rules are redone as the thread starts.
-	 */
 	const send = defineTool({
 		name: 'send',
 		description:
@@ -106,7 +96,8 @@ export function server(core) {
 		}),
 		replay: 'safe',
 		execute: async (args, api, context) => {
-			const saved = await core.receipt(`${sendReceipt} ${api.taskId}`, sendReceipt)
+			const requestId = `${sendReceipt} ${api.taskId}`
+			const saved = await core.receipt(requestId, sendReceipt)
 			if (saved) return saved.result
 			const signal = context.abortSignal
 			const { thread: from, key, name } = await home(api.conversationId)
@@ -123,35 +114,26 @@ export function server(core) {
 			if (!fresh) await core.conversation(thread)
 			const row = fresh ? undefined : await core.thread(thread)
 			const { words, images, routing } = await core.shown(api.conversationId, args.body, signal)
-			/** A new thread says who should answer, by `to` or by @mentioning bots */
-			const asks =
-				fresh && args.to === undefined
-					? mentioned(routing, await core.botNames()).filter((bot) => bot !== name)
-					: []
+			const botNames =
+				fresh && (args.to === undefined || key !== AGENT) ? await core.botNames() : []
+			const mentionedBots = mentioned(routing, botNames).filter((bot) => bot !== name)
+			const asks = fresh && args.to === undefined ? mentionedBots : []
 			if (fresh && args.to === undefined && !asks.length)
 				throw new Error(
 					'Say who should answer: a bot by name, or model@runner (e.g. provider/model:level@runner).',
 				)
 			// A model id several providers offer is asked of this agent's own provider, so the bill stays where it is
 			const prefer = (await agentOf(api.conversationId, key))?.model?.split('/')[0]
-			const ask = (bots) =>
-				Promise.all([...new Set(bots)].map((bot) => core.whom(undefined, bot, signal)))
-			/** A bot that's in the thread speaks there as itself, like a person in the room: no question from home, no answer back */
-			const member = key !== AGENT && Boolean(row?.agents[key]) && !row.agents[key].visiting
-			/**
-			 * A bot that starts a thread for two or more other bots, named by `to` or @mention, is in it from the first
-			 * message, as someone opening a group chat; a side question to one bot, a model or itself still asks from home.
-			 */
-			const bots = fresh && key !== AGENT ? await core.botNames() : []
-			const botNamed = (text) =>
-				bots.find(
-					(bot) => bot.toLowerCase() === text.replace(/^@/, '').replace(/\.+$/, '').toLowerCase(),
-				)
-			const named = [
-				...(args.to !== undefined ? [botNamed(args.to)] : []),
-				...mentioned(routing, bots),
-			].filter((bot) => bot && bot !== name)
-			const opening = new Set(named).size > 1 && (args.to === undefined || botNamed(args.to))
+			const askBots = (bots) =>
+				Promise.all(Array.from(bots, (bot) => core.whom(undefined, bot, signal)))
+			const memberAgent = key !== AGENT && row?.agents[key]
+			const member = Boolean(memberAgent && !memberAgent.visiting)
+			// A bot opening a group chat joins it. A side question to one bot or a model asks from home.
+			const namedTo = args.to?.replace(/^@/, '').replace(/\.+$/, '').toLowerCase()
+			const namedBot = botNames.find((bot) => bot.toLowerCase() === namedTo)
+			const openingBots = new Set([namedBot, ...mentionedBots].filter((bot) => bot && bot !== name))
+			const opening =
+				fresh && key !== AGENT && openingBots.size > 1 && (args.to === undefined || namedBot)
 			const opener = opening ? await core.botAgent(name) : undefined
 			// What that thread asked here and wasn't answered yet, none of it older than the thread
 			const questions =
@@ -161,7 +143,7 @@ export function server(core) {
 							since: row.createdAt,
 							matches: (entry) => entry.data.from === thread && !entry.data.re,
 						})
-			const done = await answered(thread, from, questions)
+			const done = await answeredQuestions(thread, from, questions)
 			const asked = questions.findLast((entry) => !done.has(entry.id))
 			const askerKey = asked && (await core.writerKey(row, asked.data))
 			const asker = askerKey && (await agentOf(row.agents[askerKey].conversation, askerKey))
@@ -172,14 +154,14 @@ export function server(core) {
 				direct,
 				visitors = [],
 			} = opening
-				? { to: await ask(named) }
+				? { to: await askBots(openingBots) }
 				: await core.recipients(
 						thread,
 						{ author: name, body: routing },
 						{
 							director: member || (!fresh && !asked),
 							explicit: asks.length
-								? () => ask(asks)
+								? () => askBots(asks)
 								: args.to === undefined
 									? undefined
 									: async () =>
@@ -197,26 +179,19 @@ export function server(core) {
 							},
 						},
 					)
-			/** Only a thread you started answers you on its own */
 			const child = fresh || row.parent === from
-			const placing = await checkout(args.checkout, fresh, to, api.conversationId, key, signal)
+			const placing = await ownCheckout(args.checkout, fresh, to, api.conversationId, key, signal)
 			const content = { body: words, ...(images ? { images } : {}) }
-			const title = fresh ? args.title?.trim() || defaultTitle(words) : ''
+			const givenTitle = fresh ? args.title?.trim() || undefined : undefined
+			const title = fresh ? givenTitle || defaultTitle(words) : ''
 			/** The messages this turn answers, on the new thread's `created` step, so a task its turns serve never runs on it */
 			const held = fresh ? await core.heldNow(api.conversationId) : []
-			return core.once(`${sendReceipt} ${api.taskId}`, sendReceipt, async (tx) => {
+			return core.once(requestId, sendReceipt, async (tx) => {
 				signal?.throwIfAborted()
 				const id = thread ?? (await core.startThread(tx, title, from, null, { held }))
 				const before = new Set(Object.keys((await core.threadIn(tx, id)).agents))
 				if (placing) to[placing.at] = await placing.place(tx, id, title)
-				if (fresh)
-					await core.agentTitled?.(
-						tx,
-						id,
-						title,
-						args.title?.trim() || undefined,
-						api.conversationId,
-					)
+				if (fresh) await core.agentTitled?.(tx, id, title, givenTitle, api.conversationId)
 				await core.send(
 					tx,
 					id,
@@ -224,7 +199,7 @@ export function server(core) {
 						author: name,
 						...content,
 						// It speaks there as its agent in that thread, else as itself here
-						conversation: member ? row.agents[key].conversation : api.conversationId,
+						conversation: member ? memberAgent.conversation : api.conversationId,
 						...(to.length ? { to } : {}),
 						...(member || opening ? {} : { from }),
 						...(asked ? { re: [asked.id] } : {}),
@@ -242,10 +217,11 @@ export function server(core) {
 						re: [asked.id],
 						conversation: api.conversationId,
 					})
-				const who = direct ? 'whom the director picks' : to.map(exactTo).join(', ') || 'nobody'
+				const names = to.map(exactTo).join(', ')
+				const who = direct ? 'whom the director picks' : names || 'nobody'
 				const text =
 					member || opening
-						? `${member ? 'Said in' : 'Started'} thread ${id}, where you're a member${to.length ? `, for ${to.map(exactTo).join(', ')}` : ''}. Replies stay there, with your run in that thread; read it when you need them.`
+						? `${member ? 'Said in' : 'Started'} thread ${id}, where you're a member${to.length ? `, for ${names}` : ''}. Replies stay there, with your run in that thread; read it when you need them.`
 						: asked
 							? `Answered thread ${id}'s question, for ${who}.`
 							: `Sent to thread ${id} for ${who}.${!to.length && !direct ? '' : child ? ' The answer will come to you here on its own; carry on, or end your turn with no text: any text you end with is sent.' : ' Its agent chooses whether to send you a reply.'}`
@@ -255,19 +231,20 @@ export function server(core) {
 	})
 
 	/** A new thread's agent in a checkout of its own: on the asker's runner, of the folder the asker works in unless `to` names one */
-	async function checkout(asked, fresh, to, asker, key, signal) {
-		if (asked === undefined || asked === 'main') return undefined
-		if (asked !== 'own') throw new Error('checkout is "own" or "main"')
+	async function ownCheckout(checkout, fresh, to, asker, key, signal) {
+		if (checkout === undefined || checkout === 'main') return undefined
+		if (checkout !== 'own') throw new Error('checkout is "own" or "main"')
 		const at = to.findIndex((one) => !one.name)
 		if (!fresh || at < 0)
 			throw new Error(
 				"A checkout of its own is for a new thread's agent: send with to model@runner",
 			)
 		const mine = await agentOf(asker, key)
+		const target = to[at]
 		const agent =
-			!to[at].dir && mine?.runner === to[at].runner && mine.dir
-				? { ...to[at], dir: mine.dir }
-				: to[at]
+			!target.dir && mine?.runner === target.runner && mine.dir
+				? { ...target, dir: mine.dir }
+				: target
 		return { at, place: await core.ownCheckout(agent, signal) }
 	}
 
@@ -325,18 +302,16 @@ export function server(core) {
 			if (args.message !== undefined) {
 				const parsed = addressOf(String(args.message))
 				if (!parsed) throw new Error(`${args.message} is no message address`)
-				const thread =
-					parsed.thread ??
-					(args.thread === undefined ? undefined : await resolveThread(args.thread))
+				const thread = parsed.thread ?? (await resolveThread(args.thread))
 				const address =
 					thread === undefined ? String(parsed.message) : `${thread}/${parsed.message}`
-				return { output: [{ type: 'text', text: await opened(address, args.at ?? 0) }] }
+				return { output: [{ type: 'text', text: await openMessage(address, args.at ?? 0) }] }
 			}
 			const { thread: mine, name } = await home(api.conversationId)
 			const thread = await resolveThread(args.thread)
 			if (args.agent !== undefined) {
-				const [, at, agent = args.agent] = args.agent.match(/^(\d+)\/(.+)$/) ?? []
-				const text = await work(Number(at) || thread || mine, { ...args, agent })
+				const [, id, agent = args.agent] = args.agent.match(/^(\d+)\/(.+)$/) ?? []
+				const text = await readAgentWork(Number(id) || thread || mine, { ...args, agent })
 				return { output: [{ type: 'text', text }] }
 			}
 			const query = args.query?.toLowerCase()
@@ -360,8 +335,8 @@ export function server(core) {
 								matches: query ? (entry) => said(entry).toLowerCase().includes(query) : undefined,
 							})
 						).map(
-							async ({ id, data: message }) =>
-								`#${id} ${message.author}${message.from ? ` from thread ${message.from}` : ''}${message.to ? ` to ${(await core.toNames(message.to)).join(', ')}` : ''}: ${message.body.slice(0, 2000)}`,
+							async ({ id, data }) =>
+								`#${id} ${await messageByline(data)}: ${data.body.slice(0, 2000)}`,
 						),
 					)
 			const text =
@@ -375,21 +350,23 @@ export function server(core) {
 		},
 	})
 
-	/** One message whole, a long one a page at a time from character `at` */
-	async function opened(address, at) {
+	async function messageByline({ author, from, to }) {
+		return `${author}${from ? ` from thread ${from}` : ''}${to ? ` to ${(await core.toNames(to)).join(', ')}` : ''}`
+	}
+
+	async function openMessage(address, at) {
 		const { thread, title, entry } = await core.messageAt(address)
 		const { data: message } = entry
-		const to = message.to ? ` to ${(await core.toNames(message.to)).join(', ')}` : ''
-		const head = `#${entry.id} in thread ${thread} "${title}", ${message.author}${message.from ? ` from thread ${message.from}` : ''}${to}, ${message.createdAt}:`
+		const head = `#${entry.id} in thread ${thread} "${title}", ${await messageByline(message)}, ${message.createdAt}:`
 		if (message.withdrawn) return `${head}\n(taken back by ${message.author})`
 		const body = message.body ?? ''
 		if (!Number.isInteger(at) || at < 0 || (at && at >= body.length))
 			throw new Error(`Message ${entry.id} has ${body.length} characters; no page at ${at}`)
-		const end = Math.min(body.length, at + PAGE)
+		const end = Math.min(body.length, at + MESSAGE_PAGE)
 		return `${head}\n${body.slice(at, end)}${end < body.length ? `\n\n[characters ${at} to ${end} of ${body.length}: threads({message: "${thread}/${entry.id}", at: ${end}}) goes on]` : ''}`
 	}
 
-	async function work(threadId, { agent, query, last = 20 }) {
+	async function readAgentWork(threadId, { agent, query, last = 20 }) {
 		const { agents } = await core.thread(threadId)
 		/** The thread's agent goes by its key and by the model it runs as now */
 		const candidates = await Promise.all(
@@ -406,6 +383,7 @@ export function server(core) {
 			)
 		const [[shownName, , conversation]] = found
 		const lines = []
+		const needle = query?.toLowerCase()
 		// Its newest work first, read back only as far as `last` lines that match
 		for (let cursor; lines.length < last;) {
 			const page = await core.commit((tx) =>
@@ -426,9 +404,7 @@ export function server(core) {
 								own.push(`#${id} called ${part.name} ${JSON.stringify(part.arguments)}`)
 						}
 				}
-			lines.unshift(
-				...own.filter((line) => !query || line.toLowerCase().includes(query.toLowerCase())),
-			)
+			lines.unshift(...(needle ? own.filter((line) => line.toLowerCase().includes(needle)) : own))
 			if (!(cursor = page.next)) break
 		}
 		const shown = lines
@@ -460,9 +436,8 @@ export function server(core) {
 	 */
 	async function reply(messages, answeredIn, agent, name, body, images, since = undefined) {
 		const replies = []
-		for (const from of new Set(messages.map((message) => message.data.from))) {
-			const theirs = messages.filter((message) => message.data.from === from)
-			const done = await answered(from, answeredIn, theirs, since)
+		for (const [from, theirs] of Map.groupBy(messages, (message) => message.data.from)) {
+			const done = await answeredQuestions(from, answeredIn, theirs, since)
 			const mine = theirs.filter((message) => !done.has(message.id))
 			if (!mine.length) continue
 			const row = await core.thread(from)

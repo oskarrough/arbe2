@@ -245,8 +245,7 @@ export function Exchange(props) {
 			.filter(Boolean)
 			.join(' · ')
 	}
-	/** Every message in order, each with who said it */
-	const talk = createMemo(() =>
+	const exchangeMessages = createMemo(() =>
 		members().flatMap((member) => {
 			const sides = sidesOf(member, props.thread)
 			return [
@@ -262,10 +261,10 @@ export function Exchange(props) {
 	return html`
 		<details>
 			<summary title=${tooltip}>
-				<${Show}
-					when=${() => props.row.arrowed}
-					fallback=${html`
-						<span class="byline">
+				<span class=${() => ({ byline: true, arrowed: props.row.arrowed })}>
+					<${Show}
+						when=${() => props.row.arrowed}
+						fallback=${html`
 							<${Show} when=${() => side().lastLocal}>${whoLabel(() => side().local)}<//>
 							<${Show} when=${() => row().otherAuthor}>
 								<${Show} when=${() => side().lastLocal}>${' to '}<//>${whoLabel(
@@ -273,35 +272,29 @@ export function Exchange(props) {
 									working,
 								)}${' · '}
 							<//>
-							<${ThreadLink} id=${() => row().otherThread}>${() => row().otherLabel}<//>
-							<${Show} when=${() => props.row.group && (props.row.sentOnly || props.row.count > 1)}>
-								<span class="count">${() => countOf(props.row)}</span>
-							<//>
-						</span>
-					`}
-				>
-					<span class="byline arrowed">
+						`}
+					>
 						<span
 							class=${() => ({ arrow: true, working: working() })}
 							title=${() => (side().lastLocal ? 'sent out' : 'came back')}
 							>${() => (side().lastLocal ? '→' : '←')}</span
-						><${ThreadLink} id=${() => row().otherThread}>${() => row().otherLabel}<//>
-						<${Show} when=${() => props.row.group && (props.row.sentOnly || props.row.count > 1)}>
-							<span class="count">${() => countOf(props.row)}</span>
-						<//>
-						<${Show} when=${() => props.row.arrowWho}>
-							<span class="by" style=${() => side().remote[1]}
-								>${() => shortLabel(props.row.arrowWho)}</span
-							>
-						<//>
-					</span>
-				<//>
+						><//
+					><${ThreadLink} id=${() => row().otherThread}>${() => row().otherLabel}<//>
+					<${Show} when=${() => props.row.group && (props.row.sentOnly || props.row.count > 1)}>
+						<span class="count">${() => countOf(props.row)}</span>
+					<//>
+					<${Show} when=${() => props.row.arrowed && props.row.arrowWho}>
+						<span class="by" style=${() => side().remote[1]}
+							>${() => shortLabel(props.row.arrowWho)}</span
+						>
+					<//>
+				</span>
 				<span class="last"
 					>${() => ((answer() ?? questions().at(-1)).body ?? '').replace(/\s+/g, ' ')}</span
 				>
 			</summary>
 			<div class="talk">
-				<${For} each=${talk}
+				<${For} each=${exchangeMessages}
 					>${(said) => html` ${whoLabel(() => said.who)} <${ExchangeMessage} data=${() => said.data} /> `}<//
 				>
 			</div>
