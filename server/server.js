@@ -1847,20 +1847,6 @@ async function waits(tx, threadId, recipient) {
 	return Boolean(found)
 }
 
-/** The position that leaves just `ids` unseen among `shown`, a thread's messages, oldest first, reaching back past them */
-function positionOf(ids, shown, recipient) {
-	const left = new Set(ids)
-	const position = {
-		after: shown.findLast((entry) => forAgent(entry, recipient) && !left.has(entry.id))?.id ?? 0,
-	}
-	listed(
-		position,
-		'earlier',
-		ids.filter((id) => id <= position.after),
-	)
-	return position
-}
-
 /** An input Pi withdrew before it was placed: its messages are unseen again, and its note untold */
 async function restore(tx, threadId, conversation, { held, note }) {
 	const recipient = recipientOf(await tx.doc(Thread, threadId), conversation)
@@ -3190,11 +3176,12 @@ async function seenBy(id, cut) {
 }
 
 /**
- * Where an agent stood at `at`, by its `answer`: the thread messages up to `at` it still hasn't seen, and those it was
- * handed since, placed or still queued. Only its own conversation's few newest entries are read, not all it ever saw.
- * Its own answers among `shown`, the thread up to `at`, it skips: in the fork they're another conversation's.
+ * An agent's position in a fork at `at`, its conversation forked at its `answer`: the thread messages up to `at` it
+ * still hasn't seen, and those it was handed since, placed or still queued, are unseen again. Only its own
+ * conversation's few newest entries are read, not all it ever saw. Its own answers among `shown`, the thread up to
+ * `at`, it skips: in the fork they're another conversation's.
  */
-async function positionAt(agent, answer, at, shown) {
+async function positionInFork(agent, answer, at, shown) {
 	const handle = await harness.conversation(answer.conversation, context)
 	const since = await collect((cursor) =>
 		handle.entries({ minEntryId: answer.entry + 1, order: 'ascending' }, 200, cursor, context),
@@ -3212,9 +3199,7 @@ async function positionAt(agent, answer, at, shown) {
 	listed(position, 'skip', [
 		...(agent.skip ?? []).filter((id) => id > position.after && id <= at),
 		...shown
-			.filter(
-				(entry) => entry.id > position.after && entry.kind === KIND && ownAnswer(entry, agent),
-			)
+			.filter((entry) => entry.id > position.after && ownAnswer(entry, agent))
 			.map((entry) => entry.id),
 	])
 	return position
@@ -3302,66 +3287,64 @@ async function forkThread(id, { at, title }, person) {
 	const handle = await conversation(id)
 	const pick = (await harness.snapshot(Draft, draftOf(id, person), context))?.pick
 	const source = await thread(id)
+	const point = /** @type {import("@earendil-works/pi-durable").EntryId} */ (Number(at))
+	// Read back from the fork point until each agent's newest answer, given in the conversation it has now, and its
+	// place before it, so its own answers past that place are found too. One that never answered hears the whole thread
+	// anew, so then all of it is read.
 	const keys = Object.keys(source.agents)
-	// Back from the fork point only until each of its agents' newest answer, given in the conversation it has now; one
-	// that never answered hears the whole thread anew, so then it reads all of it
+	const reach = Math.min(...keys.map((key) => source.agents[key].after))
 	const read = []
-	const latest = {}
+	const answers = {}
 	for (let cursor; ;) {
 		const page = await handle.entries(
-			{ order: 'descending', maxEntryId: /** @type {any} */ (Number(at)) },
+			{ order: 'descending', maxEntryId: point },
 			200,
 			cursor,
 			context,
 		)
 		for (const entry of page.items) {
 			read.push(entry)
-			const message = /** @type {Message} */ (entry.data)
-			const key =
-				entry.kind === KIND && message.answer && agentKey(source, message.answer.conversation)
-			if (key) latest[key] ??= message.answer
+			const { answer } = /** @type {Message} */ (entry.data)
+			// An answer from a conversation it doesn't have now, a fork's source's, counts as none
+			const key = entry.kind === KIND && answer && agentKey(source, answer.conversation)
+			if (key) answers[key] ??= answer
 		}
-		// and its place before it, so its own answers past that place are read too
-		const reach = Math.min(...keys.map((key) => source.agents[key].after))
-		if (keys.every((key) => latest[key]) && read.at(-1)?.id <= reach) break
+		if (keys.every((key) => answers[key]) && read.at(-1)?.id <= reach) break
 		if (!(cursor = page.next)) break
 	}
 	// Picks made after the fork point stay behind with it
 	const shown = routed(read.reverse())
-	const answers = {}
-	const asked = new Set()
-	for (const { data } of shown) {
-		// An answer from a conversation it doesn't have now, a fork's source's, counts as none
-		const key = data.answer && agentKey(source, data.answer.conversation)
-		if (key) answers[key] = data.answer
-		for (const stored of data.to ?? []) asked.add(memberKey(source, stored))
-	}
-	/** Asked but not answered by then: made anew, as the source's is now */
-	const fresh = await Promise.all(
-		[...asked]
-			.filter((key) => !answers[key] && source.agents[key])
-			.map(async (key) => [key, await agentOf(source.agents[key].conversation, key)]),
+	const asked = new Set(
+		shown.flatMap(({ data }) => (data.to ?? []).map((stored) => memberKey(source, stored))),
 	)
-	const agents = await Promise.all(
+	// Each that answered by then is forked at its answer
+	const forked = await Promise.all(
 		Object.entries(answers).map(async ([key, answer]) => ({
 			key,
 			answer,
-			position: await positionAt(source.agents[key], answer, Number(at), shown),
+			position: await positionInFork(source.agents[key], answer, point, shown),
 		})),
+	)
+	// Each asked but not answered by then is made anew, as the source's is now
+	const fresh = await Promise.all(
+		[...asked]
+			.filter((key) => !answers[key] && source.agents[key])
+			.map(async (key) => ({ key, to: await agentOf(source.agents[key].conversation, key) })),
 	)
 	const forkTitle = title?.trim() || `${source.title} (fork)`
 	const fork = await handle.fork(
-		/** @type {import("@earendil-works/pi-durable").EntryId} */ (Number(at)),
+		point,
 		{
 			...ownerless,
 			init: async (tx, forkId) => {
-				Object.assign(await tx.doc(Thread, forkId), {
+				const doc = await tx.doc(Thread, forkId)
+				Object.assign(doc, {
 					tools: source.tools,
 					aliases: source.aliases ?? null,
 					memory: source.memory ?? null,
 				})
 				const row = {}
-				for (const { key, answer, position } of agents) {
+				for (const { key, answer, position } of forked) {
 					row[key] = await newAgent(tx, forkId, position, answer)
 					const allowed = await toolsFor(tx, forkId, key)
 					await configure(tx, row[key].conversation, {
@@ -3369,29 +3352,17 @@ async function forkThread(id, { at, title }, person) {
 						instructions: instructions(key, forkId, allowed),
 					})
 				}
-				for (const [key, to] of fresh) {
-					row[key] = await newAgent(
-						tx,
-						forkId,
-						positionOf(
-							shown.filter((entry) => forAgent(entry, source.agents[key])).map((entry) => entry.id),
-							shown,
-							source.agents[key],
-						),
-					)
+				for (const { key, to } of fresh) {
+					row[key] = await newAgent(tx, forkId, { after: 0 })
 					await setUp(tx, row[key].conversation, forkId, to)
 				}
 				// A visitor is still only visiting in the fork
 				for (const key of Object.keys(row))
-					if (source.agents[key]?.visiting) row[key].visiting = true
-				Object.assign(await tx.doc(Thread, forkId), {
-					title: forkTitle,
-					createdAt: now(),
-					agents: row,
-				})
+					if (source.agents[key].visiting) row[key].visiting = true
+				Object.assign(doc, { title: forkTitle, createdAt: now(), agents: row })
 				await trailed(tx, forkId, undefined, 'forked', {
 					from: id,
-					at: Number(at),
+					at: point,
 					title: forkTitle,
 				})
 				// What the forker had picked to ask next, they still have

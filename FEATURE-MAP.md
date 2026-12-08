@@ -47,7 +47,7 @@ server/
     recent, older, back, conversationRecord   each thread's newest entries, older ones on demand
     anyRunner                         `bash` with a `runner`, and the `runners` tool
     harnessSettings, provide          Pi's settings; a runner's models as Pi's provider
-    forkThread, seenBy, positionAt      forks
+    forkThread, positionInFork        forks: which answer each agent is forked at, what it had seen by then and what it was still to read
     compact, compactingAt             compaction
     setTitle, setTitleIn, setTools, toolList, toolsOf   a thread's title and tools
     receipt, once                     a retried request does its work once
@@ -272,7 +272,7 @@ Where a feature lives:
 - Message addresses: client/address.js addressOf; server.js messageAt and GET /api/messages/:id; talk.js `threads({message})`; cli.js read; client thread.js showMessage, followMessage, messageHref (timestamp links and Copy link) and the `?message=` link on load. The talk section tells agents how to write links; markdown.js marks `/?thread=N` links so thread.js `MessageMarkdown` opens them in place.
 - Canvas: modules/canvas/, server.js upgrade, side.js.
 - Notes: modules/notes/, side.js, composer.js saveNote (Alt+Enter), system.js `floating` (notes floating over the threads), thread.js and run.js LASTING for its row.
-- Memory and compaction: modules/memory.js, server.js compact, agent-memory.js, thread.js rows, run.js cutOf.
+- Memory and compaction: modules/memory.js, server.js compact and seenBy (what an agent had read by an entry), agent-memory.js, thread.js rows, run.js cutOf.
 - Shared instructions: `server/server.js` installs the `shared-instructions` prompt section from `DEFAULT_SHARED_INSTRUCTIONS` or arbe.json's `sharedInstructions` (empty means none). `client/settings.js` edits it via `pendingSettings` and `POST /api/settings` (`saveSettings`); `client/bot.js` Prompt links there with `openSettings('shared-instructions')`. Pi's global `AGENTS.md` is separate.
 - What an agent was told: `server/server.js` `promptOf` reads the last answer's saved prompt, not today's settings; `client/bot.js` `Prompt` and `shownSections` label and split that text for display.
 - Bots: modules/bots.js, bot.js, composer.js PickerBot, client server.js homeBot/botAgent/colorOf, an author's colour by its bot's home homeOf/tintOf, settings.js. A person's colour and bubble: client server.js isPerson/hueOf, thread.js Message.
