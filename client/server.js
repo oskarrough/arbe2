@@ -5,11 +5,15 @@ import {
 	createEffect,
 	createMemo,
 	createOptimisticStore,
+	createProjection,
 	createRoot,
 	createSignal,
 	createStore,
+	getOwner,
 	latest,
+	onFlush,
 	onSettled,
+	runWithOwner,
 	snapshot,
 	untrack,
 } from 'solid-js'
@@ -110,7 +114,7 @@ export const [newThreadTools, setNewThreadTools] = createSignal(null)
 export const [newThreadCheckout, setNewThreadCheckout] = createSignal(false)
 /** The last key this page made, {name, connect}: the key is shown once, so it outlives the form that asked */
 export const [minted, setMinted] = createSignal(null)
-/** Each thread's messages, written only by the `thread/<id>` feed, older pages and optimistic sends. */
+/** Each thread's messages, once it has any: its paged feed's store, below */
 const [entries, setEntries] = createStore({}, { shallow: true })
 /** Whether a thread has messages before the ones on screen, which come a page at a time as you scroll up */
 const [earlier, setEarlier] = createStore({})
@@ -120,95 +124,90 @@ export { entries, earlier, people }
 export const pagers = new Map()
 export const loadEarlier = (thread, all = false) =>
 	earlier[thread] || all ? (pagers.get(thread)?.(all) ?? Promise.resolve()) : Promise.resolve()
-/** A thread's messages come from three places, per thread: the feed's window, pages before it loaded by scrolling up, and
- * your sends still on their way, matched to the server's copy by their request `key` */
-const feedEntries = new Map()
-const olderPages = new Map()
-const pendingSent = new Map()
-/** When each of your sends left, by `key`, so its row keeps its identity once the server's copy replaces it */
-const sentAtByKey = new Map()
-function recomputeEntries(thread) {
-	const live = feedEntries.get(thread)
-	const older = olderPages.get(thread) ?? []
-	const pending = pendingSent.get(thread) ?? []
-	if (!live && !older.length && !pending.length) return
-	const serverList = live ?? []
-	const haveIds = new Set(serverList.map((entry) => entry.id))
-	const haveKeys = new Set(serverList.map((entry) => entry.data?.key).filter(Boolean))
-	const stamped = serverList.map((entry) => {
-		const at = entry.data?.key ? sentAtByKey.get(entry.data.key) : undefined
-		return at === undefined ? entry : { ...entry, sentAt: at }
+/** When each of your sends left, by its request `key`, so its row keeps its identity once the server's copy replaces it */
+const sentAt = new Map()
+/** The keys of your sends a thread's feed has had: its row is the server's from then on, even if that's withdrawn */
+const landed = new Set()
+/** The page's lifetime owns the paged feeds, which outlive the threads on screen */
+const feedsOwner = createRoot(getOwner)
+/**
+ * A thread's paged feed: the `thread/<id>` view's window, the pages before it loaded as you scroll up, and your sends on
+ * their way, as one store. It outlives its subscription, so coming back shows the messages at once while the feed
+ * catches up. Your sends are an optimistic store of their own, written by `sendMessage`: one derived from the window
+ * would hold every frame and older page back until the send settled. A send leaves when the window has its copy, by its
+ * request `key`, and the store forgets it when its action settles.
+ */
+const pagedFeeds = new Map()
+/** `publish` makes the write that shows a new thread's store; a send makes it outside its action, which would hold it */
+function pagedFeed(thread, publish = (write) => write()) {
+	let feed = pagedFeeds.get(thread)
+	if (feed) return feed
+	runWithOwner(feedsOwner, () => {
+		const [window, setWindow] = createSignal(/** @type {any[]} */ ([]))
+		const [older, setOlder] = createSignal(/** @type {any[]} */ ([]))
+		const [sends, setSends] = createOptimisticStore(/** @type {any[]} */ ([]))
+		const store = createProjection(
+			() => {
+				const live = window()
+				const ids = new Set(live.map((entry) => entry.id))
+				return [
+					...older().filter((entry) => !ids.has(entry.id)),
+					...live.map((entry) => {
+						const at = entry.data?.key ? sentAt.get(entry.data.key) : undefined
+						return at === undefined ? entry : { ...entry, sentAt: at }
+					}),
+					...sends.filter((entry) => !landed.has(entry.data.key)),
+				]
+			},
+			/** @type {any[]} */ ([]),
+			{ key: 'id', shallow: true },
+		)
+		feed = { setWindow, setOlder, setSends, store, paged: false }
 	})
-	const waiting = pending.filter((entry) => !haveKeys.has(entry.data.key))
-	if (waiting.length !== pending.length) {
-		if (waiting.length) pendingSent.set(thread, waiting)
-		else pendingSent.delete(thread)
-	}
-	setEntries((all) => {
-		all[thread] = [...older.filter((entry) => !haveIds.has(entry.id)), ...stamped, ...waiting]
-	})
+	pagedFeeds.set(thread, feed)
+	publish(() =>
+		setEntries((all) => {
+			all[thread] = feed.store
+		}),
+	)
+	return feed
 }
 /** Prepends an earlier page loaded on scroll; `more` updates `earlier[thread]` */
 export function prependOlder(thread, more, hasEarlier) {
-	const currentOlder = olderPages.get(thread) ?? []
-	const have = new Set(currentOlder.map((entry) => entry.id))
-	olderPages.set(thread, [...more.filter((entry) => !have.has(entry.id)), ...currentOlder])
+	const feed = pagedFeed(thread)
+	feed.paged = true
+	feed.setOlder((older) => {
+		const have = new Set(older.map((entry) => entry.id))
+		return [...more.filter((entry) => !have.has(entry.id)), ...older]
+	})
 	setEarlier((all) => {
 		all[thread] = hasEarlier
 	})
-	recomputeEntries(thread)
 }
-/** A `thread/<id>` frame landed: its people and `earlier` flag, and its messages under the older pages and your sends */
-function heardThread(thread, rows, reset) {
+/** A `thread/<id>` frame landed: its people and `earlier` flag, and its window of messages */
+function heardThread(rows, frame, reset) {
+	const thread = Number(frame.view.slice('thread/'.length))
+	const feed = pagedFeed(thread)
 	// A reset starts a fresh server window (restart or idle eviction): drop older pages so the middle isn't missing
-	if (reset) olderPages.delete(thread)
+	if (reset) {
+		feed.paged = false
+		feed.setOlder([])
+	}
 	const meta = rows.get('thread')
 	if (meta?.people)
 		setPeople((all) => {
 			all[thread] = meta.people
 		})
-	if (meta && 'earlier' in meta && (reset || !olderPages.has(thread)))
+	if (meta && 'earlier' in meta && !feed.paged)
 		setEarlier((all) => {
 			all[thread] = meta.earlier
 		})
-	feedEntries.set(
-		thread,
-		[...rows.entries()]
-			.filter(([key]) => typeof key === 'number')
-			.map(([, row]) => row)
-			.sort((left, right) => left.id - right.id),
-	)
-	recomputeEntries(thread)
-}
-/** Your message shows the moment you send it, marked `sending`, matched to the server's copy by its request `key` */
-export function sending(thread, data) {
-	const at = performance.now()
-	if (data.key) sentAtByKey.set(data.key, at)
-	const entry = {
-		id: (entries[thread]?.at(-1)?.id ?? 0) + 0.9,
-		sending: true,
-		sentAt: at,
-		showName: false,
-		voice: 'mine',
-		clamp: true,
-		failed: false,
-		data: { author: me(), ...data },
-	}
-	pendingSent.set(thread, [...(pendingSent.get(thread) ?? []), entry])
-	recomputeEntries(thread)
-	const drop = () => {
-		const list = pendingSent.get(thread)
-		if (!list?.includes(entry)) return
-		const next = list.filter((one) => one !== entry)
-		if (next.length) pendingSent.set(thread, next)
-		else pendingSent.delete(thread)
-		recomputeEntries(thread)
-	}
-	const settle = (seq, boot) => {
-		if (typeof seq === 'number') void caughtUp(`thread/${thread}`, seq, boot).then(drop)
-		else drop()
-	}
-	return { drop, settle }
+	const window = [...rows.entries()]
+		.filter(([key]) => typeof key === 'number')
+		.map(([, row]) => row)
+		.sort((left, right) => left.id - right.id)
+	for (const entry of window) if (sentAt.has(entry.data?.key)) landed.add(entry.data.key)
+	feed.setWindow(window)
 }
 const [current, setCurrent] = createSignal(Number(params.get('thread')) || null)
 export { current }
@@ -352,6 +351,8 @@ export const {
 	saveBot,
 	forgetBot,
 	revokeRunner,
+	sendMessage,
+	watchThread,
 	subscribeView,
 	caughtUp,
 	write,
@@ -406,8 +407,6 @@ export const {
 		view.setArrived(true)
 		if (changed) {
 			view.setRows(orderOf(view))
-			if (frame.view.startsWith('thread/'))
-				heardThread(Number(frame.view.slice('thread/'.length)), view.map, reset)
 			view.heard?.(view.map, frame, reset)
 		}
 		wakeWaiters(view, reset)
@@ -448,6 +447,8 @@ export const {
 			},
 		}
 	}
+	/** Watches a thread's messages until `release()` */
+	const watchThread = (thread) => subscribeView(`thread/${thread}`, { heard: heardThread })
 	const viewStore = ({ rows }, key) =>
 		createOptimisticStore(rows, /** @type {any[]} */ ([]), { key })
 	const caughtUp = (name, seq, boot = undefined) => {
@@ -664,6 +665,47 @@ export const {
 		const { seq, boot } = yield write(`/api/bots/${encodeURIComponent(name)}`, undefined, 'DELETE')
 		yield Promise.all([caughtUp('bots', seq, boot), bothLists({ seq, boot })])
 	})
+	const showSending = action(function* (thread, message, outgoing, answered) {
+		const feed = pagedFeed(thread)
+		// Sent from another page of yours under this draft's key, its message may be here already: no second row
+		if (!feed.store.some((entry) => !entry.sending && entry.data?.key === message.key)) {
+			const at = performance.now()
+			sentAt.set(message.key, at)
+			feed.setSends((list) => {
+				list.push({
+					id: (feed.store.at(-1)?.id ?? 0) + 0.9,
+					sending: true,
+					sentAt: at,
+					showName: false,
+					voice: 'mine',
+					clamp: true,
+					failed: false,
+					data: { author: me(), ...message },
+				})
+			})
+		}
+		let receipt
+		try {
+			receipt = yield api(`/api/threads/${thread}/entries`, outgoing)
+		} catch (error) {
+			// Its row leaves now: while another send is on its way, Solid keeps a failed action's writes until that one settles
+			feed.setSends((list) => list.filter((entry) => entry.data.key !== message.key))
+			throw error
+		}
+		answered(receipt)
+		if (typeof receipt.seq === 'number')
+			yield caughtUp(`thread/${thread}`, receipt.seq, receipt.boot)
+	})
+	/**
+	 * Your message shows the moment you send it, marked `sending`, until the thread's feed has the server's copy; this
+	 * answers with the server's receipt, which can come long before the feed, while the socket is down
+	 */
+	const sendMessage = (thread, message, outgoing) => {
+		pagedFeed(thread, onFlush)
+		return new Promise((resolve, reject) => {
+			showSending(thread, message, outgoing, resolve).catch(reject)
+		})
+	}
 	const revokeRunner = action(function* (name) {
 		setOptimisticRunners((rows) => rows.filter((row) => row.name !== name))
 		const { seq, boot } = yield write(
@@ -862,6 +904,8 @@ export const {
 		saveBot,
 		forgetBot,
 		revokeRunner,
+		sendMessage,
+		watchThread,
 		subscribeView,
 		caughtUp,
 		write,

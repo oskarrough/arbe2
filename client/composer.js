@@ -17,6 +17,7 @@ import {
 	createSignal,
 	createStore,
 	For,
+	onFlush,
 	onSettled,
 	Show,
 	snapshot,
@@ -37,7 +38,7 @@ import {
 	people,
 	runners,
 	saveBot,
-	sending,
+	sendMessage,
 	server,
 	subscribeView,
 	threadRows,
@@ -294,26 +295,25 @@ export function Composer(props) {
 		const waiting = [...(saving.get(key)?.fields ?? [])]
 		cancelSave(key)
 		spent.add(sent)
-		changeDraft(
-			(draft) => {
-				draft.sending = true
-				draft.key = sent
-			},
-			key,
-			[],
+		// The box shows it's sending now, not once the send settles: writes beside an action land with it
+		onFlush(() =>
+			changeDraft(
+				(draft) => {
+					draft.sending = true
+					draft.key = sent
+				},
+				key,
+				[],
+			),
 		)
 		// Sending ends your typing: the server ends it with the message too, and this stop outranks any beat still on its way
 		if (beat.thread) typed(beat.thread, '')
-		let sentRow
 		/** What's on its way, so a page closing before it lands saves it back under its key */
 		const going = { thread: key, key: sent, text: body }
 		sendingNow.add(going)
 		try {
-			if (id) {
-				sentRow = sending(id, message)
-				const receipt = await api(`/api/threads/${id}/entries`, outgoing)
-				sentRow?.settle(receipt.seq, receipt.boot)
-			} else
+			if (id) await sendMessage(id, message, outgoing)
+			else
 				// A new thread and its first message are made in one step, under the draft's key
 				id = going.thread = await createThread(defaultTitle(body), outgoing)
 			setCompose((store) => {
@@ -330,7 +330,6 @@ export function Composer(props) {
 			const kept = !props.thread && snapshot(pick(null))
 			if (kept) putPick(null, kept.agent ? { ...kept, bots: [] } : null)
 		} catch (error) {
-			sentRow?.drop()
 			spent.delete(sent)
 			// Still in the box under its own key: if it landed after all, saving it says so and Send finds the first
 			changeDraft((draft) => void (draft.restored = body), key, waiting)

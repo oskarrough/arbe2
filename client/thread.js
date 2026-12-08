@@ -51,6 +51,7 @@ import {
 	titleOf,
 	caughtUp,
 	subscribeView,
+	watchThread,
 	threadOf,
 	inboxQuestions,
 	dismissQuestion,
@@ -442,7 +443,7 @@ export function Thread(props) {
 		(id) => {
 			if (!id) return
 			let asking = null
-			const messages = subscribeView(`thread/${id}`)
+			const messages = watchThread(id)
 			let agents = subscribeView(`agents/${id}`, { heard: heardAgents })
 			/** Agents' turns as far back as message `from`: the wider view comes in before the narrower one goes */
 			const reachBack = async (from) => {
