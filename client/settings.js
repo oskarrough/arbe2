@@ -39,20 +39,15 @@ export const openSettings = (page = '') => openPage?.(page)
 const renameHouse = async (house) => (await api('/api/settings', { house })).house
 
 function HouseName(props) {
-	return html`<${Show}
-		when=${() => props.owner}
-		fallback=${html`<span>${() => server().house}</span>`}
-	>
-		<${EditInPlace}
-			class="bare"
-			aria-label="House name"
-			title="Rename this house"
-			focused=${props.focused}
-			value=${() => server().house}
-			onSave=${renameHouse}
-			onDone=${(_e) => props.onDone?.()}
-		/>
-	<//>`
+	return html`<${EditInPlace}
+		class="bare"
+		aria-label="House name"
+		title="Rename this house"
+		focused=${props.focused}
+		value=${() => server().house}
+		onSave=${renameHouse}
+		onDone=${(_e) => props.onDone?.()}
+	/>`
 }
 
 const lockNote = (variable) => `Locked by ${variable} in the server’s environment.`
@@ -98,7 +93,7 @@ export function Settings() {
 	const owns = () => me() === server().settings?.owner
 	const [naming, setNaming] = createSignal(false)
 	const houseMenu = () => [
-		owns() && { label: 'Rename…', run: () => setNaming(true) },
+		{ label: 'Rename…', run: () => setNaming(true) },
 		{ label: 'Settings', run: () => openPage('house') },
 	]
 	const commandPath = () => house()?.commandPath
@@ -107,7 +102,7 @@ export function Settings() {
 		return `export PATH="${bin.endsWith('/.local/bin') ? '$HOME/.local/bin' : bin}:$PATH"`
 	}
 	const overridden = (name) => server().settings?.overrides.includes(name)
-	const editable = () => owns() && !restarting() && save.state() !== 'busy'
+	const editable = () => !restarting() && save.state() !== 'busy'
 	const moduleRunning = (name) => server().modules.includes(name)
 	const moduleOn = (name) => draft.modules[name] ?? moduleRunning(name)
 	const toggleModule = (name) =>
@@ -370,7 +365,7 @@ export function Settings() {
 				{ id: 'identity', label: server().house, text: 'name rename copy address server' },
 				{ id: 'version', label: 'Version', text: 'update about arbe desktop' },
 				{ id: 'changes', label: 'Changes', text: 'what changed changelog news' },
-				...(houseRestartShown(owns(), checkoutCheck())
+				...(houseRestartShown(checkoutCheck())
 					? [{ id: 'restart', label: 'Restart', text: 'server' }]
 					: []),
 				...(house() ? [{ id: 'log', label: 'Open house log', text: 'server crash startup' }] : []),
@@ -389,7 +384,7 @@ export function Settings() {
 				html`<div class="house-page">
 					<header>
 						<div data-find="identity">
-							<h3><${HouseName} owner=${owns} /></h3>
+							<h3><${HouseName} /></h3>
 							<small class="mute selectable">${address}</small>
 							<button
 								type="button"
@@ -454,16 +449,15 @@ export function Settings() {
 					label: 'Open on another device',
 					text: 'owner you device link phone',
 				},
-				...(owns()
-					? [
-							{ id: 'invite', label: 'Invite someone', text: 'copy link guest people' },
-							...invited().map((person) => ({
-								id: `person-${person.name}`,
-								label: person.name,
-								text: 'invited link remove',
-							})),
-						]
-					: [{ id: 'person-me', label: 'You', text: 'device link phone' }]),
+				...(!owns() ? [{ id: 'person-me', label: 'You', text: 'device link phone' }] : []),
+				{ id: 'invite', label: 'Invite someone', text: 'copy link guest people' },
+				...invited()
+					.filter((person) => `~${person.name}` !== me())
+					.map((person) => ({
+						id: `person-${person.name}`,
+						label: person.name,
+						text: 'invited link remove',
+					})),
 			],
 			page: () => html`<${Sharing} />`,
 		},
@@ -478,8 +472,7 @@ export function Settings() {
 					text: 'runner revoke version outdated',
 				})),
 			],
-			page: () =>
-				html`<${Runners} onSharing=${() => (owns() ? () => setOpen('sharing') : undefined)} />`,
+			page: () => html`<${Runners} onSharing=${() => () => setOpen('sharing')} />`,
 		},
 		{
 			id: 'shared-instructions',
@@ -685,19 +678,17 @@ export function Settings() {
 			],
 			page: rowsPage(
 				() => html`
-					<${Show} when=${owns}>
-						${settingRow(
-							'limits',
-							'Share subscription limits',
-							'Everyone in this house, including guests and agents, can see the remaining allowance and reset times on participating runners.',
-							html`<${Switch}
-								on=${() => setting('usage', 'limits')}
-								title="Share subscription limits"
-								disabled=${() => !editable()}
-								onToggle=${(value) => setDraftField('usage', 'limits', value)}
-							/>`,
-						)}
-					<//>
+					${settingRow(
+						'limits',
+						'Share subscription limits',
+						'Everyone in this house, including guests and agents, can see the remaining allowance and reset times on participating runners.',
+						html`<${Switch}
+							on=${() => setting('usage', 'limits')}
+							title="Share subscription limits"
+							disabled=${() => !editable()}
+							onToggle=${(value) => setDraftField('usage', 'limits', value)}
+						/>`,
+					)}
 					${settingRow(
 						'usage',
 						'Open usage',
@@ -752,7 +743,7 @@ export function Settings() {
 			onToggle=${(event) => {
 				setSettingsOpen(event.newState === 'open')
 				if (event.newState === 'open') {
-					if (owns()) loadInvites()
+					loadInvites()
 				} else {
 					setOpen('')
 					forgetLink()
@@ -799,7 +790,7 @@ export function Settings() {
 			<//>
 		<//>
 		<${Show} when=${naming}>
-			<${HouseName} owner=${owns} focused onDone=${(_e) => setNaming(false)} />
+			<${HouseName} focused onDone=${(_e) => setNaming(false)} />
 		<//>
 	`
 }

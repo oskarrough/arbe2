@@ -3890,8 +3890,8 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 	...Object.entries({
 		'GET /api/server': (req) => serverInfo(user(req)),
 		'POST /api/settings': async (req) => {
-			ownerOnly(req, 'Only the owner changes settings')
 			const body = await readJson(req)
+			if (body.owner !== undefined) ownerOnly(req, 'Only the owner changes their name')
 			return inConfigTurn(() => saveSettings(body))
 		},
 		'POST /api/link': async (req) => {
@@ -3910,15 +3910,11 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 			ownerOnly(req, 'Only the owner backs up the house')
 			return backup(field((await readJson(req)).folder, 'folder'))
 		},
-		'POST /api/restart': (req) => {
-			ownerOnly(req, 'Only the owner restarts the server')
-			return restartSoon('updating')
-		},
+		'POST /api/restart': () => restartSoon('updating'),
 		'POST /api/checkout/check': checkCheckout,
 		'POST /api/update': updateServer,
 		'GET /api/runners': runnerList,
-		// Anyone in the house adds a runner under a name nobody holds; a new key for a held name, which cuts off its
-		// runner, only its maker gets. Its maker or the owner revokes it.
+		// Anyone in the house adds, re-keys or revokes a runner.
 		'POST /api/runners': async (req) => {
 			const body = await readJson(req)
 			const { address } = await reachableAt(req, { own: user(req) === owner })
@@ -3930,10 +3926,9 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 		},
 		'POST /api/runners/:name/rename': async (req, name) =>
 			renameRunner(name, (await readJson(req)).name),
-		'DELETE /api/runners/:name': (req, name, url) =>
-			revoke(name, url.searchParams.get('key') ?? undefined, user(req)),
+		'DELETE /api/runners/:name': (_req, name, url) =>
+			revoke(name, url.searchParams.get('key') ?? undefined),
 		'GET /api/invites': async (req) => {
-			ownerOnly(req, 'Only the owner sees invites')
 			const all = (await harness.snapshot(Invites, context)) ?? {}
 			const { address, fix } = await reachableAt(req)
 			const server = address ?? origin(req)
@@ -3956,7 +3951,6 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 			}
 		},
 		'POST /api/invites': async (req) => {
-			ownerOnly(req, 'Only the owner invites')
 			const body = await readJson(req)
 			if (body.share !== undefined) await saveShare(body.share)
 			const { address, fix } = await reachableAt(req)
@@ -3971,14 +3965,9 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 			}
 		},
 		/** Keeps the Tailscale share link that every invite's message starts with; empty forgets it */
-		'POST /api/share': async (req) => {
-			ownerOnly(req, 'Only the owner shares the house')
-			return { share: await saveShare((await readJson(req)).share) }
-		},
-		'DELETE /api/invites/:name': (req, name, url) => {
-			ownerOnly(req, 'Only the owner takes an invite back')
-			return uninvite(name, url.searchParams.get('key') ?? undefined)
-		},
+		'POST /api/share': async (req) => ({ share: await saveShare((await readJson(req)).share) }),
+		'DELETE /api/invites/:name': (_req, name, url) =>
+			uninvite(name, url.searchParams.get('key') ?? undefined),
 		'GET /api/runners/:name/available': async (_req, name) => {
 			if (!runners.isOnline(name)) throw new Error(`${name} is offline`)
 			const { available, offered } = await runners.call(name, { op: 'available' }, {})
@@ -5106,31 +5095,17 @@ function checkRunnerName(name) {
 }
 /**
  * A new key for a runner, replacing its old one, whose runner is cut off, and the commands that connect it to `server`.
- * A name is its maker's for good, revoked or not: only they get it a key. A name the owner's runners had before makers were kept, the server's own among them, is
- * the owner's.
  */
 async function mintKey(name, server, requestKey, by = owner) {
 	checkRunnerName(name)
 	const key = newKey('air_', requestKey, name, by)
 	const replaced = await commit(async (tx) => {
-		const [all, makers, seen, own] = [
-			await tx.doc(Keys),
-			await tx.doc(Makers),
-			await tx.doc(Runners),
-			await tx.doc(Lent),
-		]
-		const maker = makers[name] ?? (all[name] || seen[name] || own.name === name ? owner : by)
-		if (maker !== by)
-			throw Object.assign(
-				new Error(
-					`${name} is ${maker}'s runner; only ${maker} gives it a new key. Pick another name.`,
-				),
-				{ status: 403 },
-			)
+		const [all, makers] = [await tx.doc(Keys), await tx.doc(Makers)]
 		const was = all[name]
 		all[name] = sha256(key)
 		// The owner's name can change, so a runner without a maker is theirs whatever they're called
-		if (by !== owner) makers[name] = by
+		if (by === owner) delete makers[name]
+		else makers[name] = by
 		return was !== all[name]
 	})
 	if (replaced) runners.kick(name, 4001, `${name}'s key was replaced`)
@@ -5145,19 +5120,13 @@ async function mintKey(name, server, requestKey, by = owner) {
 		connect: `curl -fsSL ${server}/connect-runner | ARBE_KEY=${key} sh -s -- --name ${name} --dir .${docker}`,
 	}
 }
-async function revoke(name, requestKey, by = owner) {
+async function revoke(name, requestKey) {
 	const result = await once(
 		scopedKey(`revoke ${name}`, requestKey),
 		`revoke ${name}`,
 		async (tx) => {
-			const [all, makers] = [await tx.doc(Keys), await tx.doc(Makers)]
+			const all = await tx.doc(Keys)
 			if (!all[name]) throw Object.assign(new Error(`No runner named ${name}`), { status: 404 })
-			const maker = makers[name] ?? owner
-			if (by !== owner && by !== maker)
-				throw Object.assign(
-					new Error(`Only ${maker === owner ? '' : `${maker} or `}the owner revokes ${name}`),
-					{ status: 403 },
-				)
 			delete all[name]
 			return { revoked: name }
 		},

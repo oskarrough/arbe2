@@ -5,11 +5,9 @@ import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import {
 	api,
-	me,
 	minted,
 	revokeRunner,
 	runners,
-	server,
 	setMinted,
 	threadOf,
 	threadRows,
@@ -231,32 +229,30 @@ function RunnerItem(props) {
 				onSave=${(next) =>
 					api(`/api/runners/${encodeURIComponent(props.runner.name)}/rename`, { name: next })}
 			/>
-			<${Show} when=${() => me() === server().settings.owner || props.runner.by === me()}>
-				<span class="actions">
+			<span class="actions">
+				<${Sure}
+					class="ghost small quiet-action"
+					title=${() =>
+						"Take its key away. It goes offline and can't dial back; threads that asked it wait for the name." +
+						(props.runner.own
+							? " It's the server's own runner, so it's back when the server restarts, unless it starts with --no-runner."
+							: '')}
+					ask="Revoke?"
+					disabled=${() => revoke.state() === 'busy'}
+					onConfirm=${(_event) => revoke()}
+					><${Busy} state=${revoke.state}>Revoke<//><//
+				>
+				<${Show} when=${() => !props.runner.online && !props.runner.own}>
 					<${Sure}
-						class="ghost small quiet-action"
-						title=${() =>
-							"Take its key away. It goes offline and can't dial back; threads that asked it wait for the name." +
-							(props.runner.own
-								? " It's the server's own runner, so it's back when the server restarts, unless it starts with --no-runner."
-								: '')}
-						ask="Revoke?"
-						disabled=${() => revoke.state() === 'busy'}
-						onConfirm=${(_event) => revoke()}
-						><${Busy} state=${revoke.state}>Revoke<//><//
+						class="small"
+						title="A new key and command, for a machine that lost its key. The old key stops working."
+						ask="replace its key?"
+						disabled=${() => renew.state() === 'busy'}
+						onConfirm=${(_event) => renew()}
+						><${Busy} state=${renew.state}>New command<//><//
 					>
-					<${Show} when=${() => !props.runner.online && !props.runner.own}>
-						<${Sure}
-							class="small"
-							title="A new key and command, for a machine that lost its key. The old key stops working."
-							ask="replace its key?"
-							disabled=${() => renew.state() === 'busy'}
-							onConfirm=${(_event) => renew()}
-							><${Busy} state=${renew.state}>New command<//><//
-						>
-					<//>
-				</span>
-			<//>
+				<//>
+			</span>
 			<div>
 				<${Show} when=${() => props.runner.dir} fallback=${html`<small>Not connected yet</small>`}>
 					<button

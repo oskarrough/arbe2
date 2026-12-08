@@ -1,5 +1,5 @@
 /** Settings' Sharing: the house as others reach it, then everyone in it, each with the link that brings a device in as
- * them. The owner invites, copies anyone's link and removes people; a guest sees the house and their own link. */
+ * them. Everyone in the house can invite, copy links and remove others. */
 import { copyText } from './copy-text.js'
 import html from '@solidjs/html'
 import { createSignal, For, Show } from 'solid-js'
@@ -23,7 +23,7 @@ const [reach, setReach] = createSignal({ address: '', serve: '', fix: null })
  * null for a house with an address of its own, which nobody reaches by sharing this machine */
 const [share, setShare] = createSignal('')
 const [machine, setMachine] = createSignal('https://login.tailscale.com/admin/machines')
-/** Who holds an invite and where the house is reached, asked again each time Settings opens; the owner's to ask */
+/** Who holds an invite and where the house is reached, asked again each time Settings opens */
 export const loadInvites = () =>
 	api('/api/invites')
 		.then((got) => {
@@ -43,8 +43,8 @@ export const forgetLink = () => {
 }
 
 const owns = () => me() === server().settings?.owner
-/** The address the house is shared at: Serve's for the owner, or the one a guest came by */
-export const houseAddress = () => (owns() ? reach().address : location.origin)
+/** The address the house is shared at */
+export const houseAddress = () => reach().address
 const serveCommand = () => reach().serve
 
 /** Why nobody else, or nobody on another tailnet, can reach the house, and the one step that fixes it */
@@ -137,8 +137,7 @@ function OwnLink() {
 		fallback=${html`<button
 			type="button"
 			class="small"
-			disabled=${() =>
-				ownLink.state() === 'busy' || (!houseAddress() && !(owns() && reach().fix === 'service'))}
+			disabled=${() => ownLink.state() === 'busy' || (!houseAddress() && reach().fix !== 'service')}
 			onClick=${(_event) => ownLink()}
 		>
 			<${Busy} state=${ownLink.state}>Open on another device<//>
@@ -174,8 +173,9 @@ export function Sharing() {
 	const unreachable = () => reach().address === null
 	/** The message for the last invite made here, as the house words it with the share link it keeps */
 	const message = () => invited().find((person) => person.name === shown()?.name)?.message ?? ''
+	const others = () => invited().filter((person) => `~${person.name}` !== me())
 	const removeOthers = busy(async () => {
-		for (const person of invited())
+		for (const person of others())
 			await write(`/api/invites/${encodeURIComponent(person.name)}`, undefined, 'DELETE')
 		setShown(null)
 		await loadInvites()
@@ -198,100 +198,98 @@ export function Sharing() {
 					<${OwnLink} />
 				</li>
 			<//>
-			<${Show} when=${owns}>
-				<${For} each=${invited}>${(person) => html`<${Person} person=${() => person} />`}<//>
-				<li class="connect-runner" data-find="invite">
+			<${For} each=${others}>${(person) => html`<${Person} person=${() => person} />`}<//>
+			<li class="connect-runner" data-find="invite">
+				<div>
+					<span>Invite someone</span>
+					<small
+						>Guests can use every runner here. Their agents run on yours as you. Send each link only
+						to its guest.</small
+					>
+				</div>
+				<form
+					onSubmit=${(event) => {
+						event.preventDefault()
+						add()
+					}}
+				>
+					<input
+						aria-label="Who to invite"
+						placeholder="Name"
+						spellcheck="false"
+						autocomplete="off"
+						required
+						value=${() => name()}
+						onInput=${(event) => setName(tidyName(event.currentTarget))}
+					/>
+					<button
+						type="submit"
+						disabled=${() => add.state() === 'busy'}
+						aria-busy=${() => add.state() === 'busy'}
+					>
+						<${Busy} state=${add.state}>Invite<//>
+					</button>
+				</form>
+				<${Show} when=${() => error()}><p class="bad">${() => error()}</p><//>
+			</li>
+			<${Show} when=${unreachable}><${Unreachable} /><//>
+			<${Show} when=${machine}>
+				<li class="connect-runner" data-find="share" aria-disabled=${() => String(unreachable())}>
 					<div>
-						<span>Invite someone</span>
-						<small
-							>Guests can use every runner here. Their agents run on yours as you. Send each link
-							only to its guest.</small
-						>
+						<span>Tailscale share link</span
+						><small>Lets people on other tailnets reach this machine.</small>
 					</div>
 					<form
 						onSubmit=${(event) => {
 							event.preventDefault()
-							add()
+							keepShare(event.currentTarget.elements.share.value)
 						}}
 					>
 						<input
-							aria-label="Who to invite"
-							placeholder="Name"
+							name="share"
+							aria-label="Tailscale share link"
+							placeholder="Paste share link"
 							spellcheck="false"
 							autocomplete="off"
-							required
-							value=${() => name()}
-							onInput=${(event) => setName(tidyName(event.currentTarget))}
+							disabled=${unreachable}
+							value=${() => share()}
+							onChange=${(event) => keepShare(event.currentTarget.value)}
 						/>
 						<button
-							type="submit"
-							disabled=${() => add.state() === 'busy'}
-							aria-busy=${() => add.state() === 'busy'}
+							type="button"
+							class="small"
+							title="This machine in Tailscale: Share, then Copy share link, with Reusable on"
+							disabled=${unreachable}
+							onClick=${(_event) => window.open(machine(), '_blank', 'noopener')}
 						>
-							<${Busy} state=${add.state}>Invite<//>
+							Open Tailscale
 						</button>
 					</form>
-					<${Show} when=${() => error()}><p class="bad">${() => error()}</p><//>
 				</li>
-				<${Show} when=${unreachable}><${Unreachable} /><//>
-				<${Show} when=${machine}>
-					<li class="connect-runner" data-find="share" aria-disabled=${() => String(unreachable())}>
-						<div>
-							<span>Tailscale share link</span
-							><small>Lets people on other tailnets reach this machine.</small>
-						</div>
-						<form
-							onSubmit=${(event) => {
-								event.preventDefault()
-								keepShare(event.currentTarget.elements.share.value)
-							}}
+			<//>
+			<${Show} when=${() => !unreachable() && message()}>
+				<li data-find="message">
+					<div><span>Send to ${() => shown().name}</span></div>
+					<${Link} link=${message} label="Copy message" qr=${() => shown().link} />
+				</li>
+			<//>
+			<${Show} when=${() => others().length}>
+				<li data-find="remove-others">
+					<div>
+						<span>Guest access</span>
+						<small
+							>Removing all guests revokes their links. They lose access on their next
+							request.</small
 						>
-							<input
-								name="share"
-								aria-label="Tailscale share link"
-								placeholder="Paste share link"
-								spellcheck="false"
-								autocomplete="off"
-								disabled=${unreachable}
-								value=${() => share()}
-								onChange=${(event) => keepShare(event.currentTarget.value)}
-							/>
-							<button
-								type="button"
-								class="small"
-								title="This machine in Tailscale: Share, then Copy share link, with Reusable on"
-								disabled=${unreachable}
-								onClick=${(_event) => window.open(machine(), '_blank', 'noopener')}
-							>
-								Open Tailscale
-							</button>
-						</form>
-					</li>
-				<//>
-				<${Show} when=${() => !unreachable() && message()}>
-					<li data-find="message">
-						<div><span>Send to ${() => shown().name}</span></div>
-						<${Link} link=${message} label="Copy message" qr=${() => shown().link} />
-					</li>
-				<//>
-				<${Show} when=${() => invited().length}>
-					<li data-find="remove-others">
-						<div>
-							<span>Guest access</span>
-							<small
-								>Removing all guests revokes their links. They lose access on their next
-								request.</small
-							>
-						</div>
-						<${Sure}
-							class="small"
-							ask="Remove all?"
-							disabled=${() => removeOthers.state() === 'busy'}
-							onConfirm=${(_event) => removeOthers()}
-							><${Busy} state=${removeOthers.state}>Remove others<//><//
-						>
-					</li>
-				<//>
+					</div>
+					<${Sure}
+						class="small"
+						ask="Remove all?"
+						disabled=${() => removeOthers.state() === 'busy'}
+						onConfirm=${(_event) => removeOthers()}
+						><${Busy} state=${removeOthers.state}>Remove others<//><//
+					>
+				</li>
 			<//>
 		</ul>
 	`

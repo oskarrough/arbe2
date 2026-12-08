@@ -1,4 +1,4 @@
-/** A house has a name, the machine's until the owner gives it another, taken up at once and seen by everyone in it */
+/** A house has a name, the machine's until someone in it gives it another, taken up at once and seen by everyone */
 import { readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -26,10 +26,11 @@ check(
 	'it’s kept in arbe.json',
 )
 check(
-	(await api('POST', '/api/settings', { house: 'Mine now' }, 'sam')).status === 403 &&
-		(await named()) === 'Team A',
-	'only the owner renames it',
+	(await api('POST', '/api/settings', { house: 'Team B' }, 'sam')).status === 201 &&
+		(await named()) === 'Team B',
+	'a guest can rename it too',
 )
+await api('POST', '/api/settings', { house: 'Team A' })
 check(
 	(await api('POST', '/api/settings', { house: 'x'.repeat(61) })).status >= 400,
 	'a name longer than 60 characters is refused',

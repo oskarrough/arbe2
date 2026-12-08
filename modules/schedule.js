@@ -569,12 +569,8 @@ export function server(core) {
 				),
 				{ status: 404 },
 			)
-		const allowed =
-			conversation === undefined
-				? by === core.owner || (record.input.conversation === undefined && record.input.by === by)
-				: record.input.conversation === conversation
-		if (!allowed)
-			throw Object.assign(new Error('Only whoever the task runs as or the owner can change it'), {
+		if (conversation !== undefined && record.input.conversation !== conversation)
+			throw Object.assign(new Error('Only whoever the task runs as can change it'), {
 				status: 403,
 			})
 		return record

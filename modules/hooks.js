@@ -269,12 +269,11 @@ export function server(core) {
 	}
 
 	/**
-	 * The owner only. GET `?task=N`: where task N's hook is, its secret, and whether its sender's text gets through;
+	 * GET `?task=N`: where task N's hook is, its secret, and whether its sender's text gets through;
 	 * POST `{rotate: N}`: a new secret, the old one refused from then on; POST `{task: N, raw}`: let the sender's text
 	 * through to the agent, or stop it. A hook from an older generation answers 410: schedule a new task.
 	 */
-	async function serve(threadId, query, body, user) {
-		if (user !== core.owner) throw fail(403, 'Only the owner reads or changes a hook')
+	async function serve(threadId, query, body) {
 		if (threadId === undefined) throw new Error('Hooks live in a thread')
 		const taskId = Number(body === undefined ? query.get('task') : (body.rotate ?? body.task))
 		if (!Number.isInteger(taskId)) throw new Error('task, or rotate, is the task id')

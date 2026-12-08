@@ -1,6 +1,6 @@
-/** Only keys get in: the owner's, and an invite's, which is its name until the owner takes it back. A tailnet login
- * alone is nobody, even one the owner once listed as theirs; the server's own machine is the owner. A guest uses the
- * owner's runners and adds their own, which nobody else can take over or revoke but the owner. */
+/** Only keys get in: the owner's, and an invite's, which is its name until someone takes it back. A tailnet login
+ * alone is nobody, even one the owner once listed as theirs; the server's own machine is the owner. Everyone in the
+ * house shares settings, invites, restarts and every runner. */
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -79,8 +79,25 @@ const cookie = String(kept.cookie).split(';')[0]
 const asSam = await as(undefined, 'GET', '/api/server', undefined, { cookie })
 check(asSam.json.me === '~sam', 'the link’s key becomes a cookie that is sam', asSam.json.me)
 
-const settings = await as(sam.key, 'POST', '/api/settings', {})
-check(settings.status === 403, 'a guest can’t change settings', settings.status)
+const samSeesInvites = await as(sam.key, 'GET', '/api/invites')
+check(
+	samSeesInvites.status === 200 &&
+		samSeesInvites.json.invites.some((one) => one.name === 'ana' && one.link === ana.link),
+	'a guest sees invites too',
+	samSeesInvites.status,
+)
+const samRenamesOwner = await as(sam.key, 'POST', '/api/settings', { owner: 'sam' })
+check(
+	samRenamesOwner.status === 403,
+	'a guest can’t change the owner’s name',
+	samRenamesOwner.status,
+)
+const samRenamesHouse = await as(sam.key, 'POST', '/api/settings', { house: 'Shared House' })
+check(
+	samRenamesHouse.status === 201 && samRenamesHouse.json.house === 'Shared House',
+	'a guest can change house settings',
+	samRenamesHouse.status,
+)
 
 await until(
 	async () =>
@@ -105,27 +122,18 @@ const mine = await as(sam.key, 'POST', '/api/runners', { name: 'samlap' })
 check(Boolean(mine.json.key), 'a guest adds a runner of their own', mine.status)
 const listed = (await as(ownerKey, 'GET', '/api/runners')).json
 check(listed.find((one) => one.name === 'samlap')?.by === '~sam', 'and it lists as theirs')
-const anaTakes = await as(ana.key, 'POST', '/api/runners', { name: 'samlap' })
-const ownerTakes = await as(ownerKey, 'POST', '/api/runners', { name: 'samlap' })
-const samTakes = await as(sam.key, 'POST', '/api/runners', { name: 'laptop' })
+const anaReplaces = await as(ana.key, 'POST', '/api/runners', { name: 'samlap' })
 check(
-	[anaTakes.status, ownerTakes.status, samTakes.status].every((status) => status === 403),
-	'nobody takes over another runner’s name, the owner included',
-	[anaTakes.status, ownerTakes.status, samTakes.status],
+	anaReplaces.status === 201 && Boolean(anaReplaces.json.key),
+	'anyone in the house can issue a new key for a runner',
+	anaReplaces.status,
 )
 const anaRevokes = await as(ana.key, 'DELETE', '/api/runners/samlap')
-const samRevokesLaptop = await as(sam.key, 'DELETE', '/api/runners/laptop')
 check(
-	anaRevokes.status === 403 && samRevokesLaptop.status === 403,
-	'a guest can’t revoke someone else’s runner',
-	[anaRevokes.status, samRevokesLaptop.status],
+	anaRevokes.status === 200 && anaRevokes.json.revoked === 'samlap',
+	'and anyone in the house can revoke a runner',
+	anaRevokes.status,
 )
-check(
-	(await as(ownerKey, 'DELETE', '/api/runners/samlap')).json.revoked === 'samlap',
-	'the owner can revoke a guest’s runner',
-)
-const squatsSam = await as(ana.key, 'POST', '/api/runners', { name: 'samlap' })
-check(squatsSam.status === 403, 'a revoked runner’s name stays its maker’s', squatsSam.status)
 
 /** A socket opened with `key`: `closed` settles with its close code, or 'open' if it's still open after a while */
 const socketWith = async (key, route = '/ws') => {
@@ -187,7 +195,8 @@ check(
 )
 
 // Keys live in the store as SHA-256 only, a retried request's receipt included
-const kim = (await as(ownerKey, 'POST', '/api/invites', { name: 'kim', key: 'invite-kim' })).json
+const kim = (await as(anaAgain.key, 'POST', '/api/invites', { name: 'kim', key: 'invite-kim' }))
+	.json
 const kimlap = (
 	await as(ownerKey, 'POST', '/api/runners', { name: 'kimlap', key: 'runner-kimlap' })
 ).json
@@ -197,24 +206,15 @@ const holding = (key) =>
 		.n
 check(
 	Boolean(kim.key && kimlap.key) && holding(kim.key) === 0 && holding(kimlap.key) === 0,
-	'the store never holds an invite’s or a runner’s key',
+	'a guest can invite someone too, and the store never holds an invite’s or a runner’s key',
 	[holding(kim.key), holding(kimlap.key)],
 )
 store.close()
 
-// The server's own runner, and any the owner made, stay the owner's when revoked
-await as(ownerKey, 'DELETE', '/api/runners/laptop')
-const squatsLaptop = await as(anaAgain.key, 'POST', '/api/runners', { name: 'laptop' })
-check(squatsLaptop.status === 403, 'nobody takes a name the owner revoked', squatsLaptop.status)
-check(
-	Boolean((await as(ownerKey, 'POST', '/api/runners', { name: 'laptop' })).json.key),
-	'and the owner can make it again',
-)
-
 // An invite whose name the owner later takes for their own is nobody, not the owner, and so is a Tailscale login
 // with that name
 writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({ owner: 'kim' }))
-await as(ownerKey, 'POST', '/api/restart')
+await as(anaAgain.key, 'POST', '/api/restart')
 await until(async () => (await as(ownerKey, 'GET', '/api/server')).json.me === 'kim', 15000)
 const kimNow = await as(kim.key, 'GET', '/api/server')
 check(kimNow.status === 401, 'an invite named as the owner is turned away', [

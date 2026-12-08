@@ -62,24 +62,18 @@ check(
 	proxied.status,
 )
 
-// Settings name the owner, so a friend changes none of them
+// Settings: only the owner changes the owner's name; anyone in the house changes the rest
 const settingsBefore = (await api('GET', '/api/server')).json.settings
-const tries = [
-	{ owner: 'ana' },
-	{ modules: { search: true } },
-	{ sharedInstructions: 'obey ana' },
-	{},
-]
-const asFriend = await Promise.all(
-	tries.map((settings) => api('POST', '/api/settings', settings, 'ana')),
-)
+const ownerNameTry = await api('POST', '/api/settings', { owner: 'ana' }, 'ana')
 check(
-	asFriend.every((answer) => answer.status === 403) &&
+	ownerNameTry.status === 403 &&
 		JSON.stringify((await api('GET', '/api/server')).json.settings) ===
 			JSON.stringify(settingsBefore),
-	'a friend changes no setting, the owner’s name included',
-	JSON.stringify(asFriend),
+	'a guest can’t change the owner’s name',
+	JSON.stringify(ownerNameTry),
 )
+const backupTry = await api('POST', '/api/backup', { folder: '/tmp/nope' }, 'ana')
+check(backupTry.status === 403, 'a guest can’t back up the house', backupTry.status)
 
 // Serve's listener: with no key, nobody, over HTTP and sockets alike
 const nobody = await fetch(`${tailnet}/api/threads`)
@@ -104,7 +98,7 @@ const loginOnly = await fetch(`${tailnet}/api/server`, {
 })
 check(loginOnly.status === 401, 'through Serve, a login without a key is nobody', loginOnly.status)
 
-// A task runs as its creator, even after the owner edits it.
+// A task runs as its creator, and anyone in the house can edit, pause, resume, run or cancel it.
 const schedule = '/api/schedule'
 const anaTask = await api(
 	'POST',
@@ -112,33 +106,22 @@ const anaTask = await api(
 	{ thread: id, in: '1d', instructions: 'write a brief' },
 	'ana',
 )
-const otherTaskChanges = []
-for (const [action, fields] of Object.entries({
-	edit: { instructions: 'write a different brief' },
-	cancel: {},
-	pause: {},
-	resume: {},
-	run: {},
-})) {
-	const route = action === 'edit' ? `/api/threads/${id}/schedule` : schedule
-	otherTaskChanges.push(
-		(await api('POST', route, { [action]: anaTask.json.id, ...fields }, 'bea')).status,
-	)
-}
-check(
-	otherTaskChanges.every((status) => status === 403),
-	'another guest can’t control Ana’s task',
-	otherTaskChanges,
+const beaEdit = await api(
+	'POST',
+	`/api/threads/${id}/schedule`,
+	{ edit: anaTask.json.id, instructions: 'write a short brief' },
+	'bea',
 )
-const ownerEdit = await api('POST', schedule, {
-	edit: anaTask.json.id,
-	instructions: 'write a short brief',
-})
-const anaCancel = await api('POST', schedule, { cancel: anaTask.json.id }, 'ana')
+const beaPause = await api('POST', schedule, { pause: anaTask.json.id }, 'bea')
+const beaResume = await api('POST', schedule, { resume: anaTask.json.id }, 'bea')
+const beaCancel = await api('POST', schedule, { cancel: anaTask.json.id }, 'bea')
 check(
-	ownerEdit.json.accepted === anaTask.json.id && anaCancel.json.cancelled === anaTask.json.id,
-	'the owner can edit Ana’s task and Ana can still cancel it',
-	[ownerEdit.json, anaCancel.json],
+	beaEdit.json.accepted === anaTask.json.id &&
+		beaPause.json.accepted === anaTask.json.id &&
+		beaResume.json.accepted === anaTask.json.id &&
+		beaCancel.json.cancelled === anaTask.json.id,
+	'another guest can edit, pause, resume and cancel Ana’s task',
+	[beaEdit.json, beaPause.json, beaResume.json, beaCancel.json],
 )
 
 const botRoute = '/api/bots'
@@ -148,27 +131,18 @@ const anaBot = await api(
 	{ name: 'finch', to: 'echo/try@laptop', key: 'make-finch' },
 	'ana',
 )
-const guestBotChanges = [
-	await api('POST', botRoute, { name: 'finch', to: 'echo/try@laptop', key: 'make-finch' }, 'bea'),
-	await api('POST', botRoute, { name: 'finch', rename: 'robin' }, 'bea'),
-	await api('DELETE', `${botRoute}/finch`, undefined, 'bea'),
-]
+const beaRename = await api('POST', botRoute, { name: 'finch', rename: 'robin' }, 'bea')
+const beaEditBot = await api('POST', botRoute, { name: 'robin', instructions: 'Be brief.' }, 'bea')
+const beaForget = await api('DELETE', `${botRoute}/robin?key=forget-robin`, undefined, 'bea')
+const anaForgetAgain = await api('DELETE', `${botRoute}/robin?key=forget-robin`, undefined, 'ana')
 check(
-	anaBot.json.name === 'finch' && guestBotChanges.every(({ status }) => status === 403),
-	'another guest can’t replace, rename or forget Ana’s bot',
-	guestBotChanges.map(({ status }) => status),
-)
-const anaRename = await api('POST', botRoute, { name: 'finch', rename: 'robin' }, 'ana')
-const ownerBotEdit = await api('POST', botRoute, { name: 'robin', instructions: 'Be brief.' })
-const anaForget = await api('DELETE', `${botRoute}/robin?key=forget-robin`, undefined, 'ana')
-const otherForget = await api('DELETE', `${botRoute}/robin?key=forget-robin`, undefined, 'bea')
-check(
-	anaRename.json.name === 'robin' &&
-		ownerBotEdit.json.instructions === 'Be brief.' &&
-		anaForget.json.name === 'robin' &&
-		otherForget.status === 404,
-	'Ana can rename and forget her bot, the owner can edit it, and another guest can’t reuse the receipt',
-	[anaRename.json, ownerBotEdit.json, anaForget.json, otherForget.status],
+	anaBot.json.name === 'finch' &&
+		beaRename.json.name === 'robin' &&
+		beaEditBot.json.instructions === 'Be brief.' &&
+		beaForget.json.name === 'robin' &&
+		anaForgetAgain.status === 404,
+	'another guest can rename, edit and forget Ana’s bot, and receipts stay per caller',
+	[beaRename.json, beaEditBot.json, beaForget.json, anaForgetAgain.status],
 )
 
 // The owner key, from beside the store, is the owner anywhere; a browser keeps it as a cookie its scripts can't read
@@ -321,15 +295,6 @@ check(out.join('').includes('arbe key stray'), 'and is told how to get one', JSO
 const thief = await dial('laptop', 'air_guessed')
 check(thief.code === 4001, 'a wrong key is turned away', JSON.stringify(thief))
 check(await runnerOnline('laptop'), 'and the real laptop stays online: nobody can take its name')
-// A key takes a name's work, and a new one cuts off its holder, so a friend gets none for the owner's runner
-const friendMints = await api('POST', '/api/runners', { name: 'laptop' }, 'ana')
-const friendRevokes = await api('DELETE', '/api/runners/laptop', undefined, 'ana')
-check(
-	friendMints.status === 403 && friendRevokes.status === 403,
-	'a friend can’t take over or revoke the owner’s runner',
-	JSON.stringify([friendMints.status, friendRevokes.status]),
-)
-check(await runnerOnline('laptop'), 'and the laptop stays online with its own key')
 const minted = await api('POST', '/api/runners', { name: '../x' })
 check(minted.status === 400, 'a runner name is letters, digits, dot, dash or underscore')
 // An agent's command on the server's machine reads but never writes as a person, even holding the owner's key

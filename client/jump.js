@@ -103,7 +103,7 @@ const ALSO = {
 	'Open house log': 'server crash logs',
 	'Quit Arbe': 'exit close app',
 }
-/** Whether you're the house's owner, who alone restarts or stops it */
+/** Whether you're the house's owner, who alone stops it */
 const owner = () => me() === server().settings?.owner
 /** Update and restart, the same as the sidebar foot's Update */
 const updateNow = restartUpdate()
@@ -194,7 +194,7 @@ export function Jump() {
 			{ label: 'What changed', run: () => openSettings('changes') },
 			{ label: 'Send feedback', run: () => openSettings('feedback') },
 			updateShown() && { label: 'Update and restart', run: updateNow },
-			owner() && { label: 'Restart', run: () => restart().catch(report) },
+			{ label: 'Restart', run: () => restart().catch(report) },
 			owner() && house()?.ours && { label: 'Stop the house', run: houseControls.stop },
 			house() && {
 				label: 'Start the house automatically',

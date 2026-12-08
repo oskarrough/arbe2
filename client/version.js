@@ -35,8 +35,7 @@ const restarts = () =>
 export const updateShown = () => restarts() || Boolean(shellUpdate())
 const updateButtonShown = (canUpdateCheckout) =>
 	updateShown() && !restarting() && !canUpdateCheckout
-export const houseRestartShown = (owner, checkout) =>
-	owner && (!restarts() || updateButtonShown(checkout?.canUpdate))
+export const houseRestartShown = (checkout) => !restarts() || updateButtonShown(checkout?.canUpdate)
 
 const [seen, setSeen] = createSignal(localStorage.getItem(SEEN_VERSION))
 /** Whether a restart brought a version newer than the one this browser last looked at; a checkout pulled but not
@@ -293,7 +292,7 @@ export function HouseVersion(props) {
 					Changes <${Icon} name="next" />
 				</button>
 			</div>
-			<${Show} when=${() => props.owner && !restarts()}>
+			<${Show} when=${() => !restarts()}>
 				<button
 					type="button"
 					class="small"

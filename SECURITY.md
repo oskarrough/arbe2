@@ -25,9 +25,9 @@ A public address, or a tunnel other than Tailscale, isn't built or supported.
 
 Everyone in the house, owner and guests alike, shares every runner, the server's own included, and can read whatever that runner's user can, the owner key too.
 
-Guests can't change settings, restart the server, remake the SQL tables, see invites or read a hook's secret. Anyone can make bots and scheduled tasks; only the owner or a bot's maker changes or forgets it, and only the owner or whoever a task runs as edits, cancels, pauses, resumes, moves or runs it early. Archiving a thread ends its tasks.
+Everyone in the house can change settings, restart the server, invite and uninvite people, add, re-key or revoke runners, create, edit or forget bots, manage scheduled tasks, and read or rotate a hook's secret. Archiving a thread ends its tasks.
 
-A guest can add a runner of their own, under a name no runner has had. It's shared like the rest and runs everyone's agents as that guest's user. Only its maker gives it a new key; its maker or the owner revokes it. Names never change hands, even once revoked, and the server's own runner and every runner the owner made are the owner's.
+Only the owner backs up the house, updates the server, remakes the SQL tables, stops the house, or changes the owner's own name — and the owner can't be uninvited.
 
 ## Agents
 

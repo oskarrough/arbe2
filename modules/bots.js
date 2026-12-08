@@ -129,7 +129,6 @@ export function server(core) {
 	async function write(tx, { name, rename, to, instructions, append, color, projectContext }, by) {
 		const all = await tx.doc(Bots)
 		let home = named(all, name)?.home
-		requireBotEditor(home && all[home], by)
 		const changed = []
 		const old = name
 		if (rename) {
@@ -214,7 +213,6 @@ export function server(core) {
 		if (id !== undefined)
 			throw new Error('Bots live at /api/bots; a home reads the threads that asked with ?asked=1,2')
 		if (body === undefined) return list(by)
-		requireBotEditor(named(await stored(), body?.name), by)
 		const asked = await change(body)
 		return core.once(
 			botKey('change', asked.name, by, body.key ?? body.requestId),
@@ -222,23 +220,11 @@ export function server(core) {
 			(tx) => write(tx, asked, by),
 		)
 	}
-	/** Bots made before arbe recorded their creator belong to the owner. */
-	const requireBotEditor = (bot, by) => {
-		if (bot && by !== core.owner && bot.creator !== by)
-			throw Object.assign(
-				new Error('Only the creator or the owner can change or forget this bot'),
-				{
-					status: 403,
-				},
-			)
-	}
 	const remove = async (name, requestKey, by) => {
-		requireBotEditor(named(await stored(), name), by)
 		return core.once(botKey('forget', name, by, requestKey), `forget ${name}`, async (tx) => {
 			const all = await tx.doc(Bots)
 			const home = named(all, name)?.home
 			if (!home) throw Object.assign(new Error(`No bot ${name}`), { status: 404 })
-			requireBotEditor(all[home], by)
 			// Its other threads still need the name to show who wrote there.
 			all[home] = { name, forgotten: true }
 			await core.trailed(tx, home, undefined, 'bot-forgotten', { bot: name })

@@ -1,6 +1,6 @@
 /**
  * MODULES=+schedule,+hooks: a scheduled task `on` an outside event runs on each POST to its hook, on a listener that answers
- * nothing else, with the event apart from its instructions as typed outside facts, and the sender's text only when asked for. Only the owner sees the secret, which
+ * nothing else, with the event apart from its instructions as typed outside facts, and the sender's text only when asked for. People in the house see the secret, which
  * no transcript holds; a wrong one, the owner's key, or an unsigned GitHub call is refused; each event posts once, even
  * sent again after a restart or under another delivery id
  */
@@ -60,11 +60,15 @@ check(
 	/^awh_/.test(hook.secret) &&
 		!hook.set.includes('awh_') &&
 		!JSON.stringify(conversation).includes(hook.secret),
-	"the agent learns the hook's id, not its secret, which only the owner reads",
+	"the agent learns the hook's id, not its secret",
 	hook.set,
 )
 const friend = await api('GET', `/api/threads/${id}/hooks?task=${hook.task}`, undefined, 'ana')
-check(friend.status === 403, 'anyone else is refused the secret', JSON.stringify(friend))
+check(
+	friend.status === 200 && friend.json.secret === hook.secret,
+	'anyone in the house can read the hook secret',
+	JSON.stringify(friend),
+)
 
 const elsewhere = await Promise.all([
 	fetch(`http://127.0.0.1:${hookPort}/`).then((response) => response.status),
@@ -132,19 +136,15 @@ check(
 )
 await until(async () => (await runs()).length === 3)
 
-// The owner, and only the owner, lets a hook's sender's text through; it comes escaped, so it can't pass for a message
+// Anyone in the house can let a hook's sender's text through; it comes escaped, so it can't pass for a message
 const raw = await hookFor('schedule on hook read the alert')
-const agentCant = await api(
-	'POST',
-	`/api/threads/${id}/hooks`,
-	{ task: raw.task, raw: true },
-	'ana',
-)
-const allowed = (await api('POST', `/api/threads/${id}/hooks`, { task: raw.task, raw: true })).json
+const allowed = (
+	await api('POST', `/api/threads/${id}/hooks`, { task: raw.task, raw: true }, 'ana')
+).json
 check(
-	agentCant.status === 403 && raw.raw === false && allowed.raw === true,
-	"only the owner turns on a hook's text",
-	JSON.stringify({ agentCant, allowed }),
+	raw.raw === false && allowed.raw === true,
+	"anyone in the house can turn on a hook's text",
+	JSON.stringify({ raw, allowed }),
 )
 const alert = await send(raw.task, sneaky, {
 	Authorization: `Bearer ${raw.secret}`,

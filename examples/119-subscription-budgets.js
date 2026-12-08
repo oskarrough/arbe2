@@ -26,10 +26,6 @@ check(
 	(await api('GET', '/api/usage?limits')).status === 403,
 	'enabling usage alone does not share limits',
 )
-check(
-	(await api('POST', '/api/settings', { usage: { limits: true } }, 'guest')).status === 403,
-	'a guest cannot turn on sharing',
-)
 await kill(noSharing)
 writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({ usage: { limits: true } }))
 await server({ MODULES: '+usage' })

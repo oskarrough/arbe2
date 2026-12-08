@@ -333,7 +333,7 @@ const whoOf = (task) =>
  */
 function TaskLine(props) {
 	const [open, setOpen] = createSignal(false)
-	/** Opened, a webhook task shows the owner where its hook is and its secret; anyone else, nothing */
+	/** Opened, a webhook task shows where its hook is and its secret */
 	const [hook, setHook] = createSignal('')
 	const toggle = () => {
 		const opening = !open()
