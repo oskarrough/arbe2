@@ -36,7 +36,7 @@ import { copyText } from './copy-text.js'
 let openPage
 export const openSettings = (page = '') => openPage?.(page)
 
-const renameHouse = (house) => api('/api/settings', { house })
+const renameHouse = async (house) => (await api('/api/settings', { house })).house
 
 function HouseName(props) {
 	return html`<${Show}

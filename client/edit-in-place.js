@@ -1,4 +1,4 @@
-/** A value edited where it's shown. Enter or clicking away saves it with `onSave`, Escape puts the old one back, and both leave the field and call `onDone`. A save that throws puts the old value back too, and the field says why. `focused` opens it with its text selected. */
+/** A value edited where it's shown. Enter or clicking away saves it with `onSave`, Escape puts the old one back, and both leave the field and call `onDone`. An `onSave` that resolves to text shows that as kept, such as a default an empty value fell back to. A save that throws puts the old value back too, and the field says why. `focused` opens it with its text selected. */
 import html from '@solidjs/html'
 import { createSignal, omit } from 'solid-js'
 
@@ -14,7 +14,8 @@ export function EditInPlace(props) {
 		}
 		setError('')
 		try {
-			await props.onSave(next)
+			const kept = await props.onSave(next)
+			if (typeof kept === 'string') field.value = kept
 			props.onDone?.()
 		} catch (failure) {
 			setError(failure.message)
