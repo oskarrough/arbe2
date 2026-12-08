@@ -16,7 +16,7 @@ const dockerfile = String.raw`FROM node:24-slim
 RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates iptables procps \
  && rm -rf /var/lib/apt/lists/* \
  && npm i -g --no-audit --no-fund npm@latest \
- && npm i -g --no-audit --no-fund @earendil-works/pi-coding-agent @anthropic-ai/claude-code @openai/codex \
+ && npm i -g --no-audit --no-fund @earendil-works/pi-coding-agent @anthropic-ai/claude-code @openai/codex pnpm \
  && cd /usr/local/lib/node_modules/@anthropic-ai/claude-code && node install.cjs && cd / \
  && curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
 RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/githubcli.gpg \

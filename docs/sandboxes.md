@@ -8,7 +8,7 @@ curl -fsSL https://<machine>.ts.net/connect-runner | ARBE_KEY=air_… sh -s -- -
 
 or, with arbe installed, `ARBE_KEY=air_… arbe runner --docker --server https://<machine>.ts.net --name box --dir ~/code/project`. After the installed runner first connects, `arbe runner --name box` is enough. With the `curl` installer, use the restart command it prints.
 
-The box sees only the folders you name, at the same paths, and has a home of its own at your home's path, so `~/code/project` means the same in it, and its agents are your user, so what they write is yours. Agents in it find no `~/.ssh`, no other projects and no Windows drives. It has git, gh, neovim, ripgrep (`rg`), jq, node, pi, Claude Code, Codex and agy, plus agent-browser with a headless Chrome, and portless. The box installs missing pi packages from npm and git, and fills in model and thinking defaults you haven't set there. It doesn't copy your logins.
+The box sees only the folders you name, at the same paths, and has a home of its own at your home's path, so `~/code/project` means the same in it, and its agents are your user, so what they write is yours. Agents in it find no `~/.ssh`, no other projects and no Windows drives. It has git, gh, neovim, ripgrep (`rg`), jq, node, pnpm, pi, Claude Code, Codex and agy, plus agent-browser with a headless Chrome, and portless. The box installs missing pi packages from npm and git, and fills in model and thinking defaults you haven't set there. It doesn't copy your logins.
 
 ## Its first start
 
