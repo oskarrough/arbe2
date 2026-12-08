@@ -214,6 +214,11 @@ export function server(core) {
 		return core.once(core.scopedKey(request, body.key), request, async (tx) => {
 			const row = await core.threadIn(tx, threadId)
 			if (!open || row.dismissed.includes(dismiss)) return { dismissed: null }
+			await core.questionDismissed?.(
+				tx,
+				threadId,
+				row.parent ?? (await tx.conversation(threadId)).parent?.conversationId,
+			)
 			row.dismissed.push(dismiss)
 			await core.trailed(tx, threadId, dismiss, 'question-dismissed', { by: reader })
 			return { dismissed: dismiss }

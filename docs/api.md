@@ -263,7 +263,7 @@ The `page` is a checklist of at most six lines, one per topic, newest last. A li
 - [ ] Import still drops images from pi sessions [#341](/?thread=180&message=341) [#366](/?thread=180&message=366)
 ```
 
-It never says whether something is running right now; a thread's `status` does.
+Dismissing a question updates the recap in its thread and the parent: while open, or when next opened. It never says whether something is running right now; a thread's `status` does.
 
 With `memory` on:
 

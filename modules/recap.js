@@ -63,22 +63,29 @@ export function server(core) {
 			through: 0,
 			writtenAt: '',
 			taskId: null,
+			questionsChanged: false,
 			again: false,
 		}),
 	})
 	/** `writing` comes from the stored task's own live state, not a flag that could outlive it */
 	const read = (threadId) =>
 		core.commit(async (tx) => {
-			const { page, through, writtenAt, taskId } = await tx.doc(Recap, threadId)
+			const { page, through, writtenAt, taskId, questionsChanged } = await tx.doc(Recap, threadId)
 			const task = taskId && (await tx.task(taskId))
-			return { page, through, writtenAt, writing: !!task && task.state.status !== 'terminal' }
+			return {
+				page,
+				through,
+				writtenAt,
+				questionsChanged,
+				writing: !!task && task.state.status !== 'terminal',
+			}
 		})
 	/**
 	 * The recap as people and agents read it: the model writes messages by their place in the thread, as memory counts
 	 * them, and each becomes that message's address, so a recap read anywhere opens the right one
 	 */
 	const shown = async (threadId) => {
-		const recap = await read(threadId)
+		const { questionsChanged, ...recap } = await read(threadId)
 		if (!recap.page) return recap
 		const { ids } = await indexOf(core, threadId)
 		const page = recap.page.replace(/\[#\d+\]\(#message-(\d+)\)/g, (link, at) =>
@@ -153,10 +160,10 @@ export function server(core) {
 		return at
 	}
 
-	async function write(threadId, previous, through, signal) {
+	async function write(threadId, previous, through, questionsChanged, signal) {
 		const total = (await indexOf(core, threadId)).ids.length
+		if (!total || (total <= through && !questionsChanged)) return undefined
 		const rows = await core.threadList()
-		if (total <= through) return undefined
 		const to = await writerOf(threadId, signal)
 		if (!to) return undefined
 		const row = await core.thread(threadId)
@@ -208,7 +215,9 @@ export function server(core) {
 			older.length
 				? `<older>\nMessages 0 to ${from - 1}, as memory lines \`id+n|text\`, each standing for n messages from message id; link one as its id:\n${older.map(rendered).join('\n')}\n</older>`
 				: '',
-			`<messages>\n${from > through && !older.length ? `Messages 0 to ${from - 1} are older than you can read; the page covers what follows. ` : ''}Messages ${from} to ${end - 1}, new since the page${end < total ? `; ${total - end} more come after these, so write the page as it stood at message ${end - 1}` : ''}:\n\n${text}\n</messages>`,
+			end === from
+				? '<messages>\nNo new messages.\n</messages>'
+				: `<messages>\n${from > through && !older.length ? `Messages 0 to ${from - 1} are older than you can read; the page covers what follows. ` : ''}Messages ${from} to ${end - 1}, new since the page${end < total ? `; ${total - end} more come after these, so write the page as it stood at message ${end - 1}` : ''}:\n\n${text}\n</messages>`,
 			'Write the recap again.',
 		]
 			.filter(Boolean)
@@ -249,7 +258,7 @@ export function server(core) {
 	const Write = defineTask({
 		name: 'arbe.recap',
 		version: 1,
-		initial: () => ({ phase: 'write', round: 0 }),
+		initial: ({ questionsChanged = false }) => ({ phase: 'write', round: 0, questionsChanged }),
 		phases: {
 			async write({ conversationId: threadId, state }, rt, ctx) {
 				const { round } = state.checkpoint
@@ -259,7 +268,14 @@ export function server(core) {
 					const { page, through } = await read(threadId)
 					let next = null
 					try {
-						next = (await write(threadId, page, through, rt.signal)) ?? null
+						next =
+							(await write(
+								threadId,
+								page,
+								through,
+								state.checkpoint.questionsChanged,
+								rt.signal,
+							)) ?? null
 					} catch (error) {
 						if (rt.signal.aborted) throw error
 						console.error(`recap: thread ${threadId}: ${error.message}`)
@@ -273,11 +289,13 @@ export function server(core) {
 						doc.through = done.through
 						doc.writtenAt = new Date().toISOString()
 					}
-					if (doc.again || done?.more) {
+					if (doc.again || doc.questionsChanged || done?.more) {
+						const questionsChanged = !!doc.questionsChanged
+						doc.questionsChanged = false
 						doc.again = false
 						return {
 							status: 'running',
-							checkpoint: { phase: 'write', round: round + 1 },
+							checkpoint: { phase: 'write', round: round + 1, questionsChanged },
 						}
 					}
 					doc.again = false
@@ -300,7 +318,10 @@ export function server(core) {
 			const threadId = Number(param)
 			await core.conversation(threadId)
 			const page = await read(threadId)
-			if (!page.writing && page.through < (await indexOf(core, threadId)).ids.length)
+			if (
+				!page.writing &&
+				(page.questionsChanged || page.through < (await indexOf(core, threadId)).ids.length)
+			)
 				await core.commit((tx) => ask(tx, threadId))
 			return [{ key: 'recap', ...(await shown(threadId)) }]
 		},
@@ -328,7 +349,12 @@ export function server(core) {
 			doc.through = 0
 		}
 		doc.again = false
-		const task = await tx.createTask(Write, {}, background(threadId))
+		const task = await tx.createTask(
+			Write,
+			{ questionsChanged: !!doc.questionsChanged },
+			background(threadId),
+		)
+		doc.questionsChanged = false
 		doc.taskId = task
 		return task
 	}
@@ -342,7 +368,11 @@ export function server(core) {
 			const before = looked(threadId)
 			looking.set(threadId, Date.now())
 			const page = await read(threadId)
-			if (!before && !page.writing && page.through < (await indexOf(core, threadId)).ids.length)
+			if (
+				!before &&
+				!page.writing &&
+				(page.questionsChanged || page.through < (await indexOf(core, threadId)).ids.length)
+			)
 				await core.commit((tx) => ask(tx, threadId))
 			return shown(threadId)
 		}
@@ -375,6 +405,14 @@ export function server(core) {
 
 	return {
 		serve,
+		async questionDismissed(tx, threadId, parent) {
+			for (const id of [threadId, parent].filter(Boolean)) {
+				const doc = await tx.doc(Recap, id)
+				if (!doc.taskId && !looked(id)) continue
+				doc.questionsChanged = true
+				if (looked(id)) await ask(tx, id)
+			}
+		},
 		extension: defineExtension({
 			name: 'arbe.recap',
 			tasks: [Write],
