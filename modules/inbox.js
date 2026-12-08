@@ -248,8 +248,26 @@ export function server(core) {
 		return found
 	}
 
-	const openQuestions = async (id, row) =>
-		(await questions(id, row)).reverse().map(({ entry }) => entry)
+	const openQuestions = async (id, row) => {
+		if (!(await core.isFork(id))) {
+			const indexed = await core.exact((all) =>
+				all(
+					`select asked.id from arbe_messages asked
+					where asked.thread_id = ? and asked.kind = 'question'
+						and not exists (select 1 from arbe_replies reply join arbe_messages answer on answer.id = reply.message_id
+							where reply.to_id = asked.id and answer.thread_id = asked.thread_id and answer.kind in ('said', 'withdrew'))
+					order by asked.id asc`,
+					id,
+				).map((found) => found.id),
+			)
+			if (indexed) {
+				const open = indexed.filter((qid) => !row.dismissed.includes(qid))
+				if (!open.length) return []
+				return (await Promise.all(open.map((qid) => core.entry(qid)))).filter(Boolean)
+			}
+		}
+		return (await questions(id, row)).reverse().map(({ entry }) => entry)
+	}
 	/** Each thread with a question no person answered in it and its asker didn't withdraw, from the read model's
 	 * tables; one dismissed counts, which `openQuestions` then reads */
 	const unanswered = (all) =>

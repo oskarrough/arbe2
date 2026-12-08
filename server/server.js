@@ -2219,6 +2219,24 @@ async function concerns(id, reader, facts = undefined) {
  * hold names anyone could claim */
 const persons = (names) => names.filter((name) => name === owner || name.startsWith('~'))
 
+let writerReader
+/** A thread's writers as `heardAuthor` counts them, each with its first message but a stop, read in SQL from Pi's own
+ * entries rather than every old entry brought into memory */
+function writersOf(id) {
+	writerReader ??= new DatabaseSync(file, { readOnly: true })
+	const falsy = (field) => `ifnull(data -> '$.${field}', 'null') in ('null', 'false')`
+	return /** @type {{ author: string, first: number | null }[]} */ (
+		writerReader
+			.prepare(
+				`select data ->> '$.author' as author, min(iif(${falsy('stopped')}, id, null)) as first
+				from (select id, record -> '$.data' as data from entries
+					where conversation_id = ? and record ->> '$.kind' = '${KIND}')
+				where ${['answer', 'error', 'from', 'waitingOnPerson', 'posted'].map(falsy).join(' and ')}
+				group by 1 order by min(id)`,
+			)
+			.all(id)
+	)
+}
 /** Each thread's writers, read once from storage and kept current by `heardAuthor` above as commits land, so a
  * repeat call, like the inbox's on every change, costs no query */
 async function authors(id) {
@@ -2228,6 +2246,15 @@ async function authors(id) {
 		writers.set(id, wrote)
 		const loading = wrote
 		wrote.ready = (async () => {
+			// A thread that isn't a fork has all its messages in its own entries: who wrote them, in one indexed read
+			if (!(await conversationRecord(id))?.parent) {
+				for (const { author, first } of writersOf(id)) {
+					loading.authors.add(author)
+					if (first !== null)
+						loading.first.set(author, Math.min(loading.first.get(author) ?? Infinity, first))
+				}
+				return
+			}
 			// A thread all in its newest, as most are, needs no read of its own
 			const tail = await recent(id)
 			for (const record of tail.whole ? tail.entries : await entries(id))
@@ -2553,9 +2580,9 @@ async function windowOf(handle, { after = undefined, before = undefined, last = 
 
 /** A thread's row and people, with `raw` messages shaped for `reader`; `seed` is the message before them */
 async function threadPage(id, reader, raw, seed) {
-	const [doc, jobs] = await Promise.all([thread(id), work(new Set([id]))])
+	const [doc, jobs, runnersKnown] = await Promise.all([thread(id), work(new Set([id])), known()])
 	const [row, wrote, entries] = await Promise.all([
-		threadRow(id, reader, doc, jobs),
+		threadRow(id, reader, doc, jobs, runnersKnown),
 		authors(id),
 		shapeMessages(id, raw, reader, { seed, row: doc }),
 	])
@@ -2657,8 +2684,9 @@ async function newest(
 		...(before !== undefined && { maxEntryId: /** @type {any} */ (before - 1) }),
 	}
 	// A message's pick or withdrawal comes after it, so reading back meets it first
+	const pageSize = Number.isFinite(last) ? Math.min(200, Math.max(last * 2, 32)) : 200
 	read: for (let cursor; found.length < last;) {
-		const page = await handle.entries(query, 200, cursor, context)
+		const page = await handle.entries(query, pageSize, cursor, context)
 		for (const entry of page.items) {
 			if (entry.id <= after || (since && entry.kind === KIND && entry.data.createdAt < since))
 				break read
@@ -3686,6 +3714,9 @@ knowInvites(storedInvites ?? {})
 /** `job(all)` on the read model's tables as of Pi's last commit or a beat before, `all(sql, ...params)` answering
  * rows; it waits while they're being made, and answers nothing if they couldn't be */
 core.caughtUp = read.caughtUp
+core.exact = read.exact
+core.isFork = async (id) => Boolean((await conversationRecord(id))?.parent)
+core.entry = async (id) => (await storage.entry(id, context))?.entry ?? null
 const modules = await load('server', core, settings)
 // The prompt keeps its sections in this order, and a cached prompt survives up to its first change, so the sections
 // that change most go last: a module's `volatility`, 0 unless it says otherwise

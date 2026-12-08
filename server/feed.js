@@ -119,6 +119,8 @@ export function createFeed() {
 		return state.flushing
 	}
 
+	/** No socket holds it, and none is still being given it: views on one socket answer side by side now */
+	const idle = (state) => !state.subs.size && !state.joining
 	const evict = (state) => {
 		states.delete(state.cacheKey)
 		state.spec.drop?.(state)
@@ -126,23 +128,67 @@ export function createFeed() {
 	const armEviction = (state) => {
 		clearTimeout(state.evict)
 		state.evict = setTimeout(() => {
-			if (!state.subs.size) evict(state)
+			if (idle(state)) evict(state)
 		}, IDLE_MS)
 		state.evict.unref()
-		let idle = 0
-		for (const each of states.values()) if (!each.subs.size) idle++
+		let idling = 0
+		for (const each of states.values()) if (idle(each)) idling++
 		for (const each of states.values()) {
-			if (idle <= MAX_IDLE) break
-			if (!each.subs.size && each !== state) {
+			if (idling <= MAX_IDLE) break
+			if (idle(each) && each !== state) {
 				clearTimeout(each.evict)
 				evict(each)
-				idle--
+				idling--
 			}
 		}
 	}
 
-	const onSocket = (socket, run) =>
-		(socket.feedQueue = (socket.feedQueue ?? Promise.resolve()).then(run).catch(() => {}))
+	/** Brings `state` up to date and gives it to `socket`, from `after` when that's a delta the view still holds */
+	const join = async (socket, state, after, afterBoot) => {
+		const { view, spec, viewer, param, query } = state
+		if (!state.ready) {
+			state.flushing ??= (async () => {
+				const at = seq
+				applyDiff(state, await spec.all(viewer, param, query, state), false, at)
+				state.sinceSeq = at
+				state.ready = true
+			})().finally(() => {
+				state.flushing = null
+				scheduleFlush(state)
+			})
+			await state.flushing
+		}
+		if (state.dirty || state.flushing) await flushState(state)
+		if (socket.readyState !== 1) return
+		const delta =
+			afterBoot === boot &&
+			typeof after === 'number' &&
+			after >= state.sinceSeq &&
+			after <= state.seq
+		const frame = {
+			view,
+			boot,
+			seq: state.seq,
+			...(!delta && { reset: true }),
+			put: [...state.rows.entries()]
+				.filter(([, entry]) => !delta || entry.seq > after)
+				.map(([key, entry]) => ({ key, seq: entry.seq, row: entry.row })),
+			del: delta
+				? [...state.deleted.entries()].filter(([, at]) => at > after).map(([key]) => key)
+				: [],
+		}
+		sendFrame(socket, view, JSON.stringify(frame), state.seq)
+		state.subs.add(socket)
+		socket.subs.set(view, state)
+	}
+
+	const onView = (socket, view, run) => {
+		const queues = (socket.viewQueues ??= new Map())
+		const next = (queues.get(view) ?? Promise.resolve()).then(run).catch(() => {})
+		queues.set(view, next)
+		void next.finally(() => queues.get(view) === next && queues.delete(view))
+		return next
+	}
 
 	return {
 		boot: () => boot,
@@ -182,7 +228,7 @@ export function createFeed() {
 			}
 		},
 		subscribe: (socket, view, after, afterBoot) =>
-			onSocket(socket, async () => {
+			onView(socket, view, async () => {
 				if (stopped || typeof view !== 'string' || socket.readyState !== 1) return
 				const parsed = parse(view)
 				if (!parsed) return
@@ -219,46 +265,16 @@ export function createFeed() {
 				}
 				clearTimeout(state.evict)
 				state.evict = null
-				if (!state.ready) {
-					state.flushing ??= (async () => {
-						const at = seq
-						applyDiff(state, await spec.all(viewer, param, query, state), false, at)
-						state.sinceSeq = at
-						state.ready = true
-					})().finally(() => {
-						state.flushing = null
-						scheduleFlush(state)
-					})
-					await state.flushing
+				state.joining = (state.joining ?? 0) + 1
+				try {
+					await join(socket, state, after, afterBoot)
+				} finally {
+					state.joining--
+					if (idle(state)) armEviction(state)
 				}
-				if (state.dirty || state.flushing) await flushState(state)
-				if (socket.readyState !== 1) {
-					if (!state.subs.size) armEviction(state)
-					return
-				}
-				const delta =
-					afterBoot === boot &&
-					typeof after === 'number' &&
-					after >= state.sinceSeq &&
-					after <= state.seq
-				const frame = {
-					view,
-					boot,
-					seq: state.seq,
-					...(!delta && { reset: true }),
-					put: [...state.rows.entries()]
-						.filter(([, entry]) => !delta || entry.seq > after)
-						.map(([key, entry]) => ({ key, seq: entry.seq, row: entry.row })),
-					del: delta
-						? [...state.deleted.entries()].filter(([, at]) => at > after).map(([key]) => key)
-						: [],
-				}
-				sendFrame(socket, view, JSON.stringify(frame), state.seq)
-				state.subs.add(socket)
-				socket.subs.set(view, state)
 			}),
 		unsubscribe: (socket, view) =>
-			onSocket(socket, () => {
+			onView(socket, view, () => {
 				const state = socket.subs?.get(view)
 				if (!state) return
 				state.subs.delete(socket)
@@ -266,7 +282,7 @@ export function createFeed() {
 				if (!state.subs.size) armEviction(state)
 			}),
 		sync: (socket, view, targetSeq) =>
-			onSocket(socket, async () => {
+			onView(socket, view, async () => {
 				const state = socket.subs?.get(view)
 				if (!state || socket.readyState !== 1) return
 				if ((socket.sentSeq.get(view) ?? -1) >= targetSeq) return

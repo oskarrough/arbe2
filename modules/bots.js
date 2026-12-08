@@ -181,13 +181,11 @@ export function server(core) {
 	const askedHome = (ids, viewer) =>
 		Promise.all(
 			ids.map(async (thread) => {
-				await core.conversation(thread)
+				const handle = await core.conversation(thread)
 				// The question opens the thread and its answer follows: read from the start only until it's there
 				const read = []
 				for (let cursor; ;) {
-					const page = await core.commit((tx) =>
-						tx.scanEntries({ conversationId: thread, order: 'ascending' }, 50, cursor),
-					)
+					const page = await handle.entries({ order: 'ascending' }, 10, cursor, context)
 					read.push(...page.items)
 					const first = read.find((entry) => entry.kind === 'arbe.message')
 					if (first && read.some((entry) => entry.data?.re?.includes(first.id))) break
