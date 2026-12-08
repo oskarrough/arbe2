@@ -520,6 +520,63 @@ export default function(pi) {
 			JSON.stringify(questions.map((item) => item.question.data.body)),
 		)
 	},
+	/** An agent that reports and asks says each thing once: its answer doesn't restate the question it asked */
+	async restate() {
+		const id = await thread('Design catching up')
+		await post(
+			id,
+			[
+				'You finished designing how the Inbox should catch Oskar up. What you found and did:',
+				'- Oskar keeps asking agents "recap since my last message", and sometimes the status is wrong. The recap writer only sees whether each child thread is busy or idle, never what it last said or which questions are open. Right now a recap lists four "awaits Oskar" lines with zero open questions.',
+				'- The design: open questions stay on top of the Inbox and are the only thing that says something waits on Oskar. Each finished thread lists the first line of up to three unread answers, each linking to its message. The recap writer is told each child thread’s latest answer and the open questions.',
+				'- Trevor attacked the first draft: recap lines in Inbox rows go stale after hours away, since recaps only rewrite while a thread is open. You dropped that, a footer about pending updates, and a coined band name.',
+				'- Options: A, build the three pieces above. B, the same plus Recap on by default with each thread’s recap line in its row, a small-model call per answer. You pick A: the facts are already there, and a paraphrase is what got the status wrong.',
+				'Nothing is built. End with a report Oskar can read as is; anything only Oskar can decide goes to him with ask_person before you end your turn.',
+			].join('\n'),
+			agent,
+		)
+		// An open question leaves the thread waiting before the turn's last words are in: wait for the turn to end
+		const ended = await until(
+			async () => {
+				const { agents } = (await api('GET', `/api/threads/${id}`)).json
+				if (!agents?.[0]?.conversation) return false
+				const { entries } = (await api('GET', `/api/conversations/${agents[0].conversation}`)).json
+				const last = entries
+					.flatMap((entry) => entry.model || [])
+					.filter((message) => message.role === 'assistant')
+					.at(-1)
+				return last && last.stopReason !== 'toolUse'
+			},
+			240000,
+			1000,
+		)
+		check(Boolean(ended), 'its turn ended')
+		await settled(id, 0)
+		const [result] = await evidence([id])
+		const asked = result.entries.findIndex((entry) => entry.data.waitingOnPerson)
+		check(asked >= 0, 'it asked')
+		if (asked < 0) return
+		const question = result.entries[asked].data.body
+		const answers = result.entries.filter(
+			(entry) => entry.data.answer && !entry.data.waitingOnPerson && entry.data.body.trim(),
+		)
+		check(answers.length > 0, 'it reports, as asked')
+		const said = answers.map((entry) => entry.data.body).join('\n')
+		const words = (body) => new Set(body.toLowerCase().match(/[a-z]{5,}/g) ?? [])
+		const asks = words(question)
+		const shared = [...words(said)].filter((word) => asks.has(word)).length / (asks.size || 1)
+		console.log(
+			`question ${question.length} chars, answer ${said.length} chars, ${Math.round(shared * 100)}% of its words`,
+		)
+		// Describing the design is the report; the choice, the other option, the pick or a pointer to the question is the question again
+		check(
+			!/\b(option [AB]|[AB] would|(pick|build|recommend|choose)\w* A)\b|small-model|by default|your inbox|I(’|')?ve asked|I asked/i.test(
+				said,
+			),
+			'its answer does not restate the question',
+			said,
+		)
+	},
 	/** A pad mention tells the agent the thread's outcome, even after the person read it. */
 	async notes() {
 		const delivery = await thread('Delivery')

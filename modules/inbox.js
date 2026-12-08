@@ -15,12 +15,11 @@ export function server(core) {
 		name: 'ask_person',
 		description:
 			'Leave the person what only they can do: a decision, an approval, or a step like a login or a secret only they hold. Returns at once; their answer comes to this thread later, as a message naming the question. It waits in their inbox until answered or dismissed; if dismissed and it still matters, ask again.\n\n' +
-			'They read it days later, alone, with no memory of this work. Write it to stand by itself:\n' +
+			'The question is a message in this thread, and their inbox shows it with a link here, so the thread keeps the context. Keep it to what they need to answer from a phone, a few lines:\n' +
 			'- First line, a plain subject saying what you need, the way a person titles an email: "Pick the cache size", "Can I push the house name?".\n' +
-			"- What's being decided, and what waits on it.\n" +
-			'- The options or the exact change, shown: the words, command or setting as it would be, Before and After, a link.\n' +
+			'- The options or the exact change, shown: the words, command or setting as it would be, a link.\n' +
 			'- Your pick, and why, in a line.\n' +
-			'No ids, paths, commit hashes, or anything that points back ("the above").\n' +
+			'What you did, found or tested goes in your answer, not the question; no ids, paths or commit hashes.\n' +
 			'Put `![](path)` in the body to attach a picture from your runner, as in an answer.\n' +
 			'Use links the person can open from their device, not localhost or a runner-only address.\n\n' +
 			"If another thread already has this question open, a worker's say, don't ask again; point to that one.\n" +
@@ -30,7 +29,7 @@ export function server(core) {
 			body: opt(
 				str({
 					description:
-						'The question: its subject on the first line, then what they need to answer it cold',
+						'The question: its subject on the first line, then the options and your pick',
 				}),
 			),
 			withdraw: opt(
@@ -86,7 +85,7 @@ export function server(core) {
 					output: [
 						{
 							type: 'text',
-							text: `Asked (question ${entry.entry}). It waits in their inbox and in this thread until they answer or dismiss it. Go on with whatever does not depend on the answer, or end your turn; their answer arrives as a message that names it.`,
+							text: `Asked (question ${entry.entry}). It shows in this thread as you wrote it and waits in their inbox until they answer or dismiss it, so your answer doesn't restate or announce it. Go on with whatever does not depend on the answer, or end your turn; their answer arrives as a message that names it.`,
 						},
 					],
 				}
@@ -261,7 +260,7 @@ export function server(core) {
 					key: 'inbox',
 					tag: false,
 					render: () =>
-						"Use ask_person for any decision only the person can make, not only when you're stuck, never for what the code or thread already answers. If a lead asks you to post a question only the person can answer, use ask_person, not a chat message. The answer comes to this thread; don't repeat the question in your answer.",
+						"Use ask_person for any decision only the person can make, not only when you're stuck, never for what the code or thread already answers. If a lead asks you to post a question only the person can answer, use ask_person, not a chat message. The question shows in this thread as you wrote it, and the answer comes here; your answer doesn't restate, summarise or announce it.",
 				},
 			],
 		}),
