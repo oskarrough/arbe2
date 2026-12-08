@@ -105,8 +105,8 @@ POST   /api/link                       {link, local, fix, serve}: the asker's ow
                                        device in, the owner key for the owner, a guest's own invite's for them; at the
                                        address invites carry, or for the owner a Tailscale Service's when one serves
                                        the house, `local` at the one asked; `fix` as in GET /api/invites
-GET    /api/invites                    the owner's: {invites: [{name, at, link, message}], address, serve, fix, share, machine}; link null for an
-                                       invite from before links were kept; fix, while address is null, what Serve lacks:
+GET    /api/invites                    the owner's: {invites: [{name, at, link, message}], address, serve, fix, share, machine}; fix,
+                                       while address is null, what Serve lacks:
                                        tailscale, magicdns, https, operator or serve, or `service` when only a Tailscale Service
                                        serves the house, which friends on other tailnets can't reach; `serve`, the line that shares it,
                                        `tailscale serve --bg <port>`, or with `--https=<port>` for a named house (`arbe house`)

@@ -13,7 +13,7 @@ import { Popover } from './popover.js'
 import { renderSVG } from 'uqr'
 
 export const [invited, setInvited] = createSignal(
-	/** @type {{name: string, at: string, link: string | null, message: string | null}[]} */ ([]),
+	/** @type {{name: string, at: string, link: string, message: string | null}[]} */ ([]),
 )
 /** Where someone on another machine reaches the house, null when nobody can, the port Serve should point at, and what
  * keeps Serve from giving an address: 'tailscale', 'magicdns', 'https', 'operator', 'serve', or 'service' when only a
@@ -111,11 +111,11 @@ function Link(props) {
 	</div>`
 }
 
-/** Copies a link, saying so on the button for a moment; `get` makes it when there's none to copy yet */
+/** Copies a link, saying so on the button for a moment */
 function CopyLink(props) {
 	const [copied, setCopied] = createSignal(false)
 	const copy = busy(async () => {
-		await copyText(await props.get())
+		await copyText(props.link)
 		setCopied(true)
 		setTimeout(() => setCopied(false), 2000)
 	})
@@ -125,7 +125,7 @@ function CopyLink(props) {
 		disabled=${() => copy.state() === 'busy'}
 		onClick=${(_event) => copy()}
 	>
-		<${Busy} state=${copy.state}>${() => (copied() ? 'Copied' : props.label)}<//>
+		<${Busy} state=${copy.state}>${() => (copied() ? 'Copied' : 'Copy link')}<//>
 	</button>`
 }
 
@@ -303,13 +303,6 @@ function Person(props) {
 		if (shown()?.name === props.person.name) setShown(null)
 		await loadInvites()
 	})
-	/** An invite from before links could be shown again gets a new one, which closes the old */
-	const link = async () => {
-		if (props.person.link) return props.person.link
-		const { link: made } = await write('/api/invites', { name: props.person.name })
-		await loadInvites()
-		return made
-	}
 	return html`
 		<li data-find=${() => `person-${props.person.name}`}>
 			<div>
@@ -329,13 +322,7 @@ function Person(props) {
 				onConfirm=${(_event) => remove()}
 				><${Busy} state=${remove.state}>Remove<//><//
 			>
-			<${CopyLink}
-				label=${() => (props.person.link ? 'Copy link' : 'New link')}
-				get=${(_e) => link()}
-			/>
-			<${Show} when=${() => !props.person.link}
-				><small>Getting a new link revokes the old one.</small><//
-			>
+			<${CopyLink} link=${() => props.person.link} />
 		</li>
 	`
 }
