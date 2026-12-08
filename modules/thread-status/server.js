@@ -1,10 +1,6 @@
 /** See why threads are waiting, working, or done without opening each one. */
+import { firstLine } from '../../lib/util.js'
 import { SCHEDULED_TASK } from '../schedule.js'
-
-const firstLine = (body) => {
-	const line = Array.from((body ?? '').trim().split(/\r?\n/, 1)[0])
-	return line.length > 180 ? `${line.slice(0, 179).join('')}…` : line.join('')
-}
 
 export function server(core) {
 	async function threadStatusList(under) {

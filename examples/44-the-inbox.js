@@ -356,13 +356,13 @@ check(
 )
 socket.close()
 
-// After the questions, what else needs you is the thread list's own: each row's `unread`, a failed run or an answer you
-// haven't read, only where you wrote. The inbox lists questions alone
+// After the questions come the thread list's own `unread` rows: answers or failures you haven't read, only where you wrote.
+// The inbox feed lists questions alone.
 const rows = async (reader) => (await api('GET', '/api/threads', undefined, reader)).json
 const unreadIn = async (ids, reader) =>
 	(await rows(reader))
 		.filter((row) => ids.includes(row.id) && row.unread)
-		.map((row) => `${row.unread.failed ? 'failed' : 'answered'} ${row.id}`)
+		.map((row) => `${row.unread.answers[0].failed ? 'failed' : 'answered'} ${row.id}`)
 		.sort()
 		.join(' | ')
 const answeredHere = await createThread('answered')
@@ -381,12 +381,33 @@ const all = await until(async () =>
 		(await api('GET', '/api/inbox')).json,
 	),
 )
+const catchUp = await createThread('catch up')
+for (const [index, word] of ['already read', 'first', 'second', 'third', 'fourth'].entries()) {
+	await post(catchUp, `${word}\nNot part of the opening.`)
+	await answered(catchUp, index + 1)
+	if (index === 0) await api('POST', `/api/threads/${catchUp}/read`, {})
+}
+const catchingUp = (await rows()).find((row) => row.id === catchUp).unread
+const { entries: catchUpEntries } = await view(catchUp)
+const latestThree = catchUpEntries
+	.filter((entry) => entry.data.answer)
+	.slice(-3)
+	.reverse()
+check(
+	catchingUp?.more === 1 &&
+		catchingUp.answers.length === 3 &&
+		catchingUp.answers.every((line, index) => line.id === latestThree[index].id) &&
+		catchingUp.answers.map((line) => line.opening).join(' | ') ===
+			'got: fourth | got: third | got: second',
+	'catching up shows the three newest unread openings at their own message ids and counts only unread answers',
+	JSON.stringify(catchingUp),
+)
 const answeredRow = (await rows()).find((row) => row.id === answeredHere)
 check(
 	Boolean(listed) &&
-		answeredRow.unread.opening === 'got: hello' &&
-		answeredRow.unread.author === 'echo@laptop' &&
-		answeredRow.unread.id ===
+		answeredRow.unread.answers[0].opening === 'got: hello' &&
+		answeredRow.unread.answers[0].author === 'echo@laptop' &&
+		answeredRow.unread.answers[0].id ===
 			(await view(answeredHere)).entries.findLast((e) => e.data.answer).id &&
 		all.every((item) => item.kind === 'question') &&
 		all.some((item) => item.thread === askedHere),
@@ -456,7 +477,7 @@ const asking = await createThread('asks back')
 await post(asking, 'ask: ship the module?')
 const shipQuestion = await until(async () => (await inbox()).find((item) => item.thread === asking))
 const askedBack = await answer(asking, shipQuestion, 'what does it do?')
-await settled(asking, askedBack)
+const answeredBack = await settled(asking, askedBack)
 const reminded = await createThread('reminded')
 await post(reminded, 'hello')
 await answered(reminded)
@@ -472,7 +493,7 @@ const replied = await rowOfUnread(asking)
 const remindedRow = await rowOfUnread(reminded)
 check(
 	replied?.toPerson === true &&
-		replied.opening.includes('what does it do?') &&
+		replied.answers[0].id === answeredBack.entries.findLast((entry) => entry.data.answer).id &&
 		remindedRow?.toPerson === false,
 	"an unread answer to the person's own message says so; one to a scheduled task's run doesn't",
 	JSON.stringify([replied, remindedRow]),

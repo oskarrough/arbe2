@@ -105,8 +105,9 @@ function idleLines() {
 
 function brief(idle) {
 	const waiting = inboxWaits()
-	const { replies, finished } = inboxUnread()
+	const { replies, failures, finished } = inboxUnread()
 	const answered = replies.length
+	const failed = failures.length
 	const done = finished.length
 	const working = threadRows().open.filter(
 		(row) =>
@@ -116,10 +117,13 @@ function brief(idle) {
 	return [
 		waiting
 			? `${count(waiting)} ${waiting === 1 ? 'thing is' : 'things are'} waiting on you.`
-			: working
-				? idle.working
-				: idle.quiet,
+			: answered || failed || done
+				? 'Nothing is waiting on you.'
+				: working
+					? idle.working
+					: idle.quiet,
 		answered ? `${count(answered)} ${answered === 1 ? 'reply' : 'replies'}.` : '',
+		failed ? `${count(failed)} failed.` : '',
 		done ? `${count(done)} finished.` : '',
 		working ? `${count(working)} still working.` : '',
 	]
@@ -192,13 +196,19 @@ function InboxRow(props) {
 				onClick=${followMessage}
 				>${() => titleOf(props.thread)}</a
 			>
-			<small class="when"
-				><${Stamp} time=${() => timestamp(props.data)} /><${Icon} name="next"
-			/></small>
-			<span class="preview">${() => props.preview}</span>
+			<${InboxWhen} data=${() => props.data} />
+			<${Show} when=${() => props.preview}>
+				<span class="preview">${() => props.preview}</span>
+			<//>
 			${() => props.children}
 		</div>
 	`
+}
+
+function InboxWhen(props) {
+	return html`<small class="when">
+		<${Stamp} time=${() => timestamp(props.data)} /><${Icon} name="next" />
+	</small>`
 }
 
 function InboxQuestion(props) {
@@ -267,17 +277,38 @@ function InboxQuestion(props) {
 
 function UnreadAnswer(props) {
 	const thread = untrack(() => props.row.id)
-	const answer = () => props.row.unread
+	const unread = () => props.row.unread
+	const newest = () => unread().answers[0]
 	return html`
-		<li class=${() => ({ mail: true, waits: answer().failed })} data-thread=${thread}>
+		<li class=${() => ({ mail: true, failed: newest().failed })} data-thread=${thread}>
 			<${InboxRow}
 				thread=${thread}
-				message=${() => answer().id}
-				state=${() => (answer().failed ? 'error' : 'done')}
-				data=${answer}
-				preview=${() => answer().opening.trim() || (answer().failed ? 'Run failed' : 'An answer with no words')}
+				message=${() => newest().id}
+				state=${() => (newest().failed ? 'error' : 'done')}
+				data=${newest}
 			>
-				<${Show} when=${() => answer().failed}>
+				<ul class="answer-lines">
+					<${For} each=${() => unread().answers} keyed=${(answer) => answer.id}>
+						${(answer) => html`
+							<li>
+								<a
+									class="answer-line"
+									href=${() => messageHref(thread, answer().id)}
+									onClick=${followMessage}
+								>
+									<span class="preview"
+										>${() => answer().opening || (answer().failed ? 'Run failed' : 'An answer with no words')}</span
+									>
+									<${InboxWhen} data=${answer} />
+								</a>
+							</li>
+						`}
+					<//>
+					<${Show} when=${() => unread().more}>
+						<li><small>+${() => unread().more} more</small></li>
+					<//>
+				</ul>
+				<${Show} when=${() => newest().failed}>
 					<button
 						type="button"
 						class="ghost small"

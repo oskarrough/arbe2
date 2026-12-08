@@ -586,10 +586,10 @@ export const {
 		const groups = { replies: [], failures: [], finished: [] }
 		const unread = threadRows()
 			.open.filter((row) => row.unread)
-			.sort((left, right) => right.unread.id - left.unread.id)
+			.sort((left, right) => right.unread.answers[0].id - left.unread.answers[0].id)
 		for (const row of unread) {
-			const { failed, toPerson } = row.unread
-			groups[failed ? 'failures' : toPerson ? 'replies' : 'finished'].push(row)
+			const { answers, toPerson } = row.unread
+			groups[answers[0].failed ? 'failures' : toPerson ? 'replies' : 'finished'].push(row)
 		}
 		return groups
 	})
@@ -872,8 +872,8 @@ export const {
 export const askerOf = (item) =>
 	threadOf(item.thread)?.agents.find((agent) => agent.conversation === item.asker)?.to
 
-/** The Inbox badge counts open questions and failed runs, not unread answers. */
-export const inboxWaits = () => inboxQuestions.length + inboxUnread().failures.length
+/** Only open questions are waiting on a person. */
+export const inboxWaits = () => inboxQuestions.length
 export const inboxTitle = () => {
 	const waiting = inboxWaits()
 	return waiting ? `Inbox ${waiting}` : 'Inbox'

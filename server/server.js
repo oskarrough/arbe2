@@ -98,6 +98,7 @@ import {
 	agentTo,
 	collect,
 	firstIn,
+	firstLine,
 	field,
 	keyOf,
 	said,
@@ -2124,27 +2125,29 @@ const questionWaits = async (id, row, facts) =>
 		(await openQuestions(id, row ?? (await thread(id)))).length,
 	)
 
-/** A thread's own status, or when idle, `done` or `error` for an answer its reader hasn't read in a thread they wrote in; with no reader, anyone's read counts */
+/** With no reader, anyone's read counts. */
+const readThrough = (reads, reader) =>
+	reader ? (reads[reader] ?? 0) : Math.max(0, ...Object.values(reads))
+
+/** A thread's own status, or when idle, `done` or `error` for an unread answer in a thread its reader wrote in. */
 async function status(id, row, busy, reader, facts = undefined, asked = undefined) {
 	if (asked ?? (await questionWaits(id, row, facts))) return 'blocked'
-	const { reads } = row
 	const now = busiest(busy.map((job) => job.status))
 	if (now !== 'idle') return now
-	const seen = new Set(reader ? [reads[reader]] : Object.values(reads))
-	const found = await answerStatus(id, facts, seen)
+	const found = await answerStatus(id, facts, readThrough(row.reads, reader))
 	// An answer or failure is the reader's only where they wrote; in a thread agents keep among themselves, its asker got it
 	return found !== 'idle' && !(await concerns(id, reader, facts)) ? 'idle' : found
 }
 
 /** The latest answer or failure, or idle if that answer has already been seen (for an unread dot). */
-async function answerStatus(id, facts, seen = new Set()) {
+async function answerStatus(id, facts, seen = 0) {
 	if (facts) {
-		if (!facts.said || [...seen].some((read) => read >= facts.said)) return 'idle'
+		if (!facts.said || seen >= facts.said) return 'idle'
 		return facts.failed ? 'error' : 'done'
 	}
 	return (
 		(await back(id, KIND, (entry) => {
-			if (seen.has(entry.id)) return 'idle'
+			if (entry.id <= seen) return 'idle'
 			if (entry.data?.answer || entry.data?.error) return entry.data.error ? 'error' : 'done'
 		})) ?? 'idle'
 	)
@@ -2247,7 +2250,10 @@ async function threadRow(
 		/** What a blocked thread waits for, in the Program Status Protocol's words: `question` while a person must answer; none while only its runner is offline */
 		kind: asked ? 'question' : undefined,
 		/** An archived thread's never waits in the inbox, and reading it back would cost the list a read of each */
-		unread: !hidden && ['done', 'error'].includes(rowStatus) ? await unreadOf(id) : null,
+		unread:
+			!hidden && ['done', 'error'].includes(rowStatus)
+				? await unreadOf(id, readThrough(reads, reader))
+				: null,
 		/** The id of its newest message, which sorts threads by latest activity; its own id before it has one */
 		latest:
 			(facts ? facts.latest : await back(id, KIND, (entry) => entry.kind === KIND && entry.id)) ||
@@ -2256,30 +2262,38 @@ async function threadRow(
 		conversation: await conversationRecord(id),
 	}
 }
-/**
- * The answer or failure a reader hasn't read, as their row shows it: who wrote it, when, how it starts, and `toPerson`,
- * whether it answers a person's own message rather than an agent's or a scheduled task's
- */
-async function unreadOf(id) {
-	const message = await latestMessage(id, ({ data }) => Boolean(data.answer || data.error))
-	if (!message) return null
-	const { author, createdAt, body = '', error, re = [] } = message.data
-	const first = Math.min(...re)
+/** The newest unread answers and failures, and how many more there are; the newest decides where the row goes. */
+async function unreadOf(id, seen) {
+	const answers = []
+	let more = 0
+	let repliedTo = []
+	await back(id, KIND, (entry) => {
+		if (entry.id <= seen) return true
+		if (entry.kind !== KIND || !(entry.data.answer || entry.data.error)) return false
+		if (answers.length === 3) more++
+		else {
+			const { author, createdAt, body, error, re = [] } = entry.data
+			if (!answers.length) repliedTo = re
+			answers.push({
+				id: entry.id,
+				author,
+				createdAt,
+				opening: firstLine(body),
+				failed: Boolean(error),
+			})
+		}
+		return false
+	})
+	if (!answers.length) return null
+	const first = Math.min(...repliedTo)
 	const toPerson =
-		re.length > 0 &&
+		repliedTo.length > 0 &&
 		(await back(id, KIND, (entry) =>
 			entry.id < first
 				? 'no'
-				: entry.kind === KIND && re.includes(entry.id) && isReply(entry.data) && 'yes',
+				: entry.kind === KIND && repliedTo.includes(entry.id) && isReply(entry.data) && 'yes',
 		)) === 'yes'
-	return {
-		id: message.id,
-		author,
-		createdAt,
-		opening: [...body].slice(0, 200).join(''),
-		failed: Boolean(error),
-		toPerson,
-	}
+	return { answers, more, toPerson }
 }
 /** `[id, row]` for each of `ids`, the row null for a thread the list doesn't show: the open ones, or the archived */
 const threadRows = async (ids, reader, archived = false, facts = undefined) => {
