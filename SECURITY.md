@@ -50,8 +50,6 @@ The rest is for whoever changes the code: `whoSent` and `answersTo` in server/se
 
 An invite link carries its key after `#key=`; the page trades it for the cookie and drops it from the address. A browser without a key, with a link whose key opens nothing, or whose invite was taken back, gets a page that says so, a field to paste an invite link into, and where one comes from, and nothing else. Inviting someone again replaces their key and closes what the old one opened. Uninviting works from the next request: the key opens nothing, their sockets close, their runners' keys go and the tasks that run as them end. An invite under the owner's name opens nothing.
 
-Before invites were the only way in, arbe.json could hold `invites` and `ownerLogins`. The server drops both once as it starts, keeping the file as it was beside it as `arbe.json.before-invites-only`.
-
 A runner shows its key, `air_…`, as a bearer, and keeps it in `~/.config/arbe/key.<name>` (mode 600). The installed `arbe runner` saves its server, folders and Docker setting there too; the server's own runner holds its key in memory only. A new key for a name cuts off the old one. Any runner takes work from anyone in the house; the runner itself enforces `--read-only`, which refuses writes and commands.
 
 Hooks (`+hooks`, off by default) open a third listener, the only one meant for the internet: `POST /hooks/<task id>` and nothing else, with a secret per task and caps on size, time and load. Publishing it with `tailscale funnel` is yours to do; arbe never turns Funnel on. Matrix (`+matrix`, off by default) lets the Matrix accounts listed in Settings → Matrix invite its bot to a room and ask your bots from there; the bot's sign-in is kept in `arbe.json`, which only you can read.

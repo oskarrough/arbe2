@@ -11,10 +11,8 @@ import os from 'node:os'
 import path from 'node:path'
 import WebSocket from 'ws'
 import { renderUnicodeCompact } from 'uqr'
-import { serverFor, localServer, moveFromAde, ownerKeyHere } from '../server/modules.js'
+import { serverFor, localServer, ownerKeyHere } from '../server/modules.js'
 import { copyAt, versionOf } from '../server/install.js'
-
-moveFromAde()
 
 const usage = `arbe [--server url | --house name] <command>
 

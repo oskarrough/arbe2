@@ -211,12 +211,9 @@ check(
 	'and the owner can make it again',
 )
 
-// An invite whose name the owner later takes for their own is nobody, not the owner. A setting from before invites were
-// the only way in is dropped as the server starts, with the file as it was kept beside it, and lets no login in.
-writeFileSync(
-	path.join(configDir, 'arbe.json'),
-	JSON.stringify({ invites: false, ownerLogins: ['kim@github'], owner: 'kim' }),
-)
+// An invite whose name the owner later takes for their own is nobody, not the owner, and so is a Tailscale login
+// with that name
+writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({ owner: 'kim' }))
 await as(ownerKey, 'POST', '/api/restart')
 await until(async () => (await as(ownerKey, 'GET', '/api/server')).json.me === 'kim', 15000)
 const kimNow = await as(kim.key, 'GET', '/api/server')
@@ -224,18 +221,6 @@ check(kimNow.status === 401, 'an invite named as the owner is turned away', [
 	kimNow.status,
 	kimNow.json.me,
 ])
-const converted = JSON.parse(readFileSync(path.join(configDir, 'arbe.json'), 'utf8'))
-const before = JSON.parse(
-	readFileSync(path.join(configDir, 'arbe.json.before-invites-only'), 'utf8'),
-)
-check(
-	!('invites' in converted) &&
-		!('ownerLogins' in converted) &&
-		converted.owner === 'kim' &&
-		before.ownerLogins?.[0] === 'kim@github',
-	'old settings are converted once, with the file as it was kept beside it',
-	converted,
-)
-check((await viaServe('kim@github')) === 401, 'and a login once listed as the owner’s is nobody')
+check((await viaServe('kim@github')) === 401, 'and a Tailscale login of that name is nobody')
 
 done()

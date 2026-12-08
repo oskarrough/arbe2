@@ -1,5 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
-import { closeSync, openSync, renameSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite'
 import { NodeSqliteDatabase } from '@earendil-works/pi-durable/storage/sqlite/node'
@@ -48,64 +47,10 @@ function packer(db) {
 const has = (db, name) =>
 	Boolean(db.prepare('select 1 from sqlite_schema where name = ?').get(name))
 
-/** Rewrite only entry payloads, with their image rows and the new schema in the same transaction. */
-function convertImages(db, file, onBackup) {
-	if (!has(db, 'entries') || has(db, 'arbe_images')) return
-	const ids = db.prepare(`select id from entries where instr(record, '"image"') > 0`).all()
-	if (!ids.length) return
-	const backup = `${file}.before-images-${Date.now()}-${randomUUID()}`
-	const staging = `${backup}.partial`
-	closeSync(openSync(staging, 'wx', 0o600))
-	try {
-		db.prepare('vacuum into ?').run(staging)
-		renameSync(staging, backup)
-	} finally {
-		rmSync(staging, { force: true })
-	}
-	onBackup(backup)
-	console.log(`storing each image once; the store as it was is in ${backup}`)
-	db.exec('begin immediate')
-	try {
-		db.exec(imageTable + imageTrigger)
-		const pack = packer(db)
-		const read = db.prepare('select record from entries where id = ?')
-		const write = db.prepare('update entries set record = ? where id = ?')
-		let changed = false
-		for (const { id } of ids) {
-			const packed = pack(read.get(id).record)
-			if (packed === null) continue
-			write.run(packed, id)
-			changed = true
-		}
-		// VACUUM is its own operation. Remember to finish reclaiming the space if the house stops after commit.
-		if (changed) db.exec('create table arbe_images_repack (pending integer) strict')
-		db.exec('commit')
-	} catch (error) {
-		db.exec('rollback')
-		throw error
-	}
-}
-
 /** Images and their references are written by the same SQLite transaction Pi Durable uses to commit entries. */
-export async function openImageStorage(file, onBackup) {
+export async function openImageStorage(file) {
 	const db = new DatabaseSync(file, { timeout: 5000 })
 	try {
-		const started = performance.now()
-		convertImages(db, file, onBackup)
-		if (has(db, 'arbe_images_repack')) {
-			console.log('reclaiming the space the extra copies took')
-			try {
-				db.exec(
-					'pragma wal_checkpoint(truncate); vacuum; drop table arbe_images_repack; pragma wal_checkpoint(truncate)',
-				)
-				console.log(
-					`stored each image once and reclaimed the space in ${((performance.now() - started) / 1000).toFixed(1)}s`,
-				)
-			} catch (error) {
-				if (error.errcode !== 13) throw error // SQLITE_FULL: the store is converted; only shrinking it can wait.
-				console.error('not enough disk space to shrink the store; will try again next start')
-			}
-		}
 		// The read model's worker checkpoints off the server thread; Pi only does it if the worker has fallen far behind.
 		db.exec(
 			'pragma journal_mode = wal; pragma synchronous = normal; pragma wal_autocheckpoint = 100000',

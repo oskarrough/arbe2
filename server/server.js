@@ -7,7 +7,6 @@ import path from 'node:path'
 import {
 	appendFileSync,
 	chmodSync,
-	copyFileSync,
 	existsSync,
 	readdirSync,
 	readFileSync,
@@ -78,8 +77,6 @@ import {
 	leftovers,
 	load,
 	loadEnvFile,
-	moveBack,
-	moveFromAde,
 	readConfig,
 	houseDir,
 	houseStore,
@@ -171,17 +168,16 @@ const startedCommit = existsSync(path.join(root, '.git'))
 
 // ── Start-up: store lock and port ─────────────────────────────────────────
 
-/** The files a machine from before the rename had under ade's names, moved first so everything below finds them */
-const movedFromAde = moveFromAde()
 /** Secrets like TYPESAFE_API_KEY, if set there; a shell var still wins */
 const envFile = loadEnvFile()
 
 /** One store, whatever the port */
 const file = houseStore()
+// A machine that ran arbe while it was called ade keeps its store in ade's folder, which only an older release moves
 const adeStore = path.join(path.dirname(dataDir()), 'ade', 'ade.sqlite')
 if (!process.env.DB_PATH && existsSync(adeStore) && !existsSync(file)) {
 	console.error(
-		`${adeStore} is still served by an older server; stop it, then start arbe to move it over`,
+		`${adeStore} is from when arbe was called ade; start arbe v0.5.13 once to move it over, then update`,
 	)
 	process.exit(1)
 }
@@ -229,696 +225,31 @@ process.on('unhandledRejection', (reason) =>
 process.on('exit', (code) => logged(`exited with code ${code}`))
 process.on('exit', () => Number(readFileSync(lock, 'utf8')) === process.pid && rmSync(lock))
 
-/**
- * The store as it was before this start converted it. An installed release that stops before it comes up still has the
- * one it replaced beside it, in `<folder>.old`, and arbe desktop goes back to that one, which can't read the converted
- * store: so the store goes back too, and whatever this start wrote in the new shape goes with it.
- */
-let unconverted
-process.on('exit', () => {
-	if (!unconverted || !existsSync(`${root}.old/bin.js`)) return
-	for (const suffix of ['-wal', '-shm', '-journal']) rmSync(`${file}${suffix}`, { force: true })
-	renameSync(unconverted, file)
-	moveBack(movedFromAde)
-	console.log(
-		'stopped before it came up; the store is back as it was before this release converted it',
-	)
-})
-// A stop during startup must run the same rollback as a startup error, before desktop restores the old release.
+// A stop during startup still runs the exit handlers, which free the store's lock
 const startupStop = () => process.exit(0)
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, startupStop)
 
 /**
- * A store from before the rename keeps its records under ade's names, `ade.message` and the rest, and its read tables
- * as `ade_threads` and the like. The server converts it before it opens it, under its lock and in one transaction, after
- * a copy of the store goes beside it: each kind, task and signal named `ade.…` is named `arbe.…`, wherever a record
- * holds it as a whole string, and the old read tables go, for the read model to make again under arbe's names.
+ * A store Pi last opened before its schema 3 can still be in shapes this server no longer converts; the last release
+ * that converts them starts it once first.
  */
-const fromAde = (() => {
-	if (!existsSync(file)) return false
-	const db = new DatabaseSync(file, { readOnly: true })
-	try {
-		return Boolean(
-			db
-				.prepare(
-					String.raw`select 1 from documents where kind like '"ade.%' union all select 1 from tasks where kind like '"ade.%' union all select 1 from sqlite_master where name like 'ade\_%' escape '\' limit 1`,
-				)
-				.get(),
-		)
-	} catch (error) {
-		if (/no such table/.test(error.message)) return false
-		throw error
-	} finally {
-		db.close()
-	}
-})()
-if (fromAde) {
-	const backup = [`${file}.before-arbe`, `${file}.before-arbe-${Date.now()}`].find(
-		(name) => !existsSync(name),
-	)
-	const db = new DatabaseSync(file)
-	try {
-		db.exec(`vacuum into '${backup.replaceAll("'", "''")}'`)
-		unconverted ??= backup
-		// The old read tables refer to each other; Pi's own tables have no foreign keys
-		db.exec('pragma foreign_keys = off; begin immediate')
-		try {
-			convertFromAde(db)
-			db.exec('commit')
-		} catch (error) {
-			db.exec('rollback')
-			throw error
-		}
-	} finally {
-		db.close()
-	}
-	console.log(`converted ade's names to arbe's; the store as it was is in ${backup}`)
-}
-
-/**
- * A store from before members kept a place in the thread: each still holds the list of every message it hadn't been
- * handed, which this server doesn't read, so it would hand them nothing new. It converts them before it opens the store,
- * under its lock and in one transaction, after a copy of the store goes beside it: every member's place at the newest
- * entry, its old list kept as `earlier`.
- */
-const oldThreads = String.raw`document_id in (select id from documents where kind = '"arbe.thread"') and exists (select 1 from json_each(content, '$.agents') agent where agent.value -> '$.unseen' is not null)`
-const oldMembers = (() => {
-	if (!existsSync(file)) return false
-	const db = new DatabaseSync(file, { readOnly: true })
-	try {
-		return Boolean(db.prepare(`select 1 from document_revisions where ${oldThreads} limit 1`).get())
-	} catch (error) {
-		if (/no such table/.test(error.message)) return false
-		throw error
-	} finally {
-		db.close()
-	}
-})()
-if (oldMembers) {
-	const backup = [`${file}.before-positions`, `${file}.before-positions-${Date.now()}`].find(
-		(name) => !existsSync(name),
-	)
-	const convert = String.raw`update document_revisions set content = json_set(content, '$.agents', json((select json_group_object(agent.key, json(iif(json_array_length(agent.value, '$.unseen') > 0, json_set(json_remove(agent.value, '$.unseen'), '$.after', newest.id, '$.earlier', json(agent.value -> '$.unseen')), json_set(json_remove(agent.value, '$.unseen'), '$.after', newest.id)))) from json_each(content, '$.agents') agent, (select max(id) as id from entries) newest))) where ${oldThreads}`
-	const db = new DatabaseSync(file)
-	try {
-		db.exec(`vacuum into '${backup.replaceAll("'", "''")}'`)
-		unconverted ??= backup
-		db.exec(`begin immediate; ${convert}; commit`)
-	} finally {
-		db.close()
-	}
-	console.log(
-		`converted thread members' unread messages to places in their threads; the store as it was is in ${backup}`,
-	)
-}
-/**
- * A store from before house events: a scheduled task's `when` named its event as its key, `{failed: 12}`, and could
- * wait for four. It's `{event: "failed", thread: 12}` now, the same for a runner's `{event: "online", runner: "vps"}`.
- * Converted before the store opens, under its lock and in one transaction, after a copy of the store goes beside it,
- * in the task's input and in the edit its checkpoint holds.
- */
-const oldWhens = ['$.input.schedule.when', '$.state.checkpoint.schedule.when'].flatMap((at) =>
-	[
-		['online', 'runner'],
-		['offline', 'runner'],
-		['failed', 'thread'],
-		['answered', 'thread'],
-	].map(([kind, where]) => ({
-		where: `kind = '"arbe.scheduled-task"' and json_extract(record, '${at}.${kind}') is not null`,
-		set: `update tasks set record = json_set(record, '${at}', json_object('event', '${kind}', '${where}', json_extract(record, '${at}.${kind}')))`,
-	})),
-)
-const oldTasks = (() => {
-	if (!existsSync(file)) return false
-	const db = new DatabaseSync(file, { readOnly: true })
-	try {
-		return oldWhens.some(({ where }) =>
-			db.prepare(`select 1 from tasks where ${where} limit 1`).get(),
-		)
-	} catch (error) {
-		if (/no such table/.test(error.message)) return false
-		throw error
-	} finally {
-		db.close()
-	}
-})()
-if (oldTasks) {
-	const backup = [`${file}.before-events`, `${file}.before-events-${Date.now()}`].find(
-		(name) => !existsSync(name),
-	)
-	const db = new DatabaseSync(file)
-	try {
-		db.exec(`vacuum into '${backup.replaceAll("'", "''")}'`)
-		unconverted ??= backup
-		db.exec(
-			`begin immediate; ${oldWhens.map(({ where, set }) => `${set} where ${where}`).join('; ')}; commit`,
-		)
-	} finally {
-		db.close()
-	}
-	console.log(
-		`converted scheduled tasks' when to house events; the store as it was is in ${backup}`,
-	)
-}
-/**
- * A store from before bots had ids keys each bot by its name, in the bots document and in every thread it's in, so a
- * rename moved it everywhere. Bots are keyed by their home thread's id now. The server converts such a store before it
- * opens it, under its lock and in one transaction, after a copy of the store goes beside it (`convertBots`).
- */
-const oldBots = String.raw`select 1 from documents d join document_revisions r on r.document_id = d.id, json_each(r.content) where d.kind = '"arbe.bots"' and value -> '$.home' is not null union all select 1 from documents d join document_revisions r on r.document_id = d.id, json_each(r.content, '$.agents') where d.kind = '"arbe.thread"' and value -> '$.named' is not null limit 1`
-const botsByName = (() => {
-	if (!existsSync(file)) return false
-	const db = new DatabaseSync(file, { readOnly: true })
-	try {
-		return Boolean(db.prepare(oldBots).get())
-	} catch (error) {
-		if (/no such table/.test(error.message)) return false
-		throw error
-	} finally {
-		db.close()
-	}
-})()
-if (botsByName) {
-	const backup = [`${file}.before-bot-ids`, `${file}.before-bot-ids-${Date.now()}`].find(
-		(name) => !existsSync(name),
-	)
-	const db = new DatabaseSync(file)
-	try {
-		db.exec(`vacuum into '${backup.replaceAll("'", "''")}'`)
-		unconverted ??= backup
-		db.exec('begin immediate')
-		try {
-			convertBots(db)
-			db.exec('commit')
-		} catch (error) {
-			db.exec('rollback')
-			throw error
-		}
-	} finally {
-		db.close()
-	}
-	console.log(
-		`converted bots to be known by their home threads; the store as it was is in ${backup}`,
-	)
-}
-
-/**
- * A store from when a thread held one question, closed by any person's next message or replaced by the next question,
- * keeps its dismissed question as one id or none. A question is open now until a person answers it by name (`re`) or
- * dismisses it, beside others. The server converts such a store before it opens it, under its lock and in one
- * transaction, after a copy of the store goes beside it, so each question stays as it was (`convertQuestions`).
- */
-const oneQuestion = String.raw`select 1 from documents d join document_revisions r on r.document_id = d.id where d.kind = '"arbe.thread"' and json_type(r.content, '$.dismissed') is not 'array' limit 1`
-const questionsByThread = (() => {
-	if (!existsSync(file)) return false
-	const db = new DatabaseSync(file, { readOnly: true })
-	try {
-		return Boolean(db.prepare(oneQuestion).get())
-	} catch (error) {
-		if (/no such table/.test(error.message)) return false
-		throw error
-	} finally {
-		db.close()
-	}
-})()
-if (questionsByThread) {
-	const backup = [`${file}.before-questions`, `${file}.before-questions-${Date.now()}`].find(
-		(name) => !existsSync(name),
-	)
-	const db = new DatabaseSync(file)
-	try {
-		db.exec(`vacuum into '${backup.replaceAll("'", "''")}'`)
-		unconverted ??= backup
-		db.exec('begin immediate')
-		try {
-			convertQuestions(db)
-			db.exec('commit')
-		} catch (error) {
-			db.exec('rollback')
-			throw error
-		}
-	} finally {
-		db.close()
-	}
-	console.log(
-		`converted questions to stay open until answered or dismissed, several to a thread; the store as it was is in ${backup}`,
-	)
-}
-
-/**
- * A store from before a scheduled task's check was called its script: the task's `check`, its quiet runs' `checked`,
- * the message a check posted's `checked`, the trail's `checked` step and the fired step's `check`, and the check's own
- * task and doc kinds. They're its `script`, `quiet`, `found`, `script-ran` and `script`, and `arbe.script-run` and
- * `arbe.script-said`, now. Converted before the store opens, under its lock and in one transaction, after a copy of
- * the store goes beside it (`convertScripts`). A script cut off by this one restart, or queued for it, fails once as
- * `scheduled_check` not being there, as a cut-off script always fails; its task goes on.
- */
-const oldScripts = String.raw`select 1 from tasks where kind in ('"arbe.check"') or (kind = '"pi.tool"' and status != 'terminal' and json_type(record, '$.state.checkpoint.arguments.check') = 'text' and json_type(record, '$.state.checkpoint.arguments.instructions') = 'text') or (kind = '"arbe.scheduled-task"' and (record -> '$.input.check' is not null or record -> '$.state.checkpoint.check' is not null or record -> '$.state.checkpoint.checks' is not null or record ->> '$.state.checkpoint.phase' = 'checked' or exists (select 1 from json_each(record, '$.state.checkpoint.runs') where value -> '$.checked' is not null))) union all select 1 from documents where kind = '"arbe.check-said"' union all select 1 from document_revisions r join documents d on d.id = r.document_id where d.kind in ('"arbe.thread"', '"pi.agent"') and (instr(coalesce(r.content ->> '$.tools', ''), 'scheduled_check') > 0 or instr(coalesce(r.content ->> '$.modelTools', ''), 'scheduled_check') > 0) union all select 1 from entries where record ->> '$.kind' in ('arbe.message', 'arbe.trail') and (record -> '$.data.checked' is not null or record ->> '$.data.kind' = 'checked' or (record ->> '$.data.kind' = 'fired' and record -> '$.data.check' is not null)) limit 1`
-const scriptsAsChecks = (() => {
-	if (!existsSync(file)) return false
-	const db = new DatabaseSync(file, { readOnly: true })
-	try {
-		return Boolean(db.prepare(oldScripts).get())
-	} catch (error) {
-		if (/no such table/.test(error.message)) return false
-		throw error
-	} finally {
-		db.close()
-	}
-})()
-if (scriptsAsChecks) {
-	const backup = [`${file}.before-scripts`, `${file}.before-scripts-${Date.now()}`].find(
-		(name) => !existsSync(name),
-	)
-	const db = new DatabaseSync(file)
-	try {
-		db.exec(`vacuum into '${backup.replaceAll("'", "''")}'`)
-		unconverted ??= backup
-		db.exec('begin immediate')
-		try {
-			const counts = convertScripts(db)
-			db.exec('commit')
-			console.log(
-				`converted scheduled tasks' checks to scripts (${Object.entries(counts)
-					.map(([what, count]) => `${count} ${what}`)
-					.join(', ')}); the store as it was is in ${backup}`,
-			)
-		} catch (error) {
-			db.exec('rollback')
-			throw error
-		}
-	} finally {
-		db.close()
-	}
-}
-
-/** A checkpoint's own names, and those of the one it sleeps on next while its script runs */
-function scriptCheckpoint(checkpoint) {
-	if (!checkpoint || typeof checkpoint !== 'object') return checkpoint
-	const { check, checks, checking, ...rest } = checkpoint
-	const next = {
-		...rest,
-		...(check !== undefined ? { script: check } : {}),
-		...(checks !== undefined ? { scriptRuns: checks } : {}),
-		...(checking !== undefined ? { scriptRun: checking } : {}),
-	}
-	if (next.phase === 'checked') next.phase = 'scripted'
-	if (Array.isArray(next.runs))
-		next.runs = next.runs.map(({ checked, ...run }) =>
-			checked === undefined ? run : { ...run, quiet: checked },
-		)
-	if (next.then?.sleep) next.then = { ...next.then, sleep: scriptCheckpoint(next.then.sleep) }
-	return next
-}
-
-/** Renames a check's every stored name to a script's, in tasks, docs, messages and trail steps; says how many of each */
-function convertScripts(db) {
-	const counts = {
-		tasks: 0,
-		'schedule calls': 0,
-		'tool lists': 0,
-		'script runs': 0,
-		docs: 0,
-		messages: 0,
-		'trail steps': 0,
-	}
-	const update = db.prepare('update tasks set kind = ?, record = ? where id = ?')
-	for (const { id, record } of db
-		.prepare(`select id, record from tasks where kind = '"arbe.scheduled-task"'`)
-		.all()) {
-		const task = JSON.parse(String(record))
-		const before = JSON.stringify(task)
-		if (task.input?.check !== undefined) {
-			const { check, ...input } = task.input
-			task.input = { ...input, script: check }
-		}
-		if (task.state?.checkpoint) task.state.checkpoint = scriptCheckpoint(task.state.checkpoint)
-		const after = JSON.stringify(task)
-		if (after === before) continue
-		update.run('"arbe.scheduled-task"', after, id)
-		counts.tasks++
-	}
-	// A `schedule` call cut off mid-run runs again from the arguments it checked, which said `check`; one not yet
-	// started is checked again, and its old `check` refused, so the agent hears it
-	counts['schedule calls'] = Number(
-		db
-			.prepare(
-				`update tasks set record = json_set(json_remove(record, '$.state.checkpoint.arguments.check'), '$.state.checkpoint.arguments.script', json_extract(record, '$.state.checkpoint.arguments.check')) where kind = '"pi.tool"' and status != 'terminal' and json_type(record, '$.state.checkpoint.arguments.check') = 'text' and json_type(record, '$.state.checkpoint.arguments.instructions') = 'text'`,
-			)
-			.run().changes,
-	)
-	// Tool lists that name the script's tool, as allowed or held back, name it as it's called now
-	const settings = db.prepare(
-		`select r.document_id, r.seq, r.content from document_revisions r join documents d on d.id = r.document_id
-		where d.kind in ('"arbe.thread"', '"pi.agent"') and instr(r.content, 'scheduled_check') > 0`,
-	)
-	const rename = (name) =>
-		/^[+-]?scheduled_check$/.test(name) ? name.replace('check', 'script') : name
-	const save = db.prepare(
-		'update document_revisions set content = ? where document_id = ? and seq = ?',
-	)
-	for (const { document_id, seq, content } of settings.all()) {
-		const doc = JSON.parse(String(content))
-		for (const key of ['tools', 'modelTools']) {
-			const list = doc[key]
-			if (Array.isArray(list)) doc[key] = list.map(rename)
-			else {
-				if (Array.isArray(list?.remove)) list.remove = list.remove.map(rename)
-				if (Array.isArray(list?.add)) list.add = list.add.map(rename)
-			}
-		}
-		const after = JSON.stringify(doc)
-		if (after === String(content)) continue
-		save.run(after, document_id, seq)
-		counts['tool lists']++
-	}
-	counts['script runs'] = Number(
-		db
-			.prepare(
-				`update tasks set kind = '"arbe.script-run"', record = json_set(record, '$.kind', 'arbe.script-run') where kind = '"arbe.check"'`,
-			)
-			.run().changes,
-	)
-	counts.docs = Number(
-		db
-			.prepare(
-				`update documents set kind = '"arbe.script-said"', record = json_set(record, '$.kind', 'arbe.script-said') where kind = '"arbe.check-said"'`,
-			)
-			.run().changes,
-	)
-	counts.messages = Number(
-		db
-			.prepare(
-				`update entries set record = json_remove(json_set(record, '$.data.found', json_extract(record, '$.data.checked')), '$.data.checked') where record ->> '$.kind' = 'arbe.message' and record -> '$.data.checked' is not null`,
-			)
-			.run().changes,
-	)
-	counts['trail steps'] =
-		Number(
-			db
-				.prepare(
-					`update entries set record = json_set(record, '$.data.kind', 'script-ran') where record ->> '$.kind' = 'arbe.trail' and record ->> '$.data.kind' = 'checked'`,
-				)
-				.run().changes,
-		) +
-		Number(
-			db
-				.prepare(
-					`update entries set record = json_remove(json_set(record, '$.data.script', json_extract(record, '$.data.check')), '$.data.check') where record ->> '$.kind' = 'arbe.trail' and record ->> '$.data.kind' = 'fired' and record -> '$.data.check' is not null`,
-				)
-				.run().changes,
-		)
-	return counts
-}
-
-const sendToWorker =
-	' For work that needs them, use `send` to start a child thread on a runner (`runners` lists them); its agent has every tool.'
-
-/** Old tool settings and the instructions arbe generated with them change once. Transcripts stay as written. */
-function convertSendSettings(db) {
-	const rename = (name) => (/^[+-]?post$/.test(name) ? name.replace('post', 'send') : name)
-	const settings = db.prepare(
-		`select r.document_id, r.seq, r.content, d.kind
-		from document_revisions r join documents d on d.id = r.document_id
-		where d.kind in ('"arbe.thread"', '"pi.agent"') and instr(r.content, 'post') > 0`,
-	)
-	const changes = settings.all().flatMap(({ document_id, seq, content, kind }) => {
-		const doc = JSON.parse(String(content))
-		const before = JSON.stringify(doc)
-		if (kind === '"arbe.thread"') {
-			if (Array.isArray(doc.tools)) doc.tools = doc.tools.map(rename)
-		} else {
-			for (const key of ['tools', 'modelTools']) {
-				const list = doc[key]
-				if (Array.isArray(list)) doc[key] = list.map(rename)
-				else {
-					if (Array.isArray(list?.remove)) list.remove = list.remove.map(rename)
-					if (Array.isArray(list?.add)) list.add = list.add.map(rename)
-				}
-			}
-			if (
-				/^You are (thread \d+'s agent|a bot in thread \d+), with (?:people|humans) and other agents\./.test(
-					doc.instructions ?? '',
-				)
-			)
-				doc.instructions = doc.instructions
-					.replace('end with no text to post nothing.', 'end with no text to stay silent.')
-					.replace(
-						'for work it lacks the tools for, post a new child thread',
-						'for work it lacks the tools for, use `send` to start a new child thread',
-					)
-					.replace(
-						/^(Hands off is on here: you have no )(.+?)(\.(?= For work|$))/m,
-						(_line, start, tools, period) =>
-							start +
-							tools
-								.split(/(, | or )/)
-								.map(rename)
-								.join('') +
-							period,
-					)
-					.replace(
-						' For work that needs them, post a child thread to a runner (`runners` lists them); its agent has every tool.',
-						sendToWorker,
-					)
-		}
-		const after = JSON.stringify(doc)
-		return before === after ? [] : [{ document_id, seq, after }]
-	})
-	if (!changes.length) return
-	const backup = [`${file}.before-send`, `${file}.before-send-${Date.now()}`].find(
-		(name) => !existsSync(name),
-	)
-	db.exec(`vacuum into '${backup.replaceAll("'", "''")}'`)
-	unconverted ??= backup
-	const write = db.prepare(
-		'update document_revisions set content = ? where document_id = ? and seq = ?',
-	)
-	db.exec('begin immediate')
-	try {
-		for (const { document_id, seq, after } of changes) write.run(after, document_id, seq)
-		db.exec('commit')
-	} catch (error) {
-		db.exec('rollback')
-		throw error
-	}
-	console.log(`renamed the send tool in saved settings; the store as it was is in ${backup}`)
-}
+const PI_SCHEMA_CONVERTED = 3
+const LAST_CONVERTING_RELEASE = 'v0.5.13'
 if (existsSync(file)) {
-	const db = new DatabaseSync(file)
+	const db = new DatabaseSync(file, { readOnly: true })
+	let stored
 	try {
-		if (db.prepare("select 1 from sqlite_schema where name = 'document_revisions'").get())
-			convertSendSettings(db)
+		stored = db.prepare('select version from durable_schema').get()?.version
+	} catch (error) {
+		if (!/no such table/.test(error.message)) throw error
 	} finally {
 		db.close()
 	}
-}
-
-/**
- * Each question closed the old way stays closed: the person's message that closed it answers it by name, and one a
- * newer question replaced is dismissed, beside the one dismissed before; one its asker withdrew stays withdrawn.
- * Questions still open stay open.
- */
-function convertQuestions(db) {
-	const own = db.prepare(
-		`select id, record -> '$.data' as data from entries where conversation_id = ? and record ->> '$.kind' = 'arbe.message' order by id`,
-	)
-	const parentOf = db.prepare(
-		`select record ->> '$.parent.conversationId' as id, record ->> '$.parent.at' as at from conversations where id = ?`,
-	)
-	/** A thread's messages, a fork's starting with those it shares with its parent */
-	const messages = (thread) => {
-		const parent = parentOf.get(thread)
-		const shared = parent?.id
-			? messages(Number(parent.id)).filter((entry) => entry.id <= Number(parent.at))
-			: []
-		return [...shared, ...own.all(thread)]
-	}
-	const answer = db.prepare(
-		`update entries set record = json_set(record, '$.data.re', json(?)) where id = ?`,
-	)
-	const write = db.prepare(
-		'update document_revisions set content = ? where document_id = ? and seq = ?',
-	)
-	for (const { document_id, seq, content, thread } of db
-		.prepare(
-			`select r.document_id, r.seq, r.content, d.owner_id as thread from document_revisions r join documents d on d.id = r.document_id where d.kind = '"arbe.thread"' and json_type(r.content, '$.dismissed') is not 'array'`,
+	if (stored < PI_SCHEMA_CONVERTED) {
+		console.error(
+			`${file} is from an older arbe; start arbe ${LAST_CONVERTING_RELEASE} on it once to convert it, then update`,
 		)
-		.all()) {
-		const doc = JSON.parse(content)
-		const dismissed = Number.isSafeInteger(doc.dismissed) ? [doc.dismissed] : []
-		let open
-		for (const { id, data } of messages(thread)) {
-			const message = JSON.parse(data)
-			if (message.waitingOnPerson === true) {
-				if (open !== undefined) dismissed.push(open)
-				open = id
-			} else if (message.withdraws !== undefined) {
-				if (message.withdraws === open) open = undefined
-			} else if (isReply(message) && open !== undefined) {
-				answer.run(JSON.stringify([open]), id)
-				open = undefined
-			}
-		}
-		doc.dismissed = [...new Set(dismissed)]
-		write.run(JSON.stringify(doc), document_id, seq)
-	}
-	// The read tables' replies are made again from the messages as they are now
-	if (db.prepare(`select 1 from sqlite_master where name = 'arbe_projection'`).get())
-		db.exec(`update arbe_projection set state = 'broken: questions converted'`)
-}
-
-function convertFromAde(db) {
-	const named = /"ade\.([a-z][a-z.-]*)"/g
-	for (const [table, column] of [
-		['entries', 'record'],
-		['tasks', 'record'],
-		['documents', 'record'],
-		['document_revisions', 'content'],
-	]) {
-		const key = table === 'document_revisions' ? 'rowid' : 'id'
-		const write = db.prepare(`update ${table} set ${column} = ? where ${key} = ?`)
-		for (const row of db
-			.prepare(
-				`select ${key} as at, ${column} as text from ${table} where instr(${column}, '"ade.')`,
-			)
-			.all()) {
-			const text = String(row.text).replace(named, '"arbe.$1"')
-			if (text !== row.text) write.run(text, row.at)
-		}
-	}
-	for (const table of ['tasks', 'documents'])
-		db.exec(`update ${table} set kind = '"arbe.' || substr(kind, 6) where kind like '"ade.%'`)
-	db.exec('drop view if exists ade_unread')
-	db.exec('drop table if exists ade_messages_fts')
-	for (const { name } of db
-		.prepare(
-			String.raw`select name from sqlite_master where type = 'table' and name like 'ade\_%' escape '\'`,
-		)
-		.all())
-		db.exec(`drop table "${name}"`)
-}
-
-/**
- * Each bot goes under its home with its name as a field. A thread's member keyed by a name goes under the home of the
- * bot that had that name when the member joined: the live bot of that name, from its home on, or one forgotten under it,
- * from its home until it was forgotten, as its trail says. A member no bot's span holds, or more than one's, keeps its
- * name, and so does its history; a forgotten bot with members gets a record of its name. A thread keeps the names it
- * re-keyed as `aliases`, for its older messages, which still say them. Each member's own messages it hasn't read, which it
- * told apart by its name and now tells by its conversation, it skips; its instructions lose its name, which the bots
- * section gives; scheduled tasks' recipients go by the thread's keys, and their last run's by conversation. No message
- * is rewritten.
- */
-function convertBots(db) {
-	const all = (sql, ...params) => db.prepare(sql).all(...params)
-	const revisionsOf = (kind) =>
-		all(
-			`select r.document_id, r.seq, r.content, d.owner_id from document_revisions r join documents d on d.id = r.document_id where d.kind = ?`,
-			JSON.stringify(kind),
-		)
-	const write = db.prepare(
-		'update document_revisions set content = ? where document_id = ? and seq = ?',
-	)
-	const bots = revisionsOf('arbe.bots')
-	/** Each name's spans: a live bot's from its home on, a forgotten one's until it was forgotten */
-	const spans = new Map()
-	const span = (name, home, until) => spans.set(name, [...(spans.get(name) ?? []), { home, until }])
-	for (const { content } of bots.slice(-1))
-		for (const [name, bot] of Object.entries(JSON.parse(content)))
-			if (bot.home) span(name, bot.home, Infinity)
-	for (const step of all(
-		`select id, record ->> '$.data.thread' as home, record ->> '$.data.bot' as name from entries where record ->> '$.kind' = 'arbe.trail' and record ->> '$.data.kind' = 'bot-forgotten'`,
-	))
-		span(step.name, step.home, step.id)
-	const homeOf = (name, conversation) => {
-		const holding = (spans.get(name) ?? []).filter(
-			({ home, until }) => conversation > home && conversation < until,
-		)
-		return holding.length === 1 ? holding[0].home : undefined
-	}
-	const forgotten = new Map()
-	/** Each thread's keys, old to new, for its tasks */
-	const keysIn = new Map()
-	const ownUnread = db.prepare(
-		`select id, record -> '$.data' as data from entries where conversation_id = ? and id > ? and record ->> '$.kind' = 'arbe.message'`,
-	)
-	const instructions = db.prepare(
-		`select r.document_id, r.seq, r.content from document_revisions r join documents d on d.id = r.document_id where d.kind = '"pi.agent"' and d.owner_id = ?`,
-	)
-	for (const { document_id, seq, content, owner_id: thread } of revisionsOf('arbe.thread')) {
-		const doc = JSON.parse(content)
-		const agents = {}
-		const aliases = { ...doc.aliases }
-		const keys = new Map()
-		for (const [key, { named, ...member }] of Object.entries(doc.agents ?? {})) {
-			const bot = key !== AGENT && !key.includes('@')
-			const home = bot && homeOf(key, member.conversation)
-			const now = home ? String(home) : key
-			if (home && !spans.get(key).some((one) => one.home === home && one.until === Infinity))
-				forgotten.set(String(home), key)
-			if (home) aliases[key] = now
-			keys.set(key.includes('@') ? AGENT : key, { key: now, conversation: member.conversation })
-			// What it would have taken for its own answers by its name, but its conversation doesn't say it wrote
-			const skip = new Set(member.skip ?? [])
-			for (const entry of ownUnread.all(thread, member.after)) {
-				const data = JSON.parse(entry.data)
-				const by = data.author?.includes('@') ? AGENT : data.author
-				const answers = data.answer || data.error || data.re || data.waitingOnPerson
-				if (by === key && !data.from && answers && entry.id >= (named ?? 0))
-					if (data.answer?.conversation !== member.conversation) skip.add(entry.id)
-			}
-			if (skip.size) member.skip = [...skip].sort((left, right) => left - right)
-			else delete member.skip
-			agents[now] = member
-			if (bot)
-				for (const agent of instructions.all(member.conversation)) {
-					const value = JSON.parse(agent.content)
-					const prefix = `You are ${key} in thread `
-					if (!value.instructions?.startsWith(prefix)) continue
-					value.instructions = `You are a bot in thread ${value.instructions.slice(prefix.length)}`
-					write.run(JSON.stringify(value), agent.document_id, agent.seq)
-				}
-		}
-		keysIn.set(thread, keys)
-		write.run(
-			JSON.stringify({
-				...doc,
-				agents,
-				...(Object.keys(aliases).length ? { aliases } : {}),
-			}),
-			document_id,
-			seq,
-		)
-	}
-	const tasks = all(
-		`select id, conversation_id as thread, record from tasks where kind = '"arbe.scheduled-task"'`,
-	)
-	const writeTask = db.prepare('update tasks set record = ? where id = ?')
-	for (const { id, thread, record } of tasks) {
-		const task = JSON.parse(record)
-		const keys = keysIn.get(thread) ?? new Map()
-		const recipients = (list) => list.map((name) => keys.get(name)?.key ?? name)
-		if (task.input?.recipients) task.input.recipients = recipients(task.input.recipients)
-		const checkpoint = task.state?.checkpoint
-		if (checkpoint?.recipients) checkpoint.recipients = recipients(checkpoint.recipients)
-		const last = checkpoint?.last
-		if (last?.to) {
-			const there = keysIn.get(last.thread) ?? new Map()
-			last.to = last.to
-				.map((name) => there.get(name.includes('@') ? AGENT : name)?.conversation)
-				.filter(Boolean)
-		}
-		writeTask.run(JSON.stringify(task), id)
-	}
-	for (const { document_id, seq, content } of bots) {
-		const now = Object.fromEntries(
-			Object.entries(JSON.parse(content)).map(([name, { home, ...bot }]) => [
-				home,
-				{ ...bot, name },
-			]),
-		)
-		for (const [home, name] of forgotten) now[home] ??= { name, forgotten: true }
-		write.run(JSON.stringify(now), document_id, seq)
+		process.exit(1)
 	}
 }
 /** `--dir` folders for the server's own runner, the first where threads start; `--no-runner` lends no runner */
@@ -1567,9 +898,7 @@ const provide = (name, runnerModels) => {
 	harnessed = undefined
 }
 
-const storage = await openImageStorage(file, (backup) => {
-	unconverted ??= backup
-})
+const storage = await openImageStorage(file)
 const harness = await Harness.open(
 	storage,
 	{
@@ -1749,30 +1078,6 @@ const commit = async (fn) => {
 	}, context)
 	for (const run of after) run()
 	return result
-}
-/**
- * A store from when a runner could keep to its owner still says, for each runner, whom it took work from. Everyone in
- * the house uses every runner now, so those fields go, in one commit, after a copy of the store goes beside it.
- */
-if (Object.values(await known()).some((runner) => 'owner' in runner || 'allow' in runner)) {
-	const backup = [
-		`${file}.before-shared-runners`,
-		`${file}.before-shared-runners-${Date.now()}`,
-	].find((name) => !existsSync(name))
-	const db = new DatabaseSync(file)
-	try {
-		db.exec(`vacuum into '${backup.replaceAll("'", "''")}'`)
-	} finally {
-		db.close()
-	}
-	unconverted ??= backup
-	await commit(async (tx) => {
-		for (const runner of Object.values(await tx.doc(Runners))) {
-			delete runner.owner
-			delete runner.allow
-		}
-	})
-	console.log(`runners no longer say whom they take work from; the store as it was is in ${backup}`)
 }
 /** Runs `run` once the commit `tx` belongs to is stored; outside the server's own commits, never */
 const afterCommit = (tx, run) => afterCommits.get(tx)?.push(run)
@@ -2432,23 +1737,12 @@ const botTool = () =>
 		.map(({ tool }) => tool)
 		.filter((tool) => tool.name === 'bot')
 
-/** Bot homes from before only they were offered the bot tool get it; once they have it, a start finds nothing to do */
-async function offerHomesTheirTool() {
-	const homes = Object.keys((await homesOf?.()) ?? {})
-	if (!homes.length || !botTool().length) return
-	await commit(async (tx) => {
-		for (const home of homes) {
-			const conversation = (await tx.doc(Thread, Number(home))).agents?.[home]?.conversation
-			if (conversation === undefined) continue
-			if (!(await tx.doc(AgentDoc, conversation)).modelTools)
-				await configure(tx, conversation, { modelTools: { add: botTool() } })
-		}
-	})
-}
-
 const SHARED_INSTRUCTIONS_SECTION = 'shared-instructions'
 const DEFAULT_SHARED_INSTRUCTIONS =
 	"Talk like a person in a chat with friends: lead with the answer, maybe a reaction or a reason, and stop. Everyone here already sees the thread, tool calls and posts; say only what's new. React to what was said, not a summary of it; add the thing they didn't see, and point at the detail that gives it away. When someone's frustrated, skip the jokes and just help. No headings, bold or bullets unless asked for a list, and no ids or mechanics unless someone must act on them. If you can check something, check it; if you can't, say you're guessing.\nWhen you hand work to another thread, give it the goal, what's already settled and done, the boundaries and how to tell it's done, not the steps. Aim high and make it measurable (\"make this 10x faster\", \"test it against the old version and close every gap\"), not \"optimize this\"."
+
+const sendToWorker =
+	' For work that needs them, use `send` to start a child thread on a runner (`runners` lists them); its agent has every tool.'
 
 /** What an agent is told it is; a bot's name is in the bots module's section, which follows a rename */
 const instructions = (key, threadId, tools) => {
@@ -4368,30 +3662,6 @@ const writeConfig = (config) => {
 	if (existsSync(settings.file)) chmodSync(settings.file, 0o600)
 	writeFileSync(settings.file, `${JSON.stringify(config, null, '\t')}\n`, { mode: 0o600 })
 }
-// Invites are the only way in, so the switch for them and the tailnet logins that read as the owner go, once, with
-// the file as it was kept beside it
-if ('invites' in settings.config || 'ownerLogins' in settings.config) {
-	copyFileSync(settings.file, `${settings.file}.before-invites-only`)
-	delete settings.config.invites
-	delete settings.config.ownerLogins
-	writeConfig(settings.config)
-}
-// The check module is the script module now: a list that names it names script, once, with the file as it was beside it
-const renamedModule = (name) => name.replace(/^([+-]?)check$/, '$1script')
-if (settings.config.modules?.some?.((name) => renamedModule(name) !== name)) {
-	copyFileSync(settings.file, `${settings.file}.before-scripts`)
-	settings.config.modules = settings.config.modules.map(renamedModule)
-	writeConfig(settings.config)
-}
-// Move the old bots.voice setting verbatim; an empty string disables shared instructions.
-if (settings.config.bots && 'voice' in settings.config.bots) {
-	copyFileSync(settings.file, `${settings.file}.before-shared-instructions`)
-	const { voice: sharedInstructions, ...bots } = settings.config.bots
-	settings.config.sharedInstructions = sharedInstructions
-	if (Object.keys(bots).length) settings.config.bots = bots
-	else delete settings.config.bots
-	writeConfig(settings.config)
-}
 core.config = settings.config
 const sharedInstructions = settings.config.sharedInstructions ?? DEFAULT_SHARED_INSTRUCTIONS
 registry.install(
@@ -5577,7 +4847,6 @@ read
 	.then(() => factsOf())
 	.catch((error) => console.error(`the bots' and inbox's first read: ${error.message}`))
 for (const module of modules) await module.start?.()
-await offerHomesTheirTool()
 
 /** Messages a thread opens on: few, so it shows at once, with only their agents' turns */
 const FIRST = 15

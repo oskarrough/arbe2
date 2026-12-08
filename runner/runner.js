@@ -33,7 +33,6 @@ import {
 	insteadOfHouse,
 	localServer,
 	load,
-	moveFromAde,
 	ownerKeyHere,
 	readConfig,
 	whereHouse,
@@ -126,7 +125,6 @@ const stop = (message) => {
 	console.log(message.replace(/\n\s*/g, ' '))
 	process.exit(1)
 }
-moveFromAde()
 const config = configDir()
 const keyFile = args['key-file'] || path.join(config, `key.${name}`)
 const lent = Boolean(process.env.ARBE_LENT)

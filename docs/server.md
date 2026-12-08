@@ -82,9 +82,9 @@ A house is called after its machine, or after its folder if `arbe house` made it
 
 Threads live in `${XDG_DATA_HOME:-~/.local/share}/arbe/arbe.sqlite`, with its SQLite sidecars, lock and `arbe.log` beside it. It's arbe's database: Pi Durable keeps its records there, and the `arbe_` tables beside them hold the house as plain SQL (see [below](#the-house-as-sql)). Settings stay in `${XDG_CONFIG_HOME:-~/.config}/arbe/arbe.json`. `DB_PATH` selects another store and puts its log beside it; it does not move settings.
 
-arbe used to be called ade. The first server, runner or CLI to start on a machine from back then moves `~/.config/ade` and `~/.local/share/ade` to arbe's folders, leaving a link at each old name, and renames `ade.json`, `ade.sqlite` and `ade.log`; it waits while an older server still holds the store. The server then renames the records' `ade.…` kinds to `arbe.…` in one transaction, after a copy of the store goes beside it as `arbe.sqlite.before-arbe`, and builds the `arbe_` tables afresh.
+A store last opened by an arbe older than v0.5.13 can hold shapes this one no longer converts. The server refuses it and says to start v0.5.13 on it once first.
 
-A thread keeps what each of its agents and bots hasn't read yet as a place in the thread, the last message it was handed, plus the odd message left behind it while the director picked. So a member waiting on an offline runner costs every post the same few bytes, however long the thread. A store from before it kept them that way gets converted when the server starts, after a copy of it goes beside it as `arbe.sqlite.before-positions`. Going back to an older release after that means putting the copy back first.
+A thread keeps what each of its agents and bots hasn't read yet as a place in the thread, the last message it was handed, plus the odd message left behind it while the director picked. So a member waiting on an offline runner costs every post the same few bytes, however long the thread.
 
 Server secrets, like `TYPESAFE_API_KEY`, go in `${XDG_CONFIG_HOME:-~/.config}/arbe/.env`, loaded at start-up if it exists; a variable already set in the shell wins over it.
 
