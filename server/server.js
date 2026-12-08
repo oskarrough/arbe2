@@ -3178,8 +3178,9 @@ async function seenBy(id, cut) {
 /**
  * An agent's position in a fork at `at`, its conversation forked at its `answer`: the thread messages up to `at` it
  * still hasn't seen, and those it was handed since, placed or still queued, are unseen again. Only its own
- * conversation's few newest entries are read, not all it ever saw. Its own answers among `shown`, the thread up to
- * `at`, it skips: in the fork they're another conversation's.
+ * conversation's few newest entries are read, not all it ever saw. Among `shown`, the thread up to `at`, it skips its
+ * own answers, which in the fork are another conversation's, and what it skipped as withdrawn by then; one withdrawn
+ * later still stands in the fork.
  */
 async function positionInFork(agent, answer, at, shown) {
 	const handle = await harness.conversation(answer.conversation, context)
@@ -3196,12 +3197,18 @@ async function positionInFork(agent, answer, at, shown) {
 		'earlier',
 		[...(agent.earlier ?? []), ...handed].filter((id) => id <= position.after),
 	)
-	listed(position, 'skip', [
-		...(agent.skip ?? []).filter((id) => id > position.after && id <= at),
-		...shown
-			.filter((entry) => entry.id > position.after && ownAnswer(entry, agent))
+	listed(
+		position,
+		'skip',
+		shown
+			.filter(
+				(entry) =>
+					entry.id > position.after &&
+					(ownAnswer(entry, agent) ||
+						(entry.data.withdrawn && (agent.skip ?? []).includes(entry.id))),
+			)
 			.map((entry) => entry.id),
-	])
+	)
 	return position
 }
 

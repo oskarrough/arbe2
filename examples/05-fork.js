@@ -197,6 +197,23 @@ check(
 	JSON.stringify([routed.json, earlyInputs]),
 )
 
+// A message taken back after the fork point is still in the fork, and its agent reads it there
+const t = await createThread('taken back')
+await sendEntry(t, 'first', echo)
+await answered(t)
+const remark = (await sendEntry(t, 'a remark', null)).json.entry
+await api('POST', `/api/threads/${t}/withdraw`, { entry: remark })
+const kept = (await api('POST', `/api/threads/${t}/fork`, { at: remark })).json.id
+await sendEntry(kept, 'and then', echo)
+const keptInputs = (await conversationOf(await answered(kept, 2), 'echo/echo@laptop')).entries
+	.filter((e) => e.kind === 'arbe.delivery')
+	.map((e) => text(e.model[0]))
+check(
+	keptInputs.at(-1)?.includes('a remark'),
+	"a message withdrawn after the fork point reaches the fork's agent",
+	JSON.stringify(keptInputs),
+)
+
 const bad = await api('POST', `/api/threads/${a}/fork`, { at: 999999 })
 check(bad.status >= 400, 'fork at an unknown entry fails', JSON.stringify(bad))
 
