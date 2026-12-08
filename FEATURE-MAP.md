@@ -105,7 +105,7 @@ modules/                 one file each, or a folder with its server.js and clien
   memory.js              memory lines (Line task), `zoom`, writerOf, demand, beforeCompact, inTurn, writeLines,
                          indexOf, messagesAt, checked, remembers, setMemory, view, opened, views, layOut, render, rendered,
                          progress and its `backlog/` feed (what's left to write, the pace in `paces`)
-  bots.js                bots: their doc, `bot` tool, /api/bots (serve, change, remove, requireBotEditor, botKey, write), askedHome,
+  bots.js                bots: their doc, `bot` tool, /api/bots (serve, change, remove, botKey, write), askedHome,
                          answeredAt, posted, homesOf, botAgent, botAt, names, botOf, botInstructions, botThreads, volatility, withoutProject
   context.js             AGENTS.md, skills and cwd from the runner; expand, skillCommand
   director.js            the `direct` hook and Pick task: directing, picks, typing, beatOf, typingIn, sent, Nudge,
@@ -157,7 +157,7 @@ modules/                 one file each, or a folder with its server.js and clien
                          (in Admit, before its agent runs), Remove task (archiving), the `checkout/` feed; serve
   pi-sessions.js         threads as pi session files (push, sync, changed, writePiSession) and back (bring);
                          serve, listPiSessions, readPiSession
-desktop/                 arbe desktop, a Go app on mygo (main.go, tray.go, preload.js, starting/ with its fonts, release.sh; README.md there); .github/workflows/desktop-release.yml builds its releases
+desktop/                 the Arbe app, a Go app on mygo (main.go, tray.go, preload.js, starting/ with its fonts, release.sh; README.md there); .github/workflows/desktop-release.yml builds its releases
   install-command.go     adds the terminal command at app start on Linux and macOS; install-command.sh calls the same installer from the Linux one-liner, and arbe-command.sh runs the house’s active release
 client/                  the web client, Solid 2, no build (README.md there)
   browser-modules.d.ts   type declarations for CDN imports (tldraw, diff)
@@ -236,7 +236,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   thread-view.js         ThreadView and viewFinds: Settings → Thread view and its search entries; stageOn and PIPELINE build a thread's rows from the stages enabled in this browser (localStorage)
   people.js              Settings' Sharing, for everyone: houseAddress supplies House with the shared address; Unreachable with the step that fixes Serve (server.js serveFix); OwnLink, the viewer's own device link (POST /api/link); Link and QR show a scannable code beside that link or the new invite's Copy message. The owner can copy a guest's link, remove guests, invite someone and save the Tailscale share link
   sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
-  desktop.js             desktopMenu, arbe desktop's native menus; clearOfControls, pane headers clear of the window buttons
+  desktop.js             desktopMenu, the Arbe app's native menus; clearOfControls, pane headers clear of the window buttons
   menu.js                Menu, withMenu, MoreButton: a thing's menu on right-click, long press or Shift-F10, the title pill's …
   system.js, wires.js    the live system diagram and its wires
   panel-toggle.js        PanelToggle, the two panels' mirrored icon; the thread list's ListToggle, listShut (this device's), toggleList, Cmd/Ctrl-B
@@ -295,9 +295,9 @@ Where a feature lives:
 - A schedule in words: schedule.js `scheduleText` (what the `schedule` tool answers an agent), client schedule.js `whenOf`/`repeatOf`/`nextOf` (the task list), `calledWhen` (the chat row a schedule call leaves, read back from the tool's answer by `resolvedOf`); the words they share are client/events.js and clock.js `daysText`.
 - Settings and modules: modules.js, server.js saveSettings/restart, settings.js, sections.js (the section list, search and phone list-then-page).
 - Threads side by side: client server.js followThread/besideKey/openBeside, `columns`. A fork opens with its original; otherwise a plain click focuses a thread already on screen or opens it alone.
-- Menus on rows, the title pill and messages: menu.js withMenu (the popover, or desktop.js desktopMenu in arbe desktop), thread-list.js threadMenu (a bot's home's too, the same on its row, title and Cmd-K), thread.js messageMenu.
+- Menus on rows, the title pill and messages: menu.js withMenu (the popover, or desktop.js desktopMenu in the Arbe app), thread-list.js threadMenu (a bot's home's too, the same on its row, title and Cmd-K), thread.js messageMenu.
 - What happened in a thread: server.js trailed (writes, in each step's commit) and trail (reads), util.js stepText, cli.js `trail`, client trail.js. What changes about a thread, a bot or a scheduled task is a step written where it changes: startThread, setTitleIn, archiveIn, setPaused, setTools, setUp, reconfigure, forkThread, bots.js write and remove, schedule.js make, fire and abort.
-- The house as SQL: read.js, server.js `read` (made right after Pi opens), listFacts, messageIds and `close`, which has read.stop tell the tables of every commit, docs/server.md.
+- The house as SQL: read.js, server.js `read` (made right after Pi opens), listFacts and `close`, which has read.stop tell the tables of every commit, docs/server.md.
 - A page behind its arbe: version.js watchVersion, server.js GET /api/changes, client server.js `behind` (reloads by itself when hidden or idle)/`changes`, version.js `FootUpdate` in thread-list.js; settings.js `openSettings('changes')` opens What changed, `openSettings('runners')` (the foot's `RunnersButton` and Jump) its Runners; up to date, its `Version` line and the newest twenty commits, or an installed house's release notes.
 - Releases: scripts/release.sh (`pnpm release <notes-file> [version]`) tags main `v*` with hand-written notes, signed with the desktop update key (house.sh digest), only once the app it needs is published (check-app); server.js readRelease/stageNewest/takeStaged (`.release`, `<folder>.next` swapped in on restart); a global install's `install`, `newer` and `fetched` (install.js), client server.js `update`; desktop.js shellUpdate, main.go ShellUpdate/InstallUpdate.
 - The desktop app's house: desktop house.go (house.json, startHouse by default when localhost doesn't answer, on its port, whyNotStarted and attemptLog for its error page; the page calls Desktop.StartHouse for one start with automatic start off; wsl.go wakeWSL, which boots WSL first on Windows and explainWSL's plain reasons when it can't, leaveHouse, the House menu with Join another house…), house.sh (start, cancel-setup, status, verify, digest of only the house it started, in WSL on Windows; the log; without arbe installed, its own arbe and Node, the newest release, fetched on first start, and newer ones staged in arbe.next by updateHouse, found by newest_release from git's tag list, only when signed (verify) and new enough for this app (app_version asks the installed app for --version; too_old; house.go tooOld tells the app); a release that doesn't come up goes back to arbe.old (run); login, pi in a terminal for Desktop.Login, which the model picker's LogIn in client/runner.js calls; key, the owner key ownerKey puts in the window's cookie).

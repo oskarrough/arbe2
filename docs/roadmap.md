@@ -1,6 +1,4 @@
-# Roadmap: arbe and arbe as one app
-
-arbe and arbe become one app, with arbe's code. arbe stops where it is: nothing migrated, its repo a parts bin, its docs the record of decisions. The name arbe comes along once someone else runs it.
+# Roadmap
 
 ## What we believe
 
@@ -34,26 +32,16 @@ Whoever gets in uses every runner, full stop. Guests can add runners of their ow
 
 Later, once a second person's machine is in the house: when someone new joins, that machine's owner gets a note with one click to take their machine out.
 
-The director, the part that picks who answers, is now one director made from arbe's and arbe's: the typed pick, the typing hold, per-thread Pause and oldest-first all landed.
-
 ### 3. Not me
 
-Someone else runs their own, without my help. The question: is it really portable? The one-command install is done.
+Someone else runs their own, without my help. The question: is it really portable?
 
-Invites are built, switched off until someone needs them. A public address is planned, not built. An installed house now updates only to tagged releases, with that release's notes, instead of tracking main.
+A public address is planned, not built.
 
 The test: a friend gets the install instructions and their data file and gets running without my help. It passes only if they can also leave: export, shut the server down, and still have their threads.
 
 No hosted pilot. Hosting versus audience comes back up only if people still won't set up a server once it's easy.
 
-## Scheduled tasks
-
-One primitive: post instructions into a thread when something happens, without anyone writing them then, built on Pi Durable's stored sleeps and signals. Three triggers. A time: an agent scheduling itself ("check CI in 5 minutes") or a recurring routine. Another thread finishing: a review that opens once its fix lands, the dependency idea from Vercel Board. An outside event, the last and optional piece: a push or an email, with MCP Events one possible source. arbe's scheduler is the reference to port from.
-
-All three have landed. A time and another thread finishing are the `schedule` module: `schedule({instructions, in, every, repeat, time})`, a background stored sleep per scheduled task that posts the instructions back to its agent, by the clock if asked, survives restarts and Stop, and shows above the composer with pause and × ; a person sets one from the Scheduled tasks list. `schedule({after: N, instructions})` sleeps on a signal the module sends once thread N has no work left, when the server hears that thread's last work task end, archived or not, and on start; it fires at once if N is already idle. Outside events are the `hooks` module, off by default and never published.
-
 ## Parts bin
 
-From arbe, each as a module when a step misses it, not before: limits per thread ([capabilities](https://arbe.0sk.ar/docs/thinking/capabilities/)), shared files ([files](https://arbe.0sk.ar/docs/files/)), secrets kept out of the model's context ([secrets](https://arbe.0sk.ar/docs/system/access/secrets/)), rented sandboxes as runners ([environments](https://arbe.0sk.ar/docs/system/sandboxes/environments/)), teams ([teams](https://arbe.0sk.ar/docs/system/access/teams/)), and the CLI's best commands ([CLI](https://arbe.0sk.ar/docs/cli/)).
-
-Landed: search ([thread search](https://arbe.0sk.ar/docs/system/chat/thread-search/)), usage and cost ([usage & cost](https://arbe.0sk.ar/docs/usage-cost/)), and the house as plain SQL tables in core, which `sqlite3` reads and search queries. Workflows ([workflows](https://arbe.0sk.ar/docs/workflows/)) start as bot recipes on scheduled tasks — Lens, Dawn, Sitter — and the house-wide Scheduled tasks list.
+From the earlier arbe's docs, each as a module when a step misses it, not before: limits per thread ([capabilities](https://arbe.0sk.ar/docs/thinking/capabilities/)), shared files ([files](https://arbe.0sk.ar/docs/files/)), secrets kept out of the model's context ([secrets](https://arbe.0sk.ar/docs/system/access/secrets/)), rented sandboxes as runners ([environments](https://arbe.0sk.ar/docs/system/sandboxes/environments/)), teams ([teams](https://arbe.0sk.ar/docs/system/access/teams/)), and the CLI's best commands ([CLI](https://arbe.0sk.ar/docs/cli/)).
