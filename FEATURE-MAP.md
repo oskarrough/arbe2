@@ -184,12 +184,13 @@ client/                  the web client, Solid 2, no build (README.md there)
   composer.js            the box you type in
     pick, agent, askedBots, recipients   whom the next message asks
     mentionedBots, overruled   the bots the text @mentions, read from it as it stands, and when they beat the pick
-    mention, pickMention, mentionsFor, MentionRow   @ lists bots and threads
+    findMention, pickMention, mentionsFor, MentionRow   @ lists bots and threads
     skills, loadSkills, skillsFor   `/` lists skills
     appendQuote, textareas   quotes from the quote button
     choose, configure, toFor   model picker and runner controls
     changeDraftFor, saveLater, save, flying, wasSent, tookDraft, heardDraft, sendingNow   drafts, heard on `draft/<id>`
-    Composer             submit, add, pickRecipients, filled, compactNow, folderOf, where
+    Composer             submit, saveNote (Alt+Enter), addImages (paste, drop or file picker), pickRecipients, folderOf, folderLabel
+    ContextSheet         contextUsage (the Context button), compactNow, Memory and Compaction from agent-memory.js
     piKey                pi's keys: Shift+Tab cycleThinking, Ctrl/Cmd+P cycleModel (shortList), Ctrl/Cmd+L opens the picker
     PickerBot            bots in the picker
   folder.js              homeShort shows the runner’s home as ~ in paths
@@ -268,7 +269,7 @@ Where a feature lives:
 - Recaps: modules/recap.js (shown: its links as message addresses), client recap.js, side.js.
 - Message addresses: client/address.js addressOf; server.js messageAt and GET /api/messages/:id; talk.js `threads({message})`; cli.js read; client thread.js showMessage, followMessage, messageHref (timestamp links and Copy link) and the `?message=` link on load. The talk section tells agents how to write links; markdown.js marks `/?thread=N` links so thread.js `MessageMarkdown` opens them in place.
 - Canvas: modules/canvas/, server.js upgrade, side.js.
-- Notes: modules/notes/, side.js, composer.js note (Alt+Enter), system.js `floating` (notes floating over the threads), thread.js and run.js LASTING for its row.
+- Notes: modules/notes/, side.js, composer.js saveNote (Alt+Enter), system.js `floating` (notes floating over the threads), thread.js and run.js LASTING for its row.
 - Memory and compaction: modules/memory.js, server.js compact, agent-memory.js, thread.js rows, run.js cutOf.
 - Shared instructions: `server/server.js` installs the `shared-instructions` prompt section from `DEFAULT_SHARED_INSTRUCTIONS` or arbe.json's `sharedInstructions` (empty means none). `client/settings.js` edits it via `pendingSettings` and `POST /api/settings` (`saveSettings`); `client/bot.js` Prompt links there with `openSettings('shared-instructions')`. The old `bots.voice` key is converted at startup. Pi's global `AGENTS.md` is separate.
 - What an agent was told: `server/server.js` `promptOf` reads the last answer's saved prompt, not today's settings; `client/bot.js` `Prompt` and `shownSections` label and split that text for display.

@@ -1,14 +1,10 @@
 /**
- * Each thread keeps its draft, images and pick when you move away; a new thread keeps its own.
- * Drafts are saved on the server as you type, yours alone, so they survive a reload and follow you to another device;
- * Send uses the draft's key, which empties it there in the same step. A new thread's draft goes into the thread
- * its Send creates, under the same key.
- * Asking a thread's agent as another model switches it. A pick is one model plus any bots; in a bot's home, it is the bot's model.
- * The bots the text's opening @s name, as it reads now, are the only ones asked, whatever is picked; a new thread's
- * picked model then becomes its agent without being asked.
- * In a group thread, a message whose sender chose no one goes without `to`, and a choice holds for one message.
- * The inbox mounts the same composer under each question (`inbox`): it sends as the thread's own would, without opening it.
- * Answering a question (`re`, its id), in the inbox or its thread, it goes to the agent that asked (`asks`) and names it.
+ * A draft belongs to a person and thread (`new` before the first send). Sending under its key
+ * posts the message once and clears the draft across devices.
+ * Picking another model for the thread's agent switches it. Opening @mentions ask only the named
+ * bots, even on a new thread where the picked model becomes its agent without being asked.
+ * In a group a pick is for one message; without one, Send omits `to` and the director decides.
+ * The inbox mounts a composer per question. There and in the thread, an answer goes to its asker.
  */
 import { requestKey } from './request-key.js'
 import { defaultTitle } from './title.js'
@@ -74,7 +70,7 @@ import { isOut } from '../modules/notes/float.js'
 const growsWithText = CSS.supports('field-sizing', 'content')
 
 export function Composer(props) {
-	let input, box, picker, chooser, anchor, recall, mentionList, mentionRows
+	let input, box, picker, imageChooser, anchor, mentionList, mentionRows
 	// So appendQuote can reach this thread's box from outside, even when it isn't the active one
 	onSettled(() => {
 		const key = untrack(() => props.thread ?? 'new')
@@ -84,14 +80,14 @@ export function Composer(props) {
 		}
 	})
 	const [mention, setMention] = createSignal(null)
-	const mentionable = createMemo(() =>
-		!mention()
-			? []
-			: mention().slash
-				? skillsFor(mention().query, props.thread)
-				: mentionsFor(mention().query, props.thread),
-	)
-	const listing = createMemo(() => mentionable().length > 0)
+	const mentionOptions = createMemo(() => {
+		const match = mention()
+		if (!match) return []
+		return match.slash
+			? skillsFor(match.query, props.thread)
+			: mentionsFor(match.query, props.thread)
+	})
+	const listing = createMemo(() => mentionOptions().length > 0)
 	/** `@` anywhere lists bots and threads; `/` opening the message lists the skills of the runner it asks */
 	const findMention = () => {
 		const before = input.value.slice(0, input.selectionStart)
@@ -143,15 +139,6 @@ export function Composer(props) {
 			: whom()
 					.map((to) => recipientWords(to, props.thread).filter(Boolean).join(':'))
 					.join(' + ')
-	const [lines, setLines] = createSignal(false)
-	const filled = () => {
-		const agent = here(props.thread).find((agent) => agent.contextWindow)
-		const used = (conversations[agent?.conversation] ?? []).findLast(
-			(entry) => entry.kind === 'pi.assistant',
-		)?.model?.[0]?.usage?.totalTokens
-		return used && { used, share: Math.round((used / agent.contextWindow) * 100) }
-	}
-	const compactNow = busy(() => api(`/api/threads/${props.thread}/compact`, {}))
 	const stop = busy(() => api(`/api/threads/${props.thread}/stop`, {}))
 	const draft = () => compose.drafts[props.thread ?? 'new'] ?? emptyDraft
 	const changeDraft = (change, key = props.thread ?? 'new', fields = ['text']) =>
@@ -226,13 +213,13 @@ export function Composer(props) {
 	createEffect(open, (on) => {
 		if (!on) return
 		input.focus()
-		lend = (from) => {
+		openComposerPicker = (from) => {
 			if (picker.matches(':popover-open')) return picker.hidePopover()
 			anchor = from
 			picker.showPopover()
 		}
 	})
-	const add = async (files) => {
+	const addImages = async (files) => {
 		const key = props.thread ?? 'new'
 		if (draft().sending) return
 		for (const file of files)
@@ -255,8 +242,8 @@ export function Composer(props) {
 			.filter((file) => file.kind !== 'string')
 			.map((file) => file.getAsFile?.() ?? file)
 			.filter((file) => file?.type.startsWith('image/'))
-	/** Alt+Enter: the draft goes to the thread's notes as lines to tick, not to anyone, and the notes show if nothing else is open beside */
-	const note = (event) => {
+	// Alt+Enter saves notes without asking anyone.
+	const saveNote = (event) => {
 		const id = props.thread
 		if (!id || props.inbox || props.re || !server().modules.includes('notes')) return
 		event.preventDefault()
@@ -401,7 +388,7 @@ export function Composer(props) {
 				if (!files.length) return
 				event.preventDefault()
 				enter()
-				add(files)
+				addImages(files)
 			}}
 		>
 			<${Show} when=${() => props.thread} keyed>
@@ -458,16 +445,15 @@ export function Composer(props) {
 					onKeyDown=${(event) => {
 						// Pi's keys come before the @ list's, whose Tab takes a mention but whose Shift+Tab is pi's
 						const key = piKey(event)
-						const applied =
-							key === 'picker'
-								? (picker.showPopover(), true)
-								: key === 'thinking'
-									? cycleThinking(props.thread)
-									: key && cycleModel(props.thread, key === 'next' ? 1 : -1)
-						// Ctrl+P never prints from the box; Shift+Tab moves focus back when there's nothing to cycle
-						if (key) return (applied || key !== 'thinking') && event.preventDefault()
-						if (mentionable().length && mentionKeys.keydown(event)) return
-						if (event.key === 'Enter' && event.altKey && !event.isComposing) return note(event)
+						if (key) {
+							if (key === 'thinking') {
+								if (!cycleThinking(props.thread)) return // let Shift+Tab move focus
+							} else if (key === 'picker') picker.showPopover()
+							else cycleModel(props.thread, key === 'next' ? 1 : -1)
+							return event.preventDefault()
+						}
+						if (listing() && mentionKeys.keydown(event)) return
+						if (event.key === 'Enter' && event.altKey && !event.isComposing) return saveNote(event)
 						if (event.key !== 'Enter' || event.isComposing || event.shiftKey || touch()) return
 						submit(event)
 					}}
@@ -480,7 +466,7 @@ export function Composer(props) {
 						const files = imagesIn(event.clipboardData?.items)
 						if (!files.length) return
 						event.preventDefault()
-						add(files)
+						addImages(files)
 					}}
 					onInput=${(event) => {
 						// What it asks stays as it was when the typing started
@@ -517,7 +503,7 @@ export function Composer(props) {
 					aria-label="Add images"
 					onClick=${(_e) => {
 						enter()
-						chooser.click()
+						imageChooser.click()
 					}}
 				>
 					<${Icon} name="plus" />
@@ -527,9 +513,9 @@ export function Composer(props) {
 					accept="image/*"
 					multiple
 					hidden
-					ref=${(el) => (chooser = el)}
+					ref=${(el) => (imageChooser = el)}
 					onChange=${(event) => {
-						add(imagesIn(event.currentTarget.files))
+						addImages(imagesIn(event.currentTarget.files))
 						event.currentTarget.value = ''
 					}}
 				/>
@@ -545,69 +531,11 @@ export function Composer(props) {
 						<${Busy} state=${stop.state}>Stop<//>
 					</button>
 				<//>
-				<${Show} when=${() => filled()}>
-					<${Popover}
-						class="recall"
-						button=${() =>
-							html`<button
-								type="button"
-								class="ghost small pick"
-								aria-label="Context"
-								title="How full the agent's context is"
-								onClick=${(_event) => enter()}
-							>
-								<span>${() => `${filled().share}%, ${Math.round(filled().used / 1000)}k`}</span>
-							</button>`}
-						ref=${(el) => (recall = el)}
-						onToggle=${(event) => {
-							// The tape counts the thread's messages from its first, so opening it brings them all
-							if (event.newState === 'open') loadEarlier(props.thread, true)
-							else setLines(false)
-						}}
-					>
-						<${Show} when=${() => active()}>
-							<${Panes}
-								title="Context"
-								onClose=${(_event) => recall.hidePopover()}
-								detailTitle="Memory’s lines"
-								open=${() => lines()}
-								onBack=${(_event) => setLines(false)}
-								detail=${html`<${Show} when=${() => lines()}><${Memory} /><//>`}
-							>
-								<${Compaction} />
-								<${Show} when=${() => server().modules?.includes('memory')}>
-									<ul class="rows">
-										<li>
-											<button type="button" class="row" onClick=${(_event) => setLines(true)}>
-												<div>
-													<span>Inspect memory</span>
-													<small>The lines the agent reads instead of its old messages.</small>
-												</div>
-												<${Icon} name="next" />
-											</button>
-										</li>
-									</ul>
-								<//>
-								<button
-									type="button"
-									class="save"
-									disabled=${() => compactNow.state() === 'busy'}
-									title=${() =>
-										server().modules?.includes('memory')
-											? undefined
-											: 'Pi summarises the old messages, which costs a model call'}
-									onClick=${(_event) => compactNow()}
-								>
-									<${Show}
-										when=${() => compactNow.state() === 'busy'}
-										fallback=${html`<${Busy} state=${compactNow.state}>Compact now<//>`}
-										>Compacting…<//
-									>
-								</button>
-							<//>
-						<//>
-					<//>
-				<//>
+				<${ContextSheet}
+					thread=${() => props.thread}
+					active=${active}
+					onEnter=${(_event) => enter()}
+				/>
 				<${Popover}
 					class="model-picker"
 					button=${() =>
@@ -633,11 +561,12 @@ export function Composer(props) {
 									when=${() => asking() && !free() && whom().length}
 									fallback=${() =>
 										members().group
-											? `${where(props.thread)}pick someone`
+											? `${folderLabel(props.thread)}pick someone`
 											: asking() || 'Pick a model'}
 									><${For} each=${() => whom()}
 										>${(to, index) => [
-											() => (index() ? ' + ' : agent(props.thread) ? where(props.thread) : ''),
+											() =>
+												index() ? ' + ' : agent(props.thread) ? folderLabel(props.thread) : '',
 											() => recipientWords(to, props.thread)[0],
 											html`<${Show} when=${() => recipientWords(to, props.thread)[1]}
 												><span class="thinking-word"
@@ -689,22 +618,93 @@ export function Composer(props) {
 						ref=${(el) => (mentionRows = el)}
 						aria-label=${() => (mention()?.slash ? 'Skills' : 'Bots and threads to mention')}
 					>
-						<${For} each=${() => mentionable()} keyed=${(option) => option.key}>
-							${(option) =>
-								MentionRow(option, {
-									pick: () => pickMention(option()),
-									note: () =>
-										option().bot
-											? isHere(option().bot, props.thread)
-												? formatAgent(option().bot.to)
-												: 'not in this thread'
-											: option().kind,
-								})}
+						<${For} each=${mentionOptions} keyed=${(option) => option.key}>
+							${(option) => MentionRow(option, () => props.thread, pickMention)}
 						<//>
 					</ul>
 				</div>
 			</div>
 		</form>
+	`
+}
+
+function ContextSheet(props) {
+	let contextSheet
+	const [memoryOpen, setMemoryOpen] = createSignal(false)
+	const contextUsage = createMemo(() => {
+		const agent = here(props.thread).find((agent) => agent.contextWindow)
+		const used = (conversations[agent?.conversation] ?? []).findLast(
+			(entry) => entry.kind === 'pi.assistant',
+		)?.model?.[0]?.usage?.totalTokens
+		return used && { used, share: Math.round((used / agent.contextWindow) * 100) }
+	})
+	const compactNow = busy(() => api(`/api/threads/${props.thread}/compact`, {}))
+	return html`
+		<${Show} when=${contextUsage}>
+			<${Popover}
+				class="recall"
+				button=${() =>
+					html`<button
+						type="button"
+						class="ghost small pick"
+						aria-label="Context"
+						title="How full the agent's context is"
+						onClick=${(event) => props.onEnter(event)}
+					>
+						<span
+							>${() => `${contextUsage().share}%, ${Math.round(contextUsage().used / 1000)}k`}</span
+						>
+					</button>`}
+				ref=${(el) => (contextSheet = el)}
+				onToggle=${(event) => {
+					// The tape counts the thread's messages from its first, so opening it brings them all
+					if (event.newState === 'open') loadEarlier(props.thread, true)
+					else setMemoryOpen(false)
+				}}
+			>
+				<${Show} when=${() => props.active}>
+					<${Panes}
+						title="Context"
+						onClose=${(_event) => contextSheet.hidePopover()}
+						detailTitle="Memory’s lines"
+						open=${memoryOpen}
+						onBack=${(_event) => setMemoryOpen(false)}
+						detail=${html`<${Show} when=${memoryOpen}><${Memory} /><//>`}
+					>
+						<${Compaction} />
+						<${Show} when=${() => server().modules?.includes('memory')}>
+							<ul class="rows">
+								<li>
+									<button type="button" class="row" onClick=${(_event) => setMemoryOpen(true)}>
+										<div>
+											<span>Inspect memory</span>
+											<small>The lines the agent reads instead of its old messages.</small>
+										</div>
+										<${Icon} name="next" />
+									</button>
+								</li>
+							</ul>
+						<//>
+						<button
+							type="button"
+							class="save"
+							disabled=${() => compactNow.state() === 'busy'}
+							title=${() =>
+								server().modules?.includes('memory')
+									? undefined
+									: 'Pi summarises the old messages, which costs a model call'}
+							onClick=${(_event) => compactNow()}
+						>
+							<${Show}
+								when=${() => compactNow.state() === 'busy'}
+								fallback=${html`<${Busy} state=${compactNow.state}>Compact now<//>`}
+								>Compacting…<//
+							>
+						</button>
+					<//>
+				<//>
+			<//>
+		<//>
 	`
 }
 
@@ -735,8 +735,11 @@ function PickerBot(bot, close, thread) {
 	`
 }
 
-/** An option in the @ and / list: a row like a bot's in the picker, its name and what it is, highlighted by the keys, picked by a tap */
-function MentionRow(option, mention) {
+function MentionRow(option, thread, pickMention) {
+	const note = () => {
+		const { bot, kind } = option()
+		return !bot ? kind : isHere(bot, thread()) ? formatAgent(bot.to) : 'not in this thread'
+	}
 	return html`
 		<li role="presentation">
 			<button
@@ -745,13 +748,13 @@ function MentionRow(option, mention) {
 				tabindex="-1"
 				class="ghost model"
 				onMouseDown=${(event) => event.preventDefault()}
-				onClick=${() => mention.pick()}
+				onClick=${() => pickMention(option())}
 				title=${() => option().description}
 			>
 				<span style=${() => (option().bot ? colorOf(option().bot.name) : '')}
 					>${() => option().label}</span
 				>
-				<small>${mention.note}</small>
+				<small>${note}</small>
 			</button>
 		</li>
 	`
@@ -765,8 +768,7 @@ const [compose, setCompose] = createStore({
 /** A draft as this page holds it: `key` is what its message posts under; `restored`, a failed send's text left in the box */
 const emptyDraft = { text: '', images: [], key: '', sending: false }
 /**
- * Tells the thread you're typing, so the director's picks wait for you: a beat every 2 s while there's text, one
- * that you stopped once it's empty. Sending ends it on the server.
+ * A typing beat every 2 s delays the director's pick. Sending ends the beat on the server.
  */
 let beat = { thread: null, at: 0 }
 /** Each beat and stop carries a number that only grows, so a late beat never outlives the stop sent after it */
@@ -782,7 +784,7 @@ function typed(thread, text) {
 
 /** Each mounted composer's textarea, by thread id ('new' for one with none yet), so a quote from its message list can reach it */
 const textareas = new Map()
-/** A change to a thread's draft, saved with the `fields` it touched; a new thread's stays on this page */
+/** Save only the changed fields, so edits elsewhere survive. */
 const changeDraftFor = (key, change, fields = ['text']) => {
 	setCompose((store) => {
 		store.drafts[key] ??= { ...emptyDraft, images: [] }
@@ -920,11 +922,12 @@ function heardDraft(rows, frame, reset) {
 	if (sent) wasSent(thread, sent)
 	else if (saver !== page) tookDraft(thread, draft)
 }
-/** Each thread's pick, `{agent, bots}`, kept by thread id; a new thread's under `new` */
 /** What you chose in a thread's composer, or the new thread's for `null`; none until you choose */
 export const pick = (thread = current()) => compose.picks[thread ?? 'new'] ?? null
 const here = (thread = current()) => threadOf(thread)?.agents ?? []
 const ownAgent = (thread) => here(thread).find((agent) => agent.to && !agent.to.name)?.to
+const runningTo = (thread, to) =>
+	here(thread).find((agent) => agent.to?.runner === to.runner && agent.to?.name === to.name)?.to
 const lastTo = (thread = current()) =>
 	(entries[thread] ?? []).findLast((event) => event.data.to?.length)?.data.to
 const fallback = (runner) =>
@@ -963,14 +966,19 @@ const askedBots = (thread) => {
 const isHere = (bot, thread) =>
 	here(thread).some((agent) => agent.to?.name === bot.name) ||
 	askedBots(thread).some((to) => to.name === bot.name)
-/**
- * What an @ could mention, as options that say what they write, by the start of a bot's name or of any word in a thread's title: bots first, those in the thread
- * before the rest, then other threads once something's typed. A bot's home mentions threads only; archived threads never come.
- */
+/** Bots in this thread come first; a bot's home suggests only threads. */
 const mentionsFor = (query, thread) => {
 	const typed = query.toLowerCase()
 	const starts = (words) => words.toLowerCase().startsWith(typed)
-	const matching = homeBot(thread) ? [] : bots.filter((bot) => starts(bot.name))
+	const hereFirst = [],
+		otherBots = []
+	if (!homeBot(thread)) {
+		for (const bot of bots) {
+			if (!starts(bot.name)) continue
+			const options = isHere(bot, thread) ? hereFirst : otherBots
+			options.push({ key: bot.name, label: bot.name, written: `@${bot.name}`, bot })
+		}
+	}
 	const titled = typed
 		? threadRows()
 				.open.filter(
@@ -979,23 +987,15 @@ const mentionsFor = (query, thread) => {
 				.slice(0, 8)
 		: []
 	return [
-		...matching.filter((bot) => isHere(bot, thread)),
-		...matching.filter((bot) => !isHere(bot, thread)),
+		...hereFirst,
+		...otherBots,
+		...titled.map((row) => ({
+			key: `thread-${row.id}`,
+			label: row.title,
+			written: threadLinkText(row),
+			kind: 'thread',
+		})),
 	]
-		.map((bot) => ({
-			key: bot.name,
-			label: bot.name,
-			written: `@${bot.name}`,
-			bot,
-		}))
-		.concat(
-			titled.map((row) => ({
-				key: `thread-${row.id}`,
-				label: row.title,
-				written: threadLinkText(row),
-				kind: 'thread',
-			})),
-		)
 }
 /** Each runner folder's skills, `runner:dir` → [{name, description}], fetched once per page */
 const [skills, setSkills] = createStore({})
@@ -1034,9 +1034,12 @@ const directing = (thread) =>
 /** The bots a thread's draft asks by its opening @s; none in a bot's home, which is hers alone */
 const mentionedBots = (thread) => {
 	const text = compose.drafts[thread ?? 'new']?.text
-	return text && !homeBot(thread)
-		? bots.filter((bot) => mentions(text, bot.name)).map(botAgent)
-		: []
+	if (!text || homeBot(thread)) return []
+	const opening = text.match(/^\s*(?:@[\w.-]+[\s,:;]*)*/)[0]
+	const names = new Set(
+		[...opening.matchAll(/@([\w.-]+)/g)].map(([, word]) => word.replace(/\.+$/, '').toLowerCase()),
+	)
+	return bots.filter((bot) => names.has(bot.name.toLowerCase())).map(botAgent)
 }
 /** Whether the draft's opening @s overrule what you picked, as they always do */
 const overruled = (thread) => {
@@ -1068,14 +1071,11 @@ export const folderOf = (thread) => {
 	const to = agent(thread) ?? ownAgent(thread)
 	const runner = to && runners.find((runner) => runner.name === to.runner)
 	if (!runner?.dir) return
-	const running = here(thread).find(
-		(agent) => agent.to?.runner === to.runner && agent.to?.name === to.name,
-	)?.to
+	const running = runningTo(thread, to)
 	const dir = to.dir ?? running?.dir
 	if (!dir) return runner.dir
 	return /^([/\\]|[A-Za-z]:)/.test(dir) ? dir : `${runner.dir}/${dir}`
 }
-/** Where the agent works, before whom the box asks: `arbe/`, or `office:arbe/` once more than one runner is online */
 /** A title short enough to leave the box's placeholder on one line, cut at a word */
 const clipped = (title, most = 28) => {
 	const chars = [...title]
@@ -1085,13 +1085,13 @@ const clipped = (title, most = 28) => {
 	return `${(space > most / 2 ? cut.slice(0, space) : cut).replace(/[\s,.;:–—-]+$/, '')}…`
 }
 /** Names as a sentence lists them: "a", "a and b", "a, b and c", or past three "a, b and 2 others" */
-const listed = (names) =>
-	names.length <= 3
-		? names.length > 1
-			? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
-			: names[0]
-		: `${names.slice(0, 2).join(', ')} and ${names.length - 2} others`
-const where = (thread) => {
+const listed = (names) => {
+	if (names.length < 2) return names[0]
+	if (names.length > 3) return `${names.slice(0, 2).join(', ')} and ${names.length - 2} others`
+	return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+}
+/** Prefix a folder with its runner only when there is more than one online. */
+const folderLabel = (thread) => {
 	const folder = folderOf(thread)?.split(/[\\/]/).filter(Boolean).pop()
 	if (!folder) return ''
 	const several = runners.filter((runner) => runner.online).length > 1
@@ -1111,11 +1111,6 @@ const putPick = (thread, next) => {
 	})
 	changeDraftFor(thread ?? 'new', () => {}, ['pick'])
 }
-/** Whether a text's opening @s ask this name, as the server reads them: ignoring case and trailing dots; an @ further in only refers to it */
-const mentions = (text, name) =>
-	[...text.match(/^\s*(?:@[\w.-]+[\s,:;]*)*/)[0].matchAll(/@([\w.-]+)/g)].some(
-		([, word]) => word.replace(/\.+$/, '').toLowerCase() === name.toLowerCase(),
-	)
 /** `held` marks a pick made only to keep the label still while you type, not one you chose */
 const setPick = (to, bots, thread = current(), held = false) => {
 	setCompose((store) => {
@@ -1159,9 +1154,7 @@ const cycleThinking = (thread) => {
 	// A pick of bots alone has no agent whose thinking the label shows
 	if (!runner || !agent(thread)) return false
 	const to = toFor(runner, thread)
-	const running = here(thread).find(
-		(agent) => agent.to?.name === to.name && agent.to?.runner === to.runner,
-	)?.to
+	const running = runningTo(thread, to)
 	const now = to.thinkingLevel ?? running?.thinkingLevel ?? runner.thinkingLevel ?? 'off'
 	const levels = levelsOf(runner, to.model)
 	const next =
@@ -1196,23 +1189,17 @@ const cycleModel = (thread, step) => {
 }
 
 /** A bot's settings open the current composer's picker, which already edits that bot's agent. */
-let lend
-export const openPicker = (anchor) => lend?.(anchor)
+let openComposerPicker
+export const openPicker = (anchor) => openComposerPicker?.(anchor)
 
-/**
- * A message's quote button calls this: the selection goes into that thread's draft as `> ` lines, a block of its own below
- * anything already there, with a blank line and the cursor after it, ready to write under it. Quoting again adds another
- * block the same way, so several passages can each get their own comment before sending.
- */
+/** Append a separate blockquote and leave the caret on a blank line below it. */
 export const appendQuote = (thread, text) => {
 	const key = thread ?? 'new'
-	// Its lines each after their own `> `, with no blank line at either end
 	const block = text
 		.replace(/^\s*\n+|\n+\s*$/g, '')
 		.split('\n')
 		.map((line) => `> ${line}`)
 		.join('\n')
-	if (!block) return
 	let full
 	changeDraftFor(key, (draft) => {
 		const before = draft.text.replace(/\s+$/, '')
