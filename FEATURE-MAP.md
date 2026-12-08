@@ -11,7 +11,6 @@ server/
     person                            whether a person wrote a message
     ownAnswer, agentKey, writerKey, whoIs, toNames   which agent wrote a message, by its conversation; a bot's key (its home) and name
     PI_SCHEMA_CONVERTED               a store Pi last opened before schema 3 is refused, naming the last release that converts it
-    adeCookie                         a browser's key under ade's cookie name, kept again under arbe's
     memberKey                         a bot an older message names, by the thread's `aliases`
     address, whom, modelOn            whom a `to` asks, on which runner and model; a shared model id goes to the provider in use
     recipients, decide, invited       who a message asks; bots its opening @s ask that aren't members, as visitors
@@ -52,7 +51,7 @@ server/
     setTitle, setTitleIn, setTools, toolList, toolsOf   a thread's title and tools
     receipt, once                     a retried request does its work once
     whoSent, keyIn, answersTo, owner  who sent a request: owner key, invite key, Tailscale login, listeners (SERVE_PORT, HOOK_PORT); the rules are SECURITY.md
-    Invites, invite, uninvite, guests, closeSockets   invites, the only way in besides the owner's: keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link, which `arbe link` prints, and ownerLink, the server's `open` line as it starts, with lib/util.js `unreachable` when nothing reaches it; reachableAt/servedAt, the address links carry (Serve's tailnet name, a Tailscale Service's first for the owner's own, else the request's unless only localhost; `fix` 'service' when only a Service serves it; GET /api/invites and POST /api/runners `address`, null when nobody else can reach the house); keepKey, the key cookie; inviteMessage, what the owner sends a friend, with the Tailscale share link saveShare keeps in arbe.json (POST /api/share, or POST /api/invites `share`) and tailscaleMachine, this machine's admin page; cli.js `invite` (--share, --qr), `uninvite`, `invites`
+    Invites, invite, uninvite, guests, closeSockets   invites, the only way in besides the owner's: keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link, which `arbe link` prints, and ownerLink, the server's `open` line as it starts, with lib/util.js `unreachable` when nothing reaches it; reachableAt/servedAt, the address links carry (Serve's tailnet name, a Tailscale Service's first for the owner's own, else the request's unless only localhost; `fix` 'service' when only a Service serves it; GET /api/invites and POST /api/runners `address`, null when nobody else can reach the house); inviteMessage, what the owner sends a friend, with the Tailscale share link saveShare keeps in arbe.json (POST /api/share, or POST /api/invites `share`) and tailscaleMachine, this machine's admin page; cli.js `invite` (--share, --qr), `uninvite`, `invites`
     newKey                            a new runner or invite key; a request key derives it, so a retry gets it again
     fromAgent, agentPeer              an agent's command on this machine (runner.js sets ARBE_AGENT_OF) writes nothing
     exampleShed                       the walkthrough's example thread (POST /api/threads/shed)

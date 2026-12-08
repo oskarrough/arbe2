@@ -73,7 +73,6 @@ import {
 import {
 	about,
 	builtIn,
-	dataDir,
 	leftovers,
 	load,
 	loadEnvFile,
@@ -205,14 +204,6 @@ const envFile = loadEnvFile()
 
 /** One store, whatever the port */
 const file = houseStore()
-// A machine that ran arbe while it was called ade keeps its store in ade's folder, which only an older release moves
-const adeStore = path.join(path.dirname(dataDir()), 'ade', 'ade.sqlite')
-if (!process.env.DB_PATH && existsSync(adeStore) && !existsSync(file)) {
-	console.error(
-		`${adeStore} is from when arbe was called ade; start arbe v0.5.13 once to move it over, then update`,
-	)
-	process.exit(1)
-}
 const lock = `${file}.lock`
 const alive = (pid) => {
 	try {
@@ -344,15 +335,14 @@ function answersTo(req, serve) {
 		)
 	return Boolean(process.env.HOST) && !loopback(process.env.HOST)
 }
-const cookie = (req, name) =>
-	String(req.headers.cookie ?? '')
+/** The house key a browser keeps for this port */
+const cookieKey = (req) => {
+	const name = `${keyCookie()}=`
+	return String(req.headers.cookie ?? '')
 		.split(/;\s*/)
-		.find((pair) => pair.startsWith(`${name}=`))
-		?.slice(name.length + 1)
-/** A browser's key from before arbe was called ade, under ade's name; `handleRequest` keeps it under arbe's */
-const adeCookie = () => `ade_key_${port}`
-/** The key a browser keeps as the cookie */
-const cookieKey = (req) => cookie(req, keyCookie()) ?? cookie(req, adeCookie())
+		.find((pair) => pair.startsWith(name))
+		?.slice(name.length)
+}
 /** The key a request shows, as a bearer or the cookie */
 const keyIn = (req) => /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? cookieKey(req)
 /** Whom an invite's key brings in: `~` and the name on it, a person as a tailnet login was, so no guest reads as a bot.
@@ -2707,7 +2697,6 @@ function scopedKey(scope, key) {
 	return `${scope}/${key}`
 }
 
-// The receipt namespace stays put so a retry still finds a message sent before the rename.
 const sendScope = (id) => `post ${id}`
 
 /** No `to` asks the director in a group, or the last recipient in a solo chat. */
@@ -4129,8 +4118,7 @@ async function updateServer(req) {
 	ownerOnly(req, 'Only the owner updates the server')
 	if (install) {
 		const now = await fetchNewest(install)
-		// An install of a release from before `.commit` names no commit, but still is the newer one
-		fetched.value = now !== install.commit ? (now ?? looked.value.newest) : null
+		fetched.value = now === install.commit ? null : now
 		return {
 			commit: install.commit,
 			staged: fetched.value,
@@ -4173,9 +4161,9 @@ async function updateServer(req) {
 }
 
 /**
- * An installed arbe, as arbe desktop keeps one, runs a release: a tag, named with its commit and notes in `.release`
+ * An installed arbe, as the Arbe app keeps one, runs a release: a tag, named with its commit and notes in `.release`
  * beside bin.js. A newer one staged in the folder beside it, `<folder>.next`, takes over at the next restart, and the
- * one it replaced waits in `<folder>.old` until this one listens, for arbe desktop to go back to if it never does. A
+ * one it replaced waits in `<folder>.old` until this one listens, for the Arbe app to go back to if it never does. A
  * checkout has neither and updates from its own files.
  */
 const readRelease = (dir) => {
@@ -4200,7 +4188,7 @@ if (release) {
 	}).unref()
 }
 /**
- * The newest release into `<folder>.next`, through the house.sh this release came with: arbe desktop keeps its own arbe
+ * The newest release into `<folder>.next`, through the house.sh this release came with: the Arbe app keeps its own arbe
  * in `<data>/arbe-desktop/arbe`, and the same script checks the signature and whether the app is new enough
  */
 const stageNewest = () =>
@@ -4340,15 +4328,6 @@ async function servePackage(res, pathname, head) {
 	return respond(res, 404, { error: 'Not found' })
 }
 
-/** Keeps a key as this browser's cookie, one its scripts can't read, and drops one kept under ade's name */
-function keepKey(req, res, key) {
-	const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''
-	res.setHeader('Set-Cookie', [
-		`${keyCookie()}=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${secure}`,
-		...(cookie(req, adeCookie()) ? [`${adeCookie()}=; Path=/; Max-Age=0`] : []),
-	])
-}
-
 function respond(res, status, value) {
 	res.writeHead(status, { 'Content-Type': 'application/json' })
 	res.end(JSON.stringify(value))
@@ -4356,8 +4335,6 @@ function respond(res, status, value) {
 
 async function handleRequest(req, res, serve) {
 	const url = new URL(req.url, 'http://localhost')
-	const adeKey = !cookie(req, keyCookie()) && cookie(req, adeCookie())
-	if (adeKey) keepKey(req, res, adeKey)
 	if (!answersTo(req, serve))
 		return respond(res, 421, { error: `This server doesn't answer to ${req.headers.host}` })
 	const head = req.method === 'HEAD'
@@ -4376,7 +4353,11 @@ async function handleRequest(req, res, serve) {
 		const given = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
 		const me = given && (isOwnerKey(given) ? owner : guestOf(given))
 		if (!me) return respond(res, 403, { error: 'That key opens nothing here' })
-		keepKey(req, res, given)
+		const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''
+		res.setHeader(
+			'Set-Cookie',
+			`${keyCookie()}=${given}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${secure}`,
+		)
 		return respond(res, 201, { me })
 	}
 	if (req.method === 'OPTIONS') {
@@ -4442,7 +4423,7 @@ async function handleRequest(req, res, serve) {
 }
 
 /** Finds bun or Node, then hands over to the updater, which keeps the runner up to date with this server */
-/** Its first two lines are how arbe desktop knows arbe, before it sends the owner key (desktop main.go arbeSays) */
+/** Its first two lines are how the Arbe app knows arbe, before it sends the owner key (desktop main.go arbeSays) */
 const runnerScript = (server) => `#!/bin/sh
 # Connects a machine without arbe to the arbe server at ${server}, with a key from \`arbe key laptop\` there:
 #   curl -fsSL ${server}/connect-runner | ARBE_KEY=air_… sh -s -- --dir ~/code [--name laptop] [--read-only] [--no-update]
@@ -5655,7 +5636,7 @@ function restartSoon(why) {
 }
 /**
  * Closes the store, so nothing in flight is lost, then starts again with the same port and environment, or stops.
- * In place: the same process, so its terminal, its process group and arbe desktop's house token stay.
+ * In place: the same process, so its terminal, its process group and the Arbe app's house token stay.
  */
 async function restart(why, again) {
 	if (again && !release && !install) {
