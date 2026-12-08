@@ -19,6 +19,8 @@ import { spawn } from 'node:child_process'
 
 export const on = false
 
+const queryError = (message, status = 400) => Object.assign(new Error(message), { status })
+
 const ROWS = 200
 const SECONDS = 5
 /** Queries waiting their turn at most, beyond the one running */
@@ -27,28 +29,26 @@ const QUEUE = 4
 const CELL = 2000
 /** What a query may read: arbe's tables, none of Pi's or the search index, and the views */
 const TABLES = [
-	...[
-		'threads',
-		'bots',
-		'agents',
-		'messages',
-		'asks',
-		'replies',
-		'reads',
-		'turns',
-		'runs',
-		'run_messages',
-		'spend',
-	]
-		.concat(['tool_calls', 'trail', 'schedules', 'projection'])
+	...'threads bots agents messages asks replies reads turns runs run_messages spend tool_calls trail schedules projection'
+		.split(' ')
 		.map((name) => `arbe_${name}`),
-	...['run_calls', 'runs', 'threads', 'questions', 'tool_calls', 'days'].map(
-		(name) => `house_${name}`,
-	),
+	...'run_calls runs threads questions tool_calls days'.split(' ').map((name) => `house_${name}`),
 ]
+
+/** Each run with where the next run in its conversation begins, so its calls are the entries in between */
+const RUN_SPANS = String.raw`(select *, (select min(n.first_entry_id) from arbe_runs n where n.conversation_id = arbe_runs.conversation_id
+		and n.first_entry_id > arbe_runs.first_entry_id) as next_entry_id from arbe_runs)`
 
 /** The views, each a question people ask, over the read model's tables. Times are ISO text in UTC, durations ms */
 const VIEWS = String.raw`
+create temp view house_run_calls as
+select r.id as run_id, count(s.entry_id) as n, sum(s.ms) as ms, round(sum(s.cost), 4) as cost,
+	sum(s.input + s.output + s.cache_read + s.cache_write) as tokens, max(s.model) as model, max(s.runner) as runner
+from ${RUN_SPANS} r
+join arbe_spend s on s.conversation_id = r.conversation_id and s.entry_id >= r.first_entry_id
+	and s.entry_id < coalesce(r.next_entry_id, 1e18)
+group by r.id;
+
 create temp view house_runs as
 select r.id, r.thread_id, t.title, r.status,
 	(select agent from arbe_trail where run_id = r.id and kind = 'started' limit 1) as agent,
@@ -63,8 +63,7 @@ select r.id, r.thread_id, t.title, r.status,
 	(select count(*) from arbe_tool_calls c where c.conversation_id = r.conversation_id and c.entry_id >= r.first_entry_id
 		and c.entry_id < coalesce(r.next_entry_id, 1e18) and c.error) as tool_errors,
 	r.error, r.conversation_id
-from (select *, (select min(n.first_entry_id) from arbe_runs n where n.conversation_id = arbe_runs.conversation_id
-		and n.first_entry_id > arbe_runs.first_entry_id) as next_entry_id from arbe_runs) r
+from ${RUN_SPANS} r
 join arbe_threads t on t.id = r.thread_id
 left join arbe_agents a on a.conversation_id = r.conversation_id
 left join (select rm.run_id, min(m.at) as at from arbe_run_messages rm join arbe_messages m on m.id = rm.message_id group by 1) asked
@@ -125,19 +124,6 @@ select day,
 from days order by day;
 `
 
-/** Each run's model calls: the agent's calls from where the run starts in its conversation to where the next begins */
-const RUN_CALLS = String.raw`
-create temp view house_run_calls as
-select r.id as run_id, count(s.entry_id) as n, sum(s.ms) as ms, round(sum(s.cost), 4) as cost,
-	sum(s.input + s.output + s.cache_read + s.cache_write) as tokens, max(s.model) as model, max(s.runner) as runner
-from (select id, conversation_id, first_entry_id, (select min(n.first_entry_id) from arbe_runs n
-		where n.conversation_id = arbe_runs.conversation_id and n.first_entry_id > arbe_runs.first_entry_id) as next_entry_id
-	from arbe_runs) r
-join arbe_spend s on s.conversation_id = r.conversation_id and s.entry_id >= r.first_entry_id
-	and s.entry_id < coalesce(r.next_entry_id, 1e18)
-group by r.id;
-`
-
 /** The process a query runs in: the views made once, then read-only, each statement allowed only what reading needs */
 const CHILD = String.raw`
 const { DatabaseSync, constants: c } = require('node:sqlite')
@@ -184,13 +170,9 @@ export function server(core) {
 	/** Each query waiting on an answer, with the process it was sent to */
 	const pending = new Map()
 	const start = () => {
-		const made = spawn(
-			process.execPath,
-			['-e', CHILD, JSON.stringify([core.file, RUN_CALLS + VIEWS, ROWS])],
-			{
-				stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
-			},
-		)
+		const made = spawn(process.execPath, ['-e', CHILD, JSON.stringify([core.file, VIEWS, ROWS])], {
+			stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+		})
 		made.on('message', (/** @type {any} */ { id, ...answer }) => {
 			pending.get(id)?.resolve(answer)
 			pending.delete(id)
@@ -201,7 +183,9 @@ export function server(core) {
 			for (const [id, waiting] of pending)
 				if (waiting.asking === made) {
 					pending.delete(id)
-					waiting.resolve({ error: 'stopped with a slow query before it; ask again' })
+					waiting.resolve({
+						error: 'stopped with a slow query before it; ask again',
+					})
 				}
 		})
 		made.unref()
@@ -211,15 +195,9 @@ export function server(core) {
 
 	/** One query's `{columns, rows, more}`; one past its time is killed with its process */
 	async function query(sql) {
-		if (typeof sql !== 'string' || !sql.trim())
-			throw Object.assign(new Error('Give a select'), { status: 400 })
+		if (typeof sql !== 'string' || !sql.trim()) throw queryError('Give a select')
 		if (pending.size > QUEUE)
-			throw Object.assign(
-				new Error('The house is busy with other questions; ask again in a moment'),
-				{
-					status: 503,
-				},
-			)
+			throw queryError('The house is busy with other questions; ask again in a moment', 503)
 		await core.caughtUp(() => true)
 		child ??= start()
 		const asking = child
@@ -237,7 +215,7 @@ export function server(core) {
 			}, SECONDS * 1000).unref()
 			asking.send({ id, sql })
 		})
-		if (answer.error) throw Object.assign(new Error(answer.error), { status: 400 })
+		if (answer.error) throw queryError(answer.error)
 		return answer
 	}
 
@@ -263,7 +241,7 @@ export function server(core) {
 	const houseTool = defineTool({
 		name: 'house',
 		description: [
-			'Ask the house about itself in SQL (SQLite, read-only): how long threads took, where they waited, which runs failed, what they cost, how many tool calls a thread made. Answers up to 200 rows as tab-separated text. Times are ISO text in UTC, durations in ms. Views:',
+			`Ask the house about itself in SQL (SQLite, read-only): how long threads took, where they waited, which runs failed, what they cost, how many tool calls a thread made. Answers up to ${ROWS} rows as tab-separated text. Times are ISO text in UTC, durations in ms. Views:`,
 			'- house_threads: id, title, parent_id, bot, archived, started_at, last_at, first_report_at and last_report_at (its messages reaching the thread that started it), archived_at, runs, failed_runs, live_runs, open_questions, model_calls, tool_calls, tool_errors, cost, tokens. A thread has no "done"; for one started from another, its last report is the nearest thing.',
 			'- house_runs: one agent answering what it was handed. id, thread_id, title, status (waiting, running, answered, failed, stopped, silent), agent, model, runner, asked_at, started_at, ended_at, queued_ms, ms, model_calls, model_ms, cost, tokens, tool_calls, tool_errors, error.',
 			'- house_questions: Inbox questions. id, thread_id, title, asker, asked_at, name (its first line), outcome (open, answered, withdrawn, dismissed), closed_at, closed_by, wait_ms.',
@@ -281,21 +259,18 @@ export function server(core) {
 		execute: async ({ sql, limit }) => {
 			const answer =
 				sql.trim() === 'schema'
-					? await schema().then(({ rows }) => ({ columns: ['name', 'columns'], rows, more: false }))
+					? await schema().then(({ rows }) => ({
+							columns: ['name', 'columns'],
+							rows,
+							more: false,
+						}))
 					: await query(sql)
 			const rows = answer.rows.slice(0, Math.min(Math.max(1, limit ?? ROWS), ROWS))
-			const text = [answer.columns.join('\t'), ...rows.map((row) => row.map(cell).join('\t'))].join(
-				'\n',
-			)
 			const more = answer.more || rows.length < answer.rows.length ? '\n(more rows; narrow it)' : ''
-			return {
-				output: [
-					{
-						type: 'text',
-						text: rows.length ? text + more : `${answer.columns.join('\t')}\n(no rows)`,
-					},
-				],
-			}
+			const body = rows.length
+				? rows.map((row) => row.map(cell).join('\t')).join('\n') + more
+				: '(no rows)'
+			return { output: [{ type: 'text', text: `${answer.columns.join('\t')}\n${body}` }] }
 		},
 	})
 

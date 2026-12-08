@@ -142,8 +142,10 @@ modules/                 one file each, or a folder with its server.js and clien
     server.js            search, matchOf; serve, the `search` tool
     client.js            SearchField, Search, Result, marked
   jump.js                Cmd-K's switch; the client does the rest
-  house.js               the house asked about itself: VIEWS (house_threads, house_runs, house_questions, house_tool_calls,
-                         house_days), CHILD (the process a query runs in, read-only, its authorizer), query, schema; serve, the `house` tool
+  house.js               the house asked about itself in SQL (its name, settings, restart and update are server.js houseName,
+                         saveSettings, restart, checkCheckout): VIEWS (house_run_calls, house_threads, house_runs, house_questions,
+                         house_tool_calls, house_days; RUN_SPANS, each run's entries up to the next), CHILD (the process a query runs
+                         in, read-only, its authorizer), query, schema; serve, the `house` tool
   usage.js, usage/       ledger.js counts tokens and cost; optional limits.js snapshot and limitsLine, sources.js reads CLI limits, client.js Limits
   checkouts.js           a thread's own checkout: Checkout doc, DETECT, PACKAGES, MAKE, REMOVE, ownCheckout (before the thread), prepare
                          (in Admit, before its agent runs), Remove task (archiving), the `checkout/` feed; serve
