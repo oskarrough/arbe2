@@ -1,17 +1,10 @@
 /** The client, server, threads and runners, with the routes between them. */
 import html from '@solidjs/html'
 import { createMemo, For, onSettled, Show } from 'solid-js'
-import {
-	chat,
-	columns,
-	connected,
-	current,
-	page,
-	runners,
-	server,
-	threadOf,
-	url,
-} from './server.js'
+import { connected, url } from './feed.js'
+import { runners, threadOf } from './lists.js'
+import { chat, columns, current, page } from './router.js'
+import { server } from './server.js'
 import { Inbox } from './inbox.js'
 import { Search } from '../modules/search/client.js'
 import { rowOf } from './agent.js'

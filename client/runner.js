@@ -3,16 +3,8 @@ import { homeShort } from './folder.js'
 import { copyText } from './copy-text.js'
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show } from 'solid-js'
-import {
-	api,
-	minted,
-	revokeRunner,
-	runners,
-	setMinted,
-	threadOf,
-	threadRows,
-	write,
-} from './server.js'
+import { api, write } from './feed.js'
+import { minted, revokeRunner, runners, setMinted, threadOf, threadRows } from './lists.js'
 import { rowOf, lastToolCall, modelsOf, modelWord, thinkingWord, unmarked } from './agent.js'
 import { choose, configure, recipients, toFor } from './composer.js'
 import { Popover } from './popover.js'

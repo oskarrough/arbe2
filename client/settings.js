@@ -1,19 +1,9 @@
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, createStore, For, onSettled, Show } from 'solid-js'
-import {
-	api,
-	bots,
-	followThread,
-	hrefOf,
-	me,
-	openUsage,
-	restart,
-	restarting,
-	runners,
-	server,
-	setChat,
-	threadOf,
-} from './server.js'
+import { api, restart, restarting } from './feed.js'
+import { bots, runners, threadOf } from './lists.js'
+import { followThread, hrefOf, openUsage, setChat } from './router.js'
+import { me, server } from './server.js'
 import { forgetLink, houseAddress, invited, loadInvites, Sharing } from './people.js'
 import { ModelPicker } from './model-picker.js'
 import { Sections } from './sections.js'

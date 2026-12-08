@@ -3,31 +3,32 @@ import html from '@solidjs/html'
 import { homeShort } from './folder.js'
 import { Icon } from './icons.js'
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
+import { api, feedView } from './feed.js'
+import { colorOf } from './hues.js'
 import {
 	archivedThreads,
-	archiveThread,
-	pauseThread,
 	bots,
-	colorOf,
-	current,
-	feedView,
-	followThread,
-	fork,
 	homeBot,
-	hrefOf,
-	inboxWaits,
 	inboxQuestions,
-	api,
-	openInbox,
-	openThread,
-	page,
+	inboxWaits,
+	pauseThread,
 	renameThread,
 	runners,
-	server,
 	sidebarReady,
 	threadOf,
 	threadRows,
-} from './server.js'
+} from './lists.js'
+import {
+	archiveThread,
+	current,
+	followThread,
+	fork,
+	hrefOf,
+	openInbox,
+	openThread,
+	page,
+} from './router.js'
+import { server } from './server.js'
 import { Dot } from './dot.js'
 import { doing, shortLabel, formatAgent, writtenTo } from './agent.js'
 import { agoNow, lasted } from './time.js'

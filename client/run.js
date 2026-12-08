@@ -12,7 +12,9 @@ import {
 	Switch,
 	Match,
 } from 'solid-js'
-import { entries, homeOf, threadOf, tintOf, titleOf } from './server.js'
+import { tintOf } from './hues.js'
+import { homeOf, threadOf, titleOf } from './lists.js'
+import { entries } from './messages.js'
 import { Body, Images, MessageMarkdown, Name, ThreadLink } from './thread.js'
 import { doing, messageText, setDoing, shortLabel, touched } from './agent.js'
 import { Icon } from './icons.js'

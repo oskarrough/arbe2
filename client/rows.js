@@ -3,7 +3,7 @@
  * each stage in turn reshapes them. A stage is `{ name, label, about, on, run(rows, ctx) }`; `on` is whether it runs
  * by default. A stage that adds rows sorts them in by `at`, stably, so rows that tie keep the order they came in.
  */
-import { homeBot, homeOf, threadOf, titleOf } from './server.js'
+import { homeBot, homeOf, threadOf, titleOf } from './lists.js'
 import { askedThread, lastingOf } from './run.js'
 import { breakOf } from './time.js'
 import { isReply } from './reply.js'

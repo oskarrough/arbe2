@@ -6,24 +6,20 @@ import { lasted } from './time.js'
 import { Icon } from './icons.js'
 import { Panes } from './panes.js'
 import { PageTabs, SideToggle } from './side.js'
+import { api, feedView } from './feed.js'
+import { colorOf } from './hues.js'
 import {
-	api,
-	archiveThread,
-	pauseThread,
-	colorOf,
-	family,
-	feedView,
 	forkedFrom,
 	homeBot,
 	inboxQuestions,
-	newThreadTools,
-	people,
+	pauseThread,
 	renameThread,
-	server,
-	setNewThreadTools,
 	threadOf,
 	titleOf,
-} from './server.js'
+} from './lists.js'
+import { people } from './messages.js'
+import { archiveThread, family, newThreadTools, setNewThreadTools } from './router.js'
+import { server } from './server.js'
 import { formatAgent, shortLabel } from './agent.js'
 import { Prompt, BotSettings, botThreads, ForgetBot } from './bot.js'
 import { ThreadItem } from './thread-list.js'

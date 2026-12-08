@@ -5,17 +5,10 @@ import { defaultTitle } from './title.js'
 import html from '@solidjs/html'
 import { Portal } from '@solidjs/web'
 import { onSettled, Show, snapshot } from 'solid-js'
-import {
-	api,
-	bots,
-	current,
-	createThread,
-	entries,
-	fork,
-	openThread,
-	runners,
-	saveBot,
-} from './server.js'
+import { api } from './feed.js'
+import { bots, runners, saveBot } from './lists.js'
+import { entries } from './messages.js'
+import { createThread, current, fork, openThread } from './router.js'
 import { choose, pick, toFor } from './composer.js'
 import { ConnectRunner } from './runner.js'
 import { report } from './notice.js'

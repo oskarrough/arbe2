@@ -9,7 +9,8 @@ import { createSignal, For, onSettled, Show, untrack } from 'solid-js'
 import { Icon } from './icons.js'
 import { PanelToggle } from './panel-toggle.js'
 import { Sections } from './sections.js'
-import { server, titleOf } from './server.js'
+import { titleOf } from './lists.js'
+import { server } from './server.js'
 import { dockNote, isOut } from '../modules/notes/float.js'
 
 const phone = matchMedia('(max-width: 700px)')

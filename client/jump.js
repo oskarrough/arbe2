@@ -8,26 +8,20 @@
  */
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
+import { api, restart } from './feed.js'
+import { colorOf } from './hues.js'
+import { archivedThreads, bots, inboxWaits, threadOf, threadRows } from './lists.js'
 import {
-	api,
-	archivedThreads,
-	me,
-	restart,
 	besideKey,
-	bots,
-	colorOf,
 	current,
 	drawer,
-	inboxWaits,
-	openInbox,
 	openBeside,
+	openInbox,
 	openSearch,
 	openThread,
 	openUsage,
-	server,
-	threadOf,
-	threadRows,
-} from './server.js'
+} from './router.js'
+import { me, server } from './server.js'
 import { matches } from './model-picker.js'
 import { house, houseControls, joinHouse } from './desktop.js'
 import { report } from './notice.js'

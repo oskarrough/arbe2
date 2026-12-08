@@ -1,7 +1,10 @@
 /** Memory belongs to one visible thread. Disposing it discards every outstanding read. */
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Loading, Show } from 'solid-js'
-import { api, connected, entries, feedItem, server, threadOf } from './server.js'
+import { api, connected, feedItem } from './feed.js'
+import { threadOf } from './lists.js'
+import { entries } from './messages.js'
+import { server } from './server.js'
 import { cutOf, newestCut, plural } from './run.js'
 
 /**

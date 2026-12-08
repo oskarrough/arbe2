@@ -1,26 +1,23 @@
 /** Open questions from `inbox`, and unread replies, failures and answers from `threads`. */
 import html from '@solidjs/html'
 import { createSignal, For, Show, untrack } from 'solid-js'
+import { feedItem } from './feed.js'
+import { colorOf, tintOf } from './hues.js'
 import {
 	askerOf,
-	colorOf,
-	homeOf,
-	isPerson,
-	tintOf,
-	current,
 	dismissQuestion,
-	feedItem,
+	homeOf,
 	inboxQuestionKey,
 	inboxQuestions,
 	inboxTitle,
 	inboxUnread,
 	inboxWaits,
 	markRead,
-	openThread,
-	server,
 	threadRows,
 	titleOf,
-} from './server.js'
+} from './lists.js'
+import { current, openThread } from './router.js'
+import { isPerson, server } from './server.js'
 import { Body, followMessage, Images, Lightbox, lightboxes, links, messageHref } from './thread.js'
 import { authorLabel } from './agent.js'
 import { Composer } from './composer.js'

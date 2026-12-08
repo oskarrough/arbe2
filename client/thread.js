@@ -18,47 +18,46 @@ import {
 	Match,
 	untrack,
 } from 'solid-js'
+import { api, caughtUp, subscribeView } from './feed.js'
+import { colorOf, tintOf } from './hues.js'
 import {
-	api,
-	bots,
-	closeColumn,
-	colorOf,
-	homeOf,
-	isPerson,
-	people,
-	tintOf,
 	archivedThreads,
-	columns,
-	current,
-	earlier,
-	entries,
+	askerOf,
+	bots,
+	dismissQuestion,
 	familyOf,
-	loadEarlier,
-	me,
-	pagers,
-	prependOlder,
-	fork,
-	followThread,
 	forkedFrom,
 	forksIn,
 	homeBot,
-	hrefOf,
-	newThreadTools,
-	openThread,
-	page,
-	server,
+	homeOf,
+	inboxQuestions,
+	threadOf,
 	threadRows,
 	titleOf,
-	caughtUp,
-	subscribeView,
+} from './lists.js'
+import {
+	earlier,
+	entries,
+	loadEarlier,
+	pagers,
+	people,
+	prependOlder,
 	watchThread,
-	threadOf,
-	inboxQuestions,
-	dismissQuestion,
-	askerOf,
+} from './messages.js'
+import {
 	besideKey,
+	closeColumn,
+	columns,
+	current,
+	followThread,
+	fork,
+	hrefOf,
+	newThreadTools,
 	openBeside,
-} from './server.js'
+	openThread,
+	page,
+} from './router.js'
+import { isPerson, me, server } from './server.js'
 import { addressOf } from './address.js'
 import { authorLabel, doing, setDoing, shortLabel, unmarked } from './agent.js'
 import {

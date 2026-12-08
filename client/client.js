@@ -3,23 +3,11 @@ import html from '@solidjs/html'
 import { Icon } from './icons.js'
 import { render } from '@solidjs/web'
 import { createEffect, Errored, Loading, onSettled, Show } from 'solid-js'
-import {
-	backToList,
-	chat,
-	current,
-	drawer,
-	tintOf,
-	inboxTitle,
-	page,
-	params,
-	server,
-	setChat,
-	shutOut,
-	sidebarReady,
-	titleOf,
-	threadOf,
-	threadRows,
-} from './server.js'
+import { shutOut } from './feed.js'
+import { tintOf } from './hues.js'
+import { inboxTitle, sidebarReady, threadOf, threadRows, titleOf } from './lists.js'
+import { backToList, chat, current, drawer, page, params, setChat } from './router.js'
+import { server } from './server.js'
 import { notifyChanges } from './desktop.js'
 import { updateFromDesktop } from './version.js'
 import { sideOf, toggleShown } from './side.js'

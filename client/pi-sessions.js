@@ -1,7 +1,9 @@
 /** Starts a thread from a pi session in one of a runner's folders (a new thread's Import a pi session opens it); and, in a thread's details, says which one it came from. */
 import html from '@solidjs/html'
 import { createSignal, createUniqueId, For, onSettled, Show, untrack } from 'solid-js'
-import { api, openThread, runners } from './server.js'
+import { api } from './feed.js'
+import { runners } from './lists.js'
+import { openThread } from './router.js'
 import { report } from './notice.js'
 import { EditInPlace } from './edit-in-place.js'
 import { Popover } from './popover.js'

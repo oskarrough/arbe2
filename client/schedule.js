@@ -9,19 +9,10 @@ import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js'
 import { Icon } from './icons.js'
 import { Busy, busy } from './busy.js'
-import {
-	api,
-	bots,
-	feedView,
-	homeBot,
-	hrefOf,
-	openThread,
-	runners,
-	server,
-	threadOf,
-	threadRows,
-	titleOf,
-} from './server.js'
+import { api, feedView } from './feed.js'
+import { bots, homeBot, runners, threadOf, threadRows, titleOf } from './lists.js'
+import { hrefOf, openThread } from './router.js'
+import { server } from './server.js'
 import { Popover } from './popover.js'
 import { Panes } from './panes.js'
 import { modelWord, shortLabel, thinkingWord } from './agent.js'

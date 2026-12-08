@@ -4,7 +4,8 @@
  */
 import html from '@solidjs/html'
 import { createSignal, For, onSettled, Show } from 'solid-js'
-import { api, changes, me, restart, restarting, server, update } from './server.js'
+import { api, restart, restarting, update } from './feed.js'
+import { changes, me, server } from './server.js'
 import { report } from './notice.js'
 import { busy, Busy } from './busy.js'
 import { desktopVersion, houseControls, installShellUpdate, shellUpdate } from './desktop.js'

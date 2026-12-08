@@ -12,7 +12,9 @@ import { createSignal, onSettled, Show, untrack } from 'solid-js'
 import { shortLabel } from '#client/agent.js'
 import { Panes } from '#client/panes.js'
 import { openSide, PageTabs, SideToggle } from '#client/side.js'
-import { api, colorOf, me, url } from '#client/server.js'
+import { api, url } from '#client/feed.js'
+import { colorOf } from '#client/hues.js'
+import { me } from '#client/server.js'
 
 /** The versions tldraw.js loads; the server's @tldraw/sync-core must be the same */
 const TLDRAW = '5.6.1'

@@ -18,7 +18,7 @@ Give CLI launch the same own-checkout choice, using the [existing atomic create-
 
 [Rex restores](https://www.superlogical.com/rex/docs/features/session-restore) “all your sessions as-is with full history” on client restart. Its [focus history](https://www.superlogical.com/rex/docs/reference/api#focus_historyreverse) lets a caller “Step back through the focus changes” it made. Those are different things: keeping work alive and getting back to where you were.
 
-arbe already keeps work alive. Cmd/Ctrl-click opens a thread beside the current one, forks sit side by side, and the page saves the open columns in [its address](../../client/server.js) for reload and Back. Jump, when enabled, has recent threads. But the column address doesn’t tell it which message you were reading.
+arbe already keeps work alive. Cmd/Ctrl-click opens a thread beside the current one, forks sit side by side, and the page saves the open columns in [its address](../../client/router.js) for reload and Back. Jump, when enabled, has recent threads. But the column address doesn’t tell it which message you were reading.
 
 Restore the last reading position for each open thread on reload and Back, using the message's address. If you were following new messages, keep following instead. Keep this local to the browser. Oskar can look up a decision and return to the same part of his review. Small: a day or two, no saved workspace system.
 

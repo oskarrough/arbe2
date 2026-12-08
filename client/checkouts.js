@@ -1,7 +1,9 @@
 /** A new thread's choice of the main checkout or its own, and in a thread's details, which one it works in (the checkouts module). */
 import html from '@solidjs/html'
 import { createEffect, createSignal, Show } from 'solid-js'
-import { api, feedItem, newThreadCheckout, server, setNewThreadCheckout } from './server.js'
+import { api, feedItem } from './feed.js'
+import { newThreadCheckout, setNewThreadCheckout } from './router.js'
+import { server } from './server.js'
 
 const WORDS = { jj: 'jj workspace', git: 'git worktree' }
 

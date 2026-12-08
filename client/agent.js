@@ -1,6 +1,6 @@
 /** Agents' labels and live work, shared by a thread and its runner. */
 import { createStore } from 'solid-js'
-import { runners } from './server.js'
+import { runners } from './lists.js'
 
 export const [doing, setDoing] = createStore({})
 

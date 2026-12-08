@@ -13,18 +13,11 @@ import { Panes } from '#client/panes.js'
 import { PlainStep } from '#client/run.js'
 import { Icon } from '#client/icons.js'
 import { onPhone, openSide, PageTabs, sideOf, SideToggle } from '#client/side.js'
-import {
-	api,
-	colorOf,
-	columns,
-	current,
-	feedItem,
-	followThread,
-	hrefOf,
-	me,
-	server,
-	titleOf,
-} from '#client/server.js'
+import { api, feedItem } from '#client/feed.js'
+import { colorOf } from '#client/hues.js'
+import { titleOf } from '#client/lists.js'
+import { columns, current, followThread, hrefOf } from '#client/router.js'
+import { me, server } from '#client/server.js'
 import { dockNote, floatNote, isOut, pinned, pinNote, placeOf, track } from './float.js'
 import { agoNow } from '#client/time.js'
 import { lineOf, TICK } from './lines.js'

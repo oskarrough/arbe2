@@ -1,6 +1,6 @@
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show } from 'solid-js'
-import { connected, feedView } from '#client/server.js'
+import { connected, feedView } from '#client/feed.js'
 import { countdown } from '#client/time.js'
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })

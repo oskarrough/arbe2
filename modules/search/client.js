@@ -15,18 +15,17 @@ import {
 	Show,
 	untrack,
 } from 'solid-js'
+import { api, feedItem } from '#client/feed.js'
 import {
-	api,
 	besideKey,
 	current,
 	drawer,
-	feedItem,
 	hrefOf,
 	openBeside,
 	openSearch,
 	openThread,
 	page,
-} from '#client/server.js'
+} from '#client/router.js'
 import { authorLabel } from '#client/agent.js'
 import { Stamp } from '#client/time.js'
 import { Icon } from '#client/icons.js'

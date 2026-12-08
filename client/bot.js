@@ -9,26 +9,10 @@ import {
 	Show,
 	snapshot,
 } from 'solid-js'
-import {
-	api,
-	bots,
-	colorOf,
-	current,
-	familyOf,
-	forgetBot,
-	followThread,
-	hrefOf,
-	hueOf,
-	hues,
-	openThread,
-	page,
-	paint,
-	runners,
-	saveBot,
-	threadOf,
-	threadRows,
-	write,
-} from './server.js'
+import { api, write } from './feed.js'
+import { colorOf, hueOf, hues, paint } from './hues.js'
+import { bots, familyOf, runners, saveBot, threadOf, threadRows } from './lists.js'
+import { current, followThread, forgetBot, hrefOf, openThread, page } from './router.js'
 import { formatAgent, liveOf } from './agent.js'
 import { agent, openPicker } from './composer.js'
 import { withMenu } from './menu.js'

@@ -23,28 +23,12 @@ import {
 	snapshot,
 	untrack,
 } from 'solid-js'
-import {
-	api,
-	bots,
-	botAgent,
-	colorOf,
-	createThread,
-	current,
-	entries,
-	homeBot,
-	loadEarlier,
-	me,
-	openThread,
-	people,
-	runners,
-	saveBot,
-	sendMessage,
-	server,
-	subscribeView,
-	threadRows,
-	threadOf,
-	url,
-} from './server.js'
+import { api, subscribeView, url } from './feed.js'
+import { colorOf } from './hues.js'
+import { botAgent, bots, homeBot, runners, saveBot, threadOf, threadRows } from './lists.js'
+import { entries, loadEarlier, people, sendMessage } from './messages.js'
+import { createThread, current, openThread } from './router.js'
+import { me, server } from './server.js'
 import {
 	agentTo,
 	clampLevel,
