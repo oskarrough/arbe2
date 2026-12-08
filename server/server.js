@@ -4483,6 +4483,7 @@ const prepare = hook('prepare')
 /** Pi's own cap on an image, in base64 */
 const IMAGE_BYTES = 4.5 * 1024 * 1024
 async function readJson(req) {
+	req.setEncoding('utf8')
 	let body = ''
 	for await (const chunk of req) {
 		body += chunk
