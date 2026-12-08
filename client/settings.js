@@ -247,6 +247,39 @@ export function Settings() {
 	const matrix = () => server().settings?.matrix
 	const matrixPasswordShown = () => !matrix()?.signedIn || draft.matrix.user !== undefined
 
+	function sentryPage() {
+		const project = () => /(\d+)\/?$/.exec(setting('sentry', 'dsn').trim())?.[1]
+		// `:orgslug`, left as Sentry writes it, opens the org you signed in to last; with a project, straight to its keys
+		const keys = () =>
+			`https://sentry.io/orgredirect/organizations/:orgslug/settings/projects/${project() ? `${project()}/keys/` : ''}`
+		const keysLink = () => html`<a href=${keys()} target="_blank" rel="noopener">Client Keys</a>`
+		return html`<ul class="rows">
+				${moduleRow('sentry', 'Sentry', MODULE_ABOUT.sentry)}
+				<${Show} when=${() => moduleOn('sentry')}>
+					${settingRow(
+						'sentry-dsn',
+						'DSN',
+						() => html`From your project’s ${keysLink()}.`,
+						html`<input
+							type="url"
+							class="small"
+							aria-label="DSN"
+							autocomplete="off"
+							placeholder="https://…@….ingest.sentry.io/…"
+							disabled=${() => !editable()}
+							value=${() => setting('sentry', 'dsn')}
+							onChange=${(event) => setDraftField('sentry', 'dsn', event.currentTarget.value)}
+						/>`,
+					)}
+				<//>
+			</ul>
+			<p class="mute">
+				Nothing leaves this house until you turn it on and paste a DSN. Then an error goes with its
+				message and stack trace, the commit, and the machine and browser it ran on: never the
+				request, who sent it or what came before.
+			</p>`
+	}
+
 	function matrixPage() {
 		const matrixStatus = () =>
 			moduleRunning('matrix') && (matrix()?.error || (matrix()?.me ? '' : 'Signing in…'))
@@ -613,30 +646,9 @@ export function Settings() {
 			id: 'sentry',
 			label: 'Sentry',
 			find: moduleFinds('sentry', 'Sentry', () => [
-				{ id: 'sentry-dsn', label: 'DSN', text: 'sentry dsn errors crash reports' },
+				{ id: 'sentry-dsn', label: 'DSN', text: 'sentry dsn client key keys errors crash reports' },
 			]),
-			page: rowsPage(
-				() => html`
-					${moduleRow('sentry', 'Sentry', MODULE_ABOUT.sentry)}
-					<${Show} when=${() => moduleOn('sentry')}>
-						${settingRow(
-							'sentry-dsn',
-							'DSN',
-							'From the project’s Settings → Client Keys.',
-							html`<input
-								type="url"
-								class="small"
-								aria-label="DSN"
-								autocomplete="off"
-								placeholder="https://…@….ingest.sentry.io/…"
-								disabled=${() => !editable()}
-								value=${() => setting('sentry', 'dsn')}
-								onChange=${(event) => setDraftField('sentry', 'dsn', event.currentTarget.value)}
-							/>`,
-						)}
-					<//>
-				`,
-			),
+			page: sentryPage,
 		},
 		{
 			id: 'thread-view',
