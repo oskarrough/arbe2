@@ -131,17 +131,12 @@ check(
 	'a command this arbe lacks names it, the commit it runs, and how to update it',
 	JSON.stringify(unknown),
 )
-// The official #stable branch is gone. Updating the old dependency in place can't move it to main.
-writeFileSync(
-	path.join(global, 'package.json'),
-	JSON.stringify({ dependencies: { arbe: 'oskarrough/arbe2#stable' } }),
-)
 const behind = await terminal('--server', base, 'update')
 check(
-	behind.stdout?.includes(`a bun install from oskarrough/arbe2#stable, on ${before.slice(0, 7)}`) &&
+	behind.stdout?.includes(`a bun install from example/arbe#main, on ${before.slice(0, 7)}`) &&
 		behind.stdout.includes('leaves this terminal copy alone') &&
 		behind.stdout.includes(
-			`BUN_INSTALL=${bunHome} ${path.join(bunHome, 'bin', 'bun')} add -g 'oskarrough/arbe2#main'`,
+			`BUN_INSTALL=${bunHome} ${path.join(bunHome, 'bin', 'bun')} update -g arbe`,
 		) &&
 		readFileSync(path.join(viaBun, '.commit'), 'utf8').trim() === before,
 	"arbe update says when the terminal's arbe is another copy than the house's, and the line that updates it, without running it",

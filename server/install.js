@@ -99,9 +99,7 @@ export function copyAt(root) {
 		const usual = !bun || bun === path.join(os.homedir(), '.bun')
 		const line = [
 			usual ? path.basename(String(install.run[0])) : String(install.run[0]),
-			...(bun && install.repo === REPO && install.ref === 'stable'
-				? ['add', '-g', `${REPO}#main`]
-				: install.run[1]),
+			...install.run[1],
 		]
 		return {
 			install,
