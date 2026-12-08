@@ -44,6 +44,7 @@ import {
 	hrefOf,
 	newThreadTools,
 	openThread,
+	page,
 	server,
 	threadRows,
 	titleOf,
@@ -1189,8 +1190,9 @@ const shown = (thread) =>
  * address keeps the message, so a reload, Back and Forward come back to it.
  */
 export function showMessage(thread, message, { beside = false } = {}) {
-	;(beside ? openBeside : openThread)(thread)
-	if (!beside) {
+	if (beside) openBeside(thread)
+	else {
+		openThread(thread, { backTo: untrack(page).kind === 'inbox' ? 'inbox' : null })
 		const here = new URL(location.href)
 		here.searchParams.set('message', String(message))
 		history.replaceState(history.state, '', here)

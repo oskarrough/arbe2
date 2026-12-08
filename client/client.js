@@ -44,7 +44,7 @@ function Client() {
 		const next = new URL(location.href)
 		if (on) next.searchParams.delete('story')
 		else next.searchParams.set('story', '')
-		history.replaceState(null, '', next)
+		history.replaceState(history.state, '', next)
 		dispatchEvent(new Event('resize'))
 	})
 	onSettled(() => {
@@ -84,7 +84,14 @@ function Client() {
 			>
 				<${Loading}>
 					<header class="app-bar">
-						<button type="button" aria-label="All threads" onClick=${backToList}>
+						<button
+							type="button"
+							aria-label=${() =>
+								page().kind === 'threads' && history.state?.backTo === 'inbox'
+									? 'Back to Inbox'
+									: 'All threads'}
+							onClick=${backToList}
+						>
 							<${Icon} name="back" />
 						</button>
 						<div class="title-pill">

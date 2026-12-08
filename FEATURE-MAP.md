@@ -284,7 +284,7 @@ Where a feature lives:
 - Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/script.js, util.js said, client schedule.js and clock.js, time.js `ahead`.
 - A schedule in words: schedule.js `scheduleText` (what the `schedule` tool answers an agent), client schedule.js `whenOf`/`repeatOf`/`nextOf` (the task list), `calledWhen` (the chat row a schedule call leaves, read back from the tool's answer by `resolvedOf`); the words they share are client/events.js and clock.js `daysText`.
 - Settings and modules: modules.js, server.js saveSettings/restart, settings.js, sections.js (the section list, search and phone list-then-page).
-- Threads side by side: client server.js followThread/besideKey/openBeside, `columns`.
+- Threads side by side: client server.js followThread/besideKey/openBeside, `columns`. A fork opens with its original; otherwise a plain click focuses a thread already on screen or opens it alone.
 - Menus on rows, the title pill and messages: menu.js withMenu (the popover, or desktop.js desktopMenu in arbe desktop), thread-list.js threadMenu (a bot's home's too, the same on its row, title and Cmd-K), thread.js messageMenu.
 - What happened in a thread: server.js trailed (writes, in each step's commit) and trail (reads), util.js stepText, cli.js `trail`, client trail.js. What changes about a thread, a bot or a scheduled task is a step written where it changes: startThread, setTitleIn, archiveIn, setPaused, setTools, setUp, reconfigure, forkThread, bots.js write and remove, schedule.js make, fire and abort.
 - The house as SQL: read.js, server.js `read` (made right after Pi opens), listFacts, messageIds and `close`, which has read.stop tell the tables of every commit, docs/server.md.
@@ -305,7 +305,7 @@ Build from these; a new panel, row or button takes its sibling's markup and clas
 - Model controls: model-picker.js `ModelPicker`, `.model-controls`: `.search`, `.list`, `.models`, `.foot`, `.thinking`. Cmd-K, the @ and / list and the model picker share one `.list` and one keyboard, list-keys.js `listKeys`.
 - Left aside: thread-list.js `ThreadList`, `.thread-list`, panel-toggle.js `ListToggle` (`button.list-toggle`, `body.list-shut`), the top row `menu:first-of-type`, the inbox `menu + menu`, `li > .row` (the open one `[aria-current]`), `.thread-family`, the foot `footer > button`.
 - Side column: `aside.side`, side.js `PageTabs`, `SideToggle` (a panel-toggle.js `PanelToggle`); `.thread-details`, `.recap`, `.canvas`, `.director`; bot.js `BotSettings`, `.bot`.
-- Thread head: `h2.title > button.ghost.thread-name`, `.close`, the phone's `.app-bar` (its back is server.js `backToList`: a thread opened from the phone's list is a history entry, popstate brings the list back); `.page-head` on list pages.
+- Thread head: `h2.title > button.ghost.thread-name`, `.close`, the phone's `.app-bar` (server.js `backToList` and browser Back both return to the thread list or Inbox when opened from there); `.page-head` on list pages.
 - Message list: thread.js `Message` in `.thread > ul > li`, `.markdown`, `div.images`, `dialog.lightbox`, `li.cut`, `li.line`.
 - Quoting: quote.js, composer.js `appendQuote`, app.css `.quote-anchor`/`.quote`.
 - Tool calls: run.js `Turn`, `Exchange`, `Call`, `StepDetails`; `li.turn`, `.steps`, `.tool`, `.said`, `.exchange`.

@@ -224,12 +224,7 @@ const pageIn = (search) => {
 const [page, setPage] = createSignal(pageIn(params))
 export { page }
 
-/**
- * Going somewhere new is a step Back returns from; the same place again, or another letter typed into a search, only
- * rewrites the step you're on. `fromList` marks a thread picked from the phone's list, a step of its own even to the
- * thread the list lies over, so its bar's back and the browser's return to the list.
- */
-/** Where an address takes you, whatever columns it lists beside */
+/** Where an address takes you, whatever columns or message it shows */
 const placeOf = (url) => {
 	const search = new URLSearchParams(url.search)
 	search.delete('columns')
@@ -237,26 +232,27 @@ const placeOf = (url) => {
 	return url.pathname + search
 }
 
-function go(address, { fromList = false, replace = false } = {}) {
+/** A pick from the phone's thread list is a step of its own, even to the thread the list lies over. */
+function go(address, { backTo = null, replace = false } = {}) {
 	const here = new URL(location.href)
 	const next = new URL(address, location.href)
-	if (fromList) {
-		history.replaceState({ list: true }, '', here)
-		return history.pushState({ fromList }, '', next)
-	}
-	if (placeOf(next) === placeOf(here)) return
+	if (backTo === 'list') history.replaceState({ list: true }, '', here)
+	else if (placeOf(next) === placeOf(here)) return
 	if (replace) history.replaceState(history.state, '', next)
-	else history.pushState(null, '', next)
+	else history.pushState(backTo ? { backTo } : null, '', next)
 }
 
+const listOpen = () => document.body.classList.contains('list')
+
 function showPage(next, { closeDrawer = true, replace = false } = {}) {
+	const backTo = next.kind === 'inbox' && listOpen() ? 'list' : null
 	setPage(next)
 	if (closeDrawer) drawer(null)
 	const address = new URL(location.href)
 	for (const key of PAGE_PARAMS) address.searchParams.delete(key)
 	if (next.kind === 'search') address.searchParams.set('search', next.query)
 	else if (next.kind !== 'threads') address.searchParams.set(next.kind, '')
-	go(address, { replace })
+	go(address, { backTo, replace })
 }
 
 export const openInbox = () => showPage({ kind: 'inbox' })
@@ -268,24 +264,18 @@ export const openSearch = (query, { typing = false } = {}) =>
 	)
 export const openUsage = () => showPage({ kind: 'usage' })
 
-/** Shows a thread; moving into a column on screen keeps every column where it is, going anywhere else leaves those opened beside */
-function showThread(id) {
-	const shown = untrack(columns)
-	setBeside(shown.includes(id) && shown.length > 1 ? shown : [])
+/** Focus a thread already on screen, or open it alone. A fork can bring its original beside it. */
+export function openThread(id, { beside = null, backTo = null } = {}) {
+	showColumns(id, beside ? [beside, id] : untrack(columns))
 	setPage({ kind: 'threads' })
 	setCurrent(id)
-}
-
-export function openThread(id) {
-	showThread(id)
-	// Picked from the phone's list, the thread is a page of its own on top of it, so back (the edge swipe, Android's back) returns to the list
-	go(hrefOf(id), { fromList: document.body.classList.contains('list') })
+	go(hrefOf(id), { backTo: listOpen() ? 'list' : backTo })
 	drawer(null)
 }
 
-/** The phone bar's back: the list the thread was opened from, else the list opened anew */
+/** The phone bar's back: return to the list this was picked from, or open the thread list anew */
 export function backToList() {
-	if (history.state?.fromList) history.back()
+	if (history.state?.backTo) history.back()
 	else drawer('list')
 }
 
@@ -293,7 +283,7 @@ export function backToList() {
 addEventListener('popstate', (event) => {
 	const search = new URLSearchParams(location.search)
 	const id = Number(search.get('thread')) || null
-	if (id !== untrack(current)) showThread(id)
+	setCurrent(id)
 	showColumns(id, columnsIn(search))
 	setPage(pageIn(search))
 	if (event.state?.list) document.body.classList.add('list')
@@ -355,7 +345,6 @@ export const {
 	columns,
 	closeColumn,
 	openBeside,
-	setBeside,
 	showColumns,
 	archiveThread,
 	renameThread,
@@ -770,7 +759,7 @@ export const {
 	// A reload or a pasted link starts on the columns its address lists, when the thread it opens is one of them; held
 	// beside, family included, they keep the address's order whatever the family's
 	const listed = columnsIn(params).includes(untrack(current)) ? columnsIn(params) : []
-	/** Family members you opened in this page; closing forgets one */
+	/** Family members explicitly opened beside the current thread */
 	const [open, setOpen] = createSignal(new Set())
 	/** Other threads opened beside them with Ctrl or Cmd, in the order you opened them */
 	const [beside, setBeside] = createSignal(listed)
@@ -782,9 +771,6 @@ export const {
 		if (untrack(family).includes(id)) setOpen((ids) => new Set([...ids, id]))
 		else setBeside((ids) => (ids.includes(id) ? ids : [...ids, id]))
 	}
-	createEffect(current, (here) => {
-		if (here) setOpen((ids) => (ids.has(here) ? ids : new Set([...ids, here])))
-	})
 	/** The columns on screen: the thread you're in and the open members of its family, in the family's order */
 	const columns = createMemo(
 		() => {
@@ -869,7 +855,6 @@ export const {
 		columns,
 		closeColumn,
 		openBeside,
-		setBeside,
 		showColumns,
 		archiveThread,
 		renameThread,
@@ -930,7 +915,8 @@ export async function createThread(title, first = {}) {
 	return id
 }
 
-export const fork = async (id, at) => openThread((await api(`/api/threads/${id}/fork`, { at })).id)
+export const fork = async (id, at) =>
+	openThread((await api(`/api/threads/${id}/fork`, { at })).id, { beside: id })
 
 /** A bot as asking it asks it: by its home, which a rename keeps, with the name it has now */
 export const botAgent = (bot) => ({ ...bot.to, name: bot.name, home: bot.home })
