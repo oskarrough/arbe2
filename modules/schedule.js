@@ -954,11 +954,9 @@ export function server(core) {
 				if (schedule.when !== undefined) {
 					const heard = await rt.readSignal(Happened, happenedKey(checkpoint), ctx)
 					if (heard?.kind !== 'value') return rt.commit(() => sleepOn(schedule, checkpoint), ctx)
-					// A signal from before events came with one carries none
-					const told = /** @type {any} */ (json(heard.value))?.kind ? heard : undefined
 					const listening = schedule.count !== undefined || schedule.until !== undefined
 					return due(
-						told,
+						heard,
 						listening ? { sleep: { ...checkpoint, n: checkpoint.n + 1 } } : { end: true },
 					)
 				}
