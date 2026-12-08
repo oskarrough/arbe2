@@ -53,7 +53,7 @@ export function Tutorial(props) {
 	})
 	return html`
 		<${Show} when=${() => props.story}
-			><${Portal} mount=${document.getElementById('memory')}><${Memory} /><//
+			><${Portal} mount=${document.getElementById('memory')}><${Memory} thread=${current} /><//
 		><//>
 		<${Portal} mount=${document.getElementById('connect-runner')}
 			><${ConnectRunner} name="laptop"

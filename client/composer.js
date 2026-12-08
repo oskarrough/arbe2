@@ -669,9 +669,9 @@ function ContextSheet(props) {
 						detailTitle="Memory’s lines"
 						open=${memoryOpen}
 						onBack=${(_event) => setMemoryOpen(false)}
-						detail=${html`<${Show} when=${memoryOpen}><${Memory} /><//>`}
+						detail=${html`<${Show} when=${memoryOpen}><${Memory} thread=${() => props.thread} /><//>`}
 					>
-						<${Compaction} />
+						<${Compaction} thread=${() => props.thread} />
 						<${Show} when=${() => server().modules?.includes('memory')}>
 							<ul class="rows">
 								<li>

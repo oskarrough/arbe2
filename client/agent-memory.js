@@ -1,16 +1,16 @@
 /** Memory belongs to one visible thread. Disposing it discards every outstanding read. */
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Loading, Show } from 'solid-js'
-import { api, connected, current, entries, feedItem, server, threadOf } from './server.js'
+import { api, connected, entries, feedItem, server, threadOf } from './server.js'
 import { cutOf, newestCut, plural } from './run.js'
 
 /**
  * What compaction did to this thread's agent, as a tape of the thread: the part before the newest cut faint, one segment per memory line,
  * the part the agent reads word for word solid.
  */
-export function Compaction() {
+export function Compaction(props) {
 	return html`
-		<${Show} when=${() => current()} keyed>
+		<${Show} when=${() => props.thread} keyed>
 			${(thread) => html`
 				<${Loading} fallback=${html`<p class="mute">Reading the agent…</p>`}>
 					<${CompactionOf} thread=${thread} />
@@ -94,7 +94,7 @@ function Backlog(props) {
 	`
 }
 
-export function Memory() {
+export function Memory(props) {
 	const [room, setRoom] = createSignal(30)
 	return html`
 		<${Show}
@@ -105,7 +105,7 @@ export function Memory() {
 				when=${() => server().modules.includes('memory')}
 				fallback=${html` <p class="mute">Memory is off. Switch it on in Settings.</p> `}
 			>
-				<${Show} when=${() => current()} keyed>
+				<${Show} when=${() => props.thread} keyed>
 					${(id) => html`
 						<${ThreadMemory}
 							thread=${id}
