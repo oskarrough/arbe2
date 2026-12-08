@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.23
+
+- The app works as before; update your house to v0.5.13 for the Inbox, thread view and other changes.
+
 ## 0.1.22
 
 - House updates check the Arbe app you have now, even if an older app started your house.
