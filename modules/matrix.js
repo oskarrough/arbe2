@@ -38,21 +38,6 @@ const MatrixBridge = defineDoc({
 	scope: 'session',
 	checkpointWhen: () => true,
 	initial: emptyBridge,
-	// Version 2 didn't say when a Matrix thread was used, each counting from the upgrade; version 3 didn't say the
-	// bot's server, which is the account's
-	migrate: (/** @type {any} */ bridge, /** @type {number} */ from) => ({
-		...bridge,
-		threads: Object.fromEntries(
-			Object.entries(bridge.threads).map(([key, bridged]) => [
-				key,
-				{
-					...bridged,
-					...(from < 3 ? { used: Date.now() } : {}),
-					server: serverOf((bridge.account ?? '').split(' ')[0]),
-				},
-			]),
-		),
-	}),
 })
 /** A bridged Matrix thread by its key, unless it went unused for `KEPT` and is as good as forgotten */
 const bridgedAt = (bridge, key) => {
