@@ -157,8 +157,10 @@ button.list-toggle {
 			padding: var(--space-2);
 		}
 
-		input::-webkit-search-cancel-button {
-			display: none;
+		@media (min-width: 701px) {
+			input::-webkit-search-cancel-button {
+				display: none;
+			}
 		}
 	}
 
@@ -3827,6 +3829,39 @@ agent-memory {
 }
 
 /* Search (modules/search/client.js) */
+@media (max-width: 700px) {
+	/* Keep the drawer's field focused and give the rest of the visible stage to the same results pane. */
+	:where(body.chat.list) .server > .body:has(> .thread-list [role='search'][aria-current='page']) {
+		display: grid;
+		grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+
+		> .thread-list {
+			position: relative;
+			inset: auto;
+
+			> :not(menu:first-of-type),
+			> menu:first-of-type > li:not(:has(> [role='search'])) {
+				display: none;
+			}
+		}
+
+		> .threads {
+			transform: none;
+			transition: none;
+		}
+
+		.thread.search {
+			&::before {
+				display: none;
+			}
+
+			> ul {
+				padding-top: var(--space-3);
+			}
+		}
+	}
+}
+
 .thread.search > ul > li.result {
 	margin: 0;
 	padding: var(--space-2) var(--space-2) var(--space-4);

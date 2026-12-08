@@ -34,7 +34,7 @@ import { showMessage } from '#client/thread.js'
 
 const searchQuery = () => (page().kind === 'search' ? page().query : null)
 
-/** The sidebar's field: results follow each letter you type, Enter shows them on a phone, Escape or emptying it closes them */
+/** Results follow each letter under the field on a phone, beside it elsewhere. Enter closes the phone's drawer. */
 export function SearchField() {
 	const [draft, setDraft] = createSignal(untrack(searchQuery) ?? '')
 	// Closed from anywhere else it empties; brought back by Back or Forward it shows its words again

@@ -139,7 +139,7 @@ modules/                 one file each, or a folder with its server.js and clien
   matrix.js              the Matrix bot: configure (Settings → Matrix signs it in), MatrixBridge (which Matrix thread is which arbe thread) and forgetOld (drops those unused for 30 days), sync (whoami, then the long poll), answerInvites, readBatch and messageOf (what a sync brought), mentionsOf (what counts as a mention), relay (a mention asks a bot or a named thread; replies continue it), posted and MatrixSend (answers back to the room), status (what Settings shows), section and serve (a thread's rooms, for its agent and its header); client settings.js matrixPage, thread.js matrixRooms ("in Matrix: …" at a thread's top)
   search/                search over the read model's FTS5 index of messages (read.js)
     server.js            search, matchOf; serve, the `search` tool
-    client.js            SearchField, Search, Result, marked
+    client.js            SearchField, Search, Result, marked; client/app.css keeps the field above the results in the phone's drawer
   jump.js                Cmd-K's switch; the client does the rest
   house.js               the house asked about itself in SQL (its name, settings, restart and update are server.js houseName,
                          saveSettings, restart, checkCheckout): VIEWS (house_run_calls, house_threads, house_runs, house_questions,
