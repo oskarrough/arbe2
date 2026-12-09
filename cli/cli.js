@@ -547,7 +547,11 @@ const commands = {
 		await api('DELETE', `/api/runners/${encodeURIComponent(rest[0] ?? '')}`)
 		console.log(`${rest[0]} revoked`)
 	},
-	stop: () => api('POST', `/api/threads/${Number(rest[0])}/stop`),
+	stop: () =>
+		api(
+			'POST',
+			`/api/threads/${threadNumber(rest[0], 'arbe stop <thread> stops that thread’s agents; arbe shutdown stops the house')}/stop`,
+		),
 	/** The owner's key in a link's fragment, at the address another device opens: the page trades it for a cookie and
 	 * drops it. Localhost's below it, or what to run when nothing else reaches the house */
 	async link() {

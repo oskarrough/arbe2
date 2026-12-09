@@ -1,7 +1,7 @@
 /**
  * One machine runs several houses side by side, each with its own threads, owner key and port, and every arbe command
  * reaches the one `--house` names: `arbe house create` makes one, `arbe start -d` runs it in the background and
- * `arbe stop` stops it, `arbe house ls` says which are up, and `arbe house remove` deletes a stopped named house.
+ * `arbe shutdown` stops it, `arbe house ls` says which are up, and `arbe house remove` deletes a stopped named house.
  * Plain `arbe` starts nothing: it prints its help.
  */
 import { execFile } from 'node:child_process'
@@ -150,7 +150,7 @@ check(
 )
 
 const before = await arbe('house', 'ls')
-await arbe('stop', '--house', 'north')
+await arbe('shutdown', '--house', 'north')
 const after = await arbe('house', 'ls')
 const row = (list, name) => list.split('\n').find((line) => line.startsWith(`${name} `)) ?? ''
 check(
@@ -166,11 +166,11 @@ check(
 	(await arbe('threads', '--house', 'north')).includes('about the north'),
 	'a house started again has its threads, on the port it kept',
 )
-await arbe('stop', '--house', 'north')
+await arbe('shutdown', '--house', 'north')
 
 const running = await remove('south', 'south').catch((error) => error)
 check(
-	running.code === 1 && running.stderr.includes('arbe stop --house south'),
+	running.code === 1 && running.stderr.includes('arbe shutdown --house south'),
 	'a running house cannot be removed',
 	running.stderr,
 )
@@ -199,5 +199,5 @@ check(
 	'confirming removes the whole named house and leaves the other running',
 	remaining,
 )
-await arbe('stop', '--house', 'south')
+await arbe('shutdown', '--house', 'south')
 done()

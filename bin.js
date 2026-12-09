@@ -30,7 +30,7 @@ async function main() {
                        --dir a --dir b   agents work in these folders instead; threads start in the first
                        --no-runner       lend no runner from this machine
                        -d                in the background; what it prints goes to arbe.log beside its store
-arbe stop              stop it, as Ctrl-C would
+arbe shutdown          stop it, as Ctrl-C would
 arbe link              the link that opens the house on your other devices, or the one command to run
                        first if nothing else can reach it yet
 arbe runner …          connect this machine to a house (runner --help)
@@ -77,7 +77,7 @@ House: ${process.env.ARBE_SERVER ? `${process.env.ARBE_SERVER} (ARBE_SERVER)` : 
 	if (failed) throw new Error(`arbe didn't start, since ${failed}`)
 	// Skip CLI option values too: `--title runner send hi` still asks the CLI.
 	const {
-		positionals: [command, thread],
+		positionals: [command],
 	} = parseArgs({
 		args,
 		strict: false,
@@ -89,9 +89,7 @@ House: ${process.env.ARBE_SERVER ? `${process.env.ARBE_SERVER} (ARBE_SERVER)` : 
 			]),
 		),
 	})
-	// `arbe stop` stops the house; `arbe stop <thread>` is the CLI's, and stops that thread's agents
-	if (args[0] === 'house' || (args[0] === 'stop' && thread === undefined))
-		await import('./cli/house.js')
+	if (args[0] === 'house' || args[0] === 'shutdown') await import('./cli/house.js')
 	else if (args[0] === 'start') {
 		// Only the server's own flags, as its parser reads them: anything else is a typo or a newer arbe's, never a
 		// reason to start a house

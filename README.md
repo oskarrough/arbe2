@@ -42,7 +42,7 @@ Update, in the foot of the thread list, or `arbe update` fetches the newest with
 
 ## Backups
 
-`arbe backup ~/arbe-backup`, on the house's machine, copies your threads and settings into that new folder while arbe runs, readable only by you. It leaves out `owner.key`, runner keys and `.env`, but holds every message. To restore, stop arbe and keep it stopped, set the current store aside, delete any `arbe.sqlite-wal`, `-shm` or `-journal` beside it, copy `arbe.sqlite` over `~/.local/share/arbe/arbe.sqlite` and `arbe.json` over `~/.config/arbe/arbe.json`, and start it. Invites, runner keys and hooks are back as they were when you took it.
+`arbe backup ~/arbe-backup`, on the house's machine, copies your threads and settings into that new folder while arbe runs, readable only by you. It leaves out `owner.key`, runner keys and `.env`, but holds every message. To restore, stop arbe with `arbe shutdown` and keep it stopped, set the current store aside, delete any `arbe.sqlite-wal`, `-shm` or `-journal` beside it, copy `arbe.sqlite` over `~/.local/share/arbe/arbe.sqlite` and `arbe.json` over `~/.config/arbe/arbe.json`, and start it. Invites, runner keys and hooks are back as they were when you took it.
 
 ## CLI tip
 
