@@ -127,9 +127,7 @@ export function merge(base, mine, theirs) {
 		}
 		const from = group[0].from
 		out.push(...lines.slice(at, from))
-		const side = (theirs) => {
-			const own = group.filter((hunk) => Boolean(hunk.theirs) === theirs)
-			if (!own.length) return lines.slice(from, to)
+		const side = (own) => {
 			const result = []
 			let here = from
 			for (const hunk of own) {
@@ -138,19 +136,19 @@ export function merge(base, mine, theirs) {
 			}
 			return [...result, ...lines.slice(here, to)]
 		}
-		const ours = side(false),
-			others = side(true)
-		if (ours.join('\n') === others.join('\n')) out.push(...ours)
-		else if (!group.some((hunk) => hunk.theirs)) out.push(...ours)
-		else if (group.every((hunk) => hunk.theirs)) out.push(...others)
+		const theirsHere = group.filter((hunk) => hunk.theirs)
+		if (!theirsHere.length || theirsHere.length === group.length) out.push(...side(group))
 		else {
 			// Each of their lines stands in for one of ours that says the same, so a line you both added shows once and
 			// one you added twice stays twice
-			const left = [...others]
+			const others = side(theirsHere)
+			const ours = side(group.filter((hunk) => !hunk.theirs))
+			const left = new Map()
+			for (const line of others) left.set(line, (left.get(line) ?? 0) + 1)
 			const yours = ours.filter((line) => {
-				const at = left.indexOf(line)
-				if (at < 0) return true
-				left.splice(at, 1)
+				const count = left.get(line)
+				if (!count) return true
+				left.set(line, count - 1)
 				return false
 			})
 			out.push(...others, ...yours)

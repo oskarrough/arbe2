@@ -57,10 +57,10 @@ await scriptedRunner('laptop', async (request) => {
 
 const id = await createThread('errands')
 const notes = `/api/threads/${id}/notes`
-const typed = await api('POST', notes, { text: 'Shop:\n- [ ] milk\n- [ ] eggs', base: '' })
+const typed = await api('POST', notes, { text: 'Shop:\n\n- [ ] milk\n- [ ] eggs', base: '' })
 check(
 	typed.status < 300 &&
-		typed.json.text === 'Shop:\n- [ ] milk\n- [ ] eggs' &&
+		typed.json.text === 'Shop:\n\n- [ ] milk\n- [ ] eggs' &&
 		typed.json.by === owner,
 	'a person writes the notes, and they say who touched them last',
 	JSON.stringify(typed.json),
@@ -68,12 +68,12 @@ check(
 
 // Two people, or a person and an agent, each editing the text they last saw: both edits stay
 const base = typed.json.text
-await api('POST', notes, { text: `${base}\n- [ ] bread`, base })
+await api('POST', notes, { text: `${base.replace('Shop:\n\n', 'Shop:\n')}\n- [ ] bread`, base })
 await api('POST', notes, { text: base.replace('eggs', 'a dozen eggs'), base })
 let now = (await api('GET', notes)).json.text
 check(
 	now === 'Shop:\n- [ ] milk\n- [ ] a dozen eggs\n- [ ] bread',
-	'two edits made from the same text both land',
+	'one editor’s removed blank line and added bread survive the other’s egg edit',
 	JSON.stringify(now),
 )
 await api('POST', notes, { text: now.replace('bread', 'rye bread'), base: now })
