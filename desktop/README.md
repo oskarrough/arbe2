@@ -62,8 +62,9 @@ GOTOOLCHAIN=auto go tool mygo build -platform windows/amd64   # dist/windows-amd
 
 ## Release a new version
 
-1. Follow the `arbe-changelog` skill to write the notes for the person using the app, one line per change they'll notice. Put them under a new version heading at the top of `CHANGELOG.md` and push to main. The update window shows those notes.
-2. Run `pnpm desktop:release`.
+1. Follow the `arbe-changelog` skill to write the notes for the person using the app, one line per change they'll notice. Put them under a new version heading at the top of `CHANGELOG.md`.
+2. Hand them to an agent that didn't write them, for a separate pass with the same skill, then push to main. The update window shows those notes, and they're built into the app.
+3. Run `pnpm desktop:release`.
 
 That tags main with the new version, prefixed with `desktop-v`, and pushes the tag. GitHub Actions ([desktop-release.yml](../.github/workflows/desktop-release.yml)) checks the tag against `CHANGELOG.md`, builds Windows, Linux and macOS, signs the updates, uploads them and publishes the release as the repo's latest. Installed apps find it within 10 minutes, or as soon as you come back to their window. If a build fails, "Re-run failed jobs" builds it again into the same draft. If publishing fails while replacing the installer or its checksum list, rerun all jobs so the builds upload them again.
 
