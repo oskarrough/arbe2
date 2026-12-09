@@ -431,7 +431,7 @@ function ThreadCard(props) {
 				to.model
 					? formatAgent({
 							...to,
-							thinkingLevel: to.thinkingLevel === 'off' ? undefined : to.thinkingLevel,
+							thinking: to.thinking === 'off' ? undefined : to.thinking,
 						})
 					: writtenTo(to),
 			),

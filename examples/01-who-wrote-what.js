@@ -100,7 +100,7 @@ await sendEntry(id, 'think hard', { runner: 'laptop', model: 'try:high' }, 'cy')
 const v3 = await answered(id, 3)
 const cy = v3?.entries.find((e) => e.data.author === person('cy'))
 check(
-	cy?.data.to?.join() === 'try:high@laptop' && v3.agents[0].to.thinkingLevel === 'high',
+	cy?.data.to?.join() === 'try:high@laptop' && v3.agents[0].to.thinking === 'high',
 	"pi resolves a pattern to a model, and the thread's agent thinks as hard as it now asks",
 	JSON.stringify([cy?.data.to, v3?.agents]),
 )

@@ -113,7 +113,7 @@ export function server(core) {
 		if (chosen && (!own || core.runners.isOnline(chosen.runner)))
 			return addressOnline(core, chosen, signal)
 		if (!own) return undefined
-		const to = { runner: own.runner, model: own.model, thinkingLevel: 'off' }
+		const to = { runner: own.runner, model: own.model, thinking: 'off' }
 		return addressOnline(
 			core,
 			smallModel(to, await core.known(), 'off', core.runners.isOnline),

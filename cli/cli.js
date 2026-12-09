@@ -193,7 +193,7 @@ function parseTo(name) {
 		throw new Error('--thinking and --dir require a model@runner, not a bot name')
 	return {
 		...agentTo(name),
-		...(flags.thinking ? { thinkingLevel: flags.thinking } : {}),
+		...(flags.thinking ? { thinking: flags.thinking } : {}),
 		...(flags.dir ? { dir: flags.dir } : {}),
 	}
 }

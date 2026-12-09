@@ -251,11 +251,11 @@ function PickerFoot(runner, props) {
 							type="button"
 							class="ghost small"
 							title=${() => level}
-							aria-pressed=${() => String(to().thinkingLevel === level)}
+							aria-pressed=${() => String(to().thinking === level)}
 							onClick=${() =>
 								props.onConfigure({
 									...to(),
-									thinkingLevel: to().thinkingLevel === level ? undefined : level,
+									thinking: to().thinking === level ? undefined : level,
 								})}
 						>
 							${() => thinkingWord(level)}

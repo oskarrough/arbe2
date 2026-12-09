@@ -64,13 +64,13 @@ const deliveries = async (v) =>
 await post('remember the number 7', { runner: 'laptop', model: 'echo/one' })
 let v = await answered(id)
 const first = v.agents[0]
-await post('which number?', { runner: 'laptop', model: 'echo/two', thinkingLevel: 'high' }, 'ana')
+await post('which number?', { runner: 'laptop', model: 'echo/two', thinking: 'high' }, 'ana')
 v = await answered(id, 2)
 check(
 	v.agents.length === 1 &&
 		v.agents[0].conversation === first.conversation &&
 		v.agents[0].to.model === 'echo/two' &&
-		v.agents[0].to.thinkingLevel === 'high',
+		v.agents[0].to.thinking === 'high',
 	'asking with another model and thinking switches the one agent, in the same conversation',
 	JSON.stringify([first, v.agents]),
 )
@@ -110,7 +110,7 @@ check(
 await post('same model, no level', { runner: 'laptop', model: 'echo/two' })
 v = await answered(id, 4)
 check(
-	requests.at(-1).thinking === 'high' && v.agents[0].to.thinkingLevel === 'high',
+	requests.at(-1).thinking === 'high' && v.agents[0].to.thinking === 'high',
 	'an agent named without a level keeps the level it has',
 	JSON.stringify(v.agents[0].to),
 )

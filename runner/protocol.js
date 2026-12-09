@@ -561,13 +561,13 @@ export function serveRunner(config) {
 	async function resolved(pattern, prefer, named) {
 		const {
 			model: { headers: _headers, ...model },
-			thinkingLevel,
-			defaultThinkingLevel,
+			thinking,
+			defaultThinking,
 		} = await resolve(pattern, prefer, named)
 		return {
 			model,
-			...(thinkingLevel ? { thinkingLevel } : {}),
-			...(defaultThinkingLevel ? { defaultThinkingLevel } : {}),
+			...(thinking ? { thinking } : {}),
+			...(defaultThinking ? { defaultThinking } : {}),
 		}
 	}
 

@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { obj, opt, str } from '@earendil-works/pi-schema'
 import { defineDoc, defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
-import { AGENT, agentTo, exactTo, writtenTo } from '../lib/util.js'
+import { AGENT, exactTo, writtenTo } from '../lib/util.js'
 
 export const on = true
 
@@ -124,7 +124,7 @@ export function server(core) {
 		)
 			throw new Error('color is a hue from 0 to 360, or null for the one it would have')
 		if (to !== undefined) {
-			const { name: _, ...agent } = await core.address(typeof to === 'string' ? agentTo(to) : to)
+			const { name: _, ...agent } = await core.address(to)
 			// Kept whole, so it stays the same folder when its runner starts in another
 			if (agent.dir) agent.dir = core.folder((await core.known())[agent.runner], agent)
 			to = agent

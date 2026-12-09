@@ -173,7 +173,7 @@ async function gitHead() {
 const startedCommit = await gitHead()
 
 /**
- * @typedef {{ runner: string, model: string, thinkingLevel?: import("@earendil-works/pi-ai").ThinkingLevel, dir?: string, name?: string, home?: number, forgotten?: true }} To  An agent as it runs:
+ * @typedef {{ runner: string, model: string, thinking?: import("@earendil-works/pi-ai").ThinkingLevel, dir?: string, name?: string, home?: number, forgotten?: true }} To  An agent as it runs:
  *   the thread's own, or with `name` and `home`, a bot, `forgotten` once it's no bot. Asking one as another model, thinking or runner changes it in place.
  * @typedef {object} Message  The data of every thread entry.
  * @property {string} author  A human's name, a bot's as it was then, or the thread's agent as `model:thinking@runner` when it wrote.
@@ -475,6 +475,92 @@ function convertMentionsOnly() {
 	}
 }
 convertMentionsOnly()
+/**
+ * A store from when arbe called how hard an agent thinks `thinkingLevel`, and a runner's levels by model
+ * `thinkingLevels`: they're `thinking` and `levels` now. Renamed in the bots, the runners, people's drafts and
+ * scheduled tasks still to run, every revision of each, so a delta never writes the old name back; pi's own agent
+ * documents keep pi's name. Once, before the store opens, under its lock, in one transaction, after a copy of the store
+ * goes beside it; `user_version` says it's done (THINKING).
+ */
+const THINKING = 3
+function convertThinking() {
+	const db = new DatabaseSync(file)
+	try {
+		if (Number(db.prepare('pragma user_version').get()?.user_version) >= THINKING) return
+		const names = { thinkingLevel: 'thinking', thinkingLevels: 'levels' }
+		const renamed = (value) =>
+			Array.isArray(value)
+				? value.map(renamed)
+				: value && typeof value === 'object'
+					? Object.fromEntries(
+							Object.entries(value).map(([key, inner]) => [names[key] ?? key, renamed(inner)]),
+						)
+					: value
+		// A delta's ops name the keys they change in their paths, as well as in the values they set
+		const revision = (content, delta) =>
+			delta
+				? content.map(([op, ...rest]) => [
+						op,
+						...rest.map((part, index) =>
+							index === 0 && Array.isArray(part) && op !== 'r'
+								? part.map((key) => names[key] ?? key)
+								: renamed(part),
+						),
+					])
+				: renamed(content)
+		const all = (sql) => {
+			try {
+				return db.prepare(sql).all()
+			} catch (error) {
+				if (/no such table/.test(error.message)) return []
+				throw error
+			}
+		}
+		const revisions = all(
+			`select document_id, seq, kind, content from document_revisions where document_id in (select id from documents where kind in ('arbe.bots', 'arbe.runners', 'arbe.draft') and retired_at is null) and content like '%thinkingLevel%'`,
+		).flatMap(({ document_id, seq, kind, content }) => {
+			const after = JSON.stringify(revision(JSON.parse(String(content)), kind === 'delta'))
+			return after === String(content) ? [] : [[after, document_id, seq]]
+		})
+		const tasks = all(
+			`select id, record from tasks where status != 'terminal' and kind = 'arbe.scheduled-task' and record like '%thinkingLevel%'`,
+		).map(({ id, record }) => {
+			// Only whom it asks: its script's own state may name anything
+			const task = JSON.parse(String(record))
+			if (task.input?.to) task.input.to = renamed(task.input.to)
+			const checkpoint = task.state?.checkpoint
+			if (checkpoint?.to) checkpoint.to = renamed(checkpoint.to)
+			for (const memo of Object.values(task.memos ?? {}))
+				if (memo?.value?.edit?.to) memo.value.edit.to = renamed(memo.value.edit.to)
+			return [JSON.stringify(task), id]
+		})
+		if (!revisions.length && !tasks.length) return void db.exec(`pragma user_version = ${THINKING}`)
+		const backup = [`${file}.before-thinking`, `${file}.before-thinking-${Date.now()}`].find(
+			(name) => !existsSync(name),
+		)
+		db.prepare('vacuum into ?').run(backup)
+		db.exec('begin immediate')
+		try {
+			const update = db.prepare(
+				'update document_revisions set content = ? where document_id = ? and seq = ?',
+			)
+			for (const row of revisions) update.run(...row)
+			const task = db.prepare('update tasks set record = ? where id = ?')
+			for (const row of tasks) task.run(...row)
+			db.exec(`pragma user_version = ${THINKING}`)
+			db.exec('commit')
+		} catch (error) {
+			db.exec('rollback')
+			throw error
+		}
+		console.log(
+			`renamed thinkingLevel to thinking in ${revisions.length} saved bots, runners and drafts and ${tasks.length} scheduled tasks; the store as it was is in ${backup}`,
+		)
+	} finally {
+		db.close()
+	}
+}
+convertThinking()
 
 /** `--dir` folders for the server's own runner, the first where threads start; `--no-runner` lends no runner */
 const { values: flags } = parseArgs({
@@ -1285,7 +1371,7 @@ harness.observeCommits({
 function setOffers(runner, offered) {
 	Object.assign(runner, {
 		offers: offered.offers ?? [],
-		thinkingLevels: offered.thinkingLevels ?? {},
+		levels: offered.levels ?? {},
 		metered: offered.metered ?? [],
 		free: offered.free ?? [],
 		shared: offered.shared ?? [],
@@ -1346,6 +1432,7 @@ const loopback = (address) =>
 
 /** `prefer`, a provider in use, takes a model id that several providers on the runner offer */
 async function address(to, signal, useDefaultThinking = true, prefer = undefined) {
+	if (typeof to === 'string') to = agentTo(to)
 	// A bot by its home, as a pick made before a rename holds it, else by name; what `to` leaves out, it runs as now
 	const bot =
 		to?.home !== undefined
@@ -1373,9 +1460,9 @@ async function address(to, signal, useDefaultThinking = true, prefer = undefined
 			prefer,
 		)),
 	}
-	for (const key of ['thinkingLevel', 'dir'])
+	for (const key of ['thinking', 'dir'])
 		if (typeof to[key] === 'string' && to[key].trim()) clean[key] = to[key].trim()
-	if (clean.thinkingLevel) clean.thinkingLevel = await clamped(clean, clean.thinkingLevel)
+	if (clean.thinking) clean.thinking = await clamped(clean, clean.thinking)
 	if (bot) Object.assign(clean, { name: bot.name, home: bot.home })
 	const cwd = folder(runner, clean)
 	// A folder someone names is checked on the spot; one an agent already works in is checked when it runs
@@ -1448,20 +1535,20 @@ async function whom(threadId, to, signal, prefer = undefined) {
 	const resolved = await address(
 		asked,
 		signal,
-		!agent?.thinkingLevel,
+		!agent?.thinking,
 		prefer ?? agent?.model?.split('/')[0],
 	)
 	if (!agent) return resolved
 	// The agent is there already, so this switches it from this message on. What the ask leaves out stays as it was:
 	// its thinking, as a runner alone resolves to pi's default thinking there, which no one asked for, and on the same
 	// runner its folder.
-	const { thinkingLevel, dir, ...model } = resolved
+	const { thinking, dir, ...model } = resolved
 	const level = await clamped(
 		resolved,
-		asked?.thinkingLevel || (asked?.model && thinkingLevel) || agent.thinkingLevel || thinkingLevel,
+		asked?.thinking || (asked?.model && thinking) || agent.thinking || thinking,
 	)
 	const into = dir ?? (resolved.runner === agent.runner ? agent.dir : undefined)
-	return { ...model, ...(level ? { thinkingLevel: level } : {}), ...(into ? { dir: into } : {}) }
+	return { ...model, ...(level ? { thinking: level } : {}), ...(into ? { dir: into } : {}) }
 }
 
 /** What `pi --model asked` makes of it on the runner, kept with its models */
@@ -1477,7 +1564,7 @@ async function modelOn(name, runner, asked, signal, useDefaultThinking, prefer) 
 	if (had && (!useDefaultThinking || !runners.isOnline(name)))
 		return { model: `${had.provider}/${had.id}` }
 	if (!runners.isOnline(name)) throw new Error(`${name} is offline; name a model it has run`)
-	const { model, thinkingLevel, defaultThinkingLevel } = await runners.call(
+	const { model, thinking, defaultThinking } = await runners.call(
 		name,
 		{ op: 'resolve', model: asked, ...(prefer && { prefer }) },
 		{ signal },
@@ -1489,8 +1576,8 @@ async function modelOn(name, runner, asked, signal, useDefaultThinking, prefer) 
 		})
 		provide(name, (await known())[name].models)
 	}
-	const level = thinkingLevel ?? (useDefaultThinking ? defaultThinkingLevel : undefined)
-	return { model: ref, ...(level ? { thinkingLevel: level } : {}) }
+	const level = thinking ?? (useDefaultThinking ? defaultThinking : undefined)
+	return { model: ref, ...(level ? { thinking: level } : {}) }
 }
 
 /** `dir` is relative to the runner's first folder, or any path on its machine, `~` included: the folders it offers are only shortcuts */
@@ -1522,7 +1609,7 @@ function placedTo({ runner, model, thinking, folder }, runners, who) {
 	return {
 		runner,
 		model,
-		...(thinking ? { thinkingLevel: thinking } : {}),
+		...(thinking ? { thinking } : {}),
 		...(dir ? { dir } : {}),
 		...who,
 	}
@@ -1924,11 +2011,11 @@ async function reconfigure(tx, recipient, to, threadId) {
 	const model = { provider: `runner:${to.runner}`, modelId: to.model }
 	const moved = now.model?.provider !== model.provider || now.cwd !== cwd
 	const remodelled = moved || now.model?.modelId !== model.modelId
-	const thinks = to.thinkingLevel && now.thinkingLevel !== to.thinkingLevel
+	const thinks = to.thinking && now.thinkingLevel !== to.thinking
 	if (!remodelled && !thinks) return
 	await configure(tx, recipient.conversation, {
 		...(remodelled ? { model, cwd } : {}),
-		...(thinks ? { thinkingLevel: to.thinkingLevel } : {}),
+		...(thinks ? { thinkingLevel: to.thinking } : {}),
 	})
 	await trailed(tx, threadId, undefined, 'changed', {
 		agent: writtenTo(to),
@@ -1936,7 +2023,7 @@ async function reconfigure(tx, recipient, to, threadId) {
 		...ranAs(to, cwd),
 	})
 	if (remodelled)
-		recipient.note = `[You now run as ${to.model}${to.thinkingLevel ? `:${to.thinkingLevel}` : ''} on ${to.runner}, in ${cwd}.${moved ? ' Files and paths from before may not be here; check them before you trust them.' : ''}]`
+		recipient.note = `[You now run as ${to.model}${to.thinking ? `:${to.thinking}` : ''} on ${to.runner}, in ${cwd}.${moved ? ' Files and paths from before may not be here; check them before you trust them.' : ''}]`
 }
 
 /**
@@ -1955,7 +2042,7 @@ async function newAgent(tx, threadId, position, from) {
 /** What an agent runs as, as its `joined` and `changed` steps keep it */
 const ranAs = (to, cwd) => ({
 	model: to.model,
-	...(to.thinkingLevel ? { thinking: to.thinkingLevel } : {}),
+	...(to.thinking ? { thinking: to.thinking } : {}),
 	runner: to.runner,
 	folder: cwd,
 })
@@ -1974,7 +2061,7 @@ const setUp = async (tx, conversation, threadId, to) => {
 		model: { provider: `runner:${to.runner}`, modelId: to.model },
 		tools: toolsOf(tools),
 		...(key === String(threadId) && botTool().length ? { modelTools: { add: botTool() } } : {}),
-		thinkingLevel: to.thinkingLevel ?? null,
+		thinkingLevel: to.thinking ?? null,
 		cwd,
 		instructions: instructions(key, threadId, tools),
 	})
@@ -3082,7 +3169,7 @@ async function moveAgent(threadId, input) {
 			status: 404,
 		})
 	const { dir: _, ...was } = await agentOf(agents[key].conversation, key)
-	const to = /** @type {To} */ (await address({ ...was, runner }, undefined, !was.thinkingLevel))
+	const to = /** @type {To} */ (await address({ ...was, runner }, undefined, !was.thinking))
 	await commit(async (tx) =>
 		reconfigure(tx, (await tx.doc(Thread, threadId)).agents[key], to, threadId),
 	)
@@ -4720,7 +4807,7 @@ async function runnerList(only = undefined) {
 	const makers = (await harness.snapshot(Makers, context)) ?? {}
 	const names = Object.keys(await keys())
 	return (only ? names.filter((name) => only.includes(name)) : names).map((name) => {
-		const { models, offers, thinkingLevels, ...runner } = last[name] ?? {}
+		const { models, offers, levels, ...runner } = last[name] ?? {}
 		const here = all.filter((job) => job.runner === name)
 		/** Its agents' statuses, by row: a bot's name, or `provider/id@runner` whatever its thinking */
 		const agents = {}
@@ -4735,14 +4822,14 @@ async function runnerList(only = undefined) {
 			offers: offers ?? [],
 			models: Object.keys(models ?? {}),
 			/** Each model's thinking levels, as pi cycles them: those it has run, then what it reports for its offers and default */
-			thinkingLevels: {
+			levels: {
 				...Object.fromEntries(
 					Object.entries(models ?? {}).map(([ref, model]) => [
 						ref,
 						getSupportedThinkingLevels(model),
 					]),
 				),
-				...thinkingLevels,
+				...levels,
 			},
 			online: runners.isOnline(name),
 			calls: runners.working(name),
@@ -5687,7 +5774,7 @@ async function upgrade(req, raw, head, serve = false) {
 		box: query('box') === '1',
 		version: query('version'),
 		model: query('model'),
-		...(query('thinkingLevel') && { thinkingLevel: query('thinkingLevel') }),
+		...(query('thinking') && { thinking: query('thinking') }),
 		modelError: query('modelError'),
 		models: resolved,
 	}

@@ -1170,7 +1170,7 @@ ${() =>
 						html`<button type="button" class="bot-model" aria-haspopup="true">
 							${() =>
 								chosen().model
-									? `${modelWord(chosen().runner, chosen().model)}${chosen().thinkingLevel ? `:${thinkingWord(chosen().thinkingLevel)}` : ''}@${chosen().runner}`
+									? `${modelWord(chosen().runner, chosen().model)}${chosen().thinking ? `:${thinkingWord(chosen().thinking)}` : ''}@${chosen().runner}`
 									: 'Pick a model'}
 						</button>`}
 					ref=${(el) => (pickPanel = el)}

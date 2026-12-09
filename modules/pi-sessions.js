@@ -171,7 +171,7 @@ export async function server(core) {
 			.address({
 				...asked,
 				model: read.model && `${read.model.provider}/${read.model.modelId}`,
-				thinkingLevel: read.thinkingLevel,
+				thinking: read.thinking,
 			})
 			.catch(() => core.address(asked))
 		const label = writtenTo(to)
@@ -513,7 +513,7 @@ export async function readPiSession({ cwd, file }) {
 		model,
 		// A session that never chose a level leaves the thread's default
 		...(session.getBranch().some((entry) => entry.type === 'thinking_level_change')
-			? { thinkingLevel }
+			? { thinking: thinkingLevel }
 			: {}),
 		items: projected
 			.map(({ sourceEntry, messages }) => ({

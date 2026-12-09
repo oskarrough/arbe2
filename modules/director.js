@@ -264,12 +264,12 @@ export function server(core) {
 			chosen && core.runners.isOnline(chosen.runner)
 				? chosen
 				: smallModel(
-						chosen ?? { runner: setup.runner, model: setup.model, thinkingLevel: 'off' },
+						chosen ?? { runner: setup.runner, model: setup.model, thinking: 'off' },
 						await core.known(),
 						'off',
 						core.runners.isOnline,
 					)
-		chooser.thinkingLevel ??= 'off'
+		chooser.thinking ??= 'off'
 		const timeout = AbortSignal.timeout(timeoutMs)
 		const signal = AbortSignal.any([timeout, stopped])
 		const started = Date.now()

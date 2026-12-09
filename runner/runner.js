@@ -423,8 +423,8 @@ function resolve(pattern, prefer, named = false) {
 		)
 	return {
 		model: found.model,
-		...(found.thinkingLevel ? { thinkingLevel: found.thinkingLevel } : {}),
-		defaultThinkingLevel: clampThinkingLevel(
+		...(found.thinkingLevel ? { thinking: found.thinkingLevel } : {}),
+		defaultThinking: clampThinkingLevel(
 			found.model,
 			settings.getModelThinkingLevel(found.model.provider, found.model.id) ??
 				settings.getDefaultThinkingLevel() ??
@@ -448,10 +448,10 @@ function sharedBy(id) {
 const modelRef = ({ provider, id }) => `${provider}/${id}`
 const defaultModel = () => {
 	try {
-		const { model, thinkingLevel, defaultThinkingLevel } = resolve('')
+		const { model, thinking, defaultThinking } = resolve('')
 		return {
 			model: modelRef(model),
-			thinkingLevel: thinkingLevel ?? defaultThinkingLevel,
+			thinking: thinking ?? defaultThinking,
 		}
 	} catch (error) {
 		return { error: error.message }
@@ -547,7 +547,7 @@ const offers = async () => {
 		...(await billing()),
 		shared: await shared(),
 		offers: [...new Set(scoped.map(modelRef))],
-		thinkingLevels: Object.fromEntries(
+		levels: Object.fromEntries(
 			leveled.map((model) => [modelRef(model), getSupportedThinkingLevels(model)]),
 		),
 	}
@@ -555,14 +555,14 @@ const offers = async () => {
 
 let warnedDefault = false
 async function connect() {
-	const { model, thinkingLevel, error } = defaultModel()
+	const { model, thinking, error } = defaultModel()
 	const query = new URLSearchParams({
 		runner: name,
 		host: os.hostname(),
 		home: os.homedir(),
 		dir,
 		model: model ?? '',
-		thinkingLevel: thinkingLevel ?? '',
+		thinking: thinking ?? '',
 		modelError: error ?? '',
 		version,
 		instance,

@@ -506,7 +506,7 @@ function projector(db) {
 					Number(home),
 					bot.name,
 					bot.to?.model ?? null,
-					bot.to?.thinkingLevel ?? null,
+					bot.to?.thinking ?? null,
 					bot.to?.runner ?? null,
 					bot.to?.dir ?? null,
 					bot.instructions ?? '',

@@ -362,7 +362,7 @@ export function Stranded(props) {
 					to: {
 						runner,
 						model: agent.to.model,
-						...(agent.to.thinkingLevel && { thinkingLevel: agent.to.thinkingLevel }),
+						...(agent.to.thinking && { thinking: agent.to.thinking }),
 					},
 				})
 			: Promise.resolve()

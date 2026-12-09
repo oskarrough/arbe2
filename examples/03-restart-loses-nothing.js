@@ -91,11 +91,10 @@ check(
 	JSON.stringify(offered),
 )
 check(
-	JSON.stringify(offered?.thinkingLevels?.['echo/echo']) === '["off"]' &&
-		JSON.stringify(offered?.thinkingLevels?.['echo/try']) ===
-			'["off","minimal","low","medium","high"]',
+	JSON.stringify(offered?.levels?.['echo/echo']) === '["off"]' &&
+		JSON.stringify(offered?.levels?.['echo/try']) === '["off","minimal","low","medium","high"]',
 	'a runner says which thinking levels each model it offers can use',
-	JSON.stringify(offered?.thinkingLevels),
+	JSON.stringify(offered?.levels),
 )
 // A pi catalog of hundreds of models still connects, and its runner offers them all with their thinking levels
 const catalogDir = path.join(dir, 'catalog')
@@ -128,7 +127,7 @@ const bigRow = (await api('GET', '/api/runners')).json.find((x) => x.name === 'c
 check(
 	bigRow?.online &&
 		bigRow.offers.length === 400 &&
-		JSON.stringify(bigRow.thinkingLevels['catalog/catalog-model-with-a-long-name-399']) ===
+		JSON.stringify(bigRow.levels['catalog/catalog-model-with-a-long-name-399']) ===
 			'["off","minimal","low","medium","high"]',
 	'a runner with hundreds of models comes online and offers them all',
 	JSON.stringify({ online: bigRow?.online, offers: bigRow?.offers.length }),
@@ -139,11 +138,11 @@ const gone = await createThread('away')
 await sendEntry(gone, 'hi', { runner: 'away', model: 'echo/echo' })
 await answered(gone)
 // A level the model can't use is saved as the nearest it can, as pi clamps it
-await sendEntry(gone, 'think hard', { runner: 'away', model: 'echo/echo', thinkingLevel: 'max' })
+await sendEntry(gone, 'think hard', { runner: 'away', model: 'echo/echo', thinking: 'max' })
 await answered(gone)
 const clampedTo = (await api('GET', `/api/threads/${gone}`)).json.agents?.[0]?.to
 check(
-	clampedTo?.thinkingLevel === 'off',
+	clampedTo?.thinking === 'off',
 	"a thinking level the model can't use is saved as one it can",
 	JSON.stringify(clampedTo),
 )

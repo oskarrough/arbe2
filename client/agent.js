@@ -8,7 +8,7 @@ export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhig
 
 /** The levels a model can think at on a runner, as the runner reports them; every level for one it hasn't */
 export const levelsOf = (runner, model = '') => {
-	const known = runner?.thinkingLevels ?? {}
+	const known = runner?.levels ?? {}
 	if (known[model]) return known[model]
 	// Only a model named without its provider is looked up by its own name, so another provider's never stands in
 	const ids = model.includes('/')
@@ -35,14 +35,14 @@ export function agentTo(text) {
 		rest = text.slice(eq + 1)
 	const at = rest.lastIndexOf('@')
 	let model = at < 0 ? rest : rest.slice(0, at),
-		thinkingLevel
+		thinking
 	const colon = model.lastIndexOf(':')
 	if (colon >= 0 && THINKING_LEVELS.includes(model.slice(colon + 1)))
-		[model, thinkingLevel] = [model.slice(0, colon), model.slice(colon + 1)]
+		[model, thinking] = [model.slice(0, colon), model.slice(colon + 1)]
 	return {
 		runner: at < 0 ? '' : rest.slice(at + 1),
 		...(model && { model }),
-		...(thinkingLevel && { thinkingLevel }),
+		...(thinking && { thinking }),
 		...(eq > 0 && { name: text.slice(0, eq) }),
 	}
 }
@@ -56,8 +56,7 @@ export const modelWord = (runner, model = '') => {
 /** How a `to` is written, shown and typed alike, as util.js does: a bot's name, or the thread's agent as
  * `model:thinking@runner`, the model by its own name unless another provider there offers that name too */
 export const writtenTo = (to) =>
-	to.name ??
-	`${modelWord(to.runner, to.model)}${to.thinkingLevel ? `:${to.thinkingLevel}` : ''}@${to.runner}`
+	to.name ?? `${modelWord(to.runner, to.model)}${to.thinking ? `:${to.thinking}` : ''}@${to.runner}`
 
 /** What you type to ask it: the agent written out, and for a bot `ada=` before it */
 export const formatAgent = (to) =>

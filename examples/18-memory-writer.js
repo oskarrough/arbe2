@@ -53,7 +53,7 @@ await api('POST', `/api/threads/${id}/memory`, { on: true })
 await sendEntry(id, 'hi', {
 	runner: 'google-only',
 	model: 'google/thread-model',
-	thinkingLevel: 'high',
+	thinking: 'high',
 })
 await answered(id)
 await sendEntry(id, 'Keep the orchard gate locked. '.repeat(40), null)

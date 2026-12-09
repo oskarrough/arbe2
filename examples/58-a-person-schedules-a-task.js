@@ -181,7 +181,7 @@ writeFileSync(path.join(dir, 'overlap-done'), '')
 
 const fresh = await api('POST', '/api/schedule', {
 	instructions: 'say hi',
-	to: { runner: 'laptop', model: 'echo/echo' },
+	to: 'echo@laptop',
 	in: '1s',
 })
 const child = await until(async () =>

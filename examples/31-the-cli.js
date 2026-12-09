@@ -288,7 +288,7 @@ const options = await cli(
 const optionsId = /thread (\d+)/.exec(options)?.[1]
 const asked = optionsId && (await view(optionsId)).agents[0]?.to
 check(
-	asked?.thinkingLevel === 'low' && asked?.dir === 'review',
+	asked?.thinking === 'low' && asked?.dir === 'review',
 	'--thinking and --dir still set a model@runner',
 	JSON.stringify(asked),
 )

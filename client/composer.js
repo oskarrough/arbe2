@@ -935,7 +935,7 @@ const fallback = (runner) =>
 	compose.settings[runner.name] ?? {
 		runner: runner.name,
 		model: runner.model,
-		...(runner.thinkingLevel && { thinkingLevel: runner.thinkingLevel }),
+		...(runner.thinking && { thinking: runner.thinking }),
 	}
 /** Whom the next message asks as the agent: in a bot's home the bot, else the pick, else the thread's agent as it runs */
 export const agent = (thread = current()) => {
@@ -1060,11 +1060,10 @@ const recipientWords = (to, thread) => {
 			agent.to?.name === to.name && agent.to?.model === to.model && agent.to?.runner === to.runner,
 	)?.to
 	const runner = runners.find((runner) => runner.name === to.runner)
-	const thinkingLevel =
-		to.thinkingLevel ?? (running ? running.thinkingLevel : runner?.thinkingLevel)
+	const thinking = to.thinking ?? (running ? running.thinking : runner?.thinking)
 	if (to.name) return [to.name]
 	const model = metered(to.runner, to.model) ? to.model : modelWord(to.runner, to.model)
-	return [model, thinkingLevel]
+	return [model, thinking]
 }
 /** The folder the next message's agent works in: as picked, else where it runs now, else its runner's own */
 export const folderOf = (thread) => {
@@ -1123,8 +1122,8 @@ const setPick = (to, bots, thread = current(), held = false) => {
 /** Choosing a model replaces the agent's pick and keeps the bots; in a bot's home, it is the bot's own model */
 export function choose(asked, always = true, thread = current()) {
 	const runner = runners.find((runner) => runner.name === asked.runner)
-	const thinkingLevel = clampLevel(runner, asked.model, asked.thinkingLevel)
-	const to = { ...asked, ...(thinkingLevel && { thinkingLevel }) }
+	const thinking = clampLevel(runner, asked.model, asked.thinking)
+	const to = { ...asked, ...(thinking && { thinking }) }
 	const bot = homeBot(thread)
 	if (bot) return saveBot(bot.name, { to: { ...to, name: undefined } }).catch(report)
 	if (always || agent(thread)?.runner === to.runner)
@@ -1155,13 +1154,13 @@ const cycleThinking = (thread) => {
 	if (!runner || !agent(thread)) return false
 	const to = toFor(runner, thread)
 	const running = runningTo(thread, to)
-	const now = to.thinkingLevel ?? running?.thinkingLevel ?? runner.thinkingLevel ?? 'off'
+	const now = to.thinking ?? running?.thinking ?? runner.thinking ?? 'off'
 	const levels = levelsOf(runner, to.model)
 	const next =
 		levels.find((level) => THINKING_LEVELS.indexOf(level) > THINKING_LEVELS.indexOf(now)) ??
 		levels[0]
 	if (next === now) return false
-	configure({ ...to, thinkingLevel: next }, thread)
+	configure({ ...to, thinking: next }, thread)
 	return true
 }
 /** The runner's default model, then those its newest threads run, five in all, and the one asked now */
