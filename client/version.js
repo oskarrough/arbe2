@@ -83,21 +83,25 @@ const groupChanges = (commits, release) => {
 	return groups
 }
 
-/** Restart into the waiting update: the server's own restart, a global install's fetch first, or the Arbe app's
- * install */
+/** Restart into the waiting update: the server's own restart, or a global install's fetch first, then the Arbe app's
+ * install, whose relaunch brings a house the app started up on its newest code too */
 export function restartUpdate() {
-	return busy(async () =>
-		!restarts()
-			? installShellUpdate()
-			: server().install?.newest && !server().stale && !server().staged
-				? update()
-				: restart(),
-	)
+	return busy(async () => {
+		const house = () =>
+			server().install?.newest && !server().stale && !server().staged ? update() : restart()
+		if (!shellUpdate()) return house()
+		// A house that couldn't update says so, and the app's update goes ahead
+		if (restarts()) await house().catch(report)
+		await installShellUpdate()
+	})
 }
-/** What a waiting update brings: how many commits since the server started, the staged release, or the Arbe app's
- * newer app */
-const updateHead = () => {
-	if (!restarts()) return `The Arbe app ${shellUpdate()} is out`
+/** What a waiting update brings: the Arbe app's newer app, then how many commits since the server started, the staged
+ * release, or a global install's newer commit */
+const updateHead = () =>
+	[shellUpdate() && `The Arbe app ${shellUpdate()} is out`, restarts() && houseHead()]
+		.filter(Boolean)
+		.join('; ')
+const houseHead = () => {
 	if (server().staged) return `arbe ${shortCommit(server().staged)} is ready`
 	if (server().install?.newest && !server().stale)
 		return `arbe ${shortCommit(server().install.newest)} is out`

@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"log"
 	"net/http"
 	"runtime"
 	"strconv"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/netproxy"
+	"github.com/egoist/mygo/plugins/preferences"
 	"github.com/egoist/mygo/plugins/updater"
 )
 
@@ -40,6 +43,9 @@ func wantLook() {
 // computer that slept for an hour looks as soon as it wakes.
 func watchUpdates() {
 	time.Sleep(10 * time.Second)
+	if appUpdated() {
+		catchUpHouse()
+	}
 	tick := time.NewTicker(time.Minute)
 	for {
 		lookForApp()
@@ -56,6 +62,68 @@ func watchUpdates() {
 			}
 		}
 	}
+}
+
+// appUpdated is whether this launch is the first of this app's version that
+// brought its house up to date: after an update, or the first launch of all,
+// when the house just started has nothing to catch up on anyway.
+func appUpdated() bool {
+	var last string
+	preferences.Get("appVersion", &last)
+	return last != mygo.App.Version()
+}
+
+// catchUpHouse brings the house this app started up on its newest code once
+// the app has updated, so an update is one Update and one restart: a release
+// fetches the newest one this app is new enough for, and a checkout restarts
+// on what it has on disk. A house started some other way is left as it is.
+// It's tried again at the next launch when the house wouldn't say.
+func catchUpHouse() {
+	for range 24 {
+		if trayState(true); houseState().Ours && houseKey != "" {
+			break
+		}
+		time.Sleep(5 * time.Second)
+	}
+	ours := houseState().Ours && houseKey != ""
+	// The app's own house, still starting, is caught up next launch
+	if (!ours && loadHouse().starts() && local(origin)) || (ours && !houseCaughtUp()) {
+		return
+	}
+	_ = preferences.Set("appVersion", mygo.App.Version())
+}
+
+func houseCaughtUp() bool {
+	var server struct {
+		Stale   bool
+		Staged  *string
+		Release *string
+		Install any
+	}
+	if err := askHouse("GET", "/api/server", &server, 30*time.Second); err != nil {
+		log.Printf("house update after the app's: %v", err)
+		return false
+	}
+	if server.Release != nil || server.Install != nil {
+		// Fetching and installing a release's packages takes a while; the house restarts itself once it has.
+		err := askHouse("POST", "/api/update", nil, 15*time.Minute)
+		var refused houseRefused
+		// A fetch that failed still restarts into a release staged before; a request cut off may be a restart
+		// someone else started, so it isn't followed by another
+		if err == nil || server.Staged == nil || !errors.As(err, &refused) {
+			if err != nil {
+				log.Printf("house update after the app's: %v", err)
+			}
+			return err == nil
+		}
+	} else if !server.Stale {
+		return true
+	}
+	if err := askHouse("POST", "/api/restart", nil, 10*time.Second); err != nil {
+		log.Printf("house restart after the app's update: %v", err)
+		return false
+	}
+	return true
 }
 
 // offered is the newest app version the update window has shown for.

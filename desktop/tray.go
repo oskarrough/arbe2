@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -165,26 +166,44 @@ func restartHouse() error {
 	if !houseState().Ours || houseKey == "" {
 		return errors.New("Arbe can only restart a house it started")
 	}
-	req, err := http.NewRequest("POST", origin+"/api/restart", strings.NewReader("{}"))
+	return askHouse("POST", "/api/restart", nil, 10*time.Second)
+}
+
+// houseRefused is the house's own answer to a request it turned down.
+type houseRefused string
+
+func (e houseRefused) Error() string { return string(e) }
+
+// askHouse calls the house's API as its owner, decoding its answer into into.
+func askHouse(method, path string, into any, timeout time.Duration) error {
+	var body io.Reader
+	if method == "POST" {
+		body = strings.NewReader("{}")
+	}
+	req, err := http.NewRequest(method, origin+path, body)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+houseKey)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	resp, err := (&http.Client{Timeout: timeout}).Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	var said struct {
-		Error string `json:"error"`
-	}
-	_ = json.NewDecoder(resp.Body).Decode(&said)
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode != http.StatusOK {
+		var said struct {
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(data, &said)
 		if said.Error == "" {
 			said.Error = resp.Status
 		}
-		return errors.New(said.Error)
+		return houseRefused(said.Error)
+	}
+	if into != nil {
+		return json.Unmarshal(data, into)
 	}
 	return nil
 }
