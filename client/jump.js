@@ -8,7 +8,7 @@
  */
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
-import { api, restart } from './feed.js'
+import { restart } from './feed.js'
 import { colorOf } from './hues.js'
 import { archivedThreads, bots, inboxWaits, threadOf, threadRows } from './lists.js'
 import {
@@ -30,7 +30,7 @@ import { Dot } from './dot.js'
 import { Icon } from './icons.js'
 import { placePopover } from './popover.js'
 import { listKeys } from './list-keys.js'
-import { marked } from '../modules/search/client.js'
+import { markMatches, nearMatch, searchFor } from '../modules/search/client.js'
 import { showMessage } from './thread.js'
 import { setArchivedPage, setCreatingBot, threadMenu } from './thread-list.js'
 import { openScheduled, openTaskForm } from './schedule.js'
@@ -53,14 +53,9 @@ let show
 /** The phone bar's search button */
 export const openJump = () => show?.()
 
-/** A snippet from a little before its first match, so one line shows the match */
-const nearMatch = (snippet) => {
-	const at = snippet.indexOf('\u0001')
-	if (at <= 24) return snippet
-	const from = snippet.slice(at - 12)
-	const space = from.indexOf(' ')
-	return `…${space >= 0 && space < 12 ? from.slice(space + 1) : from}`
-}
+/** How long what's typed must be before the Messages section asks the server, and how many matches it shows */
+const SEARCH_FROM = 3
+const MESSAGES = 6
 /** How well a name fits what's typed: 0 it is it, 1 it starts with it, 2 a word of it does, 3 it's somewhere */
 const fit = (text, name) => {
 	const typed = text.toLowerCase()
@@ -80,11 +75,10 @@ const ALSO = {
 	'Choose theme': 'dark light mode appearance colors',
 	'What changed': 'changelog version update news',
 	'Send feedback': 'bug report idea',
-	'Rename…': 'title name',
+	Rename: 'title name',
 	'Regenerate title': 'rename name new title auto',
 	Fork: 'branch copy split',
 	'Copy link': 'url share address',
-	'Schedule a task…': 'new task timer cron remind later',
 	Pause: 'stop hold halt',
 	Resume: 'continue unpause start',
 	Archive: 'hide close done delete',
@@ -99,10 +93,19 @@ const ALSO = {
 }
 /** Update and restart, the same as the sidebar foot's Update */
 const updateNow = restartUpdate()
+/** The words an action also answers to; a label's trailing … (Rename…) doesn't count */
+const alsoOf = (label) => ALSO[label.replace(/…$/, '')]
 /** How well an action fits: by its name, or behind any match by name, by the words it also answers to */
 const fitAction = (text, label) =>
-	Math.min(fit(text, label), ALSO[label] ? fit(text, ALSO[label]) + 2.5 : 4)
-const findsAction = (text, label) => matches(text, `${label} ${ALSO[label] ?? ''}`)
+	Math.min(fit(text, label), alsoOf(label) ? fit(text, alsoOf(label)) + 2.5 : 4)
+/** The actions that answer to what's typed, best first */
+const fittingActions = (text, actions) =>
+	actions
+		.filter((action) => matches(text, `${action.label} ${alsoOf(action.label) ?? ''}`))
+		.map((action) => ({ ...action, fit: fitAction(text, action.label) }))
+		.sort((a, b) => a.fit - b.fit)
+/** Opens a thread, or with Ctrl or Cmd held, opens it beside */
+const opens = (id) => (event) => (besideKey(event) ? openBeside : openThread)(id)
 /** An open popover that Jump opening would close: any but a manual one, like the @ list */
 const OTHER_OPEN = '[popover]:not([popover="manual"], .jump):popover-open'
 const mac = /Mac|iPhone|iPad/.test(navigator.platform)
@@ -139,9 +142,9 @@ export function Jump() {
 	createEffect(
 		() => (on('search') ? search() : ''),
 		(text) => {
-			if (text.length < 3) return void setHits({ for: '', rows: [] })
-			api(`/api/search?q=${encodeURIComponent(text)}`).then(
-				(rows) => search() === text && setHits({ for: text, rows: rows.slice(0, 6) }),
+			if (text.length < SEARCH_FROM) return void setHits({ for: '', rows: [] })
+			searchFor(text).then(
+				(rows) => search() === text && setHits({ for: text, rows: rows.slice(0, MESSAGES) }),
 				() => {},
 			)
 		},
@@ -152,11 +155,10 @@ export function Jump() {
 			{ label: 'New thread', run: () => openThread(null) },
 			on('bots') && {
 				label: 'New bot',
-				run: () => {
-					if (phone()) drawer('list')
+				run: inList(() => {
 					setArchivedPage(false)
 					setCreatingBot(true)
-				},
+				}),
 			},
 			on('inbox') && {
 				label: 'Inbox',
@@ -174,7 +176,7 @@ export function Jump() {
 			on('schedule') &&
 				!current() && {
 					label: 'Schedule a task',
-					run: () => openTaskForm(current() ?? undefined),
+					run: () => openTaskForm(),
 				},
 			{
 				label: 'Choose theme',
@@ -221,7 +223,7 @@ export function Jump() {
 		label: row.title || `thread ${row.id}`,
 		state: row.status,
 		note: row.archived ? 'archived' : '',
-		run: (event) => (besideKey(event) ? openBeside : openThread)(row.id),
+		run: opens(row.id),
 	})
 
 	/** Choose theme's second step: the three choices, the one that's on noted as such, filtered like any other row */
@@ -234,34 +236,38 @@ export function Jump() {
 			run: () => chooseTheme(value),
 		}))
 
-	/** Best first: the title starting with what's typed, then a word of it, then anywhere; open before archived; opened lately before the rest */
-	const found = () => {
-		const text = search()
-		const homes = new Set(bots.map((bot) => bot.home))
+	/** The threads whose title has every word, bots' homes aside. Best first: the title starting with what's typed,
+	 * then a word of it, then anywhere; open before archived; opened lately before the rest */
+	const found = (text, homes) => {
 		const seen = new Map(recent().map((id, at) => [id, at]))
 		const { open, archived } = threadRows()
 		return [...open, ...archived]
 			.filter((row) => !homes.has(row.id) && matches(text, row.title ?? ''))
-			.map((row) => ({
-				row,
-				rank: fit(text, row.title) * 2 + (row.archived ? 1 : 0),
-				seen: seen.get(row.id) ?? Infinity,
-			}))
+			.map((row) => {
+				const fits = fit(text, row.title)
+				return {
+					row,
+					fits,
+					rank: fits * 2 + (row.archived ? 1 : 0),
+					seen: seen.get(row.id) ?? Infinity,
+				}
+			})
 			.sort((a, b) => a.rank - b.rank || a.seen - b.seen || b.row.id - a.row.id)
 			.slice(0, 20)
-			.map(({ row }) => ({ ...threadOption(row), fit: fit(text, row.title) }))
+			.map(({ row, fits }) => ({ ...threadOption(row), fit: fits }))
 	}
 
 	const sections = createMemo(() => {
 		if (step() === 'theme') return [{ title: 'Theme', options: themeOptions() }]
+		const homes = new Set(bots.map((bot) => bot.home))
 		if (!search()) {
-			const homes = new Set(bots.map((bot) => bot.home))
 			const lately = recent()
 				.filter((id) => id !== current() && !homes.has(id))
 				.map(threadOf)
 				.filter(Boolean)
+			const opened = new Set(recent())
 			const rest = threadRows().open.filter(
-				(row) => row.id !== current() && !homes.has(row.id) && !recent().includes(row.id),
+				(row) => row.id !== current() && !homes.has(row.id) && !opened.has(row.id),
 			)
 			return [
 				{
@@ -278,14 +284,8 @@ export function Jump() {
 			Math.min(...section.options.map((option) => option.fit ?? 4)) - (TIE[section.key] ?? 0)
 		const own = threadActions()
 		return [
-			{ title: 'Threads', options: found() },
-			own && {
-				...own,
-				options: own.options
-					.filter((action) => findsAction(text, action.label))
-					.map((action) => ({ ...action, fit: fitAction(text, action.label) }))
-					.sort((a, b) => a.fit - b.fit),
-			},
+			{ title: 'Threads', options: found(text, homes) },
+			own && { ...own, options: fittingActions(text, own.options) },
 			{
 				key: 'bots',
 				title: 'Bots',
@@ -298,17 +298,14 @@ export function Jump() {
 						state: threadOf(bot.home)?.status,
 						note: 'bot',
 						fit: fit(text, bot.name),
-						run: (event) => (besideKey(event) ? openBeside : openThread)(bot.home),
+						run: opens(bot.home),
 					}))
 					.sort((a, b) => a.fit - b.fit),
 			},
 			{
 				key: 'actions',
 				title: 'Actions',
-				options: actions()
-					.filter((action) => findsAction(text, action.label))
-					.map((action) => ({ ...action, fit: fitAction(text, action.label) }))
-					.sort((a, b) => a.fit - b.fit),
+				options: fittingActions(text, actions()),
 			},
 			{
 				title: 'Messages',
@@ -316,11 +313,11 @@ export function Jump() {
 					? [
 							...shown.map((hit) => ({
 								key: `message ${hit.message}`,
-								label: marked(nearMatch(hit.snippet)),
+								label: markMatches(nearMatch(hit.snippet)),
 								note: hit.title,
 								run: () => showMessage(hit.thread, hit.message),
 							})),
-							...(text.length >= 3
+							...(text.length >= SEARCH_FROM
 								? [
 										{
 											key: 'search',

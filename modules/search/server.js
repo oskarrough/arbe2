@@ -16,7 +16,9 @@ import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 
 export const on = false
 
+/** The most a search answers, and how many the `search` tool asks for when its agent doesn't say */
 const LIMIT = 50
+const TOOL_LIMIT = 20
 
 /** What someone typed, as an FTS5 query and the spellings it must hold: each word or "phrase" quoted, so nothing in
  * it reads as syntax, the last word, still being typed, matching as a prefix; and a word like `C++` or `notes.md`,
@@ -32,13 +34,10 @@ function matchOf(typed) {
 		.filter((part) => part.words.length)
 	if (!parts.length) return undefined
 	const last = parts.at(-1)
+	const prefix = !last.phrase && !last.literal && !/\s$/.test(text)
 	return {
 		match: parts
-			.map((part) =>
-				part === last && !part.phrase && !part.literal && !/\s$/.test(text)
-					? `"${part.words.join(' ')}"*`
-					: `"${part.words.join(' ')}"`,
-			)
+			.map((part) => `"${part.words.join(' ')}"${part === last && prefix ? '*' : ''}`)
 			.join(' '),
 		literals: parts.flatMap((part) => part.literal || []),
 	}
@@ -53,6 +52,25 @@ function spelled(word) {
 /** A LIKE pattern for text anywhere in a message */
 const within = (literal) => `%${literal.replace(/[\\%_]/g, String.raw`\$&`)}%`
 
+/** Matches, best first, `literals` being how many spellings they must hold as written. A question's withdrawal is
+ * never one, since it has no row of its own to land on (its why shows on the question), and it's left out before the
+ * limit, so it never takes a match's place. A message withdrawn where a fork still shows it is found in that fork */
+const find = (literals) => `
+	select found.rowid as message, arbe_threads.id as thread, arbe_threads.title, arbe_threads.archived,
+		arbe_messages.author, arbe_messages.at, found.snippet
+	from (
+		select rowid, rank, snippet(arbe_messages_fts, 0, char(1), char(2), '…', 24) as snippet
+		from arbe_messages_fts where arbe_messages_fts match ?${String.raw` and body like ? escape '\'`.repeat(literals)}
+			and rowid not in (select id from arbe_messages where kind = 'withdrew')
+		order by rank limit ?
+	) as found
+	join arbe_messages on arbe_messages.id = found.rowid
+	join arbe_threads on arbe_threads.id = coalesce(arbe_messages.shown_in_id, arbe_messages.thread_id)
+	order by found.rank`
+
+/** The entries a search can see change with */
+const changesSearch = (kind) => kind === 'arbe.message' || kind === 'arbe.withdrawal'
+
 const ago = (createdAt) => {
 	const minutes = Math.round((Date.now() - Date.parse(createdAt)) / 60000)
 	if (!(minutes >= 1)) return 'now'
@@ -61,22 +79,11 @@ const ago = (createdAt) => {
 	return `${Math.round(minutes / 1440)}d ago`
 }
 
-export function server(core) {
-	/** Matches, best first; a message withdrawn where a fork still shows it is found in that fork. A question's withdrawal
-	 * has no row of its own to land on; its why shows on the question */
-	const find = (literals) => `
-		select found.rowid as message, arbe_threads.id as thread, arbe_threads.title, arbe_threads.archived,
-			arbe_messages.author, arbe_messages.at, found.snippet
-		from (
-			select rowid, rank, snippet(arbe_messages_fts, 0, char(1), char(2), '…', 24) as snippet
-			from arbe_messages_fts where arbe_messages_fts match ?${String.raw` and body like ? escape '\'`.repeat(literals)}
-			order by rank limit ?
-		) as found
-		join arbe_messages on arbe_messages.id = found.rowid
-		join arbe_threads on arbe_threads.id = coalesce(arbe_messages.shown_in_id, arbe_messages.thread_id)
-		where arbe_messages.kind != 'withdrew'
-		order by found.rank`
+/** A match as the `search` tool tells it: where, who and when, then the words around it with the match in [brackets] */
+const toolLine = (row) =>
+	`thread ${row.thread} "${row.title}"${row.archived ? ' (archived)' : ''} · message ${row.message} · ${row.author} · ${ago(row.createdAt)}\n  ${row.snippet.replace(/\s+/g, ' ').replaceAll('\u0001', '[').replaceAll('\u0002', ']')}`
 
+export function server(core) {
 	/** The best matches for what someone typed, from the read model's index as of the last commit */
 	async function search(text, limit = LIMIT) {
 		const query = matchOf(String(text ?? ''))
@@ -98,23 +105,11 @@ export function server(core) {
 
 	/** The newest message or withdrawal: the `search` feed's one row, so an open search knows to ask again */
 	let latest = 0
-	const entryStored = (entry) => {
-		if (entry.kind === 'arbe.message' || entry.kind === 'arbe.withdrawal')
-			latest = Math.max(latest, entry.id)
-	}
 	core.feed.define('search', {
 		keyOf: () => 'search',
 		all: () => [{ key: 'search', latest }],
-		match: (change) =>
-			change.type === 'entry' &&
-			(change.value.kind === 'arbe.message' || change.value.kind === 'arbe.withdrawal'),
+		match: (change) => change.type === 'entry' && changesSearch(change.value.kind),
 	})
-
-	async function serve(threadId, query, body) {
-		if (threadId !== undefined || body !== undefined)
-			throw new Error('Search is GET /api/search?q=<words>')
-		return search(query.get('q'))
-	}
 
 	const searchTool = defineTool({
 		name: 'search',
@@ -122,18 +117,15 @@ export function server(core) {
 			'Search every thread\'s messages, archived ones included, for where something was said or decided. Every word must match; "quoted words" match as a phrase. Answers the best matches, each with its thread, message id, author, age and the words around the match in [brackets].',
 		parameters: obj({
 			query: str({ description: 'The words to find' }),
-			limit: opt(num({ description: `How many matches, ${20} by default, at most ${LIMIT}` })),
+			limit: opt(
+				num({ description: `How many matches, ${TOOL_LIMIT} by default, at most ${LIMIT}` }),
+			),
 		}),
 		replay: 'safe',
 		execute: async ({ query, limit }) => {
-			const found = await search(query, Math.min(Math.max(1, limit ?? 20), LIMIT))
+			const found = await search(query, Math.min(Math.max(1, limit ?? TOOL_LIMIT), LIMIT))
 			const text = found.length
-				? found
-						.map(
-							(row) =>
-								`thread ${row.thread} "${row.title}"${row.archived ? ' (archived)' : ''} · message ${row.message} · ${row.author} · ${ago(row.createdAt)}\n  ${row.snippet.replace(/\s+/g, ' ').replaceAll('\u0001', '[').replaceAll('\u0002', ']')}`,
-						)
-						.join('\n')
+				? found.map(toolLine).join('\n')
 				: 'No messages match all those words.'
 			return { output: [{ type: 'text', text }] }
 		},
@@ -141,7 +133,13 @@ export function server(core) {
 
 	return {
 		extension: defineExtension({ name: 'arbe.search', tools: [searchTool] }),
-		serve,
-		entryStored,
+		serve: async (threadId, query, body) => {
+			if (threadId !== undefined || body !== undefined)
+				throw new Error('Search is GET /api/search?q=<words>')
+			return search(query.get('q'))
+		},
+		entryStored: (entry) => {
+			if (changesSearch(entry.kind)) latest = Math.max(latest, entry.id)
+		},
 	}
 }

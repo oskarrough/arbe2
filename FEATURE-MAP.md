@@ -143,8 +143,8 @@ modules/                 one file each, or a folder with its server.js and clien
   status.js              Program Status Protocol (OSC 7501) on the runner's terminal: tell and touched (the threads a commit changed), heard
   matrix.js              the Matrix bot: configure (Settings → Matrix signs it in), MatrixBridge (which Matrix thread is which arbe thread) and forgetOld (drops those unused for 30 days), sync (whoami, then the long poll), answerInvites, readBatch and messageOf (what a sync brought), mentionsOf (what counts as a mention), relay (a mention asks a bot or a named thread; replies continue it), posted and MatrixSend (answers back to the room), status (what Settings shows), section and serve (a thread's rooms, for its agent and its header); client settings.js matrixPage, thread.js matrixRooms ("in Matrix: …" at a thread's top)
   search/                search over the read model's FTS5 index of messages (read.js)
-    server.js            search, matchOf; serve, the `search` tool
-    client.js            SearchField, Search, Result, marked; client/app.css keeps the field above the results in the phone's drawer
+    server.js            search, matchOf (what's typed as an FTS5 query), find (the SQL; a question's withdrawal is left out), toolLine; serve, the `search` tool
+    client.js            SearchField, Search, Result; searchFor, markMatches and nearMatch, which Jump's Messages use too; client/app.css keeps the field above the results in the phone's drawer
   jump.js                Cmd-K's switch; the client does the rest
   sentry/                errors to Sentry, with the DSN from Settings → Sentry
     server.js            configure, start (@sentry/node; no request, user or breadcrumbs), server (`error`, a request
@@ -228,7 +228,7 @@ client/                  the web client, Solid 2, no build (README.md there)
                          Ring, LastRun, Controls, ScheduledTaskSet, ScheduledRun
   clock.js               when a scheduled task runs, shared with the server: nextRun, runsAfter, lastRun, wall, instant, dayNumbers, daysText, listed; duration for schedules and CLI wait deadlines
   events.js              house events (EVENTS) and outside events (OUTSIDE) with their words, and happening, shared with the server
-  jump.js                Jump (Cmd-K), openJump, go; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms; Settings and Scheduled tasks open through settings.js `openSettings` and schedule.js `openScheduled`
+  jump.js                Jump (Cmd-K), openJump, go; fit, fitAction and fittingActions rank rows, found the threads, TIE the sections; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms; Settings and Scheduled tasks open through settings.js `openSettings` and schedule.js `openScheduled`
   theme.js               Auto/Light/Dark, chosen from Cmd-K's Choose theme: theme, chooseTheme, THEMES
   usage.js               Usage, Mix, Days, ThreadUsage
   inbox.js               Inbox, brief, InboxQuestion (questionName from markdown.js, one open at a time with its answer composer), UnreadAnswer (up to three linked answers or failures), InboxRow, InboxWhen, RecapLine

@@ -102,7 +102,7 @@ export function Search() {
 	const results = createMemo(() => {
 		asked()
 		const text = searchQuery()
-		return text ? api(`/api/search?q=${encodeURIComponent(text)}`) : []
+		return text ? searchFor(text) : []
 	})
 	return html`
 		<article class="thread current inbox search" aria-label="Search">
@@ -160,16 +160,28 @@ function Result(props) {
 				/>
 			</small>
 			<a class="snippet" href=${() => hrefOf(props.item.thread)} onClick=${open}
-				>${() => marked(props.item.snippet)}</a
+				>${() => markMatches(props.item.snippet)}</a
 			>
 		</li>
 	`
 }
 
-/** The server marks each matched word between \u0001 and \u0002 */
-export const marked = (snippet) =>
+/** The best matches for `text`, as GET /api/search answers them; Jump's Messages ask here too */
+export const searchFor = (text) => api(`/api/search?q=${encodeURIComponent(text)}`)
+
+/** A snippet's matched words, which the server puts between \u0001 and \u0002, as <mark>s */
+export const markMatches = (snippet) =>
 	snippet.split('\u0001').flatMap((piece, index) => {
 		if (!index) return [piece]
 		const [match, ...after] = piece.split('\u0002')
 		return [html`<mark>${match}</mark>`, after.join('')]
 	})
+
+/** A snippet from a little before its first match, so one line shows the match */
+export const nearMatch = (snippet) => {
+	const at = snippet.indexOf('\u0001')
+	if (at <= 24) return snippet
+	const from = snippet.slice(at - 12)
+	const space = from.indexOf(' ')
+	return `…${space >= 0 && space < 12 ? from.slice(space + 1) : from}`
+}

@@ -12,14 +12,20 @@ import {
 	say,
 	scriptedRunner,
 	server,
+	settled,
 	text,
 	until,
+	view,
 } from './lib.js'
 
-await server({ MODULES: '+search' })
+await server({ MODULES: '+search,+inbox' })
 await scriptedRunner('laptop', (request) => {
 	const last = request.messages.findLast((m) => m.role !== 'system')
 	if (last.role === 'toolResult') return say(text(last))
+	if (/ask please\s*$/.test(text(last))) return call('ask_person', { body: 'Which crossing?' })
+	if (/withdraw please\s*$/.test(text(last)))
+		return call('ask_person', { withdraw: 'zebra zebra zebra' })
+	if (/find the best\s*$/.test(text(last))) return call('search', { query: 'zebra', limit: 1 })
 	return call('search', { query: 'sqlite storage' })
 })
 const echo = { runner: 'laptop', model: 'echo/echo' }
@@ -100,6 +106,24 @@ check(
 		answer.includes('[storage]'),
 	"an agent's search tool answers the same matches as text",
 	answer,
+)
+
+// A question's withdrawal is never a result, and never takes the place of one
+const zebras = await createThread('crossings')
+const crossing = await write(
+	zebras,
+	'The zebra crossing by the canteen was painted last spring, with the other road markings.',
+)
+await sendEntry(zebras, 'ask please', echo)
+await settled(zebras, { blocked: true })
+await sendEntry(zebras, 'withdraw please', echo)
+await until(async () => (await view(zebras)).entries.some((entry) => entry.data.withdraws))
+await sendEntry(asking, 'find the best', echo)
+const best = (await answered(asking, 2)).entries.at(-1).data.body
+check(
+	best.includes(`message ${crossing}`),
+	"a withdrawn question's why doesn't crowd out a match",
+	best,
 )
 
 done()
