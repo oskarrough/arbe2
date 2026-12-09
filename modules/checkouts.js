@@ -65,7 +65,7 @@ cd "$DEST" 2>/dev/null || { echo gone; exit 0; }
 changed=$(jj diff -r @ --summary)
 if [ -n "$changed" ]; then echo "dirty $(printf '%s\n' "$changed" | wc -l)"; exit 0; fi
 tip=$(jj log --no-graph -r @- -n 1 -T 'commit_id.short(12)')
-jj workspace forget "$NAME" 2>/dev/null
+jj workspace forget "$NAME" >&2
 cd / && rm -rf "$DEST"
 echo "removed $tip"`,
 	git: String.raw`set -e

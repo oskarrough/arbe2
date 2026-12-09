@@ -1,8 +1,9 @@
 /** Two threads in one repo each work in a checkout of their own, apart from each other and from the folder; archiving
  * removes a clean one, keeping its branch, and keeps one with uncommitted changes or a fork still working in it, or one
- * unarchived before its runner could remove it. A folder reached through a symlink gets one too. */
+ * unarchived before its runner could remove it. A folder reached through a symlink gets one too. One jj can't remove
+ * says why. */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import {
 	answered,
@@ -145,6 +146,25 @@ check(
 	removing === 'removing' && settledBack?.state === 'made' && existsSync(backPath),
 	'a thread unarchived before its runner came back keeps its checkout',
 	JSON.stringify(settledBack),
+)
+
+const repo = path.join(path.dirname(dir), 'jj')
+mkdirSync(repo)
+execFileSync('jj', ['git', 'init'], { cwd: repo, stdio: 'ignore' })
+const jj = await own('Jj', 'shell pwd', repo)
+await said(jj)
+const heads = path.join(repo, '.jj/repo/op_heads/heads')
+chmodSync(heads, 0o555)
+await api('POST', `/api/threads/${jj}/archive`, { archived: true })
+const refused = await until(async () => {
+	const now = await checkout(jj)
+	return now.state === 'kept' ? now : null
+})
+chmodSync(heads, 0o755)
+check(
+	refused?.note.includes('Permission denied'),
+	"a jj workspace jj can't forget is kept, saying why",
+	JSON.stringify(refused),
 )
 
 done()
