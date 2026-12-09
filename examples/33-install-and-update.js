@@ -38,12 +38,21 @@ const ask = async (id, n) => {
 let srv = await server()
 const port = new URL(base).port
 const key = await keyFor('fresh')
-command('sh', ['-c', `curl -fsSL ${base}/connect-runner | sh -s -- --dir ${dir} --name fresh`], {
-	env: { ...process.env, HOME, XDG_CONFIG_HOME: '', XDG_DATA_HOME: '', ARBE_KEY: key },
-})
+const curl = command(
+	'sh',
+	['-c', `curl -fsSL ${base}/connect-runner | sh -s -- --dir ${dir} --name fresh`],
+	{ env: { ...process.env, HOME, XDG_CONFIG_HOME: '', XDG_DATA_HOME: '', ARBE_KEY: key } },
+)
+let printed = ''
+curl.stdout.on('data', (chunk) => (printed += chunk))
 check(
 	await until(async () => (await runnerOf('fresh'))?.online, 60000),
 	'the curl line installs a runner and connects it',
+)
+const { house } = (await api('GET', '/api/server')).json
+check(
+	await until(async () => printed.includes(`Connected to ${house} as fresh.`)),
+	'and says so, naming the house and the runner',
 )
 const before = readFileSync(path.join(installed, 'version'), 'utf8')
 check(!(await runnerOf('fresh')).outdated, "it runs the server's own runner")

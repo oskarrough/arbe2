@@ -553,6 +553,7 @@ let warnedDefault = false
 /** A new key was made once after the saved ones were turned away */
 let remade = false
 async function connect() {
+	why = ''
 	const { model, thinking, error } = defaultModel()
 	const query = new URLSearchParams({
 		runner: name,
@@ -633,14 +634,14 @@ async function connect() {
 		readOnly: args['read-only'],
 		send: (text) => socket.readyState === WebSocket.OPEN && socket.send(text),
 		onTell: (message) => {
-			if (message.op === 'ready') return online()
+			if (message.op === 'ready') return online(message.house)
 			if (message.op === 'update') return update()
 			if (message.op === 'renamed') return renamed(message.name)
 			return modules.find((module) => module.name === message.op)?.told?.(message)
 		},
 	})
-	let shown = false
-	const online = () => {
+	const online = (house) => {
+		clearTimeout(givingUp)
 		saveKey()
 		// The server's own runner: the server already printed its row
 		if (lent) return
@@ -650,8 +651,7 @@ async function connect() {
 			file.startsWith(os.homedir()) ? `~${file.slice(os.homedir().length)}` : file
 		console.log(
 			[
-				`${name} is online${process.env.ARBE_BOX ? ' in a box' : ''}${args['read-only'] ? ', read-only' : ''}`,
-				`  server  ${server}`,
+				`Connected to ${house ?? server} as ${name}${process.env.ARBE_BOX ? ', in a box' : ''}${args['read-only'] ? ', read-only' : ''}.`,
 				...roots.map((root, index) => `  ${index ? '      ' : 'folder'}  ${home(root)}`),
 				`  log     ${home(logFile)}`,
 				'Ctrl+C to stop',
@@ -687,11 +687,27 @@ async function connect() {
 		}
 		// Another process holds the name
 		if (code === 4009) stop(`A runner named ${name} is already online. ${ownName()}`)
-		console.log(`disconnected from ${server}; retrying…`)
+		// Until it first gets in, it retries quietly, and says why once it's taken a while
+		if (shown) console.log(`disconnected from ${server}; retrying…`)
+		else why = reason || `the connection closed (${code})`
 		setTimeout(connect, 2000)
 	}
-	socket.onerror = () => {}
+	socket.onerror = ({ message }) => {
+		if (!shown) why = message
+	}
 }
+let shown = false
+/** Why the last try to connect failed, before the first one got in */
+let why = ''
+const givingUp = lent
+	? undefined
+	: setTimeout(
+			() =>
+				console.log(
+					`Not connected to ${server} as ${name} after 30 seconds: ${why || "the house didn't answer"}. Still trying; Ctrl+C to stop.`,
+				),
+			30_000,
+		)
 
 let warned = false
 function update() {

@@ -199,7 +199,7 @@ export async function runner(name, { args = [], env = {}, wait = true, dir: fold
 			let output = ''
 			const ready = (chunk) => {
 				output += chunk
-				if (!output.includes(`${name} is online`)) return
+				if (![`as ${name}.`, `as ${name},`].some((line) => output.includes(line))) return
 				child.stdout.off('data', ready)
 				child.off('exit', exited)
 				resolve(undefined)

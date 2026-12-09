@@ -92,7 +92,7 @@ Check `arbe runner --docker`'s box with plain `docker` commands, never a pty har
 - Through the firewall, as the box really starts: `docker run --rm --cap-add NET_ADMIN -v arbe-runner-scratch:$HOME $A arbe-runner sh -c 'curl -sS -m 3 http://host.docker.internal:3000 || echo blocked'`.
 - After changing the image, start every CLI it advertises in a fresh scratch volume (`docker volume rm arbe-runner-scratch; docker volume create arbe-runner-scratch`). `--version` passes with a native part missing; started for real, each of the first four should still be up after 8 seconds (`124`), and agent-browser should read a page:
   `docker run --rm --cap-add NET_ADMIN -v arbe-runner-scratch:$HOME $A arbe-runner sh -c 'for c in claude codex agy pi; do timeout 8 script -qec $c /dev/null >/dev/null 2>&1; echo "$c $?"; done; gh >/dev/null && echo gh ok; agent-browser open https://example.com >/dev/null && agent-browser get title; agent-browser close >/dev/null'`
-- Then the start command itself, until it prints `online in a box`. A box can't reach a house on this machine, so the scratch house runs in a container, and its address is pointed back at the published port (`10.255.255.254` is this WSL's loopback; `127.0.0.1` doesn't take). From your workspace:
+- Then the start command itself, until it prints `as boxy, in a box`. A box can't reach a house on this machine, so the scratch house runs in a container, and its address is pointed back at the published port (`10.255.255.254` is this WSL's loopback; `127.0.0.1` doesn't take). From your workspace:
   ```sh
   S=$(realpath ..)/<your-name>-box; mkdir -p $S/data $S/proj
   docker run -d --name arbe-scratch-house -p 27400:27400 --entrypoint sh -u $(id -u) -v $PWD:$PWD -v $S:$S -w $PWD -e HOME=$S -e HOST=0.0.0.0 -e PORT=27400 -e DB_PATH=$S/data/arbe.sqlite -e XDG_CONFIG_HOME=$S -e XDG_DATA_HOME=$S/data arbe-runner -c 'node bin.js start --no-runner'; sleep 6
@@ -103,7 +103,7 @@ Check `arbe runner --docker`'s box with plain `docker` commands, never a pty har
   ARBE_KEY=$K XDG_CONFIG_HOME=$S/rcfg XDG_DATA_HOME=$S/rcfg timeout 90 node bin.js runner --docker --server http://$IP:27400 --name boxy --dir $S/proj
   ```
   Clean up with `docker rm -f arbe-scratch-house; docker volume rm arbe-runner-boxy`, the same `iptables` line with `-D` for `-A`, and `rm -rf $S`.
-- A change to how any runner connects or keeps its keys also runs one name on two houses, with a fresh explicit key, then a switch, then the saved one; each `up` must print `twin is online`:
+- A change to how any runner connects or keeps its keys also runs one name on two houses, with a fresh explicit key, then a switch, then the saved one; each `up` must print `Connected to … as twin.`:
   ```sh
   S=$(realpath ..)/<your-name>-twin; for p in 27410 27420; do mkdir -p $S/h$p; PORT=$p DB_PATH=$S/h$p/arbe.sqlite XDG_CONFIG_HOME=$S/h$p XDG_DATA_HOME=$S/h$p env -u SERVE_PORT -u MODULES node bin.js start --no-runner > $S/h$p/log 2>&1 & done; sleep 5
   key() { curl -s -XPOST localhost:$1/api/runners -H 'content-type: application/json' -d '{"name":"twin"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).key'; }

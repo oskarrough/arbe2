@@ -5797,7 +5797,7 @@ async function upgrade(req, raw, head, serve = false) {
 		})
 	if (connection.phase === 'closed') return
 	tellRunner(name, true)
-	socket.send(JSON.stringify({ op: 'ready' }))
+	socket.send(JSON.stringify({ op: 'ready', house: houseName() }))
 	if (runner.version && runner.version !== bundle.version) {
 		runners.outdated(connection)
 	}
