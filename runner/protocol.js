@@ -13,10 +13,10 @@ import { ExecutionError, FileError } from '@earendil-works/pi-durable/env'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { tryEcho } from '../scripts/echo.js'
 
-/** The `count` model refs, `provider/id` with or without `@runner`, whose ids look most like `asked`, best first,
+/** The three model refs, `provider/id` with or without `@runner`, whose ids look most like `asked`, best first,
  * none that share nothing: a shared run of letters counts, so `terra` finds `gpt-6.1-terra` and `sonet-5` finds
  * `claude-sonnet-5-5` */
-export function closest(asked, refs, count = 3) {
+export function closest(asked, refs) {
 	const pairs = (text) => {
 		const bare = text.toLowerCase().replace(/^.*\//, '')
 		return new Set(Array.from(bare.slice(1), (_, at) => bare.slice(at, at + 2)))
@@ -32,7 +32,7 @@ export function closest(asked, refs, count = 3) {
 		.map((ref) => ({ ref, score: score(ref.replace(/@[^@]*$/, '')) }))
 		.filter(({ score }) => score > 0)
 		.sort((a, b) => b.score - a.score || a.ref.localeCompare(b.ref))
-		.slice(0, count)
+		.slice(0, 3)
 		.map(({ ref }) => ref)
 }
 
@@ -526,7 +526,10 @@ export function remoteEnv(runners, name, cwd) {
 	return env
 }
 
-/** `resolve(pattern, prefer)` uses pi's `--model pattern`, preferring the provider already in use for a shared id. */
+/**
+ * The runner's end: answers the server's calls with `ops`, the modules' and its own, streams turns through pi's models,
+ * and runs files and commands for remoteEnv. `resolve(pattern, prefer, named)` is runner.js's, pi's `--model pattern`.
+ */
 export function serveRunner(config) {
 	const { dir, resolve, echo, readOnly = false, send, onTell } = config
 	const running = new Map()
@@ -577,7 +580,6 @@ export function serveRunner(config) {
 		context = {
 			messages: messages.filter((message) => !saidNothing(message)).map(withoutEmptyText),
 		}
-		const models = config.models
 		let { model } = await resolve(ref)
 		// Claude Code folds the entire system prompt to the head if it sees a redefined tool.
 		// Fold just the tools so later section updates can still stay where they happened.
@@ -611,7 +613,7 @@ export function serveRunner(config) {
 		if (model.provider === 'claude-code' && said && quiet(said))
 			options = { ...options, sessionId: undefined }
 		let sentAt = 0
-		for await (const event of models.streamSimple(model, context, { ...options, signal })) {
+		for await (const event of config.models.streamSimple(model, context, { ...options, signal })) {
 			const due =
 				['start', 'done', 'error'].includes(event.type) ||
 				event.type.endsWith('_end') ||

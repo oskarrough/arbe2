@@ -173,14 +173,14 @@ ENTRYPOINT ["box"]
 const image = 'arbe-runner'
 
 /** Who the box's agents are: this machine's user, home and ids, so `~/…` and the owner of what they write match it here */
-const { username } = os.userInfo()
-const [uid, gid] = [os.userInfo().uid, os.userInfo().gid].map((id) => (id < 0 ? 1000 : id))
+const user = os.userInfo()
+const [uid, gid] = [user.uid, user.gid].map((id) => (id < 0 ? 1000 : id))
 const home = os.homedir()
 const as = [
 	'-e',
 	`HOME=${home}`,
 	'-e',
-	`ARBE_USER=${username}`,
+	`ARBE_USER=${user.username}`,
 	'-e',
 	`ARBE_UID=${uid}`,
 	'-e',

@@ -121,6 +121,9 @@ const again = (...more) => {
 		kept.push('--server', server)
 	return ['arbe runner', ...[...house, ...kept, ...more].map(quoted)].join(' ')
 }
+/** What every clash over a name ends with: the line that starts this one under another */
+const ownName = (whose = 'this one') =>
+	`Give ${whose} its own name:\n  ${again('--name', `${name}-2`)}`
 const stop = (message) => {
 	console.log(message.replace(/\n\s*/g, ' '))
 	process.exit(1)
@@ -184,9 +187,7 @@ const tried = keys.filter(Boolean)
 args.key = tried.shift() ?? ''
 // A name taken from the folder belongs to the folder its key was saved in; another folder by that name is another runner
 if (!args.name && saved?.dir && saved.dir !== dir && args.key === saved.key)
-	stop(
-		`${name} is the runner for ${saved.dir}. Give this folder its own name:\n  ${again('--name', `${name}-2`)}`,
-	)
+	stop(`${name} is the runner for ${saved.dir}. ${ownName('this folder')}`)
 /** Its terminal's lines, kept beside the server's store; the server's own runner prints into the server's log */
 const logFile = path.join(dataDir(), `runner.${name}.log`)
 if (!lent) {
@@ -202,6 +203,8 @@ if (!lent) {
 	}
 }
 
+/** A runner by this name, holding a key, when this one started */
+let taken
 /** Before it dials: the server answers, nobody else holds the name, and on the server's machine it makes its own key */
 async function ready() {
 	const list = await fetch(`${server}/api/runners`)
@@ -214,13 +217,11 @@ async function ready() {
 	const holder = list.ok && list.json.find((runner) => runner.name === name)
 	if (holder?.online)
 		stop(
-			`A runner named ${name} is already online${holder.dir ? `, in ${holder.dir}` : ''}. Give this one its own name:\n  ${again('--name', `${name}-2`)}`,
+			`A runner named ${name} is already online${holder.dir ? `, in ${holder.dir}` : ''}. ${ownName()}`,
 		)
 	taken = holder
 	if (!args.key) await mint()
 }
-/** A runner by this name, holding a key, when this one started */
-let taken
 /**
  * A key of its own, under a name nobody else's runner holds: on the server's machine whoever runs this is the owner,
  * by the owner key beside the store. A name that holds a key is another machine's or folder's, offline for now: it
@@ -229,7 +230,7 @@ let taken
 async function mint() {
 	if (taken && !args.name)
 		stop(
-			`A runner named ${name} already exists${taken.dir ? `, in ${taken.dir}` : ''}, offline for now. Give this one its own name:\n  ${again('--name', `${name}-2`)}\nor take its name over, which replaces its key:\n  ${again('--name', name)}`,
+			`A runner named ${name} already exists${taken.dir ? `, in ${taken.dir}` : ''}, offline for now. ${ownName()}\nor take its name over, which replaces its key:\n  ${again('--name', name)}`,
 		)
 	if (taken) console.log(`This replaces ${name}'s key: the runner that had it can't connect again.`)
 	const ownerKey = ownerKeyGiven || (local ? ownerKeyHere() : '')
@@ -251,8 +252,8 @@ async function mint() {
 /** A key that got in remembers how the runner started. Only the owner reads it; a reader never sees half. */
 function writeKey(file) {
 	const next = `${file}.${process.pid}`
-	const saved = { key: args.key, server, dir, dirs: roots, docker: args.docker, name }
-	writeFileSync(next, JSON.stringify(saved), { mode: 0o600 })
+	const kept = { key: args.key, server, dir, dirs: roots, docker: args.docker, name }
+	writeFileSync(next, JSON.stringify(kept), { mode: 0o600 })
 	renameSync(next, file)
 }
 function saveKey() {
@@ -317,7 +318,6 @@ function renamed(to) {
 	if (!args['key-file']) writeKey(path.join(config, `key.${name}`))
 }
 
-/** pi's own models and logins, as pi reads them, with the providers its extensions add, such as claude-code */
 const echo = fauxProvider({
 	provider: 'echo',
 	models: [{ id: 'echo' }, { id: 'try', reasoning: true }],
@@ -330,6 +330,7 @@ const providerFiles = [getAgentDir(), path.join(dir, '.pi')].flatMap((folder) =>
 const revision = () =>
 	providerFiles.map((file) => statSync(file, { throwIfNoEntry: false })?.mtimeMs).join(':')
 let loaded = revision()
+/** pi's own models and logins, as pi reads them, with the providers its extensions add, such as claude-code */
 async function loadModels() {
 	const services = await createAgentSessionServices({ cwd: dir })
 	const { modelRuntime: models, diagnostics } = services
@@ -446,13 +447,11 @@ function sharedBy(id) {
 	return (usable.length ? usable : all).sort()
 }
 const modelRef = ({ provider, id }) => `${provider}/${id}`
+/** pi's default model and its thinking, or why it has none */
 const defaultModel = () => {
 	try {
 		const { model, thinking, defaultThinking } = resolve('')
-		return {
-			model: modelRef(model),
-			thinking: thinking ?? defaultThinking,
-		}
+		return { model, thinking: thinking ?? defaultThinking }
 	} catch (error) {
 		return { error: error.message }
 	}
@@ -490,8 +489,6 @@ function folders() {
 	if (args['discover-dirs']) for (const root of roots) scan(root, 2)
 	return [...new Set([...roots, ...found.sort()])].slice(0, 500)
 }
-
-let warnedOffers = false
 
 /** Providers whose OAuth login still bills per token: Anthropic's draws API credits, OpenRouter's is an API key */
 const BILLED = ['anthropic', 'openrouter']
@@ -531,6 +528,7 @@ async function shared() {
 
 /** The models pi scopes here, as last offered */
 let scoped = []
+let warnedOffers = false
 const offers = async () => {
 	try {
 		const { scopedModels } = await resolveModelScopeWithDiagnostics(
@@ -542,7 +540,8 @@ const offers = async () => {
 		if (!warnedOffers) console.error(`${name}: couldn't list models: ${error.message}`)
 		warnedOffers = true
 	}
-	const leveled = [...(defaultModel().model ? [resolve('').model] : []), ...scoped]
+	const { model } = defaultModel()
+	const leveled = [...(model ? [model] : []), ...scoped]
 	return {
 		...(await billing()),
 		shared: await shared(),
@@ -553,7 +552,11 @@ const offers = async () => {
 	}
 }
 
+/** This process: its reconnects replace its own connection, never another runner's by the same name */
+const instance = randomUUID()
 let warnedDefault = false
+/** A new key was made once after the saved ones were turned away */
+let remade = false
 async function connect() {
 	const { model, thinking, error } = defaultModel()
 	const query = new URLSearchParams({
@@ -561,7 +564,7 @@ async function connect() {
 		host: os.hostname(),
 		home: os.homedir(),
 		dir,
-		model: model ?? '',
+		model: model ? modelRef(model) : '',
 		thinking: thinking ?? '',
 		modelError: error ?? '',
 		version,
@@ -688,20 +691,14 @@ async function connect() {
 			)
 		}
 		// Another process holds the name
-		if (code === 4009)
-			stop(
-				`A runner named ${name} is already online. Give this one its own name:\n  ${again('--name', `${name}-2`)}`,
-			)
+		if (code === 4009) stop(`A runner named ${name} is already online. ${ownName()}`)
 		console.log(`disconnected from ${server}; retrying…`)
 		setTimeout(connect, 2000)
 	}
 	socket.onerror = () => {}
 }
 
-/** This process: its reconnects replace its own connection, never another runner's by the same name */
-const instance = randomUUID()
 let warned = false
-let remade = false
 function update() {
 	if (launched) {
 		console.log(`${name}: the server runs a newer runner; updating…`)
