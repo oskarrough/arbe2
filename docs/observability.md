@@ -1,23 +1,23 @@
 # Asking the house about itself
 
-How arbe answers questions about how it works: how long threads take, where they wait, what fails, what it costs. What's built is the `house` module (see [modules](modules.md)); the rest of this page is the design it came from, kept so the next step can be decided from it.
+How arbe answers questions about how it works: how long threads take, where they wait, what fails, what it costs. What's built is the `sql` module (see [modules](modules.md)); the rest of this page is the design it came from, kept so the next step can be decided from it.
 
 ## What arbe records about itself
 
 As of December 2026:
 
-| Source                                                | What it holds                                                                                                                          | Who can ask it                                                            | Twice, or nowhere                                                                                                                  |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Pi's entries                                          | The truth: every message, model call (model, tokens, cost, time, why it stopped) and tool call (tool, failed, time), whole transcripts | One conversation at a time, through the API                               |                                                                                                                                    |
-| Pi's tasks                                            | Turns, tool runs, deliveries, scripts, scheduled tasks: status and times                                                               | Nobody directly                                                           |                                                                                                                                    |
-| The `arbe_` tables                                    | The house worked out from Pi: threads, messages, runs, turns, spend per model call, tool calls, trail, schedules                       | The thread list, search, `house`; anyone with `sqlite3`                   |                                                                                                                                    |
-| The trail                                             | Some 27 kinds of step: runs, posts, questions closed, tasks fired and their scripts run, director picks, thread and bot life           | One thread at a time: `arbe trail` and the API; all of it through `house` | Run steps repeat `arbe_runs`                                                                                                       |
-| Usage                                                 | Spend by thread, model, day                                                                                                            | The Usage panel                                                           | Keeps its own copy of every model call in memory, a second projection of what `arbe_spend` has; Pi keeps a third, per conversation |
-| Search, recap, memory lines                           | Words, summaries                                                                                                                       | Agents, a thread at a time                                                |                                                                                                                                    |
-| Inbox                                                 | Questions open now                                                                                                                     | Everyone                                                                  | Their history is only in the trail                                                                                                 |
-| The house log                                         | Starts, restarts, updates, runners coming and going, stack traces                                                                      | Whoever opens the file                                                    | The only record of restarts and versions. It also prints the owner's sign-in link, key and all                                     |
-| Runner logs, `GET /api/server`, `GET /api/read?check` | Runner health, version and table health, now                                                                                           | The owner                                                                 | No history                                                                                                                         |
-| Reports, Feedback                                     | What landed, what was sent back, what was decided                                                                                      | Prose in threads                                                          | Nowhere as a fact                                                                                                                  |
+| Source                                                | What it holds                                                                                                                          | Who can ask it                                                          | Twice, or nowhere                                                                                                                  |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Pi's entries                                          | The truth: every message, model call (model, tokens, cost, time, why it stopped) and tool call (tool, failed, time), whole transcripts | One conversation at a time, through the API                             |                                                                                                                                    |
+| Pi's tasks                                            | Turns, tool runs, deliveries, scripts, scheduled tasks: status and times                                                               | Nobody directly                                                         |                                                                                                                                    |
+| The `arbe_` tables                                    | The house worked out from Pi: threads, messages, runs, turns, spend per model call, tool calls, trail, schedules                       | The thread list, search, `sql`; anyone with `sqlite3`                   |                                                                                                                                    |
+| The trail                                             | Some 27 kinds of step: runs, posts, questions closed, tasks fired and their scripts run, director picks, thread and bot life           | One thread at a time: `arbe trail` and the API; all of it through `sql` | Run steps repeat `arbe_runs`                                                                                                       |
+| Usage                                                 | Spend by thread, model, day                                                                                                            | The Usage panel                                                         | Keeps its own copy of every model call in memory, a second projection of what `arbe_spend` has; Pi keeps a third, per conversation |
+| Search, recap, memory lines                           | Words, summaries                                                                                                                       | Agents, a thread at a time                                              |                                                                                                                                    |
+| Inbox                                                 | Questions open now                                                                                                                     | Everyone                                                                | Their history is only in the trail                                                                                                 |
+| The house log                                         | Starts, restarts, updates, runners coming and going, stack traces                                                                      | Whoever opens the file                                                  | The only record of restarts and versions. It also prints the owner's sign-in link, key and all                                     |
+| Runner logs, `GET /api/server`, `GET /api/read?check` | Runner health, version and table health, now                                                                                           | The owner                                                               | No history                                                                                                                         |
+| Reports, Feedback                                     | What landed, what was sent back, what was decided                                                                                      | Prose in threads                                                        | Nowhere as a fact                                                                                                                  |
 
 Also wrong at the source: threads brought in by the Pi-session import carry the import's time as their start, and runs and the trail only begin where the trail began, so before then the house knows messages and spend but not runs.
 
@@ -36,8 +36,8 @@ flowchart TD
   read --> events["events: the trail"]
   read --> facts["facts: messages, questions, schedules, spend"]
   spans & events & facts --> views["house_ views: threads, runs, questions, tool calls, days"]
-  views --> tool["the house tool: any agent, so you ask in chat"]
-  views --> api["GET /api/house: you, any client"]
+  views --> tool["the sql tool: any agent, so you ask in chat"]
+  views --> api["GET /api/sql: you, any client"]
   views --> doctor["the doctor: a scheduled task's script"]
 ```
 
@@ -46,7 +46,7 @@ The doctor needs nothing new. A scheduled task's script already runs with no mod
 ```js
 // every 2h in a lead's home; posts only when something is wrong
 const ask = async (sql) =>
-	(await tools.house({ sql }))
+	(await tools.sql({ sql }))
 		.split('\n')
 		.slice(1)
 		.filter((line) => line && line !== '(no rows)')
@@ -67,7 +67,7 @@ if (findings.length) post(findings.join('\n'))
 
 ## The test: twelve real questions
 
-Taken from a lead bot's home, weighted to diagnosis, and answered from a copy of a real house on 3 December 2026 by an agent with only the `house` tool, on a real turn: 39 queries, three and a half minutes, $0.23.
+Taken from a lead bot's home, weighted to diagnosis, and answered from a copy of a real house on 3 December 2026 by an agent with only the `sql` tool (then called `house`), on a real turn: 39 queries, three and a half minutes, $0.23.
 
 1. How many tool calls did one worker thread make, what did it cost, where did it wait? 84 calls, mostly bash and edit, six failed bash calls, $2.03; 36 ms queued over three runs, 14m48s in the model, 1m32s in tools, and its Inbox question still open.
 2. How long from start to done? A lead's workers: median 9.6 minutes to their last report, average 86. Reviews and syncs: median 1.9. A thread has no "done"; its last report to the thread that started it is the nearest thing.
@@ -84,7 +84,7 @@ Taken from a lead bot's home, weighted to diagnosis, and answered from a copy of
 
 ## Directions
 
-- A, ask what's there: the `house` tool and views, and tool calls in the tables. No change to what threads hold. Answers ten of the twelve. This is what's built.
+- A, ask what's there: the `sql` tool and views, and tool calls in the tables. No change to what threads hold. Answers ten of the twelve. This is what's built.
 - B, one surface: A, then the two missing facts as trail steps (the house started, on which version, and its runners coming and going; a report's outcome: done, blocked, declined, landed with its commit), and Usage reading `arbe_spend` instead of its own copy. Answers all twelve and deletes a second projection. Each step is a change to what threads hold, so each would be its own commit with its example.
 - C, export traces to OpenTelemetry and look in Grafana or Jaeger. Not taken: a second store and a server to look after, and agents can't ask it.
 

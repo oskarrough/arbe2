@@ -220,7 +220,7 @@ Modules add routes under their own names. Each of these needs its module on:
 ```
 GET    /api/context?runner=name&dir=folder    the skills there; leave out dir for the runner’s folder
 GET    /api/search?q=words                    matching messages across threads, best first
-GET    /api/house?sql=select                 a read-only query over arbe's own tables and the house_ views: {columns, rows, more}, at most 200 rows, stopped after 5 seconds; without sql, the views and tables with their columns
+GET    /api/sql?sql=select                   a read-only query over arbe's own tables and the house_ views: {columns, rows, more}, at most 200 rows, stopped after 5 seconds; without sql, the views and tables with their columns
 GET    /api/usage?limits                     subscription windows by runner and provider: status, fetchedAt, windows (label, remaining percent, resetsAt); times in epoch milliseconds, unknown times null
 GET    /api/usage?since=ms&until=ms&timeZone=   tokens and cost across the house; days by timeZone's clock
 GET    /api/threads/:id/usage                 this thread’s totals by model, and `withChildren` with every thread under it; since and until narrow either read

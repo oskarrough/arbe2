@@ -78,6 +78,7 @@ import {
 	load,
 	loadEnvFile,
 	readConfig,
+	renameModules,
 	houseDir,
 	houseStore,
 	whereHouse,
@@ -410,6 +411,8 @@ function convertEventScripts() {
 	}
 }
 convertEventScripts()
+const modulesRenamed = renameModules()
+if (modulesRenamed) console.log(modulesRenamed)
 
 /** `--dir` folders for the server's own runner, the first where threads start; `--no-runner` lends no runner */
 const { values: flags } = parseArgs({

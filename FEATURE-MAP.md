@@ -86,6 +86,7 @@ server/
   modules.js             builtIn, dataDir, arbe.json, MODULES; loads each module's server and runner half;
                          localServer: CLI and runner check whether the server URL is local before reading the owner key
                          leftovers: an off module's `off(core)` settles the tasks it left; configureModule: a module's own `configure` for its section of POST /api/settings
+                         renameModules: at startup, rewrites an arbe.json `modules` naming a renamed module (RENAMED, `house` → `sql`), after a backup
                          selectHouse, houseDir, configDir, housesDir, houseStore, whereHouse, withHouseFolder, houseUrl, serverFor, insteadOfHouse: which house ARBE_HOUSE (bin.js `--house`) means,
                          its folder, and where it listens (ports.json beside the store, which server.js writes as it listens)
 runner/
@@ -153,10 +154,10 @@ modules/                 one file each, or a folder with its server.js and clien
     client.js            whenShown and moments (the page's spans, timed as scripts/perf.js does), startSentry (Sentry's pinned CDN script, from client.js once settings carry a DSN), caught (client.js's
                          Errored boundary); client settings.js sentryPage (the switch, the DSN with its Client Keys a tap away,
                          and what leaves the house)
-  house.js               the house asked about itself in SQL (its name, settings, restart and update are server.js houseName,
+  sql.js                 the house asked about itself in SQL (its name, settings, restart and update are server.js houseName,
                          saveSettings, restart, checkCheckout): VIEWS (house_run_calls, house_threads, house_runs, house_questions,
                          house_tool_calls, house_days; RUN_SPANS, each run's entries up to the next), CHILD (the process a query runs
-                         in, read-only, its authorizer), query, schema; serve, the `house` tool
+                         in, read-only, its authorizer), query, schema; serve, the `sql` tool
   usage.js, usage/       ledger.js: build, entryStored, spent, settle (compactions), priceRows (list price vs billed), house and thread (usage totals and feeds)
                          limits.js: snapshot, limitsLine and limitsOut (talk.js `send` says a model's subscription shows 0% left); sources.js: runner, providers and windowOf for CLI limits; client.js: Limits
   checkouts.js           a thread's own checkout: Checkout doc, DETECT, PACKAGES, MAKE, REMOVE, ownCheckout (before the thread), prepare

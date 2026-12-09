@@ -1,4 +1,14 @@
-import { existsSync, mkdirSync, readFileSync, rmdirSync } from 'node:fs'
+import {
+	chmodSync,
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	realpathSync,
+	renameSync,
+	rmdirSync,
+	writeFileSync,
+} from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import os from 'node:os'
@@ -172,6 +182,52 @@ export async function readConfig() {
 	} catch (error) {
 		throw new Error(`Invalid JSON in ${file}. Fix the file and start arbe again.`, { cause: error })
 	}
+}
+
+/** Built-in modules that took a new name: old → new */
+const RENAMED = { house: 'sql' }
+
+/**
+ * An arbe.json whose `modules` names a module by its old name (RENAMED), converted once when the server starts, after
+ * a copy of it goes beside it. Answers what it did, for the log, or nothing.
+ */
+export function renameModules() {
+	const file = path.join(configDir(), 'arbe.json')
+	if (!existsSync(file)) return undefined
+	let config
+	try {
+		config = JSON.parse(readFileSync(file, 'utf8'))
+	} catch {
+		return undefined
+	}
+	if (!Array.isArray(config?.modules)) return undefined
+	const rename = (name) => {
+		if (typeof name !== 'string') return name
+		const sign = /^[+-]/.test(name) ? name[0] : ''
+		const bare = name.slice(sign.length)
+		return Object.hasOwn(RENAMED, bare) ? sign + RENAMED[bare] : name
+	}
+	const names = config.modules.filter((name) => rename(name) !== name)
+	if (!names.length) return undefined
+	const change = `${file} named ${names.join(', ')}, now ${names.map(rename).join(', ')}`
+	const backup = [
+		`${file}.before-module-renames`,
+		`${file}.before-module-renames-${Date.now()}`,
+	].find((name) => !existsSync(name))
+	try {
+		// Through a link to the file it names, as writeConfig writes in place
+		const real = realpathSync(file)
+		copyFileSync(real, backup)
+		chmodSync(backup, 0o600)
+		const modules = config.modules.map(rename)
+		writeFileSync(`${real}.converting`, `${JSON.stringify({ ...config, modules }, null, '\t')}\n`, {
+			mode: 0o600,
+		})
+		renameSync(`${real}.converting`, real)
+	} catch (error) {
+		return `${change}, but it couldn't be changed (${error.message}); rename them there by hand`
+	}
+	return `${change}; the file as it was is in ${backup}`
 }
 
 /** What a module does: the first sentence of its file's opening comment, or nothing */
