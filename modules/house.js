@@ -1,12 +1,12 @@
 /**
  * The house answers questions about itself: how long threads take, where they waited, what failed, what it cost, how
- * many tool calls a thread made. Off by default; MODULES=+sql turns it on.
+ * many tool calls a thread made. Off by default; MODULES=+house turns it on.
  *
  * It adds nothing to the store. It reads the read model's `arbe_` tables (server/read.js), the house as SQL, through
  * a few `house_` views that name what people ask about: threads with their start, reports and end, runs with their
  * wait, model, cost and outcome, Inbox questions with how long they waited, tool calls, and days. Agents ask with the
- * `sql` tool; `GET /api/sql?sql=<select>` answers `{columns, rows, more}` the same way, at most 200 rows, and
- * `GET /api/sql` lists the views and tables with their columns.
+ * `house` tool; `GET /api/house?sql=<select>` answers `{columns, rows, more}` the same way, at most 200 rows, and
+ * `GET /api/house` lists the views and tables with their columns.
  *
  * A query runs in a process of its own, on a read-only connection, and sees only `arbe_` tables and `house_` views,
  * never Pi's records, which hold whole transcripts and the runners' keys. It sees every thread, as search does. One
@@ -229,7 +229,7 @@ export function server(core) {
 
 	async function serve(threadId, params, body) {
 		if (threadId !== undefined || body !== undefined)
-			throw new Error('Ask with GET /api/sql?sql=<select>')
+			throw new Error('Ask with GET /api/house?sql=<select>')
 		return params.has('sql') ? query(params.get('sql')) : { views: (await schema()).rows }
 	}
 
@@ -238,8 +238,8 @@ export function server(core) {
 		return (text.length > 160 ? `${text.slice(0, 160)}…` : text).replace(/\s+/g, ' ')
 	}
 
-	const sqlTool = defineTool({
-		name: 'sql',
+	const houseTool = defineTool({
+		name: 'house',
 		description: [
 			`Ask the house about itself in SQL (SQLite, read-only): how long threads took, where they waited, which runs failed, what they cost, how many tool calls a thread made. Answers up to ${ROWS} rows as tab-separated text. Times are ISO text in UTC, durations in ms. Views:`,
 			'- house_threads: id, title, parent_id, bot, archived, started_at, last_at, first_report_at and last_report_at (its messages reaching the thread that started it), archived_at, runs, failed_runs, live_runs, open_questions, model_calls, tool_calls, tool_errors, cost, tokens. A thread has no "done"; for one started from another, its last report is the nearest thing.',
@@ -275,7 +275,7 @@ export function server(core) {
 	})
 
 	return {
-		extension: defineExtension({ name: 'arbe.sql', tools: [sqlTool] }),
+		extension: defineExtension({ name: 'arbe.house', tools: [houseTool] }),
 		serve,
 	}
 }

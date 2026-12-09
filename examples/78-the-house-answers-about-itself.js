@@ -1,7 +1,7 @@
-/** The sql module: an agent asks the house about itself in SQL, how many tool calls a thread made and which, and so
+/** MODULES=+house: an agent asks the house about itself in SQL, how many tool calls a thread made and which, and so
  * does a person through the API; it reads only arbe's own tables, never Pi's records, and writes nothing; and a query
- * that runs too long is stopped while the house goes on answering. An arbe.json from when it was called `house` is
- * converted when the house starts, a copy of it kept beside it */
+ * that runs too long is stopped while the house goes on answering. An arbe.json from when it was briefly called `sql`
+ * is converted when the house starts, a copy of it kept beside it */
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import {
@@ -21,14 +21,14 @@ import {
 } from './lib.js'
 
 const settings = path.join(configDir, 'arbe.json')
-writeFileSync(settings, JSON.stringify({ modules: ['+house', '+bots'] }))
+writeFileSync(settings, JSON.stringify({ modules: ['+sql', '+bots'] }))
 await server({ MODULES: '' })
 check(
-	(await api('GET', '/api/server')).json.modules.includes('sql') &&
-		JSON.parse(readFileSync(settings, 'utf8')).modules.join() === '+sql,+bots' &&
+	(await api('GET', '/api/server')).json.modules.includes('house') &&
+		JSON.parse(readFileSync(settings, 'utf8')).modules.join() === '+house,+bots' &&
 		JSON.parse(readFileSync(`${settings}.before-module-renames`, 'utf8')).modules.join() ===
-			'+house,+bots',
-	'an arbe.json that turned on the house module turns on sql instead, and keeps the old file beside it',
+			'+sql,+bots',
+	'an arbe.json that turned on the sql module turns on house instead, and keeps the old file beside it',
 	readFileSync(settings, 'utf8'),
 )
 await scriptedRunner('laptop', (request) => {
@@ -36,12 +36,12 @@ await scriptedRunner('laptop', (request) => {
 	const thread = /thread (\d+)/.exec(JSON.stringify(request.messages))?.[1]
 	if (last.role !== 'toolResult') return call('bash', { command: 'true' })
 	if (last.toolName === 'bash')
-		return call('sql', {
+		return call('house', {
 			sql: `select tool_calls, tool_errors from house_threads where id = ${thread}`,
 		})
 	return say(text(last))
 })
-const sql = async (query) => api('GET', `/api/sql?sql=${encodeURIComponent(query)}`)
+const house = async (sql) => api('GET', `/api/house?sql=${encodeURIComponent(sql)}`)
 
 const id = await createThread('counting')
 await sendEntry(id, `how many tool calls has thread ${id} made?`, {
@@ -51,25 +51,27 @@ await sendEntry(id, `how many tool calls has thread ${id} made?`, {
 const answer = (await answered(id)).entries.at(-1).data.body
 check(
 	answer.split('\n')[0] === 'tool_calls\ttool_errors' && answer.split('\n')[1] === '1\t0',
-	"an agent's sql tool counts the thread's tool calls so far, as a table",
+	"an agent's house tool counts the thread's tool calls so far, as a table",
 	answer,
 )
 
 const tools = await until(async () => {
-	const { json } = await sql(
+	const { json } = await house(
 		`select tool, error from house_tool_calls where thread_id = ${id} order by id`,
 	)
 	return json.rows?.length === 2 && json
 })
 check(
 	JSON.stringify(tools?.columns) === '["tool","error"]' &&
-		JSON.stringify(tools?.rows) === '[["bash",0],["sql",0]]',
-	'a person asks the same through the API, and every tool call is there, the sql one too',
+		JSON.stringify(tools?.rows) === '[["bash",0],["house",0]]',
+	'a person asks the same through the API, and every tool call is there, the house one too',
 	JSON.stringify(tools),
 )
 
 const runs = (
-	await sql(`select status, model, tool_calls, model_calls from house_runs where thread_id = ${id}`)
+	await house(
+		`select status, model, tool_calls, model_calls from house_runs where thread_id = ${id}`,
+	)
 ).json
 check(
 	JSON.stringify(runs.rows) === '[["answered","echo",2,3]]',
@@ -77,21 +79,21 @@ check(
 	JSON.stringify(runs),
 )
 
-const listed = (await api('GET', '/api/sql')).json.views.map(([name]) => name)
+const listed = (await api('GET', '/api/house')).json.views.map(([name]) => name)
 check(
 	['house_threads', 'house_runs', 'house_questions', 'house_tool_calls', 'house_days'].every(
 		(name) => listed.includes(name),
 	) && listed.includes('arbe_tool_calls'),
-	'GET /api/sql lists the views and tables it can ask',
+	'GET /api/house lists the views and tables it can ask',
 	JSON.stringify(listed),
 )
 
-const pi = await sql('select record from entries limit 1')
-const keys = await sql(`select record from documents where kind = 'arbe.keys'`)
-const counted = await sql('select count(*) from entries')
-const index = await sql('select block from arbe_messages_fts_data')
-const write = await sql(`delete from arbe_threads where id = ${id}`)
-const attach = await sql(`attach '/tmp/elsewhere.sqlite' as elsewhere`)
+const pi = await house('select record from entries limit 1')
+const keys = await house(`select record from documents where kind = 'arbe.keys'`)
+const counted = await house('select count(*) from entries')
+const index = await house('select block from arbe_messages_fts_data')
+const write = await house(`delete from arbe_threads where id = ${id}`)
+const attach = await house(`attach '/tmp/elsewhere.sqlite' as elsewhere`)
 check(
 	[pi, keys, counted, index, write, attach].every(
 		({ status, json }) => status === 400 && json.error,
@@ -101,7 +103,7 @@ check(
 )
 
 const started = Date.now()
-const slow = sql(
+const slow = house(
 	'with recursive n(x) as (select 1 union all select x + 1 from n) select count(*) from n',
 )
 const meanwhile = await api('GET', `/api/threads/${id}`)
@@ -116,7 +118,7 @@ check(
 	JSON.stringify(stopped.json),
 )
 check(
-	(await sql('select count(*) from house_threads')).json.rows?.[0]?.[0] >= 1,
+	(await house('select count(*) from house_threads')).json.rows?.[0]?.[0] >= 1,
 	'the next query is answered as usual',
 )
 

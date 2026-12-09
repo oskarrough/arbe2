@@ -185,7 +185,7 @@ export async function readConfig() {
 }
 
 /** Built-in modules that took a new name: old → new */
-const RENAMED = { house: 'sql' }
+const RENAMED = { sql: 'house' }
 
 /**
  * An arbe.json whose `modules` names a module by its old name (RENAMED), converted once when the server starts, after
