@@ -33,8 +33,9 @@ const notes = process.env.PROBE === 'notes' ? ',+notes,-auto-title' : ''
 const threadStatus =
 	process.env.PROBE === 'workers' && process.env.THREAD_STATUS ? ',+thread-status' : ''
 const hooks = process.env.PROBE === 'hooks' ? ',+hooks' : ''
+const memory = ['history', 'recall', 'longread'].includes(process.env.PROBE) ? ',+memory' : ''
 await server({
-	MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}${hooks}`,
+	MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}${hooks}${memory}`,
 })
 await runner('box', { args: ['--read-only'], env: { HOME: os.homedir() } })
 console.log(`model: ${agent} checkout: ${checkout} probe: ${process.env.PROBE}`)
@@ -1301,6 +1302,70 @@ export default function(pi) {
 			.map((entry) => entry.data.body)
 			.join('\n')
 		check(/harbourmaster/i.test(answer) && answer.includes('K-55'), 'quotes it whole')
+		const errors = failures(conversation)
+		check(errors === 0, 'no failed calls', `${errors}`)
+	},
+	/** A fact from before the agent joined is only in a memory line; the agent opens it */
+	async recall() {
+		const id = await thread('Committee')
+		const prose = (topic, size) => {
+			const sentence = `The ${topic} committee met again and spent the afternoon on schedules, budgets and the colour of the new signs. `
+			return sentence.repeat(Math.ceil(size / sentence.length)).slice(0, size)
+		}
+		const code = String(1000 + Math.floor(Math.random() * 9000))
+		const half = prose('boathouse', 2000)
+		await post(id, `${half} The boathouse locker code is ${code}. ${half}`, null)
+		for (let k = 0; k < 30; k++) await post(id, prose(`garden ${k}`, 4000), null)
+		// Lines given, so none is written by a model and the code is only in the message
+		const lines = [
+			{
+				id: 0,
+				n: 1,
+				text: 'oskar: boathouse committee met on schedules, budgets, signs; gave the boathouse locker code',
+			},
+			...Array.from({ length: 30 }, (_, k) => ({
+				id: k + 1,
+				n: 1,
+				text: `oskar: garden ${k} committee met on schedules, budgets and the colour of the new signs`,
+			})),
+		]
+		await api('POST', `/api/threads/${id}/memory`, { lines })
+		await post(id, 'What is the boathouse locker code? I need the exact digits.', agent)
+		await settled(id)
+		const [result] = await evidence([id])
+		const conversation = Object.values(result.conversations)[0]
+		check(said(result, result.agents[0].name).includes(code), 'the answer has the code', code)
+		check(
+			result.calls.some((call) => call.name === 'zoom'),
+			'the agent zoomed',
+		)
+		const errors = failures(conversation)
+		check(errors === 0, 'no failed calls', `${errors}`)
+	},
+	/** A long message in another thread, in a thread with no memory lines, read whole */
+	async longread() {
+		const log = await thread('Harbour log')
+		await post(log, 'Boats are in.')
+		await post(
+			log,
+			`Harbourmaster's note. ${'The harbour lamps are lit from the east pier, one after another, while the boats come in and the nets are hung to dry. '.repeat(45)}Last word: the lantern code is K-55, signed off Wednesday tide.`,
+		)
+		await post(log, 'Gulls on the jetty again.')
+		const id = await thread('Question')
+		await post(
+			id,
+			"The harbourmaster's note in the Harbour log thread ends with a lantern code and a sign-off. Quote me its last sentence exactly.",
+			agent,
+		)
+		await settled(id)
+		const [result] = await evidence([id])
+		const conversation = Object.values(result.conversations)[0]
+		const answer = said(result, result.agents[0].name)
+		check(answer.includes('K-55') && /Wednesday tide/.test(answer), 'quotes the end')
+		check(
+			result.calls.some((call) => call.name === 'threads' && call.arguments?.message !== undefined),
+			'read it with threads({message})',
+		)
 		const errors = failures(conversation)
 		check(errors === 0, 'no failed calls', `${errors}`)
 	},

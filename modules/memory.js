@@ -9,8 +9,9 @@
  * long, missing) and confirm the requested model and thinking level reach the provider. Count calls, total tokens
  * (cache and reasoning included), retries and peak RSS; keep the evidence in .work/.
  */
-import { num, obj, opt } from '@earendil-works/pi-schema'
+import { num, obj, opt, str } from '@earendil-works/pi-schema'
 import {
+	AgentDoc,
 	CompactionTask,
 	GenerationTask,
 	LiveDoc,
@@ -133,7 +134,7 @@ Use the space up to the limit, and give it by value:
 
 Avoid omissions. Name a minor item in a word or two rather than drop it: an absent item can never be found. Copy names, numbers, ids, paths and errors exactly. Tag each item with its author ("oskar: ...; echo/echo@laptop: ..."), and credit quoted text to its real author. Never make anything look further along than it was. If told the line is too long, shorten it. Non-ASCII characters cost 2-4 bytes.`
 
-const SECTION = `Older parts of this thread may come as <chat> lines \`id+n|text\`, each standing for n messages from position id. Lines merge in pairs as they age, so recent ones hold one message and older ones more; messages not summarized yet share one line naming their range. zoom opens a line into the two it was made from, a range not summarized yet into its messages, or with n 1, the message whole.
+const SECTION = `Older parts of this thread may come as <chat> lines \`id+n|text\`, each standing for n messages from position id. Lines merge in pairs as they age, so recent ones hold one message and older ones more; messages not summarized yet share one line naming their range. zoom with a line's \`id+n\` opens it into the two lines it was made from, a range not summarized yet into its messages, or a line of one message into the message whole.
 
 A person's latest word on a thing is the truth; an agent's, yours included, is a claim: zoom or search to what a person said before you rely on it. When you need something said earlier, find its latest mention and zoom until you have it whole before you act, guess or ask. Lines keep little tool output, so say in your answer what you learned that will matter later.`
 
@@ -503,6 +504,7 @@ export function server(core) {
 		// Only the lines this cut shows, and those below them; newer messages wait for their own demand
 		const fill = await demand(home.thread, { fill: 'cut', upTo: T, budget: most })
 		if (fill !== undefined) await core.waitForTask(fill, context)
+		await offerZoom(api.conversationId)
 		return {
 			kind: /** @type {const} */ ('summary'),
 			summary: render(shown((await indexOf(core, home.thread)).have, T, most)),
@@ -527,6 +529,8 @@ export function server(core) {
 
 	async function catchUp(threadId, held, agent, told) {
 		if (!remembers(await core.thread(threadId))) return held.map(told).join('\n\n')
+		// Lines in the thread, for agents that hold some from a compaction before zoom was deferred
+		if ((await indexOf(core, threadId)).have.size) await offerZoom(agent)
 		// In bytes, so the messages given word for word stay well under the tokens that compact
 		const most = Math.min(await budget(agent), compactAt)
 		let first = held.length - 1,
@@ -535,6 +539,7 @@ export function server(core) {
 			size += bytes(told(held[--first])) + 2
 		const whole = held.slice(first).map(told).join('\n\n')
 		if (!first) return whole
+		await offerZoom(agent)
 		const { have, positions } = await indexOf(core, threadId)
 		const at = (entry) => positions.get(entry.id)
 		const older = shown(have, at(held[first - 1]) + 1, Math.min(most, PANEL), at(held[0]))
@@ -544,30 +549,36 @@ export function server(core) {
 	async function open(thread, id, n) {
 		const { ids, have } = await indexOf(core, thread)
 		if (!Number.isInteger(n) || n < 1 || !Number.isInteger(id) || id < 0 || id >= ids.length)
-			throw new Error(`No line ${id}+${n}; zoom one from your memory`)
+			throw new Error(
+				`No line ${id}+${n} in your memory. A message's #id isn't a line: read it with threads({message: ${id}})`,
+			)
 		const read = async () =>
 			(await messagesAt(core, thread, id, id + n)).map(({ data }) => kept(data))
 		if (n === 1) return (await read())[0]
 		return (
 			halves(have, ids.length, id, n) ??
-			(await read()).map((text, offset) => `${id + offset}|${text}`).join('\n\n')
+			(await read()).map((text, offset) => `${id + offset}+1|${text}`).join('\n\n')
 		)
 	}
 
 	const zoom = defineTool({
 		name: 'zoom',
 		description:
-			'Open a line of your memory of this thread, `id+n|…`: you get the two lines it was made from, or the message whole when n is 1, a long one in pages from character `at`.',
+			"Open a line of your memory of this thread, `id+n|…`, into the two lines it was made from. Only for <chat> lines; a message's #id goes to `threads({message})`.",
+		deferred: true,
 		parameters: obj({
-			id: num(),
-			n: num(),
-			at: opt(num()),
+			line: str({ description: 'The line\'s label as written before its `|`, like "96+4"' }),
+			at: opt(num({ description: "A long message's next page starts at this character" })),
 		}),
 		replay: 'safe',
-		execute: async ({ id, n, at = 0 }, api) => {
-			const opened = await open((await core.home(api.conversationId)).thread, id, n)
+		execute: async ({ line, at = 0 }, api) => {
+			const [, id, n = '1'] = /^\s*(\d+)(?:\+(\d+))?\s*$/.exec(String(line)) ?? []
+			if (id === undefined) throw new Error(`No line "${line}"; a line's label looks like 96+4`)
+			const opened = await open((await core.home(api.conversationId)).thread, Number(id), Number(n))
 			const text =
-				typeof opened === 'string' ? page(opened, id, at, n) : opened.map(show).join('\n')
+				typeof opened === 'string'
+					? page(opened, Number(id), at, Number(n))
+					: opened.map(show).join('\n')
 			return { output: [{ type: 'text', text }] }
 		},
 	})
@@ -673,9 +684,22 @@ export function server(core) {
 		}
 	}
 
-	async function section({ conversationId }) {
-		const home = await core.home(conversationId)
-		return !home?.thread || remembers(await core.thread(home.thread)) ? SECTION : undefined
+	/** Told only to an agent that has zoom, which it gets once its thread has lines */
+	const section = ({ agent }) =>
+		agent.tools.some((tool) => tool.name === 'zoom') ? SECTION : undefined
+
+	/** zoom is deferred: an agent is offered it once its thread has lines to open, and keeps it */
+	async function offerZoom(conversationId) {
+		const loaded = ({ modelTools } = {}) =>
+			(Array.isArray(modelTools) ? modelTools : (modelTools?.add ?? [])).includes('zoom')
+		if (loaded(await core.snapshot(AgentDoc, conversationId))) return
+		await core.commit(async (tx) => {
+			const state = await tx.doc(AgentDoc, conversationId)
+			if (loaded(state)) return
+			if (Array.isArray(state.modelTools)) state.modelTools.push('zoom')
+			else
+				state.modelTools = { ...state.modelTools, add: [...(state.modelTools?.add ?? []), 'zoom'] }
+		})
 	}
 
 	async function setMemory(threadId, { on }) {
@@ -984,7 +1008,7 @@ function page(text, id, at, n) {
 	let end = at + (head.match(PAGE_LINES)?.[0] ?? head).length
 	if ((text.charCodeAt(end) & 0xfc00) === 0xdc00) end--
 	return end < text.length
-		? `${text.slice(at, end)}\n\n[characters ${at} to ${end} of ${text.length}: zoom(${id}, ${n}, ${end}) goes on]`
+		? `${text.slice(at, end)}\n\n[characters ${at} to ${end} of ${text.length}: zoom({line: "${id}+${n}", at: ${end}}) goes on]`
 		: text.slice(at)
 }
 

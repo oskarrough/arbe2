@@ -336,7 +336,7 @@ export function server(core) {
 							})
 						).map(
 							async ({ id, data }) =>
-								`#${id} ${await messageByline(data)}: ${data.body.slice(0, 2000)}`,
+								`#${id} ${await messageByline(data)}: ${data.body.length > 2000 ? `${data.body.slice(0, 2000)}… (${data.body.length - 2000} more characters: threads({message: ${id}}))` : data.body}`,
 						),
 					)
 			const text =
