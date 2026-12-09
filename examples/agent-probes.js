@@ -229,8 +229,7 @@ export default function(pi) {
 	/** The phone gets the preview it can open, not the runner's primary address. */
 	async preview() {
 		const loopback = 'http://localhost:4173/preview'
-		const reachable =
-			'https://raw.githubusercontent.com/oskarrough/arbe2/bf266f99/client/icons/192.png'
+		const reachable = 'https://box.tail4c2e.ts.net/preview'
 		const home = await bot(
 			'Kira',
 			`The mockup is ready to preview at ${loopback}. A hosted copy of the exact same preview is at ${reachable}.`,
