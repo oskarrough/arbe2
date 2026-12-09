@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.25
+
+- One Update brings both the app and your house: your house comes up on its newest code first, so the new window opens on a house that's ready.
+- If your house doesn't come up, the app stays as it was and says what broke.
+- An app that updated on its own brings your house up to date on its next launch.
+- Fetching a house release gives up after 30 seconds without a connection, instead of hanging.
+
 ## 0.1.24
 
 - The tray menu keeps answering while your house restarts.
