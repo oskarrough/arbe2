@@ -144,6 +144,17 @@ await new Promise((resolve) => setTimeout(resolve, 2000))
 const own = (await api('GET', `/api/threads/${other}/schedule`)).json
 check(own[0]?.ran === 1, "a task never runs on its own run's answer", JSON.stringify(own))
 
+const heardAnswer = (await view(other)).entries.find(
+	(entry) => entry.data.answer && entry.data.body.includes('<event kind="answered">'),
+)
+check(
+	/<event kind="answered">thread \d+: .*answered: .+: heard: hello<\/event>/.test(
+		heardAnswer?.data.body ?? '',
+	),
+	'the agent reads who answered and how the answer opens, not just that it did',
+	heardAnswer?.data.body.slice(0, 400),
+)
+
 // Two threads archived at once each run the task: neither event falls on a key the other took
 const burst = await createThread('burst lead')
 await sendEntry(
