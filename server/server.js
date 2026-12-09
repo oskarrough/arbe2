@@ -4105,19 +4105,11 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 				const head = looked.value.newest ?? install.commit
 				return { commits: await commitsOf(install, head, since).catch(() => []) }
 			}
-			const log = await git(
-				'log',
-				'--format=%cI%x09%s',
-				...(since === null ? ['-n', '20', 'HEAD'] : [`${since}..HEAD`]),
-			)
-			const commits = log ? log.split('\n') : []
 			return {
-				commits: commits.map((line) => ({
-					subject: line.slice(line.indexOf('\t') + 1),
-					at: line.split('\t')[0],
-				})),
+				commits: await gitLog(...(since === null ? ['-n', '20', 'HEAD'] : [`${since}..HEAD`])),
 			}
 		},
+		'GET /api/changes/coming': async () => ({ commits: await comingChanges() }),
 		'GET /runner/bundle': () => bundle,
 		'GET /api/threads': (req) => threadList(user(req)),
 		'GET /api/threads/archived': (req) => threadList(user(req), true),
@@ -4232,9 +4224,44 @@ function git(...args) {
 	return runGit(args).catch(() => '')
 }
 
+/** The checkout's commits in `revisions`, newest first, as `{subject, at}` */
+async function gitLog(...revisions) {
+	const log = await git('log', '--format=%cI%x09%s', ...revisions)
+	return (log ? log.split('\n') : []).map((line) => ({
+		subject: line.slice(line.indexOf('\t') + 1),
+		at: line.split('\t')[0],
+	}))
+}
+
+/**
+ * What an update brings that the house doesn't run yet: a staged release's notes, a global install's newer commits, or
+ * a checkout's commits since it started, up to main as its last check fetched it
+ */
+async function comingChanges() {
+	if (release)
+		return (staged.value?.notes ?? []).map((subject) => ({ subject, at: staged.value.at }))
+	if (install) {
+		const { newest } = looked.value
+		return newest ? await commitsOf(install, newest, install.commit).catch(() => []) : []
+	}
+	if (!checkout || !startedCommit) return []
+	// Main's commits come only with an Update that can fast-forward to them; a restart brings just HEAD's
+	return gitLog(
+		'HEAD',
+		...(lastCheck?.canUpdate ? ['refs/remotes/origin/main'] : []),
+		`^${startedCommit}`,
+	)
+}
+
+/** The checkout's last check, for what an update brings */
+let lastCheck = null
 /** Only a fresh fetch of main can tell Settings whether the checkout is current. */
 async function checkCheckout() {
 	if (!checkout) return null
+	lastCheck = await standAgainstMain()
+	return lastCheck
+}
+async function standAgainstMain() {
 	try {
 		await runGit(
 			[

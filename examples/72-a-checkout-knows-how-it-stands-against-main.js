@@ -61,6 +61,12 @@ check(
 	behind,
 )
 check(git('rev-parse', 'HEAD') === started, 'checking does not change the running checkout')
+const coming = (await api('GET', '/api/changes/coming')).json.commits
+check(
+	coming.length === 1 && coming[0].subject === 'on main',
+	'the check lists what an update brings',
+	coming,
+)
 
 git('remote', 'set-url', 'origin', path.join(origin, 'nowhere'))
 check(

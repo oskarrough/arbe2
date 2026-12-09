@@ -100,6 +100,9 @@ GET    /api/server                     modules, settings, `me`, who the server t
                                        failed; `checkout` is `git` or `jj` if the house runs from a checkout, otherwise null
 GET    /api/changes?since=<commit>     {commits: [{subject, at}]}: the commits since that one, newest first; without
                                        `since`, the newest 20; an installed release gives its release notes instead
+GET    /api/changes/coming             {commits: [{subject, at}]}: what an update brings that the house doesn't run yet,
+                                       newest first: a checkout's commits since it started, up to main as its last check
+                                       fetched it, a global install's newer commits, or a staged release's notes
 POST   /api/me                         with the owner key or an invite's as a bearer: answers {me} and keeps it as this browser's cookie
 POST   /api/link                       {link, local, fix, serve}: the asker's own key as a link, to bring another
                                        device in, the owner key for the owner, a guest's own invite's for them; at the
