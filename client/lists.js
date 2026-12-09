@@ -248,8 +248,8 @@ export const {
 export const askerOf = (item) =>
 	threadOf(item.thread)?.agents.find((agent) => agent.conversation === item.asker)?.to
 
-/** Only open questions are waiting on a person. */
-export const inboxWaits = () => inboxQuestions.length
+/** Open questions and unread failures are what wait on a person. */
+export const inboxWaits = () => inboxQuestions.length + inboxUnread().failures.length
 export const inboxTitle = () => {
 	const waiting = inboxWaits()
 	return waiting ? `Inbox ${waiting}` : 'Inbox'

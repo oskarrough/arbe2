@@ -112,7 +112,11 @@ export function ThreadList() {
 									<span class="plus" aria-hidden="true"></span>
 									Inbox
 									<${Show} when=${inboxWaits}>
-										<small class="pill" aria-hidden="true">${inboxWaits}</small>
+										<small
+											class=${() => ({ pill: true, failed: !inboxQuestions.length })}
+											aria-hidden="true"
+											>${inboxWaits}</small
+										>
 									<//>
 									<${Show} when=${newestQuestion}>
 										<small class="ask" id="inbox-ask">${newestQuestion}</small>

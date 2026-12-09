@@ -542,7 +542,7 @@ input[type='checkbox'] {
 	color: var(--mute);
 }
 
-/* The Inbox count uses the waiting dot’s amber in either theme. */
+/* The Inbox count uses the waiting dot’s amber in either theme, or the failure red when only failures wait. */
 .pill,
 .row > .pill {
 	--pill-size: calc(var(--text-ui-line) - 2px);
@@ -558,6 +558,11 @@ input[type='checkbox'] {
 	line-height: var(--pill-size);
 	text-align: center;
 	font-variant-numeric: tabular-nums;
+
+	&.failed {
+		background: var(--danger);
+		color: Canvas;
+	}
 }
 
 /* A dot is a line of text whose one glyph is a circle on the x-height's middle, so it sits on the words beside it whether it's inline, in a row or atop one. Its state is its colour. */

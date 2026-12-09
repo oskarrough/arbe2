@@ -99,7 +99,7 @@ function idleLines() {
 
 /** What needs you, counted; else one quiet line. Answers and finished threads wait under Finished, uncounted here. */
 function brief(idle) {
-	const waiting = inboxWaits() + inboxUnread().failures.length
+	const waiting = inboxWaits()
 	if (waiting)
 		return `${count(waiting)} ${waiting === 1 ? 'thing is' : 'things are'} waiting on you.`
 	const working = threadRows().open.some(
