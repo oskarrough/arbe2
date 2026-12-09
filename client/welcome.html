@@ -80,34 +80,57 @@
 						</ol>
 					</div>
 				</figure>
-				<p class="caption">One of these four lives on a laptop.</p>
+				<p class="caption">
+					Ana spots the bug, Ben makes the call, and dev fixes it in a folder on your laptop.
+				</p>
 			</div>
 
 			<nav class="map" aria-label="What's in arbe">
 				<ol>
 					<li>
-						<a href="#friends"><b>Bring your friends.</b> We're not in the room.</a>
+						<a href="#friends"
+							><b>Bring your friends.</b> They join your threads from a link and steer your agents
+							with you.</a
+						>
 					</li>
 					<li>
-						<a href="#bots"><b>Bots.</b> What would you call yours?</a>
+						<a href="#bots"><b>Bots.</b> Name an agent, then @ it from any thread.</a>
 					</li>
 					<li>
-						<a href="#tasks"><b>Scheduled tasks.</b> Something happens at 08:00.</a>
+						<a href="#tasks"
+							><b>Scheduled tasks.</b> A prompt every morning at eight, or whenever an agent
+							fails.</a
+						>
 					</li>
 					<li>
-						<a href="#machines"><b>Agents on your machines.</b> That old desktop counts.</a>
+						<a href="#machines"
+							><b>Agents on your machines.</b> Any folder on any computer, on the subscriptions you
+							already pay for.</a
+						>
 					</li>
 					<li>
-						<a href="#ask"><b>Agents ask each other.</b> Sometimes they ask you.</a>
+						<a href="#ask"
+							><b>Agents ask each other.</b> One gets a second opinion from another model; your
+							questions wait in one inbox.</a
+						>
 					</li>
 					<li>
-						<a href="#modules"><b>Modules.</b> Flip some switches.</a>
+						<a href="#modules"
+							><b>Modules.</b> Bots, tasks, search, Matrix rooms: switch any on or off, or write
+							your own.</a
+						>
 					</li>
 					<li>
-						<a href="#plug"><b>Pull the plug.</b> Then plug it back in.</a>
+						<a href="#plug"
+							><b>Crashes lose nothing.</b> Restart the server mid-task and the work is still
+							there.</a
+						>
 					</li>
 					<li>
-						<a href="#sql"><b>One SQLite file.</b> Everything that ever happened.</a>
+						<a href="#sql"
+							><b>One SQLite file.</b> Every message and tool call, and what it cost, ready to
+							query.</a
+						>
 					</li>
 				</ol>
 			</nav>
@@ -117,8 +140,10 @@
 					<div class="text">
 						<h2>Bring your friends</h2>
 						<p>
-							Share your machine on <a href="https://tailscale.com">Tailscale</a>, send a link, and
-							they're inside, steering the same agents you are. No arbe cloud, no arbe accounts.
+							Your friends reach your computer through your
+							<a href="https://tailscale.com">Tailscale</a>, then open the invite link you sent.
+							They write in your threads from a browser or a phone, and ask your agents too. There's
+							no arbe cloud and no arbe account: everything runs on your computer.
 						</p>
 					</div>
 					<figure class="card">
@@ -141,8 +166,10 @@
 					<div class="text">
 						<h2>Bots</h2>
 						<p>
-							Give an agent a name and it stays. Call it from anywhere. It writes its own
-							instructions.
+							A bot is an agent with a name, like <b>@scout</b>, and a thread of its own. @ it from
+							any thread and it answers there. Tell it what it's for, and it writes that into its
+							own instructions. A big job it starts in a new thread, which reports back when it's
+							done.
 						</p>
 					</div>
 					<figure
@@ -168,8 +195,9 @@
 					<div class="text">
 						<h2>Scheduled tasks</h2>
 						<p>
-							Tell a thread what to do at eight tomorrow, every Friday, or the next time something
-							breaks. Some just watch, and wake an agent only when it's worth it.
+							Give a thread a prompt for later: every morning at eight, Fridays at five, in two
+							hours, or the moment an agent fails. A task can also be a small script, say one that
+							checks your CI and wakes an agent only when it's red.
 						</p>
 					</div>
 					<figure class="card">
@@ -192,10 +220,10 @@
 					<div class="text">
 						<h2>Agents on your machines</h2>
 						<p>
-							The laptop, the VPS you forgot about, the desktop under the stairs. Connect one, and
-							agents work there, with whatever
-							<a href="https://www.npmjs.com/package/@earendil-works/pi-coding-agent">pi</a> is
-							logged into. Move an agent mid-conversation; it keeps talking.
+							Connect your laptop, a VPS or the desktop under the stairs as runners. Agents work in
+							their folders, with their tools, on the model logins already on that machine: a Claude
+							or ChatGPT subscription, or an API key. Move an agent to another machine or model
+							mid-conversation, and it keeps the thread.
 						</p>
 					</div>
 					<figure
@@ -227,8 +255,9 @@
 					<div class="text">
 						<h2>Agents ask each other, and you</h2>
 						<p>
-							An agent can ask another thread. When it's your call, the question waits for you, and
-							they carry on.
+							An agent can ask another thread, say for a second review on another model, and the
+							answer lands back in its thread without you relaying it. When it needs a decision only
+							you can make, the question waits in your inbox, short enough to answer on your phone.
 						</p>
 					</div>
 					<div class="stack">
@@ -276,10 +305,12 @@
 					<div class="text">
 						<h2>Modules</h2>
 						<p>
-							Most of arbe is switches. Turn some on.
+							Bots, scheduled tasks, search, memory, asking your bots from Matrix rooms: nearly
+							everything in arbe is a module you switch on or off in Settings. A module is one
+							JavaScript file. You or your agent can
 							<a href="https://github.com/oskarrough/arbe2/blob/main/docs/building-modules.md"
-								>Write your own</a
-							>.
+								>write one</a
+							>, and a friend runs it by adding the file's path to their arbe settings.
 						</p>
 					</div>
 					<figure class="card">
@@ -327,23 +358,27 @@
 							</li>
 							<li>
 								<button type="button" class="switch" role="switch" aria-checked="false">
-									<span class="toggle" aria-hidden="true"></span>usage
+									<span class="toggle" aria-hidden="true"></span>bots
 								</button>
 							</li>
 							<li>
 								<button type="button" class="switch" role="switch" aria-checked="false">
-									<span class="toggle" aria-hidden="true"></span>house
+									<span class="toggle" aria-hidden="true"></span>schedule
 								</button>
 							</li>
 						</ul>
-						<p class="status">Go on, flip some.</p>
+						<p class="status">Each one is a file in modules/.</p>
 					</figure>
 				</section>
 
 				<section class="row" id="plug">
 					<div class="text">
-						<h2>Pull the plug</h2>
-						<p>Pull it while an agent's mid-sentence. Plug it back in.</p>
+						<h2>Crashes lose nothing</h2>
+						<p>
+							Restart the server, or let it crash, while an agent works: the thread and every
+							message are there when it comes back. Work meant for a laptop that's asleep waits
+							until it's online again.
+						</p>
 					</div>
 					<figure class="card">
 						<figcaption class="bar">Summarise the repo</figcaption>
@@ -353,7 +388,7 @@
 12:02  <b class="uhoh">uh oh</b>  server crashed
 12:03  server started
 12:03  agent  The repo is…</pre>
-						<p class="status">Try it.</p>
+						<p class="status">The house comes back where it was.</p>
 					</figure>
 				</section>
 
@@ -361,7 +396,8 @@
 					<div class="text">
 						<h2>One SQLite file</h2>
 						<p>
-							Every message, every tool call, what it cost, in one file on your disk. Ask it things.
+							Every message, run, model call and tool call, with what it cost and how long it took,
+							sits in one SQLite file on your disk. Query it yourself, or ask an agent to.
 						</p>
 					</div>
 					<figure class="card">
