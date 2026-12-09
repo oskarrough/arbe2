@@ -1,10 +1,22 @@
 /** Two threads in one repo each work in a checkout of their own, apart from each other and from the folder; archiving
- * removes a clean one, keeping its branch, and keeps one with uncommitted changes or a fork still working in it. A folder
- * reached through a symlink gets one too. */
+ * removes a clean one, keeping its branch, and keeps one with uncommitted changes or a fork still working in it, or one
+ * unarchived before its runner could remove it. A folder reached through a symlink gets one too. */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { answered, answers, api, check, dir, done, runner, server, until, view } from './lib.js'
+import {
+	answered,
+	answers,
+	api,
+	check,
+	dir,
+	done,
+	kill,
+	runner,
+	server,
+	until,
+	view,
+} from './lib.js'
 
 const git = (...args) =>
 	execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@b', ...args], {
@@ -17,7 +29,7 @@ git('add', '.')
 git('commit', '-qm', 'Start')
 
 await server({ MODULES: '+checkouts' })
-await runner('here')
+let here = await runner('here')
 
 const own = async (title, body, folder = undefined) =>
 	(
@@ -115,6 +127,24 @@ check(
 	viaLink.includes(`checkouts/folder/${linked}-linked`),
 	'a folder reached through a symlink works in a checkout of its own too',
 	viaLink,
+)
+
+const back = await own('Back', 'shell pwd')
+await said(back)
+const { path: backPath } = await checkout(back)
+await kill(here)
+await api('POST', `/api/threads/${back}/archive`, { archived: true })
+const removing = (await checkout(back)).state
+await api('POST', `/api/threads/${back}/archive`, { archived: false })
+here = await runner('here')
+const settledBack = await until(async () => {
+	const now = await checkout(back)
+	return now.state === 'removing' ? null : now
+})
+check(
+	removing === 'removing' && settledBack?.state === 'made' && existsSync(backPath),
+	'a thread unarchived before its runner came back keeps its checkout',
+	JSON.stringify(settledBack),
 )
 
 done()

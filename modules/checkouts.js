@@ -200,7 +200,7 @@ export function server(core) {
 
 	/**
 	 * Removes an archived thread's checkout if it's clean and no open thread works in it, as a fork of it does; else
-	 * keeps it, saying why
+	 * keeps it, saying why. Unarchived before its runner could remove it, the thread works in it again; stopped, it's kept.
 	 */
 	const Remove = defineTask({
 		name: 'arbe.checkout-remove',
@@ -209,6 +209,12 @@ export function server(core) {
 		phases: {
 			async remove({ conversationId: threadId }, rt, ctx) {
 				const doc = await core.snapshot(Checkout, threadId)
+				await core.runners.online(doc.runner, rt.signal)
+				if (!(await core.thread(threadId)).hidden)
+					return rt.commit(async (tx) => {
+						Object.assign(await tx.doc(Checkout, threadId), { state: 'made', note: '' })
+						return finished()
+					}, ctx)
 				const users = await core.workingIn(doc.runner, doc.path, threadId)
 				let said = `used ${users.join(', ')}`
 				if (!users.length)
@@ -248,7 +254,13 @@ export function server(core) {
 				}, ctx)
 			},
 		},
-		abort: (task, rt, ctx) => rt.commit(() => finished('aborted'), ctx),
+		abort: ({ conversationId: threadId }, rt, ctx) =>
+			rt.commit(async (tx) => {
+				const now = await tx.doc(Checkout, threadId)
+				if (now.state === 'removing')
+					Object.assign(now, { state: 'kept', note: 'its removal was stopped' })
+				return finished('aborted')
+			}, ctx),
 	})
 
 	/** A thread's own checkout, or null for none; an error for a thread that doesn't exist */
