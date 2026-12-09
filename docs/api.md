@@ -384,7 +384,7 @@ arbe threads
 arbe read 3
 arbe read 3/141                         # one message, whole; its id alone or its link work too
 arbe wait 3                             # waits for its agents, then prints the answers
-arbe stop 3
+arbe thread stop 3                      # stops its agents' run
 arbe backup ~/arbe-backup               # the store and arbe.json, copied while it runs
 ```
 

@@ -29,7 +29,7 @@ const usage = `arbe house <command>
   A machine can run several houses side by side, each with its own threads, settings, invites and
   runners. The first is the one \`arbe start\` starts; the others have names. Every arbe command
   takes --house <name>, or ARBE_HOUSE, to mean that one: \`arbe start --house team-a -d\` starts it
-  in the background, \`arbe link --house team-a\` brings you in, \`arbe shutdown --house team-a\` stops it.
+  in the background, \`arbe link --house team-a\` brings you in, \`arbe stop --house team-a\` stops it.
 
   create <name>   a new house: its folder, and the two ports it keeps (lowercase, digits, dashes)
   remove <name>   permanently delete a stopped named house, after confirming
@@ -119,7 +119,7 @@ const houses = {
 			if (!valid(port) || !valid(servePort) || port === servePort)
 				throw new Error(`${name} doesn't have a valid ports.json; nothing removed`)
 			if (serving(store))
-				throw new Error(`${name} is running; stop it with arbe shutdown --house ${name}`)
+				throw new Error(`${name} is running; stop it with arbe stop --house ${name}`)
 		}
 		checkRemoval()
 		console.log(`Removing ${name} permanently deletes ${tilde(dir)}, including its threads, settings, owner key, runner keys and log. This can't be undone.
@@ -189,8 +189,14 @@ async function startInBackground() {
 	throw new Error(`${one.label} hasn't come up in 30s; see ${log}`)
 }
 
-/** `arbe shutdown`: the house ARBE_HOUSE means, as Ctrl-C would stop it */
-async function shutdown() {
+/** `arbe stop`: the house ARBE_HOUSE means, as Ctrl-C would stop it; a thread's run is `arbe thread stop` */
+async function stop() {
+	if (command === '--help' || command === '-h')
+		return console.log('arbe stop [--house name]   stop the house, as Ctrl-C would')
+	if (command !== undefined)
+		throw new Error(
+			`arbe stop stops the house and takes nothing more but --house${/^#?\d+$/.test(command) ? `; to stop thread ${command.replace('#', '')}'s run: arbe thread stop ${command.replace('#', '')}` : ''}`,
+		)
 	const one = currentHouse()
 	const pid = serving(one.store)
 	if (!pid) return console.log(`${one.label} isn't running`)
@@ -204,7 +210,7 @@ async function shutdown() {
 	console.log(`${one.label} stopped`)
 }
 
-const verbs = { start: startInBackground, shutdown }
+const verbs = { start: startInBackground, stop }
 const run =
 	(Object.hasOwn(verbs, verb) ? verbs[verb] : undefined) ??
 	(Object.hasOwn(houses, command) ? houses[command] : undefined)

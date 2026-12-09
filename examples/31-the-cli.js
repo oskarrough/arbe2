@@ -327,28 +327,32 @@ check(
 	'every command exits 4 when the house cannot be reached',
 	JSON.stringify(unreached.stderr),
 )
-// Plain `arbe stop <n>`, as typed in a shell, with no flag before it: that thread, never the house
+// `arbe thread stop <n>`: that thread, never the house, said in one line
 const scratch = path.dirname(configDir)
-const plainStop = await promisify(execFile)(process.execPath, ['bin.js', 'stop', String(stopped)], {
-	cwd: repo,
-	timeout: 8000,
-	env: {
-		...process.env,
-		ARBE_SERVER: base,
-		XDG_CONFIG_HOME: scratch,
-		XDG_DATA_HOME: scratch,
-		DB_PATH: db,
+const plainStop = await promisify(execFile)(
+	process.execPath,
+	['bin.js', 'thread', 'stop', String(stopped)],
+	{
+		cwd: repo,
+		timeout: 8000,
+		env: {
+			...process.env,
+			ARBE_SERVER: base,
+			XDG_CONFIG_HOME: scratch,
+			XDG_DATA_HOME: scratch,
+			DB_PATH: db,
+		},
 	},
-}).catch((error) => error)
+).catch((error) => error)
 check(
 	!plainStop.code &&
-		plainStop.stdout === '' &&
+		plainStop.stdout === `thread ${stopped} stopped\n` &&
 		(await api('GET', '/api/server').catch(() => null)) !== null,
-	'arbe stop <thread> stops that thread and leaves the house running',
+	'arbe thread stop <thread> stops that thread, says so, and leaves the house running',
 	JSON.stringify([plainStop.code, plainStop.stdout, plainStop.stderr]),
 )
-// A bare `arbe stop` names no thread: it fails and points at `arbe shutdown`, never stops the house
-const bareStop = await promisify(execFile)(process.execPath, ['bin.js', 'stop'], {
+// `arbe stop` is the house's: given a thread, it fails and points at `arbe thread stop`, never stops the house
+const bareStop = await promisify(execFile)(process.execPath, ['bin.js', 'stop', String(stopped)], {
 	cwd: repo,
 	timeout: 8000,
 	env: {
@@ -361,9 +365,9 @@ const bareStop = await promisify(execFile)(process.execPath, ['bin.js', 'stop'],
 }).catch((error) => error)
 check(
 	bareStop.code === 1 &&
-		bareStop.stderr.includes('arbe shutdown') &&
+		bareStop.stderr.includes(`arbe thread stop ${stopped}`) &&
 		(await api('GET', '/api/server').catch(() => null)) !== null,
-	'a bare arbe stop fails, names arbe shutdown, and leaves the house running',
+	'arbe stop <thread> fails, names arbe thread stop, and leaves the house running',
 	JSON.stringify([bareStop.code, bareStop.stdout, bareStop.stderr]),
 )
 const result = await pending

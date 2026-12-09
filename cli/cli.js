@@ -33,6 +33,7 @@ const usage = `arbe [--server url | --house name] <command>
   thread <message> start a thread whose agent works in this shell's folder, and print its link.
                    It runs on a runner on this machine, outside a box, on that runner's default model;
                    opening @s ask those bots instead, as in the page
+  thread stop <N>  stop thread N's agents
   threads          every thread, with its status and agents; --under N shows why the open threads
                    below N are waiting, working, or done (thread-status module)
   read <thread>    a thread's newest 50 messages, or its --last N, those --after id, or --all;
@@ -60,7 +61,6 @@ const usage = `arbe [--server url | --house name] <command>
   runner rename <old> <new>
                    call a runner something else: threads, bots and tasks that use it follow, and
                    a connected one keeps working under the new name
-  stop <thread>    stop its agents
   link             on the house's machine: a link that brings a browser on another device in as the owner;
                    --qr prints it as a QR code to scan with a phone
   invite <name>    a key with their name on it, and the message to send them: join this machine on
@@ -308,6 +308,16 @@ async function send() {
  * machine's folder: online first, then the one offering the deepest folder that holds this shell's. Its agent runs
  * on the runner's default model, as `pi` would there; opening @s ask those bots, as in the page */
 async function thread() {
+	// `arbe thread stop 12`, and nothing more: that thread's run. Anything else starts a thread
+	if (
+		rest[0] === 'stop' &&
+		rest.length <= 2 &&
+		(rest[1] === undefined || /^#?\d+$/.test(rest[1]))
+	) {
+		const id = threadNumber(rest[1]?.replace('#', ''), 'arbe thread stop <N>: which thread?')
+		await api('POST', `/api/threads/${id}/stop`)
+		return console.log(`thread ${id} stopped`)
+	}
 	const body = rest.join(' ')
 	if (!body) throw new Error('start with what?')
 	const here = process.cwd()
@@ -547,11 +557,6 @@ const commands = {
 		await api('DELETE', `/api/runners/${encodeURIComponent(rest[0] ?? '')}`)
 		console.log(`${rest[0]} revoked`)
 	},
-	stop: () =>
-		api(
-			'POST',
-			`/api/threads/${threadNumber(rest[0], 'arbe stop <thread> stops that thread’s agents; arbe shutdown stops the house')}/stop`,
-		),
 	/** The owner's key in a link's fragment, at the address another device opens: the page trades it for a cookie and
 	 * drops it. Localhost's below it, or what to run when nothing else reaches the house */
 	async link() {

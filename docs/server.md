@@ -55,7 +55,7 @@ arbe start --house team-a -d --no-runner # in the background; without -d, in thi
 arbe house ls                            # which are up, where, and their folders
 arbe link --house team-a                 # you, into it as its owner
 arbe invite sam --house team-a           # and anyone else
-arbe shutdown --house team-a
+arbe stop --house team-a
 ```
 
 `arbe house remove team-a` asks you to confirm, then permanently deletes the stopped house’s folder, including its threads, settings, keys and log. It won’t remove a running house or the machine’s first house, and leaves project folders, Docker and Tailscale alone.
