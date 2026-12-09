@@ -1,0 +1,314 @@
+// The welcome page's toys: strands behind the name that the pointer stirs and a tap blooms, the footer's one-liners, and module switches that flip.
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
+const STRANDS = 220
+const STEPS = 110
+const PACE = 0.88
+
+const schemes = {
+	light: {
+		ink: 'hsl(30 4% 10%)',
+		palette: [
+			'lch(44 22 286)',
+			'hsl(120 30% 40%)',
+			'hsl(221 40% 44%)',
+			'hsl(41 85% 40%)',
+			'hsl(17 80% 47%)',
+		],
+	},
+	dark: {
+		ink: 'hsl(50 14% 96%)',
+		palette: [
+			'lch(66 22 286)',
+			'hsl(120 35% 50%)',
+			'hsl(221 50% 60%)',
+			'hsl(41 88% 56%)',
+			'hsl(17 80% 55%)',
+		],
+	},
+}
+const dark = matchMedia('(prefers-color-scheme: dark)')
+const still = matchMedia('(prefers-reduced-motion: reduce)')
+
+const container = document.querySelector('.field')
+const canvas = document.createElement('canvas')
+container.append(canvas)
+const ctx = canvas.getContext('2d')
+
+let width = 0
+let height = 0
+let cx = 0
+let cy = 0
+let scale = 0
+let maxR = 0
+let step = 0
+let reach2 = 0
+
+const resize = () => {
+	const dpr = Math.min(window.devicePixelRatio || 1, 2)
+	width = container.clientWidth
+	height = container.clientHeight
+	if (!width || !height) return
+	canvas.width = Math.round(width * dpr)
+	canvas.height = Math.round(height * dpr)
+	ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+	cx = width / 2
+	cy = height / 2
+	scale = Math.min(width, height)
+	maxR = Math.hypot(width, height) * 0.52
+	step = scale / 235
+	reach2 = (scale * 0.26) ** 2
+}
+
+let px = 0
+let py = 0
+let gx = 0
+let gy = 0
+let hasPointer = false
+let activity = 0
+let lastMove = -Infinity
+let pulses = []
+
+const pulseEnv = (t0, t) => {
+	const age = t - t0
+	if (age < 0.4 || age > 7) return 0
+	return Math.min((age - 0.4) / 1.1, 1) * Math.max(1 - (age - 0.4) / 6.6, 0)
+}
+
+const vortices = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, s: 0, f: 0 }))
+let blooms = []
+
+const prepare = (t) => {
+	const at = t * PACE
+	for (let i = 0; i < 3; i++) {
+		const v = vortices[i]
+		const phase = at * (0.03 + i * 0.008) + (i * Math.PI * 2) / 3
+		v.x = cx + Math.cos(phase) * scale * 0.28
+		v.y = cy + Math.sin(phase * 1.31) * scale * 0.24
+		v.s = (i % 2 === 0 ? 1 : -1) * scale * scale * 0.22
+		v.f = scale * scale * 0.02
+	}
+	const ghost = vortices[3]
+	const autonomy = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(at * 0.06 + 1.7))
+	const spin = Math.sin(at * 0.041 + 0.6) > -0.2 ? 1 : -1
+	ghost.x = gx
+	ghost.y = gy
+	ghost.s = hasPointer ? spin * activity * autonomy * scale * scale * 0.1 : 0
+	ghost.f = scale * scale * 0.012
+	blooms = pulses.map((p) => ({ ...p, env: pulseEnv(p.t0, t) })).filter((b) => b.env > 0)
+}
+
+const out = [0, 0]
+const field = (x, y, t) => {
+	const at = t * PACE
+	let vx = 0
+	let vy = 0
+	for (const v of vortices) {
+		if (!v.s) continue
+		const dx = x - v.x
+		const dy = y - v.y
+		const s = v.s / (dx * dx + dy * dy + v.f)
+		vx += -dy * s
+		vy += dx * s
+	}
+	const k = 5 / scale
+	vx += Math.sin(y * k + at * 0.13) * 0.5
+	vy += Math.cos(x * k * 0.9 - at * 0.1) * 0.5
+	for (const b of blooms) {
+		const dx = x - b.x
+		const dy = y - b.y
+		const d2 = dx * dx + dy * dy
+		const g = (Math.exp(-d2 / reach2) * b.env * 2.2) / (Math.sqrt(d2) || 1)
+		vx += dx * g
+		vy += dy * g
+	}
+	const len = Math.sqrt(vx * vx + vy * vy) || 1
+	out[0] = vx / len
+	out[1] = vy / len
+	return out
+}
+
+const trace = (x, y, t, steps) => {
+	ctx.beginPath()
+	ctx.moveTo(x, y)
+	for (let j = 0; j < steps; j++) {
+		const [vx, vy] = field(x, y, t)
+		x += vx * step
+		y += vy * step
+		ctx.lineTo(x, y)
+	}
+	ctx.stroke()
+}
+
+const draw = (t) => {
+	const { ink, palette } = schemes[dark.matches ? 'dark' : 'light']
+	const at = t * PACE
+	prepare(t)
+	ctx.clearRect(0, 0, width, height)
+	ctx.lineWidth = 0.66
+	ctx.lineCap = 'round'
+	ctx.lineJoin = 'round'
+
+	for (let i = 0; i < STRANDS; i++) {
+		const r = maxR * Math.sqrt((i + 0.5) / STRANDS) * (0.92 + 0.08 * Math.sin(at * 0.06 + i))
+		const a = i * GOLDEN_ANGLE + at * 0.007
+		const x = cx + Math.cos(a) * r
+		const y = cy + Math.sin(a) * r
+
+		let glow = 0
+		for (const b of blooms) {
+			const d2 = (x - b.x) ** 2 + (y - b.y) ** 2
+			glow += Math.exp(-d2 / reach2) * b.env
+		}
+		glow = Math.min(glow, 1)
+
+		if (i % 7 === 3) {
+			ctx.strokeStyle = palette[(i * 3) % palette.length]
+			ctx.globalAlpha = 0.45 + 0.3 * glow
+		} else {
+			ctx.strokeStyle = ink
+			ctx.globalAlpha = 0.16 + 0.1 * Math.sin(i * 2.39) + 0.3 * glow
+		}
+		trace(x, y, t, STEPS * (0.4 + 0.6 * Math.abs(Math.sin(i * 1.7))))
+	}
+
+	for (const b of blooms) {
+		const ring = scale * (0.02 + 0.025 * (t - b.t0))
+		for (let i = 0; i < 28; i++) {
+			const a = i * GOLDEN_ANGLE + b.t0
+			const hue = palette[Math.floor(b.t0 * 10) % palette.length]
+			ctx.strokeStyle = i % 4 === 0 ? hue : ink
+			ctx.globalAlpha = (i % 4 === 0 ? 0.6 : 0.35) * b.env
+			trace(b.x + Math.cos(a) * ring, b.y + Math.sin(a) * ring, t, 36)
+		}
+	}
+	ctx.globalAlpha = 1
+}
+
+let raf = 0
+let prev = 0
+// Stop drawing while scrolled out of view.
+let visible = true
+const loop = (now) => {
+	if (!visible) {
+		raf = 0
+		return
+	}
+	const t = now / 1000
+	const dt = prev ? Math.min(t - prev, 0.1) : 0.016
+	prev = t
+	const ease = 1 - Math.exp(-dt / 3)
+	gx += (px - gx) * ease
+	gy += (py - gy) * ease
+	const moving = t - lastMove < 0.6
+	const tau = moving ? 2 : 6
+	activity += ((moving ? 0.8 : 0) - activity) * (1 - Math.exp(-dt / tau))
+	pulses = pulses.filter((p) => t - p.t0 < 7)
+	draw(t)
+	raf = still.matches ? 0 : requestAnimationFrame(loop)
+}
+
+const toLocal = (e) => {
+	const rect = container.getBoundingClientRect()
+	return [e.clientX - rect.left, e.clientY - rect.top]
+}
+// The hero is the field's parent, so the pointer stirs it over the text too.
+const hero = container.parentElement
+hero.addEventListener('pointermove', (e) => {
+	;[px, py] = toLocal(e)
+	if (!hasPointer) {
+		gx = px
+		gy = py
+		hasPointer = true
+	}
+	lastMove = prev
+})
+hero.addEventListener('pointerdown', (e) => {
+	if (e.target instanceof Element && e.target.closest('a')) return
+	const [x, y] = toLocal(e)
+	if (pulses.length < 6) pulses.push({ x, y, t0: prev })
+	if (!raf) raf = requestAnimationFrame(loop)
+})
+
+const start = () => {
+	resize()
+	if (width && height && !raf) raf = requestAnimationFrame(loop)
+}
+new ResizeObserver(start).observe(container)
+new IntersectionObserver(([entry]) => {
+	visible = entry.isIntersecting
+	if (visible && !raf) raf = requestAnimationFrame(loop)
+}).observe(container)
+dark.addEventListener('change', start)
+
+// The band of block glyphs behind the picture, denser to the right, redrawn to fill it whenever it changes size.
+const grain = document.querySelector('.grain')
+const SHADES = ' ░▒▓'
+const fill = () => {
+	const style = getComputedStyle(grain)
+	const measure = document.createElement('canvas').getContext('2d')
+	measure.font = `${style.fontSize} ${style.fontFamily}`
+	const cols = Math.ceil(grain.clientWidth / measure.measureText('▓').width) + 1
+	const rows = Math.ceil(grain.clientHeight / Number.parseFloat(style.lineHeight)) + 1
+	const lines = []
+	for (let y = 0; y < rows; y++) {
+		let line = ''
+		for (let x = 0; x < cols; x++) {
+			const wave = Math.sin(x * 0.19 + y * 0.43 + 1.3) * Math.cos(x * 0.05 - y * 0.31)
+			const v = 0.3 + (x / cols) * 0.6 + wave * 0.3
+			line += SHADES[Math.max(0, Math.min(3, Math.floor(v * 4)))]
+		}
+		lines.push(line)
+	}
+	// One line per row; the pre breaks them where each ends
+	grain.replaceChildren(...lines.flatMap((line) => [line, document.createElement('br')]))
+	snap(measure.measureText('▓').width, Number.parseFloat(style.lineHeight))
+}
+
+// The window and its caption sit on the glyphs' grid: each edge on a row and a column, so the lines behind them meet them square.
+const snap = (column, row) => {
+	const origin = grain.getBoundingClientRect()
+	const boxes = /** @type {NodeListOf<HTMLElement>} */ (
+		document.querySelectorAll('.stage .app, .stage .caption')
+	)
+	for (const box of boxes) {
+		box.style.paddingBlock = box.style.translate = box.style.inlineSize = ''
+		const rect = box.getBoundingClientRect()
+		const top = (rect.top - origin.top) % row
+		const left = (rect.left - origin.left) % column
+		box.style.inlineSize = `${Math.floor((rect.width + left) / column) * column}px`
+		// The extra height splits above and below, so text stays centred
+		const extra = ((row - (rect.height % row)) % row) / 2
+		const padding = getComputedStyle(box)
+		box.style.paddingBlock = `calc(${padding.paddingTop} + ${extra}px) calc(${padding.paddingBottom} + ${extra}px)`
+		box.style.translate = `${-left}px ${-top}px`
+	}
+}
+document.fonts.ready.then(() => new ResizeObserver(fill).observe(grain))
+
+// The footer's one-liners: a new one every few seconds, a random one when the rooster is tapped.
+const taglines = [...document.querySelectorAll('.taglines span')]
+let shown = 0
+const show = (next) => {
+	const old = taglines[shown]
+	old.classList.replace('on', 'off')
+	setTimeout(() => old.classList.remove('off'), 200)
+	taglines[next].classList.add('on')
+	shown = next
+}
+// Under reduced motion the lines change only when the rooster is tapped.
+const rotate = () =>
+	still.matches ? 0 : setInterval(() => show((shown + 1) % taglines.length), 5000)
+let timer = rotate()
+document.querySelector('.hane').addEventListener('click', () => {
+	let next = shown
+	while (next === shown) next = Math.floor(Math.random() * taglines.length)
+	show(next)
+	clearInterval(timer)
+	timer = rotate()
+})
+
+// The module switches flip, and that's all they do.
+for (const toggle of document.querySelectorAll('.toggles .switch'))
+	toggle.addEventListener('click', () =>
+		toggle.setAttribute('aria-checked', String(toggle.getAttribute('aria-checked') !== 'true')),
+	)

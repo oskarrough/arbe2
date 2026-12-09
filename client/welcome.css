@@ -1,35 +1,57 @@
-/* The welcome page: what arbe is and how to start, one column of prose with the app's own screenshots. It takes base.css's tokens and nothing from the app, so it stands alone on a public site too. */
+/* The welcome page, after arbe v1's homepage: the rooster and a sloped wordmark, one picture of a thread at work, then short sections with a small card beside each. It takes base.css's tokens and nothing from the app, so it stands alone on a public site too. */
 body.welcome {
+	--measure: 64rem;
 	--prose: 38rem;
-	--wide: 62rem;
+	--paper: light-dark(hsl(40 14% 99%), hsl(30 4% 6%));
+	--paper-2: light-dark(hsl(40 12% 97%), hsl(30 6% 9%));
+	--paper-3: light-dark(hsl(40 10% 93%), hsl(30 7% 13%));
+	--rule: light-dark(hsl(40 10% 85%), hsl(30 8% 21%));
+	--frame: light-dark(hsl(40 9% 79%), hsl(30 9% 27%));
+	--quiet: light-dark(hsl(30 6% 28%), hsl(45 12% 80%));
+	--forest: light-dark(hsl(120 25% 14%), hsl(120 30% 92%));
+	--lavender: light-dark(lch(90 16 286), lch(22 14 286));
+	--lavender-mark: light-dark(lch(76 19 286), lch(34 18 286));
+	--lavender-ink: light-dark(lch(44 22 286), lch(70 22 286));
+	--green: light-dark(hsl(120 25% 91%), hsl(120 23% 14%));
+	--blue: light-dark(hsl(221 45% 92%), hsl(221 34% 16%));
+	--yellow: light-dark(hsl(41 88% 88%), hsl(41 60% 14%));
+	--red: light-dark(hsl(17 90% 91%), hsl(17 50% 16%));
+	/* Box drawings need every glyph the same width, which iA Writer Quattro's aren't. */
+	--mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+	background: var(--paper);
 
 	a[href] {
 		user-select: text;
+		color: var(--lavender-ink);
 		text-underline-offset: 0.2em;
 		text-decoration-thickness: 1px;
-		text-decoration-color: var(--edge);
+		text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
 
 		&:hover {
 			text-decoration-color: currentColor;
 		}
 	}
 
-	.top,
-	main {
-		padding-inline: var(--space-5);
+	p {
+		margin: 0 0 var(--space-4);
+	}
+
+	h2 {
+		margin: 0 0 var(--space-3);
+		font-size: 1.5rem;
+		line-height: 1.2;
+		letter-spacing: -0.01em;
+		text-wrap: balance;
 	}
 
 	.top {
+		position: absolute;
+		inset: 0 0 auto;
+		z-index: 1;
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		max-width: calc(var(--wide) + 2 * var(--space-5));
-		margin: 0 auto;
-		padding-block: var(--space-4);
-
-		a[href] {
-			text-decoration: none;
-		}
+		justify-content: flex-end;
+		padding: var(--space-4) var(--space-5);
 
 		nav {
 			display: flex;
@@ -37,208 +59,578 @@ body.welcome {
 			font-size: var(--text-ui);
 			color: var(--mute);
 
+			a[href] {
+				color: inherit;
+				text-decoration: none;
+			}
+
 			a:hover {
 				color: var(--ink);
 			}
 		}
 	}
 
-	.mark {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-weight: 700;
-
-		img {
-			border-radius: var(--radius-small);
-		}
+	main {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		justify-items: center;
+		padding-inline: var(--space-5);
 	}
 
 	main > * {
-		max-width: var(--prose);
-		margin: 0 auto;
+		inline-size: min(100%, var(--measure));
 	}
 
-	main > section {
-		padding-block: var(--space-7);
-	}
-
-	p {
-		margin: 0 0 var(--space-4);
-	}
-
-	h1 {
-		font-size: clamp(2rem, 1.2rem + 3.6vw, 3.25rem);
-		line-height: 1.08;
-		letter-spacing: -0.025em;
-		margin: 0 0 var(--space-5);
-	}
-
-	h2 {
-		font-size: 1.5rem;
-		line-height: 2rem;
-		letter-spacing: -0.01em;
-		margin: 0 0 var(--space-3);
-	}
-
+	/* Full-bleed, with the strands behind the name. */
 	.hero {
-		padding-top: var(--space-7);
+		position: relative;
+		isolation: isolate;
+		inline-size: auto;
+		justify-self: stretch;
+		margin-inline: calc(-1 * var(--space-5));
+		display: grid;
+		justify-items: center;
+		align-content: center;
+		gap: var(--space-2);
+		min-height: min(36rem, 64svh);
+		padding-block: calc(var(--space-8) * 2) var(--space-8);
+		text-align: center;
 
-		h1 {
-			max-width: 13em;
+		p {
+			margin: 0;
 		}
+	}
+
+	/* Faded out at the bottom and dimmed behind the centered text. */
+	.field {
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		mask-image:
+			linear-gradient(to bottom, black 55%, transparent),
+			radial-gradient(closest-side, rgb(0 0 0 / 0.35), black);
+		mask-composite: intersect;
+
+		canvas {
+			display: block;
+			inline-size: 100%;
+			block-size: 100%;
+		}
+	}
+
+	/* The rooster and the name, leaning forward together. */
+	.wordmark {
+		display: flex;
+		align-items: baseline;
+		gap: 0.2em;
+		margin: 0;
+		font-size: clamp(4rem, 14vw, 8rem);
+		font-weight: 800;
+		letter-spacing: -0.05em;
+		line-height: 1;
+		color: var(--forest);
+		transform: skew(10deg);
+
+		img {
+			inline-size: 0.85em;
+			block-size: 0.85em;
+			object-fit: cover;
+		}
+	}
+
+	.tagline {
+		font-size: clamp(1.5rem, 4.5vw, 2.25rem);
+		line-height: 1.15;
+		letter-spacing: -0.015em;
+		text-wrap: balance;
+	}
+
+	/* A flat highlighter stroke across the lower half of the words. */
+	mark {
+		color: inherit;
+		background: linear-gradient(transparent 55%, var(--lavender-mark) 55% 92%, transparent 92%);
+		padding-inline: 0.08em;
 	}
 
 	.lede {
+		max-inline-size: 40rem;
 		font-size: 1.125rem;
-		line-height: 1.75rem;
-	}
-
-	.mute {
-		color: var(--mute);
-		font-size: var(--text-ui);
+		line-height: 1.5;
+		text-wrap: balance;
 	}
 
 	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-3);
-		margin: var(--space-5) 0 0;
+		margin-block-start: var(--space-4) !important;
 	}
 
+	/* v1's button: wide and low, square-ish corners. */
 	a.button {
-		padding: var(--space-2) var(--space-4);
+		display: inline-block;
+		padding: 0.1em 0.7em;
 		border: 1px solid var(--edge);
-		border-radius: var(--radius-small);
-		font-size: var(--text-ui);
-		line-height: var(--text-ui-line);
-		font-weight: 600;
+		border-radius: 3px;
+		font-size: 1rem;
+		line-height: 1.5;
+		font-weight: 400;
+		color: var(--ink);
 		text-decoration: none;
 		user-select: none;
 
-		&:hover {
-			background: var(--hover-fill);
-		}
-
 		&.primary {
-			background: var(--ink);
-			border-color: var(--ink);
-			color: Canvas;
+			background: var(--lavender-ink);
+			border-color: var(--lavender-ink);
+			color: var(--paper);
 
 			&:hover {
-				background: color-mix(in srgb, CanvasText 85%, Canvas);
+				background: color-mix(in srgb, var(--lavender-ink) 85%, CanvasText);
 			}
 		}
 	}
 
-	/* A screenshot runs wider than the prose, out of its column on both sides, and never past the window. */
-	.shot {
-		margin: var(--space-6) 0 0;
+	/* Full-bleed band of block glyphs behind the picture, denser to the right. */
+	.stage {
+		position: relative;
+		overflow: hidden;
+		inline-size: auto;
+		justify-self: stretch;
+		display: grid;
+		justify-items: center;
+		margin-inline: calc(-1 * var(--space-5));
+		padding: var(--space-6) var(--space-5);
+		background: var(--paper-2);
+	}
 
-		img {
-			display: block;
-			width: 100%;
-			height: auto;
-			border: 1px solid var(--line);
-			border-radius: var(--radius);
+	/* Block glyphs, drawn by page.js to fill the band at any size. */
+	.grain {
+		position: absolute;
+		inset: 0;
+		margin: 0;
+		padding: 0;
+		overflow: hidden;
+		border: 0;
+		border-radius: 0;
+		font-family: var(--mono);
+		font-size: var(--text-ui);
+		/* Rows overlap a little, so the shade glyphs close the gaps between lines. */
+		line-height: 0.8;
+		opacity: 0.7;
+		background: linear-gradient(
+			100deg,
+			light-dark(lch(52 22 286), lch(40 22 286)),
+			light-dark(hsl(221 38% 50%), hsl(221 42% 40%)) 50%,
+			light-dark(hsl(120 25% 46%), hsl(120 26% 36%))
+		);
+		background-clip: text;
+		color: transparent;
+		user-select: none;
+	}
+
+	.picture {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		inline-size: min(100%, var(--measure));
+		margin: 0;
+		font-size: 15px;
+		line-height: 1.4;
+	}
+
+	.bar {
+		display: flex;
+		align-items: center;
+		gap: 0.9em;
+		margin: 0;
+		padding: 0.5em 0.9em;
+		border-bottom: 1px solid var(--rule);
+		font-size: var(--text-ui);
+		color: var(--quiet);
+	}
+
+	.lights {
+		display: flex;
+		gap: 0.4em;
+
+		i {
+			inline-size: 0.7em;
+			block-size: 0.7em;
+			border-radius: 50%;
+			background: #d4462c;
 		}
 
-		figcaption {
-			max-width: var(--prose);
-			margin: var(--space-3) auto 0;
+		i:nth-child(2) {
+			background: #d39a00;
+		}
+
+		i:nth-child(3) {
+			background: #2f9e62;
+		}
+	}
+
+	.app {
+		background: var(--paper);
+		border: 1px solid var(--frame);
+	}
+
+	.convo {
+		display: grid;
+		gap: 0.8em;
+		margin: 0;
+		padding: 1.2em;
+		list-style: none;
+		align-content: start;
+
+		li {
+			display: grid;
+			justify-items: start;
+			gap: 0.2em;
+			max-width: 60%;
+		}
+
+		li.you {
+			justify-self: end;
+			justify-items: end;
+		}
+
+		p {
+			margin: 0;
+			padding: 0.45em 0.75em;
+			border-radius: 1em;
+			background: var(--paper-3);
+			text-wrap: pretty;
+		}
+
+		li.you p {
+			background: var(--lavender);
+		}
+	}
+
+	.who {
+		font-size: var(--text-small);
+		color: var(--mute);
+
+		i {
+			font-style: normal;
+		}
+	}
+
+	.convo li.bot p {
+		background: none;
+		padding-inline: 0;
+	}
+
+	/* The picture plays once on load: the ask, each step, then the answer. */
+	.convo li {
+		animation: arrive 300ms var(--ease-out) both;
+		animation-delay: calc(400ms + var(--step) * 450ms);
+	}
+
+	@keyframes arrive {
+		from {
+			opacity: 0;
+			translate: 0 0.5rem;
+		}
+	}
+
+	.caption {
+		position: relative;
+		max-inline-size: var(--prose);
+		margin: var(--space-5) 0 0;
+		padding: 0.4em 0.8em;
+		background: var(--paper);
+		color: var(--quiet);
+		text-align: center;
+		text-wrap: balance;
+	}
+
+	/* The page's map, numbered like the sections it jumps to. */
+	.map {
+		margin-block-start: var(--space-6);
+
+		ol {
+			margin: 0;
+			padding: 0;
+			list-style: none;
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			grid-auto-flow: column;
+			grid-template-rows: repeat(4, auto);
+			column-gap: var(--space-5);
+		}
+
+		li {
+			padding-block: 0.6em;
+			border-top: 1px solid var(--rule);
+		}
+
+		a[href] {
 			color: var(--mute);
-			font-size: var(--text-ui);
-			line-height: var(--text-ui-line);
+			text-decoration: none;
+
+			&:hover b {
+				text-decoration: underline;
+			}
 		}
 
-		&.wide {
-			--out: max(
-				0px,
-				min((var(--wide) - var(--prose)) / 2, (100vw - var(--prose)) / 2 - var(--space-5))
-			);
-			margin-inline: calc(-1 * var(--out));
+		b {
+			color: var(--ink);
+		}
+	}
+
+	/* One line of what it runs on and who made it, under the button. */
+	.facts {
+		max-inline-size: 30rem;
+		margin-block-start: var(--space-3) !important;
+		font-size: var(--text-ui);
+		color: var(--mute);
+		text-wrap: balance;
+	}
+
+	/* A thread asking two others: the ask, the two answers side by side, then the merge, joined by lines. */
+	.flow {
+		display: grid;
+		gap: var(--space-5);
+		margin: 0;
+		--tint-bar: var(--green);
+
+		.box {
+			position: relative;
+			background: var(--paper);
+			border: 1px solid var(--frame);
+
+			.bar {
+				font-size: var(--text-small);
+				background: var(--tint-bar);
+			}
+
+			p:not(.bar) {
+				margin: 0;
+				padding: 0.6em 0.9em;
+				font-size: var(--text-ui);
+			}
+		}
+
+		.who {
+			margin-inline-end: 0.6em;
+		}
+
+		.fan {
+			display: grid;
+			grid-auto-columns: 1fr;
+			grid-auto-flow: column;
+			gap: var(--space-3);
+
+			.box {
+				--tint-bar: var(--blue);
+			}
+		}
+
+		/* The lines: down from the ask into each answer, and down from each answer into the merge. */
+		.fan .box::before,
+		.fan .box::after {
+			content: '';
+			position: absolute;
+			left: 50%;
+			block-size: var(--space-5);
+			border-left: 1px solid var(--edge);
+		}
+
+		.fan .box::before {
+			bottom: 100%;
+		}
+
+		.fan .box::after {
+			top: 100%;
+		}
+
+		.ask,
+		.done {
+			justify-self: center;
+			inline-size: min(100%, 17rem);
+		}
+	}
+
+	/* A small window like the picture's, its title bar tinted per section. */
+	.card {
+		margin: 0;
+		background: var(--paper);
+		border: 1px solid var(--frame);
+
+		.bar {
+			font-size: var(--text-small);
+			font-weight: 600;
+			background: var(--tint-bar, var(--lavender));
+		}
+
+		pre {
+			margin: 0;
+			padding: 1em 1.1em;
+			overflow-x: auto;
+			white-space: pre;
+			border: 0;
+			border-radius: 0;
+			font-family: var(--mono);
+			font-size: var(--text-ui);
+			line-height: 1.6;
+			background: none;
+		}
+
+		/* The last line says what's still true after it ends. */
+		.status {
+			margin: 0;
+			padding: 0 1.1em 1em;
+			font-size: var(--text-small);
+			color: var(--mute);
 		}
 
 		&.phone {
-			flex: none;
-			width: 15rem;
-			margin: 0;
-
+			picture,
 			img {
-				border-radius: var(--radius-large);
+				display: block;
+				inline-size: 100%;
+				block-size: auto;
 			}
 		}
 	}
 
-	.beside {
-		display: flex;
-		align-items: center;
-		gap: var(--space-6);
-		max-width: var(--wide);
+	/* The inbox's one waiting question, drawn as the app shows it. */
+	.ask-card {
+		margin: 1em 1.1em;
+		padding: 0.8em 0.9em;
+		border-radius: var(--radius);
+		background: var(--paper-3);
+		font-size: var(--text-ui);
 
-		> div {
-			flex: 1;
-			max-width: var(--prose);
-		}
-	}
-
-	.why {
-		padding: var(--space-5) 0 var(--space-5) var(--space-5);
-		border-left: 2px solid var(--ink);
-		font-size: 1.125rem;
-		line-height: 1.75rem;
-
-		footer {
-			color: var(--mute);
-			font-size: var(--text-ui);
-		}
-	}
-
-	/* An agent's name, each part over what it is. */
-	.name {
-		margin: var(--space-5) 0 var(--space-6);
-		font: 700 1.5rem / 2rem var(--font-mono);
-
-		span {
-			position: relative;
-			display: inline-block;
+		p {
+			margin: 0 0 0.4em;
 		}
 
-		i {
-			position: absolute;
-			top: 100%;
-			left: 0;
-			font: 400 var(--text-small) / var(--text-small-line) var(--font-ui);
+		.q-head {
+			display: flex;
+			align-items: center;
+			gap: 0.5em;
+
+			.when {
+				margin-inline-start: auto;
+				color: var(--mute);
+			}
+		}
+
+		.dot {
+			inline-size: var(--dot);
+			block-size: var(--dot);
+			border-radius: 50%;
+			background: var(--wait);
+		}
+
+		.q-title,
+		.q-who {
 			color: var(--mute);
 		}
 
-		.m {
-			color: var(--pick);
+		.q-who {
+			font-size: var(--text-small);
 		}
 
-		.t {
-			color: var(--wait);
+		.q-body {
+			margin-block: 0.6em 0.8em;
+			font-size: var(--text);
+			line-height: 1.4;
 		}
 
-		.r {
-			color: var(--ok);
-		}
-
-		.sep {
+		.q-answer {
+			margin: 0;
+			padding: 0.6em 0.8em;
+			border: 1px solid var(--frame);
+			border-radius: var(--radius);
+			background: var(--paper);
 			color: var(--mute);
-			padding: 0 0.15em;
 		}
 	}
 
-	.rest {
+	.rows {
+		display: grid;
+		margin-block: var(--space-7) var(--space-5);
+	}
+
+	/* Text on the left, its card on the right. */
+	.row {
+		display: grid;
+		grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+		gap: var(--space-5);
+		align-items: start;
+		padding-block: var(--space-6);
+		border-top: 1px solid var(--rule);
+		scroll-margin-block-start: var(--space-4);
+
+		&:first-child {
+			border-top: 0;
+			padding-block-start: 0;
+		}
+
+		&:nth-child(2) {
+			--tint-bar: var(--yellow);
+		}
+
+		&:nth-child(3) {
+			--tint-bar: var(--green);
+		}
+
+		&:nth-child(4) {
+			--tint-bar: var(--blue);
+		}
+
+		&:nth-child(5) {
+			--tint-bar: var(--lavender);
+		}
+
+		&:nth-child(6) {
+			--tint-bar: var(--green);
+		}
+
+		&:nth-child(7) {
+			--tint-bar: var(--red);
+		}
+
+		&:nth-child(8) {
+			--tint-bar: var(--yellow);
+		}
+
+		.text p {
+			line-height: 1.55;
+			text-wrap: pretty;
+		}
+
+		.card.phone {
+			justify-self: center;
+			inline-size: min(100%, 17rem);
+		}
+	}
+
+	.invite {
+		margin: 0;
+		padding: 1em 1.1em 0.6em 2.4em;
+		font-size: var(--text-ui);
+		line-height: 1.5;
+
+		li {
+			margin-bottom: 0.4em;
+		}
+
+		.link {
+			color: var(--lavender-ink);
+		}
+	}
+
+	.tasks {
 		display: grid;
 		grid-template-columns: max-content 1fr;
-		gap: var(--space-4) var(--space-5);
+		gap: 0.5em 1.2em;
 		margin: 0;
+		padding: 1em 1.1em;
+		font-size: var(--text-ui);
 
 		dt {
-			font-weight: 700;
+			color: var(--mute);
 		}
 
 		dd {
@@ -246,8 +638,150 @@ body.welcome {
 		}
 	}
 
+	/* A bot asked in a thread, and what it wrote for itself. */
+	.bot-card {
+		.convo {
+			font-size: var(--text-ui);
+			padding: 1em 1.1em 0.6em;
+		}
+
+		.convo li {
+			animation: none;
+			max-width: 85%;
+		}
+
+		.instructions {
+			margin: 0 1.1em 1em;
+			padding: 0.7em 0.9em;
+			border-radius: var(--radius);
+			background: var(--paper-3);
+			font-size: var(--text-ui);
+
+			p {
+				margin: 0;
+			}
+
+			.label {
+				margin-bottom: 0.2em;
+				font-size: var(--text-small);
+				color: var(--mute);
+			}
+		}
+	}
+
+	/* The house above, its runners below, each joined to it by a line. */
+	.machines .fan .box::after {
+		display: none;
+	}
+
+	.stack {
+		display: grid;
+		gap: var(--space-5);
+	}
+
+	/* The app's own switches, which here do nothing but feel nice. */
+	.toggles {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-2) var(--space-4);
+		margin: 0;
+		padding: 1em 1.1em;
+		list-style: none;
+	}
+
+	.switch {
+		all: unset;
+		display: flex;
+		align-items: center;
+		gap: 0.6em;
+		cursor: pointer;
+		font-size: var(--text-ui);
+		color: var(--mute);
+
+		&[aria-checked='true'] {
+			color: var(--ink);
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--lavender-ink);
+			outline-offset: 3px;
+			border-radius: 3px;
+		}
+	}
+
+	/* The crash, blinking like a bad night. */
+	.uhoh {
+		color: #d4462c;
+		animation: blink 1.2s steps(1) infinite;
+	}
+
+	@keyframes blink {
+		50% {
+			opacity: 0.25;
+		}
+	}
+
+	/* The rooster ruffles when you point at it. */
+	.wordmark img {
+		transition: rotate 300ms var(--ease-out);
+	}
+
+	.wordmark:hover img {
+		rotate: -6deg;
+	}
+
+	.letter,
+	.faq,
 	.start {
-		padding-bottom: var(--space-8);
+		inline-size: min(100%, var(--prose));
+		padding-block: var(--space-6);
+	}
+
+	.letter {
+		p {
+			line-height: 1.6;
+		}
+
+		.sign {
+			color: var(--mute);
+		}
+	}
+
+	.faq {
+		details {
+			padding-block: 0.6em;
+			border-top: 1px solid var(--rule);
+
+			&:last-child {
+				border-bottom: 1px solid var(--rule);
+			}
+		}
+
+		summary {
+			cursor: pointer;
+		}
+
+		details p {
+			margin: 0.5em 0 0.2em;
+			line-height: 1.5;
+		}
+	}
+
+	.start {
+		.downloads {
+			display: flex;
+			flex-wrap: wrap;
+			gap: var(--space-2);
+		}
+
+		#get {
+			scroll-margin-block-start: 5rem;
+		}
+
+		.mute {
+			color: var(--mute);
+			font-size: var(--text-ui);
+		}
 
 		ol {
 			padding-left: 1.25em;
@@ -264,48 +798,146 @@ body.welcome {
 		}
 	}
 
-	.more {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2) var(--space-5);
-		padding-top: var(--space-5);
-		border-top: 1px solid var(--line);
-		font-size: var(--text-ui);
+	.end {
+		display: grid;
+		justify-items: center;
+		gap: var(--space-3);
+		padding-block: var(--space-7) var(--space-8);
+		text-align: center;
+
+		p {
+			margin: 0;
+		}
 	}
 
-	@media (max-width: 700px) {
-		.top,
+	.hane {
+		all: unset;
+		cursor: pointer;
+
+		&:focus-visible {
+			outline: 2px solid var(--lavender-ink);
+			outline-offset: 4px;
+		}
+
+		img {
+			display: block;
+			inline-size: 11rem;
+			block-size: auto;
+		}
+	}
+
+	/* One line at a time; the rest wait in the same spot, so crawlers and readers without script get them all. */
+	.taglines {
+		display: grid;
+		justify-items: center;
+		min-block-size: 2lh;
+		font-size: 1.125rem;
+		line-height: 1.4;
+
+		/* Waiting lines sit just below, so the next one rises into place. */
+		span {
+			grid-area: 1 / 1;
+			max-inline-size: 18em;
+			text-wrap: balance;
+			opacity: 0;
+			visibility: hidden;
+			translate: 0 0.4em;
+			filter: blur(2px);
+		}
+
+		/* In with a short rise that settles, just after the old line has gone. */
+		.on {
+			opacity: 1;
+			visibility: visible;
+			translate: 0 0;
+			filter: none;
+			transition:
+				opacity 260ms var(--ease-out) 100ms,
+				translate 420ms var(--ease-out) 100ms,
+				filter 260ms var(--ease-out) 100ms;
+		}
+
+		/* Out quick and upward, so the next line never waits on the last. */
+		.off {
+			translate: 0 -0.3em;
+			transition:
+				opacity 140ms ease-in,
+				translate 140ms ease-in,
+				filter 140ms ease-in,
+				visibility 0s 140ms;
+		}
+	}
+
+	.links {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: var(--space-2) var(--space-5);
+		font-size: 1.125rem;
+
+		a[href] {
+			color: var(--lavender-ink);
+			text-decoration-color: currentColor;
+		}
+	}
+
+	/* Sections ease in as they scroll into view, where the browser supports it. */
+	@supports (animation-timeline: view()) {
+		.row,
+		.letter {
+			animation: arrive linear both;
+			animation-timeline: view();
+			animation-range: entry 0% entry 35%;
+		}
+	}
+
+	@media (max-width: 48rem) {
+		.map ol {
+			grid-template-columns: 1fr;
+			grid-template-rows: none;
+			grid-auto-flow: row;
+		}
+
+		.top {
+			padding-inline: var(--space-4);
+		}
+
 		main {
 			padding-inline: var(--space-4);
 		}
 
-		main > section {
-			padding-block: var(--space-6);
+		.hero,
+		.stage {
+			margin-inline: calc(-1 * var(--space-4));
+			padding-inline: var(--space-4);
 		}
 
-		.shot.wide {
-			max-width: 24rem;
-			margin-inline: auto;
-		}
-
-		.desk {
-			display: none;
-		}
-
-		.beside {
-			display: block;
-
-			.shot.phone {
-				margin: var(--space-5) auto 0;
+		.convo {
+			li {
+				max-width: 85%;
 			}
 		}
 
-		.rest {
-			display: block;
+		.row {
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--space-4);
+		}
+	}
 
-			dd {
-				margin-bottom: var(--space-4);
-			}
+	@media (prefers-reduced-motion: reduce) {
+		.taglines span {
+			translate: none;
+			filter: none;
+		}
+
+		.uhoh {
+			animation: none;
+		}
+
+		.convo li,
+		.row,
+		.letter {
+			animation: none;
 		}
 	}
 }

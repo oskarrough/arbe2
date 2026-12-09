@@ -4265,6 +4265,7 @@ const types = {
 	'.css': 'text/css; charset=utf-8',
 	'.woff2': 'font/woff2',
 	'.png': 'image/png',
+	'.jpg': 'image/jpeg',
 	'.webmanifest': 'application/manifest+json',
 }
 async function clientFile(pathname) {
