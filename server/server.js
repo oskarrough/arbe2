@@ -871,7 +871,7 @@ const Admit = defineTask({
 			)
 			const held = pending.map(({ id }) => id)
 			if (!held.length) return rt.commit(() => finished('completed', { held }), ctx)
-			await prepare?.(threadId, agent, rt.signal)
+			await beforeRun?.(threadId, agent, rt.signal)
 			const mine = await Promise.all(
 				pending.map((entry) => skillCommand(row, entry, agent, rt.signal)),
 			)
@@ -3992,7 +3992,7 @@ const ownCheckout = hook('ownCheckout')
 core.ownCheckout = ownCheckout
 /** The auto-title module's: a title an agent gave a thread it started, or its opening line when it gave none */
 core.agentTitled = hook('agentTitled')
-const prepare = hook('prepare')
+const beforeRun = hook('beforeRun')
 
 // ── HTTP: input, routes, static files, runner script ──────────────────────
 

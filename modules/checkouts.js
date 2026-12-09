@@ -1,7 +1,8 @@
 /**
  * Lets a thread work in its own checkout of its folder's repo instead of the main one: a jj workspace, or a git worktree
  * on a branch of its own, made on its runner before its agent first runs, and removed when the thread is archived if
- * nothing in it is uncommitted. Each lives in `$XDG_DATA_HOME/arbe/checkouts/<repo>/<thread>-<title>` on the runner.
+ * nothing in it is uncommitted and no open thread works in it. Each lives in
+ * `$XDG_DATA_HOME/arbe/checkouts/<repo>/<thread>-<title>` on the runner.
  */
 import path from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
@@ -57,7 +58,7 @@ ${PACKAGES}
 git -C "$DEST" log -1 --format='%h %s' HEAD`,
 }
 
-/** Removes the checkout at $DEST if nothing in it is uncommitted: `removed <tip>`, `dirty <files>` or `gone` */
+/** Removes the checkout at $DEST if nothing in it is uncommitted: `removed <tip>`, `dirty <count>` or `gone` */
 const REMOVE = {
 	jj: String.raw`set -e
 cd "$DEST" 2>/dev/null || { echo gone; exit 0; }
@@ -168,7 +169,7 @@ export function server(core) {
 	}
 
 	/** Before the thread's agent runs: its checkout, made if it's planned, or made again if archiving removed it */
-	async function prepare(threadId, agent, signal) {
+	async function beforeRun(threadId, agent, signal) {
 		const doc = await core.snapshot(Checkout, threadId)
 		if (!['planned', 'removed'].includes(doc?.state)) return
 		const row = await core.thread(threadId)
@@ -209,21 +210,20 @@ export function server(core) {
 			async remove({ conversationId: threadId }, rt, ctx) {
 				const doc = await core.snapshot(Checkout, threadId)
 				const users = await core.workingIn(doc.runner, doc.path, threadId)
-				let said
-				try {
-					;[said] = users.length
-						? [`used ${users.join(', ')}`]
-						: await run(
-								doc.runner,
-								doc.main,
-								REMOVE[doc.kind],
-								{ DEST: doc.path, NAME: doc.name, MAIN: doc.main },
-								rt.signal,
-							)
-				} catch (error) {
-					if (rt.signal.aborted) throw error
-					said = `failed ${error.message}`
-				}
+				let said = `used ${users.join(', ')}`
+				if (!users.length)
+					try {
+						;[said] = await run(
+							doc.runner,
+							doc.main,
+							REMOVE[doc.kind],
+							{ DEST: doc.path, NAME: doc.name, MAIN: doc.main },
+							rt.signal,
+						)
+					} catch (error) {
+						if (rt.signal.aborted) throw error
+						said = `failed ${error.message}`
+					}
 				const [outcome, ...rest] = said.split(' ')
 				const detail = rest.join(' ')
 				await rt.commit(async (tx) => {
@@ -251,13 +251,18 @@ export function server(core) {
 		abort: (task, rt, ctx) => rt.commit(() => finished('aborted'), ctx),
 	})
 
+	/** A thread's own checkout, or null for none; an error for a thread that doesn't exist */
+	async function threadCheckout(threadId) {
+		await core.conversation(threadId)
+		const doc = await core.snapshot(Checkout, threadId)
+		return doc?.state ? doc : null
+	}
+
 	core.feed.define('checkout/', {
 		keyOf: () => 'checkout',
 		all: async (_viewer, param) => {
-			const id = Number(param)
-			await core.conversation(id)
-			const doc = await core.snapshot(Checkout, id)
-			return doc?.state ? [{ key: 'checkout', ...doc }] : []
+			const doc = await threadCheckout(Number(param))
+			return doc ? [{ key: 'checkout', ...doc }] : []
 		},
 		match: (change, param) =>
 			change.type === 'document' &&
@@ -265,13 +270,12 @@ export function server(core) {
 			change.conversationId === Number(param),
 	})
 
-	/** GET /api/checkouts?runner=&dir= says whether a folder is in a repo, so the picker offers a checkout of its own */
+	/**
+	 * GET /api/threads/:id/checkouts is the thread's own checkout; GET /api/checkouts?runner=&dir= says whether a folder
+	 * is in a repo, so the picker offers a checkout of its own
+	 */
 	async function serve(threadId, query, body) {
-		if (threadId !== undefined) {
-			await core.conversation(threadId)
-			const doc = await core.snapshot(Checkout, threadId)
-			return doc?.state ? doc : null
-		}
+		if (threadId !== undefined) return threadCheckout(threadId)
 		if (body !== undefined)
 			throw new Error('GET /api/checkouts?runner=&dir= says which repo a folder is in')
 		const name = query.get('runner')
@@ -285,7 +289,7 @@ export function server(core) {
 	return {
 		serve,
 		ownCheckout,
-		prepare,
+		beforeRun,
 		async archiving(tx, id) {
 			const doc = await tx.doc(Checkout, id)
 			if (doc.state === 'made' || doc.state === 'kept') {

@@ -60,7 +60,7 @@ function PiSessionList(props) {
 			: places()[0] && { runner: places()[0].runner, dir: typed }
 	}
 	const place = () => placeOf(where())
-	const said = (candidate) => `${candidate.runner}:${candidate.dir}`
+	const label = (candidate) => `${candidate.runner}:${candidate.dir}`
 	/** `asked` comes in directly, as a signal set in the same event still reads its old value */
 	const load = async (asked = place()) => {
 		setError('')
@@ -97,7 +97,7 @@ function PiSessionList(props) {
 			<${EditInPlace}
 				aria-label="Folder"
 				list=${`${id}-folders`}
-				value=${() => (place() ? said(place()) : '')}
+				value=${() => (place() ? label(place()) : '')}
 				onSave=${(next) => {
 					setWhere(next)
 					load(placeOf(next))
@@ -105,7 +105,7 @@ function PiSessionList(props) {
 			/>
 			<datalist id=${`${id}-folders`}>
 				<${For} each=${places}
-					>${(candidate) => html`<option value=${() => said(candidate)}></option>`}<//
+					>${(candidate) => html`<option value=${() => label(candidate)}></option>`}<//
 				>
 			</datalist>
 			<${Show} when=${() => error()}><p class="bad">${() => error()}</p><//>

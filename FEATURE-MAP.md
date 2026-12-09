@@ -160,10 +160,11 @@ modules/                 one file each, or a folder with its server.js and clien
                          in, read-only, its authorizer), query, schema; serve, the `house` tool
   usage.js, usage/       ledger.js: build, entryStored, spent, settle (compactions), priceRows (list price vs billed), house and thread (usage totals and feeds)
                          limits.js: snapshot, limitsLine and limitsOut (talk.js `send` says a model's subscription shows 0% left); sources.js: runner, providers and windowOf for CLI limits; client.js: Limits
-  checkouts.js           a thread's own checkout: Checkout doc, DETECT, PACKAGES, MAKE, REMOVE, ownCheckout (before the thread), prepare
-                         (in Admit, before its agent runs), Remove task (archiving), the `checkout/` feed; serve
-  pi-sessions.js         threads as pi session files (push, sync, changed, writePiSession) and back (bring);
-                         serve, listPiSessions, readPiSession
+  checkouts.js           a thread's own checkout: Checkout doc, DETECT, PACKAGES, MAKE, REMOVE, ownCheckout (before the thread), beforeRun
+                         (in Admit, before its agent runs), Remove task (archiving; workingIn keeps one a fork uses), the
+                         `checkout/` feed; serve. `checkout: "own"` on a new thread is server.js checkoutOf
+  pi-sessions.js         threads as pi session files (follow, sync, push, writePiSession on the runner) and back (bring,
+                         for Import a pi session and `arbe import`); serve, folderOf, listPiSessions, readPiSession
 desktop/                 the Arbe app, a Go app on mygo (main.go, tray.go, preload.js, starting/ with its fonts, release.sh; README.md there); .github/workflows/desktop-release.yml builds its releases
   house.go, house.sh     runHouse sends the embedded script to a login shell; ARBE_DESKTOP_HOUSE identifies the process it started and tells a bare bin.js to start the house. main.go probeHouse checks the address before loading it in the window
   install-command.go     adds the terminal command at app start on Linux and macOS; install-command.sh calls the same installer from the Linux one-liner, and arbe-command.sh runs the house’s active release
@@ -235,7 +236,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   usage.js               Usage, Mix, Days, ThreadUsage
   inbox.js               Inbox, brief, InboxQuestion (questionName from markdown.js, one open at a time with its answer composer), FailedRun (a failure, with up to three linked lines and Dismiss), FinishedThread (one line per thread under the folded Finished), InboxRow, InboxWhen, RecapLine
   reply.js               isReply: a person's own message, the one kind whose `re` answers an agent's question, shared with the server
-  checkouts.js           CheckoutChoice (the picker's main or its own), CheckoutDetails (a thread's details); newThreadCheckout is in server.js
+  checkouts.js           CheckoutChoice (the picker's main or its own), CheckoutDetails (a thread's details); newThreadCheckout is in router.js
   thread-details.js      DetailsPage: threads as pieces (pieces, stateOf, URGENCY, PieceItem: your move first, the question under it, live branches visible, quiet branches folded), scheduled, then Settings and Usage folded, for a thread and a bot's home
   pi-sessions.js         PiSessionList, ImportPiSession (a new thread's Import a pi session), PiSource
   recap.js               Recap tab: topicsOf, Topic, Page
