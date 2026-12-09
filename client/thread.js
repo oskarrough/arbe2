@@ -370,10 +370,13 @@ export function Thread(props) {
 	 * opened, still laying out, where a smooth scroll would be cut short */
 	const showRow = (entry, behavior = /** @type {ScrollBehavior} */ ('smooth')) => {
 		const row = rowOf(entry)
-		if (!row) return
-		if (row.at < effectiveFrom()) {
+		if (row) revealRow(row, row.at < effectiveFrom() && row.at, behavior)
+	}
+	/** Scrolls to a row already found; `from` is its `at` when it's above the rows shown and they have to start there first */
+	const revealRow = (row, from, behavior) => {
+		if (from !== false) {
 			hold()
-			setShownFrom(row.at)
+			setShownFrom(from)
 		}
 		let frames = 0
 		const look = () => {
@@ -502,19 +505,21 @@ export function Thread(props) {
 			// Once the feed's first page replaced any kept from before, and the rows on screen have their first window, so
 			// a jump above it moves the window, not the other way round
 			// Its row and whether there's more above are read too, so unfolding or a page that brought nothing goes on
-			return message && fed().arrived() && ready() && initialFrom() !== undefined
-				? [
-						message,
-						messages().some((entry) => entry.id === message),
-						Boolean(rowOf(message)),
-						Boolean(earlier[props.id]),
-					]
-				: null
+			if (!(message && fed().arrived() && ready() && initialFrom() !== undefined)) return null
+			const row = rowOf(message)
+			return {
+				message,
+				loaded: messages().some((entry) => entry.id === message),
+				row,
+				from: !!row && row.at < effectiveFrom() && row.at,
+				folded: cut() && !unfolded(),
+				earlier: Boolean(earlier[props.id]),
+			}
 		},
 		(asked) => {
 			if (!asked) return
-			const [message, loaded] = asked
-			if (!loaded && earlier[props.id]) return void loadEarlier(props.id, true)
+			const { message, loaded, row, from, folded, earlier: more } = asked
+			if (!loaded && more) return void loadEarlier(props.id, true)
 			if (!loaded) {
 				shown(props.id)
 				api(`/api/messages/${message}?thread=${props.id}`).then(
@@ -530,11 +535,10 @@ export function Thread(props) {
 				)
 				return
 			}
-			if (!rowOf(message) && cut() && !unfolded()) return void setUnfolded(true)
+			if (!row && folded) return void setUnfolded(true)
 			shown(props.id)
-			if (!rowOf(message))
-				return report(new Error('That message has no row of its own here to show'))
-			showRow(message, 'instant')
+			if (!row) return report(new Error('That message has no row of its own here to show'))
+			revealRow(row, from, 'instant')
 		},
 	)
 	// What you send keeps some of the view free under it, so the answer fills that without moving anything, and what came before stays in sight
