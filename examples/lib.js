@@ -149,22 +149,28 @@ export function command(file, args = [], options = {}) {
 
 export async function server(
 	env = {},
-	{ cwd, args = ['--no-runner'], file = 'server/server.js' } = {},
+	{ cwd, args = ['--no-runner'], file = 'server/server.js', tries = 0 } = {},
 ) {
-	const child = Object.assign(start(file, args, env, cwd), { printed: '' })
+	const child = Object.assign(start(file, args, env, cwd), { printed: '', said: '' })
+	child.stderr.on('data', (chunk) => (child.said += chunk))
 	// It prints its ports once it listens, however long a restart's recovery takes; a clock here once ran out under load.
 	// `printed` keeps all it says, for what comes after.
 	const printed = await new Promise((resolve, reject) => {
 		const read = (chunk) => {
 			child.printed += chunk
 			if (!/^ +modules /m.test(child.printed)) return
-			child.off('exit', exited)
+			child.off('close', exited)
 			resolve(child.printed)
 		}
 		const exited = (code) => reject(new Error(`the server exited before it listened: ${code}`))
 		child.stdout.on('data', read)
-		child.once('exit', exited)
+		child.once('close', exited)
+	}).catch((error) => {
+		// A first port is free when the server checks it, but another suite running side by side can take it before it listens
+		if (!port && !env.PORT && child.said.includes('EADDRINUSE') && tries < 3) return null
+		throw error
 	})
+	if (printed === null) return server(env, { cwd, args, file, tries: tries + 1 })
 	const listening = Number(/arbe +http:\/\/127\.0\.0\.1:(\d+)/.exec(printed)?.[1])
 	if (port && listening !== port)
 		throw new Error(

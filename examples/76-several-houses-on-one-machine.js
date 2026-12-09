@@ -5,7 +5,15 @@
  * Plain `arbe` starts nothing: it prints its help.
  */
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -58,6 +66,13 @@ await arbe('house', 'create', 'south')
 const refused = await arbe('house', 'create', 'north').catch((error) => error)
 check(refused.code === 1, 'a name is one house: creating it again is refused', refused.stdout)
 check(where('north').port !== where('south').port, 'each house keeps a port of its own')
+// Every suite's houses start from 3100, so with suites running side by side, move these two to ports of their own
+const spare = 10000 + 4 * Math.floor(Math.random() * 5000)
+for (const [index, name] of ['north', 'south'].entries())
+	writeFileSync(
+		path.join(tmp, 'arbe', 'houses', name, 'ports.json'),
+		JSON.stringify({ port: spare + 2 * index, servePort: spare + 2 * index + 1 }),
+	)
 
 for (const name of ['north', 'south']) {
 	const { port, servePort } = where(name)
