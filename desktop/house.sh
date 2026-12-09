@@ -461,16 +461,18 @@ login)
 			exit 1
 		}
 	fi
+	# Both paths are shell literals in the command the terminal runs later.
+	quote() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
 	file="$state/login.command"
 	cat > "$file" <<- EOF
 		#!/bin/sh
-		PATH='$(printf %s "$PATH" | sed "s/'/'\\\\''/g")'
+		PATH=$(quote "$PATH")
 		export PATH
 		cd
 		clear
 		echo "Type /login and pick a provider. Close this window when you're done."
 		echo
-		exec '$pi'
+		exec $(quote "$pi")
 	EOF
 	chmod +x "$file"
 	if [ "$(uname -s)" = Darwin ]; then
