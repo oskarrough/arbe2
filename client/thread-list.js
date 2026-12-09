@@ -11,7 +11,7 @@ import {
 	homeBot,
 	inboxQuestions,
 	inboxWaits,
-	pauseThread,
+	setMentionsOnly,
 	renameThread,
 	runners,
 	sidebarReady,
@@ -266,7 +266,7 @@ export const threadMenu = (id, { open = true, onRename } = {}) => {
 	const bot = !!homeBot(id)
 	const archived = archivedThreads.some((row) => row.id === id)
 	const thread = threadOf(id)
-	const paused = !!thread?.paused
+	const mentionsOnly = !!thread?.mentionsOnly
 	const openDetails = () => {
 		openThread(id)
 		openSide(id, 'details')
@@ -300,13 +300,13 @@ export const threadMenu = (id, { open = true, onRename } = {}) => {
 			label: 'Schedule a task…',
 			run: () => openTaskForm(id),
 		},
-		// Pausing stops the director picking, so it matters only where it picks between more than one
+		// Mentions-only stops the director picking, so it matters only where it picks between more than one
 		!bot &&
 			!archived &&
 			server().modules.includes('director') &&
 			(thread?.agents.length ?? 0) > 1 && {
-				label: paused ? 'Answer without mentions too' : 'Answer only when mentioned',
-				run: () => pauseThread(id, !paused),
+				label: mentionsOnly ? 'Answer without mentions too' : 'Answer only when mentioned',
+				run: () => setMentionsOnly(id, !mentionsOnly),
 			},
 		null,
 		!bot && {

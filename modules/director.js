@@ -2,7 +2,7 @@
  * A message's opening @mentions ask those bots once, in mention order, a bot's answer's as anyone's. In a group (the thread's agent plus bots, at least two), an unaddressed
  * message asks whom a model picks, or nobody; so does one agent with two or more people writing, so people talking
  * to each other are left alone. On by default; MODULES=-director turns it off. A bot's answer that opens with another
- * bot's @name hands over to it, resting after three answers in a row until someone else writes. A paused thread (server.js) answers only
+ * bot's @name hands over to it, resting after three answers in a row until someone else writes. A mentions-only thread (server.js) answers only
  * @mentions and named recipients.
  *
  * A message the director picks for is saved first; its Pick task decides after, and writes the pick as the message's
@@ -34,7 +34,7 @@ import {
 	addressOnline,
 	directorTimes,
 	finished,
-	PAUSED,
+	MENTIONS_ONLY,
 	errorLine,
 } from '../lib/util.js'
 
@@ -414,7 +414,7 @@ export function server(core) {
 		let routed
 		// Taken over by the author's next message, or before it got here (no burst, or a restart): no model call
 		if (row.picks?.[author] !== id) routed = { to: [] }
-		else if (row.paused) routed = { to: [], picked: PAUSED }
+		else if (row.mentionsOnly) routed = { to: [], picked: MENTIONS_ONLY }
 		else
 			for (let ids = live(row); ;) {
 				routed = ids.length

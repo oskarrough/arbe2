@@ -246,7 +246,7 @@ export function Composer(props) {
 	}
 	const submit = async (event) => {
 		event.preventDefault()
-		// A thread you didn't choose for asks whom the server decides, so its rules (one agent, Pause) hold
+		// A thread you didn't choose for asks whom the server decides, so its rules (one agent, Answer only when mentioned) hold
 		const toDirector = Boolean(
 			props.thread &&
 			!props.inbox &&

@@ -41,7 +41,7 @@ Every message returned by `GET /api/threads/:id` or the `/ws` feed arrives alrea
 - `voice`: the row kind — `mine` (the viewer's own message), `said` (written here by someone else), `sent` (`→` cross-thread answer back to another thread), `received` (`←` cross-thread message from another thread), `run` (a scheduled task's fold), or `stopped` (who pressed Stop)
 - `to`: in a group thread, the person an agent's answer replies to when it isn't the message right above or the newest message someone wrote
 - `otherAuthor`, `otherThread`, `otherLabel`: for `sent` and `received` rows, the far side's author, thread id and display label
-- `clamp`: true when written by a person or by the viewer; `failed`: true on an error; `picked`: the director's reason when present, and `pickedNobody`: true when its model chose to ask no one, false for a pick that asks someone or a failed or paused one that asks no one
+- `clamp`: true when written by a person or by the viewer; `failed`: true on an error; `picked`: the director's reason when present, and `pickedNobody`: true when its model chose to ask no one, false for a pick that asks someone, or one that failed or met a mentions-only thread and asks no one
 
 Successful API writes (`POST` and `DELETE`), except the cookie exchange at `/api/me`, include `seq` and `boot` in their JSON response: the feed's version and boot id once that write's commit was published. Passing `key` (or `?key=` on `DELETE`) on runners, bots, archive, title and inbox dismiss makes those writes idempotent, the same way posting and thread creation are.
 
@@ -155,7 +155,7 @@ GET    /api/threads/:id/images/:entry-:n  that message's nth image, its bytes
 POST   /api/threads/:id/draft {key, text?, images?, pick?, page?}  saves what you're writing; {draft}, or {draft: null, sent: true} once its key was sent
 POST   /api/threads/:id/title {title}
 POST   /api/threads/:id/tools {tools}  a nonempty list of tool names, or null to reset; a bot's home sets them for that bot in every thread, where it gets only what both allow
-POST   /api/threads/:id/pause {paused}  only @mentions and named recipients get an answer while paused
+POST   /api/threads/:id/mentions-only {mentionsOnly}  true: only @mentions and named recipients get an answer, the page's Answer only when mentioned
 POST   /api/threads/:id/move {conversation, runner}  moves that agent in place to another runner: its model and thinking there, its folder starting over; what it waits to answer goes with it
 POST   /api/threads/:id/typing {typing}  you're typing (a beat lasts 6 s) or stopped; the director's picks wait for it
 POST   /api/threads/:id/read
@@ -190,7 +190,7 @@ A thread's trail is what happened in it, one step at a time, like Temporal's eve
 What changes about the thread itself is a step too, with no `entry`, so its past can be read back as well as its present:
 
 - `created` `{title, parent?, held?}`, `forked` `{from, at, title}`: the thread began; a `created` an agent's `send` made carries `held`, the messages that turn answers, its thread being the `parent`
-- `renamed` `{from, to}`, `archived`, `unarchived`, `paused`, `resumed`, `tools` `{tools}`
+- `renamed` `{from, to}`, `archived`, `unarchived`, `mentions-only` `{mentionsOnly}`, `tools` `{tools}`
 - `joined`, `changed` `{agent, conversation, model, thinking?, runner, folder}`: an agent's first message here, and each time it moves to another model, runner or folder; `conversation` is the same through every change and rename
 - `bot-created` `{bot, to}`, `bot-changed` `{bot, changed, from?, to?, instructions?}`, `bot-forgotten` `{bot}`, in the bot's home: `changed` lists `name`, `agent` or `instructions`, with the old name as `from`, what it runs as now as `to`, and its instructions whole
 - `checkout-made` `{path, parent}` or `{path, tip}` when made again, `checkout-removed` `{path, branch}` or `{path, tip}`, `checkout-kept` `{path, why}`: a thread's own checkout, with `checkouts` on

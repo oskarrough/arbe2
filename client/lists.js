@@ -37,7 +37,7 @@ export const {
 	forksIn,
 	archiveRow,
 	renameThread,
-	pauseThread,
+	setMentionsOnly,
 	saveBot,
 	forgetBotRow,
 	revokeRunner,
@@ -132,7 +132,7 @@ export const {
 			yield bothLists(yield write(`/api/threads/${id}/${route}`, change))
 		})
 	const renameThread = patchThread('title')
-	const pauseThread = patchThread('pause', 'paused')
+	const setMentionsOnly = patchThread('mentions-only', 'mentionsOnly')
 	/** Changes a bot, a new name too, shown on its row at once */
 	const saveBot = action(function* (name, change) {
 		const { rename, ...rest } = change
@@ -237,7 +237,7 @@ export const {
 		forksIn,
 		archiveRow,
 		renameThread,
-		pauseThread,
+		setMentionsOnly,
 		saveBot,
 		forgetBotRow,
 		revokeRunner,

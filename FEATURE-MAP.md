@@ -15,7 +15,7 @@ server/
     address, whom, modelOn            whom a `to` asks, on which runner and model; a shared model id goes to the provider in use
     recipients, decide, invited       who a message asks; bots its opening @s ask that aren't members, as visitors
     seat                              marks those visitors, and makes a bot named in `to` a member
-    send, append, sendEntry           write a message and hand it to each agent it asks; setPaused
+    send, append, sendEntry           write a message and hand it to each agent it asks; setMentionsOnly
     ask, route, ROUTE, routed, fresh  whom a message asks; the director's saved pick
     TRAIL, trailed, trail, nameIn, ranAs   a thread's trail, in a conversation of its own: each step written in its commit, GET /api/threads/:id/trail, `trail/<id>`
     messages, authors   a thread's messages, or only the newest, the ones since one or a time, or those that match, read back from its end; when each person first wrote
@@ -177,7 +177,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   server.js              the `server` view: server, behind, changes, me, isOwner, isPerson
   messages.js            each thread's messages as one store per thread, derived from the feed's window, older pages and an optimistic store of sends on their way: entries, earlier, people, loadEarlier, prependOlder, watchThread, sendMessage (an action)
   lists.js               the lists and their actions: threads, archivedThreads, threadRows, bots, runners, inboxQuestions (`inbox` feed), inboxUnread (`threads` feed, split into replies, failures and Finished), inboxWaits (badge count),
-                         `archiveRow`, `renameThread`, `pauseThread`, `dismissQuestion`, `markRead`, `saveBot`, `forgetBotRow`, `revokeRunner`; threadOf, homeOf, homeBot, familyOf, forksIn, titleOf
+                         `archiveRow`, `renameThread`, `setMentionsOnly`, `dismissQuestion`, `markRead`, `saveBot`, `forgetBotRow`, `revokeRunner`; threadOf, homeOf, homeBot, familyOf, forksIn, titleOf
   hues.js                hues, paint, hueOf, colorOf, tintOf
   router.js              router and columns: current, page, openThread, followThread, hrefOf, Back and Forward, family, columns, openBeside; archiveThread and forgetBot (leave the thread first), createThread, fork
   request-key.js         requestKey, a random UUID for writes and draft pages, including over plain HTTP
@@ -305,7 +305,7 @@ Where a feature lives:
 - Settings and modules: modules.js, server.js saveSettings/restart, settings.js, sections.js (the section list, search and phone list-then-page).
 - Threads side by side: client router.js followThread/besideKey/openBeside, `columns`. A fork opens with its original; otherwise a plain click focuses a thread already on screen or opens it alone.
 - Menus on rows, the title pill and messages: menu.js withMenu (the popover, or desktop.js desktopMenu in the Arbe app), thread-list.js threadMenu (a bot's home's too, the same on its row, title and Cmd-K), thread.js messageMenu.
-- What happened in a thread: server.js trailed (writes, in each step's commit) and trail (reads), util.js stepText, cli.js `trail`, client trail.js. What changes about a thread, a bot or a scheduled task is a step written where it changes: startThread, setTitleIn, archiveIn, setPaused, setTools, setUp, reconfigure, forkThread, bots.js write and remove, schedule.js make, fire and abort.
+- What happened in a thread: server.js trailed (writes, in each step's commit) and trail (reads), util.js stepText, cli.js `trail`, client trail.js. What changes about a thread, a bot or a scheduled task is a step written where it changes: startThread, setTitleIn, archiveIn, setMentionsOnly, setTools, setUp, reconfigure, forkThread, bots.js write and remove, schedule.js make, fire and abort.
 - The house as SQL: read.js, server.js `read` (made right after Pi opens), listFacts and `close`, which has read.stop tell the tables of every commit, docs/server.md.
 - A page behind its arbe: version.js watchVersion, server.js GET /api/changes, client server.js `behind` (reloads by itself when hidden or idle)/`changes`, version.js `FootUpdate` in thread-list.js; settings.js `openSettings('changes')` opens What changed, `openSettings('runners')` (the foot's `RunnersButton` and Jump) its Runners. What changed (version.js `WhatChanged`) says whether the house is up to date, lists GET /api/changes/coming (server.js comingChanges) with Update beside it, and folds what it already runs under Earlier changes; version numbers sit on House.
 - Releases: scripts/release.sh (`pnpm release <notes-file> [version]`) tags main `v*` with hand-written notes, signed with the desktop update key (house.sh digest), only once the app it needs is published (check-app); server.js readRelease/stageNewest/takeStaged (`.release`, `<folder>.next` swapped in on restart); a global install's `install`, `newer` and `fetched` (install.js), client feed.js `update`; desktop.js shellUpdate, main.go ShellUpdate/InstallUpdate.

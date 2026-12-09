@@ -108,7 +108,7 @@ import {
 	ownerName,
 	finished,
 	directorTimes,
-	PAUSED,
+	MENTIONS_ONLY,
 	stepText,
 	eventText,
 	runnerEvent,
@@ -414,6 +414,68 @@ convertEventScripts()
 const modulesRenamed = renameModules()
 if (modulesRenamed) console.log(modulesRenamed)
 
+/**
+ * A store from when a thread that answers only @mentions was "paused": its thread documents' `paused`, its trail's
+ * `paused` and `resumed` steps, and the pick its messages said meanwhile. Each is `mentionsOnly`, a `mentions-only`
+ * step `{mentionsOnly}` and MENTIONS_ONLY now. Converted like convertEventScripts, once, and the store's `user_version` says so.
+ */
+const MENTIONS_ONLY_STORED = 2
+function convertMentionsOnly() {
+	const db = new DatabaseSync(file)
+	try {
+		if (Number(db.prepare('pragma user_version').get()?.user_version) >= MENTIONS_ONLY_STORED)
+			return
+		const count = (sql, ...params) => {
+			try {
+				return Number(db.prepare(`select count(*) as n ${sql}`).get(...params)?.n)
+			} catch (error) {
+				if (/no such table/.test(error.message)) return 0
+				throw error
+			}
+		}
+		const docs = `from document_revisions where json_type(content, '$.paused') is not null
+			and document_id in (select id from documents where kind = 'arbe.thread')`
+		const steps = `from entries where record ->> '$.kind' = 'arbe.trail' and record ->> '$.data.kind' in ('paused', 'resumed')`
+		const picks = `from entries where record ->> '$.kind' in ('arbe.message', 'arbe.route', 'arbe.trail') and record ->> '$.data.picked' = ?`
+		const old = 'Paused: only @mentions and named recipients get an answer.'
+		const found = [
+			count(docs),
+			count(steps),
+			count(picks, old),
+			count(`${docs} and content ->> '$.paused'`),
+		]
+		if (!found.some(Boolean)) return void db.exec(`pragma user_version = ${MENTIONS_ONLY_STORED}`)
+		const backup = [
+			`${file}.before-mentions-only`,
+			`${file}.before-mentions-only-${Date.now()}`,
+		].find((name) => !existsSync(name))
+		db.prepare('vacuum into ?').run(backup)
+		db.exec('begin immediate')
+		try {
+			db.exec(`update document_revisions
+				set content = json_set(json_remove(content, '$.paused'), '$.mentionsOnly', json(content -> '$.paused'))
+				where rowid in (select rowid ${docs})`)
+			db.exec(`update entries
+				set record = json_set(record, '$.data.kind', 'mentions-only', '$.data.mentionsOnly', json(iif(record ->> '$.data.kind' = 'paused', 'true', 'false')))
+				where id in (select id ${steps})`)
+			db.prepare(
+				`update entries set record = json_set(record, '$.data.picked', ?) where id in (select id ${picks})`,
+			).run(MENTIONS_ONLY, old)
+			db.exec(`pragma user_version = ${MENTIONS_ONLY_STORED}`)
+			db.exec('commit')
+		} catch (error) {
+			db.exec('rollback')
+			throw error
+		}
+		console.log(
+			`renamed paused to mentionsOnly in ${found[0]} threads, ${found[3]} of them on, ${found[1]} paused or resumed trail steps and ${found[2]} messages' picks; the store as it was is in ${backup}`,
+		)
+	} finally {
+		db.close()
+	}
+}
+convertMentionsOnly()
+
 /** `--dir` folders for the server's own runner, the first where threads start; `--no-runner` lends no runner */
 const { values: flags } = parseArgs({
 	// After `arbe start`, which bin.js leaves in place so a restart starts the same way
@@ -617,7 +679,7 @@ const Thread = defineDoc({
 		/** Each person's Pick task still deciding for their newest message, by author; their next message takes it over */
 		picks: {},
 		/** Only @mentions and named recipients get an answer while it's on */
-		paused: false,
+		mentionsOnly: false,
 		/** Messages waiting for the director's pick: no agent takes them as context until it's routed them */
 		unpicked: [],
 		/** With inbox on, the questions dismissed from it: their message ids */
@@ -1700,11 +1762,12 @@ async function append(
 	tx,
 	threadId,
 	{ to = undefined, ...message },
-	{ steer = false, direct = false, unlessPaused = false, fired = undefined } = {},
+	{ steer = false, direct = false, unlessMentionsOnly = false, fired = undefined } = {},
 ) {
 	const row = await tx.doc(Thread, threadId)
-	// A solo thread's message, decided outside this commit, asks no one if the thread was paused meanwhile
-	if (unlessPaused && row.paused) [to, message] = [undefined, { ...message, picked: PAUSED }]
+	// A solo thread's message, decided outside this commit, asks no one if the thread went mentions-only meanwhile
+	if (unlessMentionsOnly && row.mentionsOnly)
+		[to, message] = [undefined, { ...message, picked: MENTIONS_ONLY }]
 	const names = (to ?? []).map(storedTo)
 	const data = { createdAt: now(), ...message, ...(to ? { to: names } : {}) }
 	/** Those it asks have something to read: this message, unless it's their own answer, or what they had before */
@@ -1810,8 +1873,8 @@ async function route(
 		delete row.picks[data.author]
 		// Its messages are free to be read now, whoever it asks
 		row.unpicked = (row.unpicked ?? []).filter((id) => id !== messageId && !covers.includes(id))
-		// Paused while the chooser ran: it starts no reply
-		if (row.paused && to.length) [to, picked] = [[], PAUSED]
+		// Went mentions-only while the chooser ran: it starts no reply
+		if (row.mentionsOnly && to.length) [to, picked] = [[], MENTIONS_ONLY]
 	}
 	const behind = {}
 	for (const key of to.map(keyed))
@@ -2814,9 +2877,9 @@ async function decide(
 	const and = (to) => [...to, ...joining.filter((bot) => !to.some((one) => one.home === bot.home))]
 	const directed = director && (await direct?.(id, message, explicit === undefined))
 	if (directed?.mention) return { ...directed, to: and(directed.to) }
-	// Paused, only @mentions and named recipients get an answer
-	if (director && !explicit && !joining.length && (await thread(id)).paused)
-		return { to: [], picked: PAUSED }
+	// Mentions-only: only @mentions and named recipients get an answer
+	if (director && !explicit && !joining.length && (await thread(id)).mentionsOnly)
+		return { to: [], picked: MENTIONS_ONLY }
 	// Naming a bot that isn't here asks it, so the message isn't free for the director to pick for
 	if (directed?.direct) return joining.length ? { to: joining } : { to: [], direct: true }
 	if (directed) return { ...directed, to: and(directed.to) }
@@ -2902,7 +2965,7 @@ async function sendEntry(id, author, input) {
 				...(picked ? { picked } : {}),
 				...(re ? { re } : {}),
 			},
-			{ steer: input.steer === true, direct, unlessPaused: solo },
+			{ steer: input.steer === true, direct, unlessMentionsOnly: solo },
 		)
 		await seat(
 			tx,
@@ -3379,16 +3442,16 @@ function narrower(one, other) {
 	return allows(one).filter((name) => allows(other).includes(name))
 }
 
-/** Pauses a thread, or resumes it: only @mentions and named recipients get an answer while it's paused */
-async function setPaused(id, { paused }) {
-	if (typeof paused !== 'boolean') throw new Error('paused is true or false')
+/** Has a thread answer only @mentions and named recipients, or everyone again */
+async function setMentionsOnly(id, { mentionsOnly }) {
+	if (typeof mentionsOnly !== 'boolean') throw new Error('mentionsOnly is true or false')
 	await conversation(id)
 	return commit(async (tx) => {
 		const row = await tx.doc(Thread, id)
-		if (Boolean(row.paused) !== paused)
-			await trailed(tx, id, undefined, paused ? 'paused' : 'resumed')
-		row.paused = paused
-		return { paused }
+		if (Boolean(row.mentionsOnly) !== mentionsOnly)
+			await trailed(tx, id, undefined, 'mentions-only', { mentionsOnly })
+		row.mentionsOnly = mentionsOnly
+		return { mentionsOnly }
 	})
 }
 
@@ -4140,7 +4203,8 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 		'POST /api/threads/:id/draft': writeDraft,
 		'POST /api/threads/:id/title': async (req, id) => setTitle(id, await readJson(req)),
 		'POST /api/threads/:id/tools': async (req, id) => setTools(id, await readJson(req)),
-		'POST /api/threads/:id/pause': async (req, id) => setPaused(id, await readJson(req)),
+		'POST /api/threads/:id/mentions-only': async (req, id) =>
+			setMentionsOnly(id, await readJson(req)),
 		'POST /api/threads/:id/move': async (req, id) => moveAgent(id, await readJson(req)),
 		'POST /api/threads/:id/typing': async (req, id) => {
 			await conversation(id)

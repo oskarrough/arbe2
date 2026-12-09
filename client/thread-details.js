@@ -12,7 +12,7 @@ import {
 	forkedFrom,
 	homeBot,
 	inboxQuestions,
-	pauseThread,
+	setMentionsOnly,
 	renameThread,
 	threadOf,
 	titleOf,
@@ -434,9 +434,9 @@ function Tools(props) {
 		<${Show} when=${() => here() && !homeBot(props.thread)}>
 			<div class="hands">
 				<${Switch}
-					on=${() => !!here().paused}
+					on=${() => !!here().mentionsOnly}
 					title="Only @mentions and named recipients get an answer; replies already on their way finish"
-					onToggle=${(on) => pauseThread(props.thread, on)}
+					onToggle=${(on) => setMentionsOnly(props.thread, on)}
 					><span>Answer only when mentioned</span><//
 				>
 			</div>

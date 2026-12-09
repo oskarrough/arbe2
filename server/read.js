@@ -56,7 +56,7 @@ create table arbe_threads (
 	forked_at_id   integer,                    -- the last entry of forked_from_id it shares
 	created_at     text,
 	archived       integer not null check (archived in (0, 1)),
-	paused         integer not null check (paused in (0, 1)),
+	mentions_only  integer not null check (mentions_only in (0, 1)),
 	hands_off      integer not null check (hands_off in (0, 1)),
 	dismissed      text    not null,           -- JSON array of question ids dismissed in this thread
 	trail_id       integer                     -- Pi's conversation holding its trail
@@ -410,13 +410,13 @@ function projector(db) {
 		const tools = doc.tools ?? []
 		const forked = conversations.get(id)?.parent
 		run(
-			`insert into arbe_threads (id, title, parent_id, forked_from_id, forked_at_id, created_at, archived, paused, hands_off, dismissed, trail_id)
+			`insert into arbe_threads (id, title, parent_id, forked_from_id, forked_at_id, created_at, archived, mentions_only, hands_off, dismissed, trail_id)
 			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			on conflict (id) do update set title = excluded.title, parent_id = excluded.parent_id,
-				created_at = excluded.created_at, archived = excluded.archived, paused = excluded.paused,
+				created_at = excluded.created_at, archived = excluded.archived, mentions_only = excluded.mentions_only,
 				hands_off = excluded.hands_off, dismissed = excluded.dismissed, trail_id = excluded.trail_id
-			where (title, parent_id, created_at, archived, paused, hands_off, dismissed, trail_id) is not (excluded.title,
-				excluded.parent_id, excluded.created_at, excluded.archived, excluded.paused, excluded.hands_off, excluded.dismissed,
+			where (title, parent_id, created_at, archived, mentions_only, hands_off, dismissed, trail_id) is not (excluded.title,
+				excluded.parent_id, excluded.created_at, excluded.archived, excluded.mentions_only, excluded.hands_off, excluded.dismissed,
 				excluded.trail_id)`,
 			id,
 			doc.title ?? '',
@@ -425,7 +425,7 @@ function projector(db) {
 			forked?.at ?? null,
 			doc.createdAt || null,
 			doc.hidden ? 1 : 0,
-			doc.paused ? 1 : 0,
+			doc.mentionsOnly ? 1 : 0,
 			['-write', '-edit', '-bash'].every((tool) => tools.includes(tool)) ? 1 : 0,
 			JSON.stringify(doc.dismissed ?? []),
 			doc.trail ?? null,
@@ -1081,9 +1081,9 @@ where json_extract(entries.record, '$.kind') = '${TOOL_RESULT}' and result.value
 
 select 'threads' as table_name, id, 'missing' as differs from pi_thread where id not in (select id from arbe_threads)
 union all select 'threads', id, 'not in Pi' from arbe_threads where id not in (select id from pi_thread)
-union all select 'threads', arbe_threads.id, 'title, parent, archived or paused' from arbe_threads join pi_thread using (id)
+union all select 'threads', arbe_threads.id, 'title, parent, archived or mentions-only' from arbe_threads join pi_thread using (id)
 	where arbe_threads.title is not doc ->> '$.title' or arbe_threads.parent_id is not doc ->> '$.parent'
-		or arbe_threads.archived is not coalesce(doc ->> '$.hidden', 0) or arbe_threads.paused is not coalesce(doc ->> '$.paused', 0)
+		or arbe_threads.archived is not coalesce(doc ->> '$.hidden', 0) or arbe_threads.mentions_only is not coalesce(doc ->> '$.mentionsOnly', 0)
 union all select 'ancestry', pi_ancestry.thread_id, 'missing or other cutoff: ' || pi_ancestry.ancestor_id from pi_ancestry
 	where not exists (select 1 from arbe_ancestry where thread_id = pi_ancestry.thread_id and ancestor_id = pi_ancestry.ancestor_id
 		and until_id is pi_ancestry.until_id)

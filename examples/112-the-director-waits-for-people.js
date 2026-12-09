@@ -1,4 +1,4 @@
-/** Two people in one thread: each gets their own pick, a pick holds while someone types, and one agent with two people asks the director before it answers; a paused thread answers only @mentions. */
+/** Two people in one thread: each gets their own pick, a pick holds while someone types, and one agent with two people asks the director before it answers; a mentions-only thread answers only @mentions. */
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import {
@@ -101,8 +101,12 @@ check(
 )
 await answered(id, 8)
 
-// Paused, only @mentions and named recipients get an answer; resuming replays nothing
-await api('POST', `/api/threads/${id}/pause`, { paused: true })
+// Mentions-only: only @mentions and named recipients get an answer; turning it off replays nothing
+await api('POST', `/api/threads/${id}/mentions-only`, { mentionsOnly: true })
+check(
+	(await api('GET', `/api/threads/${id}?last=1`)).json?.mentionsOnly === true,
+	'the thread says it answers only when mentioned',
+)
 const quiet = picked.length
 await post(id, 'anyone there?')
 const mentioned = await post(id, '@Jeroen you there?')
@@ -110,14 +114,22 @@ check(
 	picked.length === quiet &&
 		!(await message(id, 'anyone there?'))?.to &&
 		mentioned.json.to?.[0] === 'Jeroen',
-	'paused: a message naming no one gets no pick, an @mention still answers',
+	'mentions-only: a message naming no one gets no pick, an @mention still answers',
 )
-await api('POST', `/api/threads/${id}/pause`, { paused: false })
+await api('POST', `/api/threads/${id}/mentions-only`, { mentionsOnly: false })
 const back = await post(id, 'back again?')
 await routed(id, back.json.entry)
 check(
 	picked.length === quiet + 1 && picked.at(-1) === 'back again?',
-	'resumed: the next message gets a pick, and nothing from the pause is picked again',
+	'answering without mentions again: the next message gets a pick, and nothing from before is picked again',
 	JSON.stringify(picked.slice(quiet)),
+)
+const steps = (await api('GET', `/api/threads/${id}/trail`)).json.filter(
+	(step) => step.kind === 'mentions-only',
+)
+check(
+	steps.map((step) => step.mentionsOnly).join() === 'true,false',
+	'the trail keeps each switch as a mentions-only step',
+	JSON.stringify(steps),
 )
 done()
