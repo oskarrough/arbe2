@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -43,9 +44,6 @@ func wantLook() {
 // computer that slept for an hour looks as soon as it wakes.
 func watchUpdates() {
 	time.Sleep(10 * time.Second)
-	if appUpdated() {
-		catchUpHouse()
-	}
 	tick := time.NewTicker(time.Minute)
 	for {
 		lookForApp()
@@ -64,66 +62,114 @@ func watchUpdates() {
 	}
 }
 
-// appUpdated is whether this launch is the first of this app's version that
-// brought its house up to date: after an update, or the first launch of all,
-// when the house just started has nothing to catch up on anyway.
-func appUpdated() bool {
-	var last string
-	preferences.Get("appVersion", &last)
-	return last != mygo.App.Version()
-}
+// catchUpHouse brings the house up on its newest code the first time it
+// answers after an app update the house wasn't brought along for, as when the
+// system installs the app on quit, with the starting page saying so. The
+// first launch of all checks too; the house just started has nothing to
+// catch up on.
+var catchUpOnce sync.Once
 
-// catchUpHouse brings the house this app started up on its newest code once
-// the app has updated, so an update is one Update and one restart: a release
-// fetches the newest one this app is new enough for, and a checkout restarts
-// on what it has on disk. A house started some other way is left as it is.
-// It's tried again at the next launch when the house wouldn't say.
 func catchUpHouse() {
-	for range 24 {
-		if trayState(true); houseState().Ours && houseKey != "" {
-			break
+	catchUpOnce.Do(func() {
+		var last string
+		preferences.Get("appVersion", &last)
+		if last == mygo.App.Version() {
+			return
 		}
-		time.Sleep(5 * time.Second)
-	}
-	ours := houseState().Ours && houseKey != ""
-	// The app's own house, still starting, is caught up next launch
-	if (!ours && loadHouse().starts() && local(origin)) || (ours && !houseCaughtUp()) {
-		return
-	}
-	_ = preferences.Set("appVersion", mygo.App.Version())
+		boot.set("Updating your house…")
+		if err := houseUpTo(mygo.App.Version()); err != nil {
+			tellIfFailed("The house didn't update with the app", err)
+		}
+		_ = preferences.Set("appVersion", mygo.App.Version())
+	})
 }
 
-func houseCaughtUp() bool {
-	var server struct {
-		Stale   bool
-		Staged  *string
-		Release *string
-		Install any
+// houseUpTo brings the house this app started up on its newest code for app
+// version next: a release house onto the newest release that version runs, a
+// checkout house onto what it has on disk, and waits until it answers on it.
+// A house this app didn't start is left as it is. When the restart is due,
+// restarting is called first, to show it.
+func houseUpTo(next string, restarting ...func()) error {
+	trayState(true)
+	if !houseState().Ours || houseKey == "" {
+		return nil
 	}
-	if err := askHouse("GET", "/api/server", &server, 30*time.Second); err != nil {
-		log.Printf("house update after the app's: %v", err)
-		return false
+	was, err := houseServer()
+	if err != nil {
+		return err
 	}
-	if server.Release != nil || server.Install != nil {
-		// Fetching and installing a release's packages takes a while; the house restarts itself once it has.
-		err := askHouse("POST", "/api/update", nil, 15*time.Minute)
-		var refused houseRefused
-		// A fetch that failed still restarts into a release staged before; a request cut off may be a restart
-		// someone else started, so it isn't followed by another
-		if err == nil || server.Staged == nil || !errors.As(err, &refused) {
-			if err != nil {
-				log.Printf("house update after the app's: %v", err)
-			}
-			return err == nil
+	want := ""
+	switch {
+	case was.Release != nil:
+		out, err := runHouse("stage", loadHouse(), 15*time.Minute, "HOUSE_NEXT="+shellQuote(next))
+		if err != nil {
+			return fmt.Errorf("Couldn't fetch the newest house release: %w", err)
 		}
-	} else if !server.Stale {
-		return true
+		tag, ok := strings.CutPrefix(out[strings.LastIndex(out, "\n")+1:], "staged ")
+		if !ok || tag == *was.Release {
+			return nil
+		}
+		want = tag
+		// The server takes up a staged release only once it has seen it in its folder
+		for seen := 0; ; seen++ {
+			if now, err := houseServer(); err == nil && now.Staged != nil && *now.Staged == want {
+				break
+			}
+			if seen == 20 {
+				return fmt.Errorf("The house didn't take up release %s.", want)
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+	case !was.Stale:
+		return nil
+	}
+	for _, show := range restarting {
+		show()
 	}
 	if err := askHouse("POST", "/api/restart", nil, 10*time.Second); err != nil {
-		log.Printf("house restart after the app's update: %v", err)
-		return false
+		return err
 	}
-	return true
+	return cameUp(want)
+}
+
+// houseCode is what the house says of its code in GET /api/server.
+type houseCode struct {
+	Stale   bool
+	Staged  *string
+	Release *string
+}
+
+func houseServer() (now houseCode, err error) {
+	err = askHouse("GET", "/api/server", &now, 10*time.Second)
+	return now, err
+}
+
+// cameUp waits for the restarted house to answer on release want, or, for a
+// checkout, on its new code, and says what broke when it doesn't: a release
+// that stops during startup gives way to the one before it.
+func cameUp(want string) error {
+	went, failed := false, 0
+	for start := time.Now(); time.Since(start) < unanswered; time.Sleep(250 * time.Millisecond) {
+		now, err := houseServer()
+		if err != nil {
+			failed++
+		} else {
+			failed = 0
+		}
+		// Twice in a row, so one slow answer from the house on its way out isn't taken for its restart
+		went = went || failed >= 2
+		switch {
+		case err != nil:
+		case want == "" && !now.Stale, now.Release != nil && *now.Release == want:
+			return nil
+		case went && now.Release != nil:
+			return fmt.Errorf("House release %s stopped during startup, so the house went back to %s. Its log says why.", want, *now.Release)
+		}
+	}
+	if !went {
+		return errors.New("The house didn't restart within five minutes. Its log says why.")
+	}
+	return errors.New("The house didn't come back within five minutes. Its log says why.")
 }
 
 // offered is the newest app version the update window has shown for.

@@ -102,11 +102,15 @@ newest_release() {
 		const get = async (route) => {
 			const response = await fetch(`https://api.github.com/repos/${repo}/git/${route}`, {
 				headers: { accept: "application/vnd.github+json" },
+				signal: AbortSignal.timeout(30_000),
 			})
 			if (!response.ok) throw new Error(`GitHub answered ${response.status}`)
 			return response.json()
 		}
-		const listed = await fetch(`https://github.com/${repo}.git/info/refs?service=git-upload-pack`)
+		// A network that swallows requests gives up rather than holding the app on its starting page
+		const listed = await fetch(`https://github.com/${repo}.git/info/refs?service=git-upload-pack`, {
+			signal: AbortSignal.timeout(30_000),
+		})
 		if (!listed.ok) throw new Error(`GitHub answered ${listed.status}`)
 		// Lines of "<sha> refs/tags/<tag>", and for an annotated tag another, "<commit> refs/tags/<tag>^{}"
 		const refs = new Map()
@@ -137,7 +141,9 @@ newest_release() {
 				signature = notes.find((line) => line.startsWith("Signature: "))?.slice("Signature: ".length) ?? ""
 				notes = notes.filter((line) => !line.startsWith("Signature: "))
 			}
-			const shell = await fetch(`https://raw.githubusercontent.com/${repo}/${commit}/package.json`)
+			const shell = await fetch(`https://raw.githubusercontent.com/${repo}/${commit}/package.json`, {
+				signal: AbortSignal.timeout(30_000),
+			})
 				.then((response) => response.json())
 				.then((json) => json.engines?.["arbe-desktop"]?.match(/\d+\.\d+\.\d+/)?.[0] ?? "", () => "")
 			writeFileSync(file, JSON.stringify({ tag, commit, at, notes, signature, shell }) + "\n")
@@ -238,14 +244,15 @@ fetch_arbe() {
 	done
 	[ "$(cat "$release.bad" 2> /dev/null)" = "$tag" ] && rm -rf "$staging" && return 2
 	echo "Downloading house release $tag"
-	curl -fsSL "https://codeload.github.com/${ARBE_REPO:-oskarrough/arbe2}/tar.gz/$commit" | tar -xz -C "$staging" --strip-components=1 || return 1
+	curl -fsSL --speed-limit 1 --speed-time 30 "https://codeload.github.com/${ARBE_REPO:-oskarrough/arbe2}/tar.gz/$commit" | tar -xz -C "$staging" --strip-components=1 || return 1
 	if ! verify "$staging" "$tag" "$(field "$found" signature)"; then
 		echo "Signature check failed for house release $tag. It was not installed." >&2
 		rm -rf "$staging"
 		return 1
 	fi
 	need="$(node -p 'require(process.argv[1]).engines?.["arbe-desktop"]?.match(/\d+\.\d+\.\d+/)?.[0] ?? ""' "$staging/package.json")"
-	if [ -n "$need" ] && too_old "$(app_version)" "$need"; then
+	# HOUSE_NEXT is the app version about to replace this one, which stage fetches for
+	if [ -n "$need" ] && too_old "${HOUSE_NEXT:-$(app_version)}" "$need"; then
 		published="$(published_app)"
 		if [ -z "$published" ]; then
 			next_step="Couldn't check whether that app update is available. Check for an update in the Arbe app."
@@ -406,6 +413,34 @@ update)
 	2) exit 0 ;;
 	*) exit 1 ;;
 	esac
+	;;
+stage)
+	# The newest release the app version HOUSE_NEXT runs, staged while the app waits, after any look under way; prints
+	# the staged release's tag, or nothing
+	own_arbe && [ -f "$release/bin.js" ] || exit 0
+	node_on_path || exit 1
+	lock="$own/update.lock"
+	tries=0
+	until mkdir "$lock" 2> /dev/null; do
+		if ! { read -r holder < "$lock/pid" && kill -0 "$holder"; } 2> /dev/null; then
+			rm -rf "$lock"
+			continue
+		fi
+		[ $tries -lt 600 ] || {
+			echo "Another house update has been running for ten minutes" >&2
+			exit 1
+		}
+		sleep 1
+		tries=$((tries + 1))
+	done
+	echo $$ > "$lock/pid"
+	trap 'rm -rf "$lock"' EXIT
+	fetch_arbe
+	case $? in
+	0 | 2 | 3) ;;
+	*) exit 1 ;;
+	esac
+	echo "staged $(release_of "$release.next")"
 	;;
 cancel-setup)
 	# First-time setup only, as run marked it; a house with arbe set up serves agents, and keeps running

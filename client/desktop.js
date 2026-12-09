@@ -71,7 +71,8 @@ const [desktopVersion, setDesktopVersion] = createSignal('')
 mygo?.call('Desktop.Version').then(setDesktopVersion, () => {})
 export { desktopVersion }
 
-/** The newer Arbe app its last check found, empty for none; installing it opens the app's update window */
+/** The newer Arbe app its last check found, empty for none; installing it brings the house the app started up on its
+ * newest code first, then opens the app's update window */
 const [shellUpdate, setShellUpdate] = createSignal('')
 mygo?.call('Desktop.ShellUpdate').then(setShellUpdate, () => {})
 mygo?.on('shell-update', (version) => setShellUpdate(String(version ?? '')))

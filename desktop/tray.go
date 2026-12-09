@@ -169,11 +169,6 @@ func restartHouse() error {
 	return askHouse("POST", "/api/restart", nil, 10*time.Second)
 }
 
-// houseRefused is the house's own answer to a request it turned down.
-type houseRefused string
-
-func (e houseRefused) Error() string { return string(e) }
-
 // askHouse calls the house's API as its owner, decoding its answer into into.
 func askHouse(method, path string, into any, timeout time.Duration) error {
 	var body io.Reader
@@ -200,7 +195,7 @@ func askHouse(method, path string, into any, timeout time.Duration) error {
 		if said.Error == "" {
 			said.Error = resp.Status
 		}
-		return houseRefused(said.Error)
+		return errors.New(said.Error)
 	}
 	if into != nil {
 		return json.Unmarshal(data, into)

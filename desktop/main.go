@@ -201,10 +201,50 @@ var shellUpdate = mygo.NewEvent[string]("shell-update")
 // ShellUpdate is the newer version of this app the last check found, or "".
 func (Desktop) ShellUpdate() string { return updater.AvailableVersion() }
 
-// InstallUpdate opens the update window, which offers the newer version, or
-// relaunches into one already downloaded. The updater has no way to check
-// without that window but to install without asking, so the window stays.
-func (Desktop) InstallUpdate() { updater.CheckForUpdates() }
+// InstallUpdate brings the house this app started up on its newest code
+// for the newer app first, the starting page saying so while it restarts,
+// then opens the update window, which installs the app and relaunches into
+// it, so the new window opens on a house that's ready. A house that doesn't
+// come up keeps the app as it is. Putting the app's update off in that window
+// leaves the house a release ahead, which the next Update catches up. The updater has no way to check without
+// that window but to install without asking, so the window stays.
+func (Desktop) InstallUpdate() error {
+	next := updater.AvailableVersion()
+	if next == "" || !local(origin) {
+		updater.CheckForUpdates()
+		return nil
+	}
+	if !updatingHouse.CompareAndSwap(false, true) {
+		return nil
+	}
+	defer updatingHouse.Store(false)
+	page := make(chan string, 1)
+	mygo.RunOnMain(func() { page <- win.Page().URL() })
+	back := <-page
+	restarted := false
+	err := houseUpTo(next, func() {
+		restarted = true
+		mygo.RunOnMain(func() { _ = win.Page().LoadURL(startingURL()) })
+		boot.set("Updating your house…")
+	})
+	if err != nil {
+		err = fmt.Errorf("Arbe %s stays as it is. %w", mygo.App.Version(), err)
+	}
+	if restarted {
+		waitForServer(back)
+		// The page that asked is gone with the restart
+		tellIfFailed("The house didn't update, so the app didn't either", err)
+		err = nil
+	}
+	if err != nil {
+		return err
+	}
+	updater.CheckForUpdates()
+	return nil
+}
+
+// updatingHouse is an Update bringing the house along, which a second press waits out.
+var updatingHouse atomic.Bool
 
 // Menu shows labels as the system's context menu at the pointer, an empty one
 // as a separator, and answers the index of the item picked, or -1.
@@ -523,6 +563,9 @@ func waitForServer(target string) {
 	if untilReady(home) {
 		// A house started just now wrote its owner key on the way up
 		ownerKey()
+	}
+	if home {
+		catchUpHouse()
 	}
 	if since := time.Since(shown); since > quiet && since < quiet+least {
 		time.Sleep(quiet + least - since)

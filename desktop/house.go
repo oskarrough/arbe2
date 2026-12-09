@@ -92,7 +92,8 @@ func port(origin string) string {
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // runHouse passes each action to the login shell, inside WSL on Windows.
-func runHouse(action string, h house, timeout time.Duration) (string, error) {
+// vars are more NAME=value lines for the script, their values already quoted.
+func runHouse(action string, h house, timeout time.Duration, vars ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	dir := h.dir()
@@ -107,7 +108,7 @@ func runHouse(action string, h house, timeout time.Duration) (string, error) {
 	}
 	script := "HOUSE_DIR=" + dir + "\nHOUSE_COMMAND=" + shellQuote(h.command()) + "\nHOUSE_PORT=" + shellQuote(port(origin)) +
 		"\nHOUSE_SHELL=" + shellQuote(mygo.App.Version()) + "\nHOUSE_APP=" + shellQuote(app) +
-		"\nHOUSE_SCRIPT=" + shellQuote(houseScript) + "\n" + houseScript
+		"\nHOUSE_SCRIPT=" + shellQuote(houseScript) + "\n" + strings.Join(append(vars, houseScript), "\n")
 	login := `exec "${SHELL:-sh}" -lc "exec sh -s ` + action + `"`
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {

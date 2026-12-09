@@ -8,7 +8,7 @@ import { api, restart, restarting, update } from './feed.js'
 import { changes, isOwner, server } from './server.js'
 import { report } from './notice.js'
 import { busy, Busy } from './busy.js'
-import { desktopVersion, houseControls, installShellUpdate, shellUpdate } from './desktop.js'
+import { desktopVersion, house, houseControls, installShellUpdate, shellUpdate } from './desktop.js'
 import { Icon } from './icons.js'
 import { lasted } from './time.js'
 
@@ -83,15 +83,16 @@ const groupChanges = (commits, release) => {
 	return groups
 }
 
-/** Restart into the waiting update: the server's own restart, or a global install's fetch first, then the Arbe app's
- * install, whose relaunch brings a house the app started up on its newest code too */
+/** Restart into the waiting update: the server's own restart, or a global install's fetch first, and the Arbe app's
+ * install, which brings a house the app started up on its newest code before it swaps the app */
 export function restartUpdate() {
 	return busy(async () => {
-		const house = () =>
+		const restartHouse = () =>
 			server().install?.newest && !server().stale && !server().staged ? update() : restart()
-		if (!shellUpdate()) return house()
-		// A house that couldn't update says so, and the app's update goes ahead
-		if (restarts()) await house().catch(report)
+		if (!shellUpdate()) return restartHouse()
+		// The app brings along a house it started, a release or a checkout; any other updates on its own first, and one
+		// that can't doesn't hold up the app
+		if (restarts() && (!house()?.ours || server().install)) await restartHouse().catch(report)
 		await installShellUpdate()
 	})
 }
