@@ -3,6 +3,7 @@
 ## Working here
 
 - [FEATURE-MAP.md](FEATURE-MAP.md) says which file and function a task touches; update it when you add or move one. [GLOSSARY.md](GLOSSARY.md) defines the terms.
+- Before fixing a bug or changing an area, look in Sentry for its errors (the workbench skill says how); after landing, say whether the matching issue stopped.
 - Load `.agents/skills/arbe-workbench/SKILL.md` before you start a server, open a browser or land: it's how to run, check, measure and push.
 - Land only from your own jj workspace (`jj workspace add .work/<name> -r main`), made before your first edit, not just before landing, even a one-line fix. `~/sites/arbe2` is Oskar's checkout, shared with other workers; its `@-` can be someone else's commit, and it's never where you edit. Scratch files go in `.work/<your-name>/`, never `/tmp`.
 - Commit only your own paths and push `main` yourself. If the push is refused, fetch, rebase and push again; never force it or move main backwards. Report a commit id only once `main@origin` has it. While a sprint holds pushes, stop before `jj git push`. After pushing, bring `~/sites/arbe2` up to main without touching Oskar's uncommitted edits. If Porter does the sync, wait silently for its answer before reporting the job once; mention the sync only if it failed.

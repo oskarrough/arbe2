@@ -1,6 +1,6 @@
 ---
 name: arbe-workbench
-description: How to run, check and measure arbe while working on it - the try.js scratch server and its scripted bot's commands, the CLI, agent-browser, a copy of the real data, a real-model runner, pnpm perf, pnpm fuzz, and jj workspace mechanics. Load it before you start a server, open a browser, measure a run, or work in a .work/ workspace.
+description: How to run, check and measure arbe while working on it - the try.js scratch server and its scripted bot's commands, the CLI, agent-browser, a copy of the real data, a real-model runner, pnpm perf, pnpm fuzz, what Sentry has seen, and jj workspace mechanics. Load it before you start a server, open a browser, measure a run, fix a bug, or work in a .work/ workspace.
 ---
 
 # Arbe workbench
@@ -46,6 +46,14 @@ Only the model is scripted; skills, AGENTS.md and modules load as usual. To catc
 A change to how transcript rows, sidebar dots or reply labels render gets checked in more than one plain thread: a solo worker thread, a bot home with an unread child, a group of two people and two bots, a thread with cross-thread asks and a worker report, and one with a scheduled task above its composer. New UI that shows a list (cards, sidebars, pickers) gets its screenshot taken against a copy of Oskar's real data, not try.js's handful of threads — see "Real data" below; a bot card that listed hundreds of threads looked fine on try.js and wasn't.
 
 To share a scratch house on the same tailnet without changing Serve, start `server/server.js` directly with `HOST=$(tailscale ip -4)` and share its key link at `http://<tailnet-ip>:<port>`; `try.js` binds to localhost only.
+
+## What Sentry has seen
+
+Only Oskar's house sends, to `oskarrough/arbe`, server, runner and page alike, each event tagged with the commit it ran as its release. Name the project every time: from a checkout the CLI guesses the whole org and mixes in slaytheweb.
+
+- Recent issues, busiest first: `sentry issue list oskarrough/arbe --period 7d --sort freq`. Add `--query is:unresolved`, or a word from the error (`--query held`); `--json --fields shortId,title,count,lastSeen,substatus` to read it in a script.
+- One issue, with its stack, browser and the commit it came from: `sentry issue view ARBE-6`. The `Release` row is the git commit; `jj log -r <release>` shows it, and the stack's `[in-app]` frames name the file and line. `sentry issue tags ARBE-6 release` says which commits it fired on.
+- After landing a fix, `sentry issue resolve ARBE-6`. The house runs the old commit until Oskar presses Update, so a few more events from it can reopen the issue as regressed; what counts is whether any came from your commit: `sentry issue list oskarrough/arbe --query "release:<your full commit id>"` lists what fired on it, and `sentry issue tags ARBE-6 release` should never show it. Say in your report which it is, or that the house hasn't run your commit yet.
 
 ## The CLI
 
