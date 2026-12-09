@@ -186,6 +186,28 @@ export async function newestOf(install) {
 	return { newest: newestIn(refs, install.ref), tag: tagIn(refs, install.commit) }
 }
 
+/** GitHub's answers by URL: a commit range never changes, and a house without a login may ask 60 times an hour */
+const asked = new Map()
+
+/** An install's commits up to `head`, newest first, from GitHub: since `since`, else the last 20 */
+export async function commitsOf({ repo }, head, since) {
+	const url = `https://api.github.com/repos/${repo}/${since ? `compare/${since}...${head}` : `commits?sha=${head}&per_page=20`}`
+	if (!asked.has(url)) {
+		const response = await fetch(url, { signal: AbortSignal.timeout(15_000) })
+		if (!response.ok) throw new Error(`GitHub answered ${response.status}`)
+		const found = await response.json()
+		const commits = since ? found.commits.toReversed() : found
+		asked.set(
+			url,
+			commits.map(({ commit }) => ({
+				subject: commit.message.split('\n')[0],
+				at: commit.committer.date,
+			})),
+		)
+	}
+	return asked.get(url)
+}
+
 /**
  * Fetches the newest with the package manager that installed it, and answers the commit now installed, which the next
  * start runs. pnpm puts each install in a new folder, so it's read where `arbe` now leads.

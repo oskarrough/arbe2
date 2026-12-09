@@ -120,7 +120,7 @@ import {
 import { addressed, serveImage } from './images.js'
 import { openImageStorage } from './image-store.js'
 import { watchVersion } from './version.js'
-import { fetchNewest, findInstall, installed, newestOf } from './install.js'
+import { commitsOf, fetchNewest, findInstall, installed, newestOf } from './install.js'
 import { createFeed } from './feed.js'
 import { createRead } from './read.js'
 import {
@@ -3927,6 +3927,11 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 			if (release) return { commits: release.notes.map((subject) => ({ subject, at: release.at })) }
 			const since = url.searchParams.get('since')
 			if (since !== null && !/^[\da-f]{7,40}$/.test(since)) return { commits: [] }
+			// An install has no git history; GitHub's, up to the newest, includes what an update brings
+			if (install) {
+				const head = looked.value.newest ?? install.commit
+				return { commits: await commitsOf(install, head, since).catch(() => []) }
+			}
 			const log = await git(
 				'log',
 				'--format=%cI%x09%s',

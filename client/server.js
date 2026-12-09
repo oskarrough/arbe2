@@ -63,16 +63,20 @@ export const { server, behind, changes } = createRoot(() => {
 			}
 		},
 	)
-	/** The commits since the one this page loaded on, `{subject, at}`, newest first; none when the server isn’t a checkout */
+	/** The commits since the one this page loaded on, or a global install's newer commits, `{subject, at}`, newest first */
 	const [changes, setChanges] = createSignal([])
 	createEffect(
-		() => (behind() || server().stale) && server().commit,
-		(commit) => {
-			if (!commit || !loadedAt || commit === loadedAt) {
+		() => {
+			const { commit, install, stale } = server()
+			if (install?.newest) return commit
+			return (behind() || stale) && commit && commit !== loadedAt && loadedAt
+		},
+		(since) => {
+			if (!since) {
 				setChanges([])
 				return
 			}
-			api(`/api/changes?since=${loadedAt}`).then(
+			api(`/api/changes?since=${since}`).then(
 				({ commits }) => setChanges(commits),
 				() => setChanges([]),
 			)
