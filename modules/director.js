@@ -295,9 +295,14 @@ export function server(core) {
 			if (stopped.aborted) throw error
 			console.error(`director: thread ${threadId}:`, error)
 			const agent = here.find((agent) => !agent.name)
+			const instead = agent
+				? "The thread's agent answers."
+				: everyone.some((agent) => !agent.name)
+					? "The thread agent's runner is offline; @mention a bot."
+					: 'No thread agent to answer; @mention a bot.'
 			return {
 				to: agent ? [agent] : [],
-				picked: `Pick failed: ${timeout.aborted ? 'the chooser timed out' : 'the chooser could not choose'}. ${agent ? "The thread's agent answers." : 'No thread agent to answer; @mention a bot.'}`,
+				picked: `Pick failed: ${timeout.aborted ? 'the chooser timed out' : 'the chooser could not choose'}. ${instead}`,
 				chose: chose(timeout.aborted ? 'timeout' : 'error', {
 					error: errorLine(error),
 				}),
