@@ -377,8 +377,8 @@ export async function box({ server, name, key, dirs, flags, loginLine }) {
 			String.raw`set -e; server=$1; name=$2; shift 2
 mkdir -p ~/.config/arbe ~/.local/share/arbe
 next=$(mktemp ~/.config/arbe/.key.XXXXXX); printf %s "$ARBE_KEY" > "$next"; mv -f "$next" ~/.config/arbe/key.$name
-curl -fsSL "$server/runner/updater.js" -o ~/.local/share/arbe/runner-updater.js
-exec node ~/.local/share/arbe/runner-updater.js "$server" --name "$name" --key-file ~/.config/arbe/key.$name "$@"`,
+curl -fsSL "$server/runner/updater.js" -o ~/.local/share/arbe/runner-updater.mjs
+exec node ~/.local/share/arbe/runner-updater.mjs "$server" --name "$name" --key-file ~/.config/arbe/key.$name "$@"`,
 			'box',
 			server,
 			name,

@@ -4430,11 +4430,11 @@ if [ -n "$ARBE_KEY" ]; then
   (umask 077 && printf %s "$ARBE_KEY" > "$keyfile")
   set -- "$@" --name "$name" --key-file "$keyfile"
 fi
-curl -fsSL "${server}/runner/updater.js" -o "$data/runner-updater.js"
-printf "Next time, without curl: %s '%s' '%s'" "$run" "$data/runner-updater.js" '${server}'
+curl -fsSL "${server}/runner/updater.js" -o "$data/runner-updater.mjs"
+printf "Next time, without curl: %s '%s' '%s'" "$run" "$data/runner-updater.mjs" '${server}'
 for arg do printf " '%s'" "$(printf %s "$arg" | sed "s/'/'\\\\''/g")"; done
 printf '\\n'
-exec "$run" "$data/runner-updater.js" "${server}" "$@"
+exec "$run" "$data/runner-updater.mjs" "${server}" "$@"
 `
 
 // ── Feed views ────────────────────────────────────────────────────────────
