@@ -58,9 +58,10 @@ const conversation = (
 ).json
 check(
 	/^awh_/.test(hook.secret) &&
+		/everyone in the house/i.test(hook.set) &&
 		!hook.set.includes('awh_') &&
 		!JSON.stringify(conversation).includes(hook.secret),
-	"the agent learns the hook's id, not its secret",
+	"the agent learns that everyone can find the hook's secret, without getting the secret itself",
 	hook.set,
 )
 const friend = await api('GET', `/api/threads/${id}/hooks?task=${hook.task}`, undefined, 'ana')
