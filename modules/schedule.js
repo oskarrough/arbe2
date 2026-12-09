@@ -556,7 +556,7 @@ export function server(core) {
 	}
 
 	/** A task runs as whoever set it. An agent may only cancel its own conversation’s tasks. */
-	async function taskForChange(threadId, id, by, conversation = undefined) {
+	async function taskForChange(threadId, id, conversation = undefined) {
 		const record = await core.task(id)
 		if (
 			record?.kind !== ScheduledTask.definition.name ||
@@ -579,8 +579,8 @@ export function server(core) {
 	 * Cancels one, and says what came of it: `{cancelled}`, or `{fired}` for a one-off that ran first, `{ended}` for
 	 * one that ended otherwise
 	 */
-	async function cancel(threadId, id, by, conversation = undefined) {
-		await taskForChange(threadId, id, by, conversation)
+	async function cancel(threadId, id, conversation = undefined) {
+		await taskForChange(threadId, id, conversation)
 		if ((await core.abortTask(id)) === 'marked') await core.waitForTask(id)
 		const outcome = /** @type {any} */ ((await core.task(id))?.state)?.outcome
 		if (outcome?.status === 'aborted') return { cancelled: id }
@@ -591,8 +591,8 @@ export function server(core) {
 	 * Pauses one, with an optional note why, resumes it, runs it now or edits it: `{accepted}` once it has the word. It
 	 * acts in its next phase, and the trail says what it did. Firing, it has no key to take one until its run is posted.
 	 */
-	async function control(threadId, id, word, by) {
-		const record = await taskForChange(threadId, id, by)
+	async function control(threadId, id, word) {
+		const record = await taskForChange(threadId, id)
 		const { checkpoint } = /** @type {any} */ (record.state)
 		if (over(record)) throw hasEnded(id)
 		if (word.run || word.edit || Boolean(checkpoint?.paused) !== word.paused) {
@@ -1184,7 +1184,7 @@ export function server(core) {
 			const at = await core.home(api.conversationId)
 			if (!at) throw new Error('Only an agent in a thread can schedule a task')
 			if (args.cancel !== undefined) {
-				const ended = await cancel(at.thread, args.cancel, at.name, api.conversationId)
+				const ended = await cancel(at.thread, args.cancel, api.conversationId)
 				const said = ended.cancelled
 					? 'Cancelled'
 					: ended.fired
@@ -1347,8 +1347,8 @@ export function server(core) {
 	 * Changes a task's instructions, when it runs, whom it asks or its model and runner, in place, keeping its id, its
 	 * thread and its runs: `{accepted}`. Another thread, or listening for other events, is a new task.
 	 */
-	async function edit(threadId, id, body, user) {
-		const record = await taskForChange(threadId, id, user)
+	async function edit(threadId, id, body) {
+		const record = await taskForChange(threadId, id)
 		if (over(record)) throw hasEnded(id)
 		const was = current(record.input, /** @type {any} */ (record.state).checkpoint)
 		const instructions = body.instructions === undefined ? undefined : instructionsOf(body)
@@ -1386,20 +1386,15 @@ export function server(core) {
 				: undefined
 		const script = scriptOf(body, was)
 		houseWide(schedule ?? was.schedule, script === undefined ? was.script : script)
-		const accepted = await control(
-			threadId,
-			id,
-			{
-				edit: {
-					...(instructions ? { instructions } : {}),
-					...(script !== undefined ? { script } : {}),
-					...(schedule ? { schedule } : {}),
-					...(to ? { to } : {}),
-					...(recipients ? { recipients } : {}),
-				},
+		const accepted = await control(threadId, id, {
+			edit: {
+				...(instructions ? { instructions } : {}),
+				...(script !== undefined ? { script } : {}),
+				...(schedule ? { schedule } : {}),
+				...(to ? { to } : {}),
+				...(recipients ? { recipients } : {}),
 			},
-			user,
-		)
+		})
 		if (schedule) runIfAlready(id, schedule)
 		return accepted
 	}
@@ -1413,7 +1408,7 @@ export function server(core) {
 		if (body === undefined) return taskList(threadId)
 		if (body.edit !== undefined) {
 			if (!Number.isInteger(body.edit)) throw new Error("edit is the task's id")
-			return edit(threadId, body.edit, body, user)
+			return edit(threadId, body.edit, body)
 		}
 		if (body.instructions !== undefined) {
 			if (threadId !== undefined) body = { ...body, thread: threadId }
@@ -1426,14 +1421,14 @@ export function server(core) {
 			)
 		const id = body[action]
 		if (!Number.isInteger(id)) throw new Error(`${action} is the task's id`)
-		if (action === 'cancel') return cancel(threadId, id, user)
-		if (action === 'run') return control(threadId, id, { run: true }, user)
+		if (action === 'cancel') return cancel(threadId, id)
+		if (action === 'run') return control(threadId, id, { run: true })
 		if (action === 'pause') {
 			const note = typeof body.note === 'string' ? body.note.trim().slice(0, 200) : ''
-			return control(threadId, id, { paused: true, ...(note ? { note } : {}) }, user)
+			return control(threadId, id, { paused: true, ...(note ? { note } : {}) })
 		}
 		const wasPaused = Boolean(/** @type {any} */ ((await core.task(id))?.state)?.checkpoint?.paused)
-		const accepted = await control(threadId, id, { paused: false }, user)
+		const accepted = await control(threadId, id, { paused: false })
 		// A state it waits for, a thread idle or a runner online, that came true while it was paused runs it now
 		if (wasPaused) {
 			const record = await core.task(id)

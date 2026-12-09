@@ -21,7 +21,7 @@ import {
 	openThread,
 	openUsage,
 } from './router.js'
-import { me, server } from './server.js'
+import { isOwner, server } from './server.js'
 import { matches } from './model-picker.js'
 import { house, houseControls, joinHouse } from './desktop.js'
 import { report } from './notice.js'
@@ -97,8 +97,6 @@ const ALSO = {
 	'Open house log': 'server crash logs',
 	'Quit Arbe': 'exit close app',
 }
-/** Whether you're the house's owner, who alone stops it */
-const owner = () => me() === server().settings?.owner
 /** Update and restart, the same as the sidebar foot's Update */
 const updateNow = restartUpdate()
 /** How well an action fits: by its name, or behind any match by name, by the words it also answers to */
@@ -189,7 +187,7 @@ export function Jump() {
 			{ label: 'Send feedback', run: () => openSettings('feedback') },
 			updateShown() && { label: 'Update and restart', run: updateNow },
 			{ label: 'Restart', run: () => restart().catch(report) },
-			owner() && house()?.ours && { label: 'Stop the house', run: houseControls.stop },
+			isOwner() && house()?.ours && { label: 'Stop the house', run: houseControls.stop },
 			house() && {
 				label: 'Start the house automatically',
 				note: house().startsWhenDown ? 'on' : 'off',

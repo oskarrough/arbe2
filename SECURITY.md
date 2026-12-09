@@ -4,7 +4,7 @@ Letting someone into your house means they can use every runner in it, yours inc
 
 That's on purpose. Steering agents together is the point.
 
-Owner-only controls are about who runs the settings. They're not a security line.
+Owner-only controls are a convenience, not a security line.
 
 There's no keeping a runner to yourself: whoever gets in uses every runner. A machine that holds things you won't share runs its runner as a separate OS user, lives on a VPS, or stays out of the house; `arbe runner --docker` puts one in a box ([docs/sandboxes.md](docs/sandboxes.md)).
 

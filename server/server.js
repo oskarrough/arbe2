@@ -345,12 +345,13 @@ const cookieKey = (req) => {
 		.find((pair) => pair.startsWith(name))
 		?.slice(name.length)
 }
-/** The key a request shows, as a bearer or the cookie */
-const keyIn = (req) => /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? cookieKey(req)
-/** Whom an invite's key brings in: `~` and the name on it, a person as a tailnet login was, so no guest reads as a bot.
- * An invite under the owner's name, the owner having taken it since, is nobody. */
-const guestOf = (key) => {
-	const name = guests.get(sha256(key))
+const bearerKey = (req) => /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
+const keyIn = (req) => bearerKey(req) ?? cookieKey(req)
+function senderForKey(key) {
+	if (!key) return null
+	if (isOwnerKey(key)) return owner
+	const name = inviteNamesByKeyHash.get(sha256(key))
+	// The owner may have taken this invite's name since it was made.
 	return name && name !== owner ? personName(name) : null
 }
 /**
@@ -359,10 +360,8 @@ const guestOf = (key) => {
  * main listener and not through a proxy, is the owner. A tailnet login alone is nobody: null.
  */
 function whoSent(req, serve) {
-	const given = keyIn(req)
-	if (given && isOwnerKey(given)) return owner
-	const guest = given && guestOf(given)
-	if (guest) return guest
+	const sender = senderForKey(keyIn(req))
+	if (sender) return sender
 	if (serve) return null
 	const proxied = ['x-forwarded-for', 'forwarded', 'tailscale-user-login'].some(
 		(header) => header in req.headers,
@@ -454,10 +453,9 @@ const sessionDoc = (kind, initial) =>
 	defineDoc({ kind, version: 1, scope: 'session', checkpointWhen: base, initial })
 const Runners = sessionDoc('arbe.runners', () => ({}))
 const Keys = sessionDoc('arbe.keys', () => ({}))
-/** Who made each runner a guest made, by its name, kept after its key is revoked; one made by the owner isn't here */
+/** The guest who last keyed a runner, even after revocation. Uninviting them revokes those keys. */
 const Makers = sessionDoc('arbe.makers', () => ({}))
-/** Each invite, by the name on it: `{key, seed, at}`, `key` the SHA-256 of the key it gave, `seed` what derives the key
- * again with the owner key, so its link can be shown again; an invite from before seeds has none */
+/** Invites by name. `key` is a hash; `seed` lets us make the link again without keeping its key in the store. */
 const Invites = sessionDoc('arbe.invites', () => ({}))
 /** The name the server's own runner got the first time, kept so a new hostname doesn't make it another runner */
 const Lent = sessionDoc('arbe.lent', () => ({ name: '' }))
@@ -3585,12 +3583,12 @@ registry.install(
 const owner = ownerName(settings.config.owner ?? os.userInfo().username)
 core.owner = owner
 /** Each invite's name by its key's SHA-256, kept here so a request asks no commit, and changed with the doc */
-const guests = new Map()
-const knowInvites = (all) => {
-	guests.clear()
-	for (const [name, { key }] of Object.entries(all)) guests.set(key, name)
+const inviteNamesByKeyHash = new Map()
+function indexInviteKeys(invites) {
+	inviteNamesByKeyHash.clear()
+	for (const [name, { key }] of Object.entries(invites ?? {})) inviteNamesByKeyHash.set(key, name)
 }
-knowInvites(storedInvites ?? {})
+indexInviteKeys(storedInvites)
 /** `job(all)` on the read tables once they hold Pi's last commit; `all(sql, ...params)` answers rows */
 core.exact = read.exact
 core.entry = async (id) => (await storage.entry(id, context))?.entry ?? null
@@ -3855,10 +3853,11 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 			return inConfigTurn(() => saveSettings(body))
 		},
 		'POST /api/link': async (req) => {
-			const given = keyIn(req)
-			const key = user(req) === owner ? ownerKey : given && guestOf(given) && given
+			const own = user(req) === owner
+			// A guest was admitted with their own invite key.
+			const key = own ? ownerKey : keyIn(req)
 			if (!key) throw Object.assign(new Error('Only the owner has the owner link'), { status: 403 })
-			const { address, fix } = await reachableAt(req, { own: user(req) === owner })
+			const { address, fix } = await reachableAt(req, { own })
 			return {
 				link: `${address ?? origin(req)}/#key=${key}`,
 				local: `${origin(req)}/#key=${key}`,
@@ -3874,7 +3873,6 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 		'POST /api/checkout/check': checkCheckout,
 		'POST /api/update': updateServer,
 		'GET /api/runners': () => runnerList(),
-		// Anyone in the house adds, re-keys or revokes a runner.
 		'POST /api/runners': async (req) => {
 			const body = await readJson(req)
 			const { address } = await reachableAt(req, { own: user(req) === owner })
@@ -3888,43 +3886,18 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 			renameRunner(name, (await readJson(req)).name),
 		'DELETE /api/runners/:name': (_req, name, url) =>
 			revoke(name, url.searchParams.get('key') ?? undefined),
-		'GET /api/invites': async (req) => {
-			const all = (await harness.snapshot(Invites, context)) ?? {}
-			const { address, fix } = await reachableAt(req)
-			const server = address ?? origin(req)
-			return {
-				address,
-				serve: serveAt(),
-				fix,
-				share: settings.config.share ?? '',
-				machine: settings.config.address ? null : await tailscaleMachine(),
-				invites: Object.entries(all).map(([name, invited]) => {
-					const key = invited.seed && inviteKey(name, invited.seed)
-					const link = key && sha256(key) === invited.key ? `${server}/#key=${key}` : null
-					return {
-						name,
-						at: invited.at,
-						link,
-						message: link && address !== null ? inviteMessage(link) : null,
-					}
-				}),
-			}
-		},
+		'GET /api/invites': listInvites,
 		'POST /api/invites': async (req) => {
 			const body = await readJson(req)
 			if (body.share !== undefined) await saveShare(body.share)
 			const { address, fix } = await reachableAt(req)
-			const invited = await invite(String(body.name ?? '').trim(), address ?? origin(req), body.key)
+			const made = await invite(String(body.name ?? '').trim(), address ?? origin(req), body.key)
 			return {
-				...invited,
-				message: address === null ? null : inviteMessage(invited.link),
-				fix,
-				serve: serveAt(),
-				share: settings.config.share ?? '',
-				machine: settings.config.address ? null : await tailscaleMachine(),
+				...made,
+				message: inviteMessage(made.link, address),
+				...(await inviteSharing(fix)),
 			}
 		},
-		/** Keeps the Tailscale share link that every invite's message starts with; empty forgets it */
 		'POST /api/share': async (req) => ({ share: await saveShare((await readJson(req)).share) }),
 		'DELETE /api/invites/:name': (_req, name, url) =>
 			uninvite(name, url.searchParams.get('key') ?? undefined),
@@ -4352,8 +4325,8 @@ async function handleRequest(req, res, serve) {
 	}
 	if (!readOnly && fromAgent(req)) return respond(res, 403, { error: agentRefused })
 	if (req.method === 'POST' && url.pathname === '/api/me') {
-		const given = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
-		const me = given && (isOwnerKey(given) ? owner : guestOf(given))
+		const given = bearerKey(req)
+		const me = senderForKey(given)
 		if (!me) return respond(res, 403, { error: 'That key opens nothing here' })
 		const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''
 		res.setHeader(
@@ -5188,11 +5161,36 @@ async function renameRunner(from, to) {
 
 // ── Invites ───────────────────────────────────────────────────────────────
 
-/** What the owner sends a friend: join the machine on Tailscale, when there's a share link, then open the invite */
-const inviteMessage = (link) =>
-	settings.config.share
-		? `1. Join my machine on Tailscale: ${settings.config.share}\n2. Then open ${houseName()} on arbe: ${link}`
+async function listInvites(req) {
+	const invites = (await harness.snapshot(Invites, context)) ?? {}
+	const { address, fix } = await reachableAt(req)
+	const server = address ?? origin(req)
+	return {
+		address,
+		...(await inviteSharing(fix)),
+		invites: Object.entries(invites).map(([name, { seed, key: hash, at }]) => {
+			const key = seed && inviteKey(name, seed)
+			// A restored store may have only the hash or a different owner key.
+			const link = key && sha256(key) === hash ? `${server}/#key=${key}` : null
+			return { name, at, link, message: inviteMessage(link, address) }
+		}),
+	}
+}
+async function inviteSharing(fix) {
+	return {
+		serve: serveAt(),
+		fix,
+		share: settings.config.share ?? '',
+		machine: settings.config.address ? null : await tailscaleMachine(),
+	}
+}
+function inviteMessage(link, address) {
+	if (!link || address === null) return null
+	const share = settings.config.share
+	return share
+		? `1. Join my machine on Tailscale: ${share}\n2. Then open ${houseName()} on arbe: ${link}`
 		: `Open ${houseName()} on arbe: ${link}`
+}
 /** The house's name as set in Settings, empty for the default */
 const houseSetting = feed.source(settings.config.house ?? '')
 serverSources.push(houseSetting)
@@ -5211,19 +5209,18 @@ const inConfigTurn = (change) => {
 	configTurn = turn.catch(() => {})
 	return turn
 }
-/** Keeps the Tailscale share link in arbe.json, taken up at once without a restart; empty forgets it */
-const saveShare = (given) => inConfigTurn(() => keepShare(given))
-async function keepShare(given) {
-	const share = typeof given === 'string' ? given.trim() : ''
-	if (share && !/^https:\/\/\S+$/.test(share))
-		throw new Error('a Tailscale share link starts with https://')
-	const { config: onDisk } = await readConfig()
-	for (const config of [onDisk, settings.config])
-		if (share) config.share = share
-		else delete config.share
-	writeConfig(onDisk)
-	return share
-}
+const saveShare = (given) =>
+	inConfigTurn(async () => {
+		const share = typeof given === 'string' ? given.trim() : ''
+		if (share && !/^https:\/\/\S+$/.test(share))
+			throw new Error('a Tailscale share link starts with https://')
+		const { config: onDisk } = await readConfig()
+		for (const config of [onDisk, settings.config])
+			if (share) config.share = share
+			else delete config.share
+		writeConfig(onDisk)
+		return share
+	})
 /** This machine's page in Tailscale's admin console, where its Share button is; the machines list without Tailscale.
  * A house with an `address` of its own is reached there, not by sharing this machine, so it sends null instead */
 const tailscaleMachine = () =>
@@ -5241,31 +5238,26 @@ const tailscaleMachine = () =>
 
 /** An invite's key, from its seed and the owner key, so its link can be shown again while the store holds no key */
 const inviteKey = (name, seed) => newKey('aik_', seed, name)
-/**
- * A key with a name on it, replacing that name's old one, whose sockets close; its link brings a browser in under the
- * name. A retry with the same request key gets the same key.
- */
+/** A retry with the same request key must not close the guest's sockets again. */
 async function invite(name, server, requestKey) {
 	if (!/^[\w.-]{1,40}$/.test(name))
 		throw new Error('name who you invite: letters, digits, dot, dash or underscore')
 	if (name === owner) throw new Error(`${name} is the owner`)
 	const seed = requestKey ?? randomBytes(18).toString('base64url')
 	const key = inviteKey(name, seed)
+	const hash = sha256(key)
 	const replaced = await commit(async (tx) => {
 		const all = await tx.doc(Invites)
-		if (all[name]?.key === sha256(key)) return false
-		all[name] = { key: sha256(key), seed, at: new Date().toISOString() }
+		if (all[name]?.key === hash) return false
+		all[name] = { key: hash, seed, at: new Date().toISOString() }
 		return true
 	})
-	knowInvites((await harness.snapshot(Invites, context)) ?? {})
-	if (replaced) closeSockets(personName(name), `${name} was invited again`)
+	indexInviteKeys(await harness.snapshot(Invites, context))
+	if (replaced) closeGuestSockets(personName(name), `${name} was invited again`)
 	return { name, key, link: `${server}/#key=${key}` }
 }
-/**
- * Puts someone out, from the next request on: their key opens nothing, their sockets close, their runners' keys go,
- * though the names stay theirs, and the scheduled tasks that run as them end
- */
 async function uninvite(name, requestKey) {
+	const guest = personName(name)
 	const result = await once(
 		scopedKey(`uninvite ${name}`, requestKey),
 		`uninvite ${name}`,
@@ -5275,19 +5267,19 @@ async function uninvite(name, requestKey) {
 				throw Object.assign(new Error(`Nobody named ${name} is invited`), { status: 404 })
 			delete all[name]
 			const [keyed, makers] = [await tx.doc(Keys), await tx.doc(Makers)]
-			const theirs = Object.keys(keyed).filter((runner) => makers[runner] === personName(name))
+			const theirs = Object.keys(keyed).filter((runner) => makers[runner] === guest)
 			for (const runner of theirs) delete keyed[runner]
 			return { uninvited: name, runners: theirs }
 		},
 	)
-	knowInvites((await harness.snapshot(Invites, context)) ?? {})
-	closeSockets(personName(name), `${name}'s invite was taken back`)
+	indexInviteKeys(await harness.snapshot(Invites, context))
+	closeGuestSockets(guest, `${name}'s invite was taken back`)
 	for (const runner of result.runners) runners.kick(runner, 4001, `${runner} was revoked`)
-	for (const hook of uninvitedHooks) await hook(personName(name))
+	for (const hook of uninvitedHooks) await hook(guest)
 	return result
 }
-const closeSockets = (name, why) => {
-	for (const socket of wss.clients) if (personOf.get(socket) === name) socket.close(4001, why)
+const closeGuestSockets = (guest, why) => {
+	for (const socket of wss.clients) if (personOf.get(socket) === guest) socket.close(4001, why)
 }
 
 // ── Upgrade: sockets and runner connections ───────────────────────────────

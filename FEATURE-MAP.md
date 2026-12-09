@@ -50,8 +50,10 @@ server/
     compact, compactingAt             compaction
     setTitle, setTitleIn, setTools, toolList, toolsOf   a thread's title and tools
     receipt, once                     a retried request does its work once
-    whoSent, keyIn, answersTo, owner  who sent a request: owner key, invite key, Tailscale login, listeners (SERVE_PORT, HOOK_PORT); the rules are SECURITY.md
-    Invites, invite, uninvite, guests, closeSockets   invites, the only way in besides the owner's: keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link, which `arbe link` prints, and ownerLink, the server's `open` line as it starts, with lib/util.js `unreachable` when nothing reaches it; reachableAt/servedAt, the address links carry (Serve's tailnet name, a Tailscale Service's first for the owner's own, else the request's unless only localhost; `fix` 'service' when only a Service serves it; GET /api/invites and POST /api/runners `address`, null when nobody else can reach the house); inviteMessage, what the owner sends a friend, with the Tailscale share link saveShare keeps in arbe.json (POST /api/share, or POST /api/invites `share`) and tailscaleMachine, this machine's admin page; cli.js `invite` (--share, --qr), `uninvite`, `invites`
+    whoSent, senderForKey, keyIn, answersTo   how a bearer, cookie or the server's own machine names a person; Tailscale login alone does not. SECURITY.md has the rules
+    Invites, listInvites, invite, uninvite, indexInviteKeys, closeGuestSockets   GET/POST/DELETE /api/invites; names, links, and revocation of a guest's sockets, runner keys and tasks
+    inviteMessage, inviteSharing, saveShare, tailscaleMachine   Copy message in Sharing and `arbe invite` in cli/cli.js; POST /api/share (or POST /api/invites `share`) keeps the Tailscale share link in arbe.json
+    reachableAt, servedAt, serveFix, ownerLink   addresses and Serve hints for invite and runner links, POST /api/link (a person's own device link), and the server's `open` line on startup
     newKey                            a new runner or invite key; a request key derives it, so a retry gets it again
     fromAgent, agentPeer              an agent's command on this machine (runner.js sets ARBE_AGENT_OF) writes nothing
     exampleShed                       the walkthrough's example thread (POST /api/threads/shed)
@@ -65,6 +67,7 @@ server/
     promptOf                          the instructions and tools an agent's last request ran on, from its context at that answer: GET /api/conversations/:id/prompt
     houseName, saveHouse                 the house's name: arbe.json `house`, else ARBE_HOUSE, else the hostname; POST /api/settings {house} alone takes no restart
     saveSettings, restartSoon, restart, connectSelf   settings, restart (POST /api/restart), the server's own machine as a runner
+    ownerOnly                         owner name changes, backups, updates and remaking SQL tables (client/server.js isOwner is for display, not enforcement)
     checkCheckout, updateServer       POST /api/checkout/check fetches origin/main on opening Settings; POST /api/update checks again before fast-forwarding a clean checkout on main
     backup                            POST /api/backup, `arbe backup <folder>`: VACUUM INTO in a worker, then arbe.json
   read.js                the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
@@ -166,7 +169,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   client.js              root: the chat, or the live system around it
   shut-out.js            ShutOut: the page a browser or window the house doesn't let in gets, why, a field for the invite link, and where one comes from
   feed.js                transport and feed: api, write, the one socket, restart and restarting (reload once it's back), the in-memory views (`subscribeView` with its `heard`, `viewStore`, `feedView`, `feedItem`, `caughtUp`)
-  server.js              the `server` view: server, behind, changes, me, isPerson
+  server.js              the `server` view: server, behind, changes, me, isOwner, isPerson
   messages.js            each thread's messages as one store per thread, derived from the feed's window, older pages and an optimistic store of sends on their way: entries, earlier, people, loadEarlier, prependOlder, watchThread, sendMessage (an action)
   lists.js               the lists and their actions: threads, archivedThreads, threadRows, bots, runners, inboxQuestions (`inbox` feed), inboxUnread (`threads` feed, split into replies, failures and Finished), inboxWaits (badge count),
                          `archiveRow`, `renameThread`, `pauseThread`, `dismissQuestion`, `markRead`, `saveBot`, `forgetBotRow`, `revokeRunner`; threadOf, homeOf, homeBot, familyOf, forksIn, titleOf
@@ -238,7 +241,8 @@ client/                  the web client, Solid 2, no build (README.md there)
   title.js               defaultTitle
   settings.js            Settings: section list and search entries (`moduleFinds` skips hidden module rows), including House first (HouseName and renameHouse for the list's foot and the House page; checkoutCheck on open, shown by HouseVersion in version.js), Memory and Director model pages (modelPickerPage), Matrix (matrixPage: sign-in fields, what a mention asks, rooms and threads), and pendingSettings for the unsaved bar and Save and restart
   thread-view.js         ThreadView and viewFinds: Settings → Thread view and its search entries; stageOn and PIPELINE build a thread's rows from the stages enabled in this browser (localStorage)
-  people.js              Settings' Sharing, for everyone: houseAddress supplies House with the shared address; Unreachable with the step that fixes Serve (server.js serveFix); OwnLink, the viewer's own device link (POST /api/link); Link and QR show a scannable code beside that link or the new invite's Copy message. The owner can copy a guest's link, remove guests, invite someone and save the Tailscale share link
+  people.js              Settings' Sharing: loadInvites on open, otherInvites for guest rows and Settings search, forgetLinks on close; houseAddress also supplies House
+                         DeviceLink is Open on another device (POST /api/link); CopyWithQR shows that link or Copy message for a new invite; Unreachable shows server.js's serveFix
   sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
   desktop.js             desktopMenu, the Arbe app's native menus; clearOfControls, pane headers clear of the window buttons
   menu.js                Menu, withMenu, MoreButton: a thing's menu on right-click, long press or Shift-F10, the title pill's …

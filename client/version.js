@@ -5,7 +5,7 @@
 import html from '@solidjs/html'
 import { createSignal, For, onSettled, Show } from 'solid-js'
 import { api, restart, restarting, update } from './feed.js'
-import { changes, me, server } from './server.js'
+import { changes, isOwner, server } from './server.js'
 import { report } from './notice.js'
 import { busy, Busy } from './busy.js'
 import { desktopVersion, houseControls, installShellUpdate, shellUpdate } from './desktop.js'
@@ -32,7 +32,7 @@ const shownVersion = (value) => value && shortCommit(value).replace(/^v(?=\d)/, 
 const restarts = () =>
 	(server().stale || server().staged || server().install?.newest) &&
 	server().settings?.restarts &&
-	me() === server().settings.owner
+	isOwner()
 export const updateShown = () => restarts() || Boolean(shellUpdate())
 const updateButtonShown = (canUpdateCheckout) =>
 	updateShown() && !restarting() && !canUpdateCheckout
@@ -233,7 +233,7 @@ export function HouseVersion(props) {
 	const working = () =>
 		Boolean(restarting()) ||
 		[updateNow, updateCheckout, restartNow].some((press) => press.state() === 'busy')
-	const canUpdateCheckout = () => props.owner && props.checkout?.canUpdate
+	const canUpdateCheckout = () => isOwner() && props.checkout?.canUpdate
 	// Pages hear of a look only when its outcome changes, so the time comes from asking
 	const [asked, setAsked] = createSignal(null)
 	onSettled(() => {
@@ -323,7 +323,7 @@ export function HouseVersion(props) {
 					</button>
 				<//>
 				<${Show}
-					when=${() => server().checkout === 'git' && props.owner && props.checkout?.behind > 0 && !canUpdateCheckout()}
+					when=${() => server().checkout === 'git' && isOwner() && props.checkout?.behind > 0 && !canUpdateCheckout()}
 				>
 					<small class="mute selectable"
 						>On main, run <code>git pull --ff-only origin main</code>, then restart.</small

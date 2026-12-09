@@ -1,11 +1,9 @@
-/** Settings' Sharing: the house as others reach it, then everyone in it, each with the link that brings a device in as
- * them. Everyone in the house can invite, copy links and remove others. */
 import { copyText } from './copy-text.js'
 import html from '@solidjs/html'
-import { createSignal, For, Show } from 'solid-js'
+import { createMemo, createRoot, createSignal, For, Show } from 'solid-js'
 import { api, write } from './feed.js'
 import { runners } from './lists.js'
-import { me, server } from './server.js'
+import { isOwner, me, server } from './server.js'
 import { Sure } from './sure.js'
 import { busy, Busy } from './busy.js'
 import { report } from './notice.js'
@@ -14,72 +12,70 @@ import { unmarked } from './agent.js'
 import { Popover } from './popover.js'
 import { renderSVG } from 'uqr'
 
-export const [invited, setInvited] = createSignal(
-	/** @type {{name: string, at: string, link: string, message: string | null}[]} */ ([]),
+const [invites, setInvites] = createSignal(
+	/** @type {{name: string, at: string, link: string | null, message: string | null}[]} */ ([]),
 )
-/** Where someone on another machine reaches the house, null when nobody can, the port Serve should point at, and what
- * keeps Serve from giving an address: 'tailscale', 'magicdns', 'https', 'operator', 'serve', or 'service' when only a
- * Tailscale Service, which other tailnets can't reach, serves the house */
+export const otherInvites = createRoot(() =>
+	createMemo(() => invites().filter((invite) => `~${invite.name}` !== me())),
+)
 const [reach, setReach] = createSignal({ address: '', serve: '', fix: null })
-/** The Tailscale share link the house keeps for every invite's message, and this machine's page in Tailscale's admin;
- * null for a house with an address of its own, which nobody reaches by sharing this machine */
 const [share, setShare] = createSignal('')
 const [machine, setMachine] = createSignal('https://login.tailscale.com/admin/machines')
-/** Who holds an invite and where the house is reached, asked again each time Settings opens */
 export const loadInvites = () =>
 	api('/api/invites')
-		.then((got) => {
-			setInvited(got.invites)
-			setReach({ address: got.address, serve: got.serve, fix: got.fix })
-			setShare(got.share)
-			setMachine(got.machine)
+		.then(({ invites, address, serve, fix, share, machine }) => {
+			setInvites(invites)
+			setReach({ address, serve, fix })
+			setShare(share)
+			setMachine(machine)
 		})
 		.catch(report)
-/** The last invite made here, {name, link}, whose message is ready to copy */
-const [shown, setShown] = createSignal(null)
-/** The asker's own link, shown until Settings closes */
+
+const [newInvite, setNewInvite] = createSignal(null)
 const [deviceLink, setDeviceLink] = createSignal('')
-export const forgetLink = () => {
-	setShown(null)
+export const forgetLinks = () => {
+	setNewInvite(null)
 	setDeviceLink('')
 }
-
-const owns = () => me() === server().settings?.owner
-/** The address the house is shared at */
 export const houseAddress = () => reach().address
-const serveCommand = () => reach().serve
+const unreachable = () => houseAddress() === null
+const removeInvite = (name) =>
+	write(`/api/invites/${encodeURIComponent(name)}`, undefined, 'DELETE')
 
-/** Why nobody else, or nobody on another tailnet, can reach the house, and the one step that fixes it */
 function Unreachable() {
 	const admin = html`<a href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener"
 		>Tailscale’s DNS settings</a
 	>`
+	const reachHint = () => {
+		const serve = html`<code>${reach().serve}</code>`
+		switch (reach().fix) {
+			case 'service':
+				return html`Run ${serve} to share this machine instead of the Tailscale Service.`
+			case 'tailscale':
+				return html`Tailscale isn’t running here: run <code>tailscale up</code>, then ${serve}.`
+			case 'magicdns':
+				return html`MagicDNS is off for your tailnet: turn it on, with HTTPS, in ${admin}, then run
+				${serve}.`
+			case 'https':
+				return html`HTTPS is off for your tailnet: turn it on in ${admin}, then run ${serve}.`
+			case 'operator':
+				return html`Tailscale lets only root and its operator change Serve: run
+					<code>sudo tailscale set --operator=$USER</code> once, then ${serve}.`
+			default:
+				return html`Run ${serve} here.`
+		}
+	}
 	return html`<li data-find="reach">
 		<div>
 			<span
 				>${() => (reach().fix === 'service' ? 'Other tailnets can’t reach this house' : 'Guests can’t reach this house yet')}</span
 			>
-			<small>
-				${() =>
-					({
-						service: html`Run <code>${serveCommand}</code> to share this machine instead of the
-							Tailscale Service.`,
-						tailscale: html`Tailscale isn’t running here: run <code>tailscale up</code>, then
-							<code>${serveCommand}</code>.`,
-						magicdns: html`MagicDNS is off for your tailnet: turn it on, with HTTPS, in ${admin},
-							then run <code>${serveCommand}</code>.`,
-						https: html`HTTPS is off for your tailnet: turn it on in ${admin}, then run
-							<code>${serveCommand}</code>.`,
-						operator: html`Tailscale lets only root and its operator change Serve: run
-							<code>sudo tailscale set --operator=$USER</code> once, then
-							<code>${serveCommand}</code>.`,
-					})[reach().fix] ?? html`Run <code>${serveCommand}</code> here.`}</small
-			>
+			<small>${reachHint}</small>
 		</div>
 	</li>`
 }
 
-/** A link as a QR code to scan with a phone, drawn only once its button is pressed, since the link is a key */
+/** Draw the QR only while it is open: it carries a key. */
 function QR(props) {
 	let code
 	return html`<${Popover}
@@ -95,15 +91,14 @@ function QR(props) {
 	<//>`
 }
 
-/** A link shown with its copy in the corner, and its QR code when `qr` is the link to draw */
-function Link(props) {
+function CopyWithQR(props) {
 	const [copied, setCopied] = createSignal(false)
 	const copy = () =>
-		copyText(props.link)
+		copyText(props.text)
 			.then(() => setCopied(true))
 			.catch(report)
 	return html`<div class="command">
-		<pre>${() => props.link}</pre>
+		<pre>${() => props.text}</pre>
 		<span class="actions">
 			<button type="button" class="small" onClick=${(_event) => copy()}>
 				${() => (copied() ? 'Copied' : (props.label ?? 'Copy'))}
@@ -113,8 +108,7 @@ function Link(props) {
 	</div>`
 }
 
-/** Copies a link, saying so on the button for a moment */
-function CopyLink(props) {
+function CopyInviteLink(props) {
 	const [copied, setCopied] = createSignal(false)
 	const copy = busy(async () => {
 		await copyText(props.link)
@@ -131,8 +125,7 @@ function CopyLink(props) {
 	</button>`
 }
 
-/** The asker's own link, which brings another device of theirs in as them; once shown, it takes the button's place */
-function OwnLink() {
+function DeviceLink() {
 	const ownLink = busy(async () => setDeviceLink((await api('/api/link', {})).link))
 	return html`<${Show}
 		when=${deviceLink}
@@ -146,24 +139,24 @@ function OwnLink() {
 		</button>`}
 	>
 		<p class="mute">This link opens the house as you. Keep it on your own devices.</p>
-		<${Link} link=${deviceLink} qr=${deviceLink} />
+		<${CopyWithQR} text=${deviceLink} qr=${deviceLink} />
 	<//>`
 }
 
 export function Sharing() {
 	const [name, setName] = createSignal('')
 	const [error, setError] = createSignal('')
-	const add = busy(
+	const invite = busy(
 		async () => {
 			setError('')
 			const { name: who, link } = await write('/api/invites', { name: name().trim() })
-			setShown({ name: who, link })
+			setNewInvite({ name: who, link })
 			setName('')
 			await loadInvites()
 		},
 		{ onError: (failure) => setError(failure.message) },
 	)
-	const keepShare = busy(
+	const saveShare = busy(
 		async (given) => {
 			setError('')
 			if (given.trim() === share()) return
@@ -172,14 +165,10 @@ export function Sharing() {
 		},
 		{ onError: (failure) => setError(failure.message) },
 	)
-	const unreachable = () => reach().address === null
-	/** The message for the last invite made here, as the house words it with the share link it keeps */
-	const message = () => invited().find((person) => person.name === shown()?.name)?.message ?? ''
-	const others = () => invited().filter((person) => `~${person.name}` !== me())
+	const message = () => invites().find((invite) => invite.name === newInvite()?.name)?.message ?? ''
 	const removeOthers = busy(async () => {
-		for (const person of others())
-			await write(`/api/invites/${encodeURIComponent(person.name)}`, undefined, 'DELETE')
-		setShown(null)
+		for (const invite of otherInvites()) await removeInvite(invite.name)
+		setNewInvite(null)
 		await loadInvites()
 	})
 	return html`
@@ -187,20 +176,20 @@ export function Sharing() {
 			<li data-find="person-owner">
 				<div>
 					<span>${() => server().settings?.owner}</span>
-					<small>${() => (owns() ? 'Owner · you' : 'Owner')}</small>
+					<small>${() => (isOwner() ? 'Owner · you' : 'Owner')}</small>
 				</div>
-				<${Show} when=${owns}><${OwnLink} /><//>
+				<${Show} when=${isOwner}><${DeviceLink} /><//>
 			</li>
-			<${Show} when=${() => !owns()}>
+			<${Show} when=${() => !isOwner()}>
 				<li data-find="person-me">
 					<div>
 						<span>${() => unmarked(me())}</span>
 						<small>You, invited by ${() => server().settings?.owner}</small>
 					</div>
-					<${OwnLink} />
+					<${DeviceLink} />
 				</li>
 			<//>
-			<${For} each=${others}>${(person) => html`<${Person} person=${() => person} />`}<//>
+			<${For} each=${otherInvites}>${(invite) => html`<${GuestRow} invite=${() => invite} />`}<//>
 			<li class="connect-runner" data-find="invite">
 				<div>
 					<span>Invite someone</span>
@@ -212,7 +201,7 @@ export function Sharing() {
 				<form
 					onSubmit=${(event) => {
 						event.preventDefault()
-						add()
+						invite()
 					}}
 				>
 					<input
@@ -226,10 +215,10 @@ export function Sharing() {
 					/>
 					<button
 						type="submit"
-						disabled=${() => add.state() === 'busy'}
-						aria-busy=${() => add.state() === 'busy'}
+						disabled=${() => invite.state() === 'busy'}
+						aria-busy=${() => invite.state() === 'busy'}
 					>
-						<${Busy} state=${add.state}>Invite<//>
+						<${Busy} state=${invite.state}>Invite<//>
 					</button>
 				</form>
 				<${Show} when=${() => error()}><p class="bad">${() => error()}</p><//>
@@ -244,7 +233,7 @@ export function Sharing() {
 					<form
 						onSubmit=${(event) => {
 							event.preventDefault()
-							keepShare(event.currentTarget.elements.share.value)
+							saveShare(event.currentTarget.elements.share.value)
 						}}
 					>
 						<input
@@ -255,7 +244,7 @@ export function Sharing() {
 							autocomplete="off"
 							disabled=${unreachable}
 							value=${() => share()}
-							onChange=${(event) => keepShare(event.currentTarget.value)}
+							onChange=${(event) => saveShare(event.currentTarget.value)}
 						/>
 						<button
 							type="button"
@@ -271,11 +260,11 @@ export function Sharing() {
 			<//>
 			<${Show} when=${() => !unreachable() && message()}>
 				<li data-find="message">
-					<div><span>Send to ${() => shown().name}</span></div>
-					<${Link} link=${message} label="Copy message" qr=${() => shown().link} />
+					<div><span>Send to ${() => newInvite().name}</span></div>
+					<${CopyWithQR} text=${message} label="Copy message" qr=${() => newInvite().link} />
 				</li>
 			<//>
-			<${Show} when=${() => others().length}>
+			<${Show} when=${() => otherInvites().length}>
 				<li data-find="remove-others">
 					<div>
 						<span>Guest access</span>
@@ -297,23 +286,25 @@ export function Sharing() {
 	`
 }
 
-function Person(props) {
+function GuestRow(props) {
 	const theirs = () =>
-		runners.filter((runner) => runner.by === `~${props.person.name}`).map((runner) => runner.name)
+		runners.filter((runner) => runner.by === `~${props.invite.name}`).map((runner) => runner.name)
 	const remove = busy(async () => {
-		await write(`/api/invites/${encodeURIComponent(props.person.name)}`, undefined, 'DELETE')
-		if (shown()?.name === props.person.name) setShown(null)
+		await removeInvite(props.invite.name)
+		if (newInvite()?.name === props.invite.name) setNewInvite(null)
 		await loadInvites()
 	})
 	return html`
-		<li data-find=${() => `person-${props.person.name}`}>
+		<li data-find=${() => `person-${props.invite.name}`}>
 			<div>
-				<span>${() => props.person.name}</span>
+				<span>${() => props.invite.name}</span>
 				<small
-					>${() =>
-						theirs().length
-							? `Added ${theirs().join(', ')}`
-							: `Invited ${new Date(props.person.at).toLocaleDateString()}`}</small
+					>${() => {
+						const added = theirs()
+						return added.length
+							? `Added ${added.join(', ')}`
+							: `Invited ${new Date(props.invite.at).toLocaleDateString()}`
+					}}</small
 				>
 			</div>
 			<${Sure}
@@ -324,7 +315,7 @@ function Person(props) {
 				onConfirm=${(_event) => remove()}
 				><${Busy} state=${remove.state}>Remove<//><//
 			>
-			<${CopyLink} link=${() => props.person.link} />
+			<${CopyInviteLink} link=${() => props.invite.link} />
 		</li>
 	`
 }

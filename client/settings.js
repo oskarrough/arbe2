@@ -3,8 +3,8 @@ import { createEffect, createMemo, createSignal, createStore, For, onSettled, Sh
 import { api, restart, restarting } from './feed.js'
 import { bots, runners, threadOf } from './lists.js'
 import { followThread, hrefOf, openUsage, setChat } from './router.js'
-import { me, server } from './server.js'
-import { forgetLink, houseAddress, invited, loadInvites, Sharing } from './people.js'
+import { isOwner, server } from './server.js'
+import { forgetLinks, houseAddress, loadInvites, otherInvites, Sharing } from './people.js'
 import { ModelPicker } from './model-picker.js'
 import { Sections } from './sections.js'
 import { agentTo, formatAgent, writtenTo } from './agent.js'
@@ -80,7 +80,6 @@ export function Settings() {
 	const expand = (module) => setExpanded((name) => (name === module.name ? '' : module.name))
 	const listedModules = () =>
 		[...server().modules, ...(server().off ?? [])].map((name) => ({ name }))
-	const owns = () => me() === server().settings?.owner
 	const [naming, setNaming] = createSignal(false)
 	const houseMenu = () => [
 		{ label: 'Rename…', run: () => setNaming(true) },
@@ -420,11 +419,7 @@ export function Settings() {
 								<${Busy} state=${copyAddress.state}>Copy<//>
 							</button>
 						</div>
-						<${HouseVersion}
-							owner=${owns}
-							checkout=${checkoutCheck}
-							onChanges=${(_e) => setOpen('changes')}
-						/>
+						<${HouseVersion} checkout=${checkoutCheck} onChanges=${(_e) => setOpen('changes')} />
 					</header>
 					<footer>
 						<${Show} when=${house}>
@@ -474,15 +469,13 @@ export function Settings() {
 					label: 'Open on another device',
 					text: 'owner you device link phone',
 				},
-				...(!owns() ? [{ id: 'person-me', label: 'You', text: 'device link phone' }] : []),
+				...(!isOwner() ? [{ id: 'person-me', label: 'You', text: 'device link phone' }] : []),
 				{ id: 'invite', label: 'Invite someone', text: 'copy link guest people' },
-				...invited()
-					.filter((person) => `~${person.name}` !== me())
-					.map((person) => ({
-						id: `person-${person.name}`,
-						label: person.name,
-						text: 'invited link remove',
-					})),
+				...otherInvites().map(({ name }) => ({
+					id: `person-${name}`,
+					label: name,
+					text: 'invited link remove',
+				})),
 			],
 			page: () => html`<${Sharing} />`,
 		},
@@ -497,7 +490,7 @@ export function Settings() {
 					text: 'runner revoke version outdated',
 				})),
 			],
-			page: () => html`<${Runners} onSharing=${() => () => setOpen('sharing')} />`,
+			page: () => html`<${Runners} onSharing=${(_event) => setOpen('sharing')} />`,
 		},
 		{
 			id: 'shared-instructions',
@@ -779,7 +772,7 @@ export function Settings() {
 					loadInvites()
 				} else {
 					setOpen('')
-					forgetLink()
+					forgetLinks()
 				}
 			}}
 		>

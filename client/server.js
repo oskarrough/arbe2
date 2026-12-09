@@ -83,6 +83,7 @@ export const { server, behind, changes } = createRoot(() => {
 
 /** Who the server takes this page for, to show which messages are yours; the server decides who writes, not this */
 export const me = () => server().me ?? ''
+export const isOwner = () => me() === server().settings?.owner
 /** Guests write as `~name`, Matrix sends `@user:server`, and the owner writes by name. */
 export const isPerson = (author) =>
 	!!author &&

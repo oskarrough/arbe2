@@ -122,8 +122,6 @@ function AgentRow(props) {
 	`
 }
 
-/** Settings' Runners: what a runner is for, every runner with its state, and the form that adds one. `onSharing` opens
- * Sharing, for the owner, who invites a person there instead. */
 export function Runners(props) {
 	/** Agents working or waiting, read once for every row: a thread's status turns with its agents', so idle threads are skipped whole */
 	const active = createMemo(() =>
@@ -148,18 +146,15 @@ export function Runners(props) {
 				<div>
 					<span>Add a runner</span>
 					<small>
-						Everyone here can use this machine as the person running it.
-						<${Show} when=${() => props.onSharing}>
-							Invite people from
-							<a
-								href="#sharing"
-								onClick=${(event) => {
-									event.preventDefault()
-									props.onSharing()
-								}}
-								>Sharing</a
-							>.
-						<//>
+						Everyone here can use this machine as the person running it. Invite people from
+						<a
+							href="#sharing"
+							onClick=${(event) => {
+								event.preventDefault()
+								props.onSharing(event)
+							}}
+							>Sharing</a
+						>.
 					</small>
 					<${ConnectRunner} inRows />
 				</div>

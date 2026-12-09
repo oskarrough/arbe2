@@ -78,7 +78,7 @@ Settings live in `~/.config/arbe/arbe.json` (or under `$XDG_CONFIG_HOME`), where
 
 Use `+` and `-` to change the defaults; a list of bare names replaces them. A name that matches no module in `modules/` gets a warning on start-up and is skipped, not a refusal to boot.
 
-A house is called after its machine, or after its folder if `arbe house` made it; `"house": "Team A"` gives it another name, which its tab, Settings and invites show. Its owner can rename it in Settings, or by right-clicking the name in the list's foot, and that takes no restart.
+A house is called after its machine, or after its folder if `arbe house` made it; `"house": "Team A"` gives it another name, which its tab, Settings and invites show. Anyone in the house can rename it in Settings, or by right-clicking the name in the list's foot, and that takes no restart.
 
 Threads live in `${XDG_DATA_HOME:-~/.local/share}/arbe/arbe.sqlite`, with its SQLite sidecars, lock and `arbe.log` beside it. It's arbe's database: Pi Durable keeps its records there, and the `arbe_` tables beside them hold the house as plain SQL (see [below](#the-house-as-sql)). Settings stay in `${XDG_CONFIG_HOME:-~/.config}/arbe/arbe.json`. `DB_PATH` selects another store and puts its log beside it; it does not move settings.
 

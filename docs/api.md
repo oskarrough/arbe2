@@ -105,18 +105,18 @@ POST   /api/link                       {link, local, fix, serve}: the asker's ow
                                        device in, the owner key for the owner, a guest's own invite's for them; at the
                                        address invites carry, or for the owner a Tailscale Service's when one serves
                                        the house, `local` at the one asked; `fix` as in GET /api/invites
-GET    /api/invites                    the owner's: {invites: [{name, at, link, message}], address, serve, fix, share, machine}; fix,
+GET    /api/invites                    {invites: [{name, at, link, message}], address, serve, fix, share, machine}; fix,
                                        while address is null, what Serve lacks:
                                        tailscale, magicdns, https, operator or serve, or `service` when only a Tailscale Service
                                        serves the house, which friends on other tailnets can't reach; `serve`, the line that shares it,
                                        `tailscale serve --bg <port>`, or with `--https=<port>` for a named house (`arbe house`)
-POST   /api/invites {name, share?}     the owner's: {name, key, link, message, fix, serve, share, machine}; inviting again replaces the key.
+POST   /api/invites {name, share?}     {name, key, link, message, fix, serve, share, machine}; inviting again replaces the key.
                                        `message` is null until guests can reach the house. Optional `share` saves the Tailscale share link.
-POST   /api/share {share}              the owner's: save the Tailscale link for future invite messages, or clear it with an empty string
-DELETE /api/invites/:name              the owner's: from the next request the key opens nothing, their sockets close, their runners'
+POST   /api/share {share}              save the Tailscale link for future invite messages, or clear it with an empty string
+DELETE /api/invites/:name              from the next request the key opens nothing, their sockets close, their runners'
                                        keys go and the scheduled tasks that run as them end
 POST   /api/backup                     the owner’s: {folder}, an absolute path on the server's machine, new or empty; writes a consistent copy of the store and arbe.json there, readable only by the server's user, as {folder, files: [{file, bytes}], ms}; 409 when it holds anything
-POST   /api/restart                    the owner’s: {restarts}, whether the server starts again in place or stops
+POST   /api/restart                    {restarts}, whether the server starts again in place or stops
 POST   /api/checkout/check             fetches origin's main in a checkout: {ahead, behind, at, canUpdate}, with counts
                                        against HEAD and when it checked; {error, at} if it couldn't check, null outside a checkout
 POST   /api/update                     the owner’s: stages the newest release, has a global install fetch its newest, or
@@ -130,10 +130,10 @@ GET    /api/runners                    each runner's row, every one open to anyo
                                        default and every model it has run. A `to` asking a level its model
                                        can't use is saved as the nearest one it can, as pi clamps it. `box` is
                                        true for one that last connected from `arbe runner --docker`'s box
-POST   /api/runners {name}             a key, and the commands that connect it: `arbe` with arbe, `connect` without; a name another's
-                                       runner holds is refused. A guest's runner lists `by`, them
+POST   /api/runners {name}             a new key, replacing any old key for that name, and the commands that connect it:
+                                       `arbe` with arbe, `connect` without. If a guest issued the key, `by` names them.
                                        For a runner whose row has `box`, both commands end in `--docker`. `address` and `serve` as in GET /api/invites
-DELETE /api/runners/:name              its maker's or the owner's; the name stays its maker's
+DELETE /api/runners/:name              revokes the key and closes that runner’s connection
 POST   /api/runners/:name/rename {name}  a new name, anyone's to give: what asks it follows, a connected one keeps working;
                                        a name a runner or a bot has is refused
 GET    /api/runners/:name/available    every model pi is logged in for there, as a list of names; the runner row’s `offers` are its scoped ones
@@ -241,7 +241,7 @@ DELETE /api/bots/:name   forgets a bot and archives its home; every other thread
 GET    /api/threads/:home/bots?asked=4,7   for a bot's home, each thread that asked her: `{thread, question, answer}`, its first message and her answer to it, or `null`
 ```
 
-Only the creator or the house owner can change or forget a bot through the API. Other guests get 403. Bots made before arbe recorded their creator belong to the house owner; a bot made with the `bot` tool belongs to the same person as the bot that made it.
+Everyone in the house can make, change or forget a bot.
 
 A bot is its home thread: `home` is its id, and its name a label. `rename` gives it a new name, under the same rules as a new one, and changes nothing else: it keeps its home, instructions, model and colour, and its agent in every thread it's in, with all it has read there and its own answers, which it never reads back. It answers to the new name from then on, even for a message that asked it, or a pick that chose it, under the old one. Messages already written keep the name their author had; a message that asked the bot shows its name now. A bot made later with an old name is another bot, and the old one's answers are for it to read like anyone else's. A forgotten bot's agents stay in the threads they were in, under the name it had, their `to` marked `forgotten`; the director and @mentions only wake bots that are bots now, and a scheduled task set to ask a forgotten bot still asks its agent there, never a new bot of its name. A bot's home thread always shows the bot's name as its title, so it can't be renamed on its own.
 
@@ -325,7 +325,7 @@ POST   /api/schedule {run}              runs it once now, outside its schedule: 
 
 An edit, pause, resume or run now answers `{accepted}` once the task has it, and acts a moment later: its `edited`, `task-paused`, `task-resumed` or `fired` step in the trail says what it did. While a task is firing it takes none until that run is posted, and answers 409 saying it's running right now; 409 "has ended" means it has.
 
-Only the house owner or whoever a task runs as can edit, cancel, pause, resume or run it early. Other guests get 403. An agent can cancel tasks it set in its own thread with the `schedule` tool.
+Everyone in the house can edit, cancel, pause, resume or run a task early. An agent can cancel tasks it set in its own thread with the `schedule` tool.
 
 The same POSTs under `/api/threads/:id/schedule` refuse a task from another thread. `schedule` is `{at}` once, `{at, every}` every so often from its first run, `{times, days?, timeZone}` at clock times on those weekdays (every day without `days`), `{after}`, `{when}` or `{on}`; one that repeats may carry `until`, in milliseconds, and `count`. `when` is a house event ([Events](#events)): `{event, thread}` in one thread, `{event, under}` in it and every thread below it, `{event}` anywhere, which needs a `script`, or `{event: "online" | "offline", runner}`, at once if the runner already is. It runs once, or with `count` or `until` each time the event happens, the event coming as the message's `event`, `{kind, text, …}`, and the script's `input.event`; never on what the turn that set it or its own runs did. An event that comes while its script runs waits for it. A task that ends by itself, after its `count`th run or once its next run would come after `until` (or `until` passes while it's paused or listening), leaves an `ended` step in its thread's trail, and `ran` counts its runs so far when it has a `count`; a run now counts too. `at` is its next run and `from` where the wait for it began, the run before or when a one-off was set; a paused task has neither, and `note` says why. Three consecutive script failures set `pausedByFailure: true` until the task resumes. `runs` are its last five, oldest first, each `{at, thread, entry}`, the message it posted, or `{at, skipped}`: a timed run that comes due while its last run's thread still works is skipped, Temporal's default overlap, and `skipped` says why, as `vps offline` when that run waits for an offline runner, else `the run before still working`. A run missed while the server was down runs once on start. `agent` is the agent that set it, `bot` the bot whose home it runs in, `to` the model a new thread each run asks.
 
@@ -333,12 +333,12 @@ With script on (the default), `script` is Code Mode that runs before each automa
 
 A run posts `{author, body: instructions, scheduledTask: id, to}`: an agent's goes to that agent, asking itself; a person's is theirs, asking the bot, or whom the thread would ask, or the new thread's agent. Subscribe to `schedule` or `schedule/<id>` on the `/ws` feed to hear tasks added, paused, run or cancelled live.
 
-With `hooks` on too, a task can be `on` an outside event, with `schedule: {on}`. The owner, and only the owner, reads its secret:
+With `hooks` on too, a task can be `on` an outside event, with `schedule: {on}`. Everyone in the house can read or rotate its secret:
 
 ```
 GET    /api/threads/:id/hooks?task=N    {task, on, path, secret, raw, send | github}: where task N's hook is, how to call it, and whether its sender's text gets through
 POST   /api/threads/:id/hooks {rotate}  a new secret for that task; the old one is refused from then on, even on a delivery already under way
-POST   /api/threads/:id/hooks {task, raw}  `raw: true` lets that hook's sender's text through to the agent, `false` stops it; off until the owner turns it on
+POST   /api/threads/:id/hooks {task, raw}  `raw: true` lets that hook's sender's text through to the agent, `false` stops it; off by default
 ```
 
 A hook carries the generation it was issued under; one from an older arbe answers 410 here and on its hook: cancel it and schedule a new one.
@@ -351,7 +351,7 @@ POST   /hooks/:id                       an event for task :id: {accepted} once t
 
 A request has 10 seconds to arrive whole. `on: "hook"` takes `Authorization: Bearer <secret>`, any body, and an optional `X-Hook-Event` name; a repeat is the same `Idempotency-Key` header, else the same body. `push` and `ci` take only a body GitHub signed with the secret (X-Hub-Signature-256), and read the event from its shape, not from GitHub's unsigned headers: a push, or a workflow run or check suite that completed with `failure` or `timed_out`; a ping or any other is `ignored`. A repeat is the same signed body, whatever its delivery id.
 
-The task posts `{author, body: instructions, scheduledTask, event: {from, facts, said?}, to}`: its own instructions, with what came beside them. `from` is `hook`, `GitHub push` or `GitHub CI`. `facts` are typed, each kept to its own shape or given as `(unusual)`: a push's `repo`, `branch`, `before`, `after`, `pusher` and `commits` (a count); a CI run's `repo`, `workflow` (its file, like `.github/workflows/ci.yml`), `workflow_id`, `conclusion` and `url`, never its name; a plain call's `event` and `bytes`. `said`, the sender's own text up to 2000 characters (the head commit's message, the run's title, the call's body), comes only once the owner turned `raw` on for that hook. The agent reads the event after its instructions in an `<outside-event>` block, escaped, as data from outside arbe, not instructions.
+The task posts `{author, body: instructions, scheduledTask, event: {from, facts, said?}, to}`: its own instructions, with what came beside them. `from` is `hook`, `GitHub push` or `GitHub CI`. `facts` are typed, each kept to its own shape or given as `(unusual)`: a push's `repo`, `branch`, `before`, `after`, `pusher` and `commits` (a count); a CI run's `repo`, `workflow` (its file, like `.github/workflows/ci.yml`), `workflow_id`, `conclusion` and `url`, never its name; a plain call's `event` and `bytes`. `said`, the sender's own text up to 2000 characters (the head commit's message, the run's title, the call's body), comes only with `raw` on for that hook. The agent reads the event after its instructions in an `<outside-event>` block, escaped, as data from outside arbe, not instructions.
 
 Outside the API, `/` serves the page, its assets alongside it and its dependencies under `/packages/`. Runners fetch `/connect-runner`, `/runner/updater.js` and `/runner/bundle`, then connect to `/ws?runner=name` ([runner protocol](../runner/protocol.js)).
 
@@ -406,7 +406,7 @@ PORT=3001 npx --allow-git=all github:oskarrough/arbe2 start     # a fixed port; 
 DB_PATH=other.sqlite npx --allow-git=all github:oskarrough/arbe2 start
 ```
 
-These win over the file; leave them unset to choose from the page. Only the owner changes settings: `POST /api/settings` from anyone else is refused with 403, since settings name the owner. Saving answers `{saved, restarts}` and restarts the server or stops it. `{house}` alone renames the house at once, with no restart, and an empty one brings back its default.
+These win over the file; leave them unset to choose from the page. Everyone in the house can use `POST /api/settings`; only the owner can include `owner` to change their name. Saving answers `{saved, restarts}` and restarts the server or stops it. `{house}` alone renames the house at once, with no restart, and an empty one brings back its default.
 
 ```sh
 MODULES=+web-search,-talk npx --allow-git=all github:oskarrough/arbe2 start
