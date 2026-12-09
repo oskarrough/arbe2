@@ -1187,16 +1187,22 @@ function reveal(row, behavior = /** @type {ScrollBehavior} */ ('smooth')) {
 
 /** The message each thread is asked to show, by thread id, until its column has shown it or said why it can't */
 const [wanted, setWanted] = createSignal(/** @type {Record<number, number>} */ ({}))
-const shown = (thread) =>
+/** Shown once: the address lets go of the message too, so a later reload opens the thread at its newest */
+const shown = (thread) => {
 	setWanted((all) => {
 		const { [thread]: _done, ...rest } = all
 		return rest
 	})
+	const here = new URL(location.href)
+	if (Number(here.searchParams.get('thread')) !== thread || !here.searchParams.has('message'))
+		return
+	here.searchParams.delete('message')
+	history.replaceState(history.state, '', here)
+}
 
 /**
  * Opens a thread on one message, by its entry id, from anywhere: its column loads what it needs, unfolds memory lines
- * that hold it, scrolls there and lights it, or says why it can't. `beside`, in a column beside the ones on screen. The
- * address keeps the message, so a reload, Back and Forward come back to it.
+ * that hold it, scrolls there and lights it, or says why it can't. `beside`, in a column beside the ones on screen.
  */
 export function showMessage(thread, message, { beside = false } = {}) {
 	if (beside) openBeside(thread)
