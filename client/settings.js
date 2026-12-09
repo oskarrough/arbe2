@@ -737,7 +737,7 @@ export function Settings() {
 			id: 'changes',
 			label: 'What changed',
 			parent: 'house',
-			page: () => html`<${WhatChanged} />`,
+			page: () => html`<${WhatChanged} checkout=${checkoutCheck} />`,
 		},
 		{
 			id: 'feedback',

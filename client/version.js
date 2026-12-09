@@ -3,7 +3,7 @@
  * Settings' House.
  */
 import html from '@solidjs/html'
-import { createSignal, For, onSettled, Show } from 'solid-js'
+import { createEffect, createSignal, For, onSettled, Show } from 'solid-js'
 import { api, restart, restarting, update } from './feed.js'
 import { changes, isOwner, server } from './server.js'
 import { report } from './notice.js'
@@ -12,13 +12,9 @@ import { desktopVersion, house, houseControls, installShellUpdate, shellUpdate }
 import { Icon } from './icons.js'
 import { lasted } from './time.js'
 
-/** This browser's newest version seen: a device's state, like the sidebar width, not a person's */
-const SEEN_VERSION = 'arbe.seenVersion'
-/** A commit that changes nothing a person would notice says so; those fold into one line per group */
+/** A commit that changes nothing a person would notice says so; those fold into one count */
 const INTERNAL = /nothing changes for you/i
 
-/** The installed release's tag, or the commit a checkout or global install runs */
-const version = () => server().release ?? server().commit
 /** A commit's first seven characters; a release's tag is already short */
 const shortCommit = (version) => (/^[\da-f]{40}$/.test(version) ? version.slice(0, 7) : version)
 /** The house that's running: its release, or its starting commit rather than its checkout's HEAD after a pull. */
@@ -37,51 +33,6 @@ export const updateShown = () => restarts() || Boolean(shellUpdate())
 const updateButtonShown = (canUpdateCheckout) =>
 	updateShown() && !restarting() && !canUpdateCheckout
 export const houseRestartShown = (checkout) => restarts() && updateButtonShown(checkout?.canUpdate)
-
-const [seen, setSeen] = createSignal(localStorage.getItem(SEEN_VERSION))
-/** Whether a restart brought a version newer than the one this browser last looked at; a checkout pulled but not
- * yet restarted isn't running its news */
-const hasNews = () => {
-	const v = version()
-	return Boolean(v) && !server().stale && seen() !== null && seen() !== v
-}
-const markSeen = () => {
-	const v = version()
-	if (!v || seen() === v) return
-	localStorage.setItem(SEEN_VERSION, v)
-	setSeen(v)
-}
-const changesPath = () => {
-	const since = !server().release && hasNews() ? seen() : null
-	return `/api/changes${since ? `?since=${since}` : ''}`
-}
-
-/** 24 Nov, with the year when it isn't this one */
-const dayOfCommit = (at) => {
-	const date = new Date(at)
-	return date.toLocaleDateString('en-GB', {
-		day: 'numeric',
-		month: 'short',
-		...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
-	})
-}
-
-/** Commits grouped by day, or as one group under the release's tag on an installed copy; each group's commits that
- * say nothing changes for the person fold into one count, the rest kept in order */
-const groupChanges = (commits, release) => {
-	const groups = []
-	let open
-	for (const commit of commits) {
-		const label = release ?? dayOfCommit(commit.at)
-		if (!open || open.label !== label) {
-			open = { label, items: [], folded: 0 }
-			groups.push(open)
-		}
-		if (INTERNAL.test(commit.subject)) open.folded++
-		else open.items.push(commit)
-	}
-	return groups
-}
 
 /** Restart into the waiting update: the server's own restart, or a global install's fetch first, and the Arbe app's
  * install, which brings a house the app started up on its newest code before it swaps the app */
@@ -182,55 +133,120 @@ const versions = () =>
 		.filter(Boolean)
 		.join(' · ')
 
-/** What changed, a page in Settings: the newest commits or the installed release's notes, grouped by day, with a dot
- * on each one this browser hadn't seen or a waiting restart brings. Opening it marks the running version seen. */
-export function WhatChanged() {
-	const [commits, setCommits] = createSignal([])
-	const [isNews, setIsNews] = createSignal(false)
-	const groups = () => groupChanges(commits(), server().release)
-	/** A commit the waiting restart brings: in the server's checkout, not yet running */
-	const waiting = (commit) =>
-		Boolean(restarts()) &&
-		changes().some((change) => change.at === commit.at && change.subject === commit.subject)
+/** The same change: subjects and times are all a change has to go by */
+const sameChange = (one) => (other) => one.at === other.at && one.subject === other.subject
+
+/** Changes as their changelog lines, the internal ones folded into one count */
+function ChangeList(props) {
+	const shown = () => props.changes.filter((change) => !INTERNAL.test(change.subject))
+	const folded = () => props.changes.length - shown().length
+	return html`<ul>
+		<${For} each=${shown}>
+			${(change) =>
+				html`<li>
+					<span>${() => splitSubject(change.subject).headline}</span>
+					<${Show} when=${() => splitSubject(change.subject).detail}>
+						<small>${() => splitSubject(change.subject).detail}</small>
+					<//>
+				</li>`}
+		<//>
+		<${Show} when=${() => folded() > 0}>
+			<li>
+				<small
+					>${() => (shown().length ? 'Plus ' : '')}${folded} internal
+					change${() => (folded() === 1 ? '' : 's')}</small
+				>
+			</li>
+		<//>
+	</ul>`
+}
+
+/**
+ * What changed, a page in Settings: whether this house is up to date and, if not, what an update brings, with Update
+ * beside it; what it already runs is folded under Earlier changes while an update waits. A checkout goes by Settings'
+ * fresh check of main, passed in as `checkout`.
+ */
+export function WhatChanged(props) {
+	const [coming, setComing] = createSignal(null)
+	const [had, setHad] = createSignal([])
+	const updateNow = restartUpdate()
+	const updateCheckout = busy(() => update())
+	const canUpdateCheckout = () => isOwner() && Boolean(props.checkout?.canUpdate)
+	const press = () => (canUpdateCheckout() ? updateCheckout : updateNow)
+	const canUpdate = () => canUpdateCheckout() || updateShown()
+	const going = () => Boolean(restarting()) || press().state() === 'busy'
+	// A checkout's coming changes reach up to main as its check fetched it, so they wait for the check
+	createEffect(
+		() => {
+			const { checkout, staged, install, commit, stale } = server()
+			return (
+				(!checkout || props.checkout) &&
+				[staged, install?.newest, commit, stale, props.checkout?.at].join(' ')
+			)
+		},
+		(ready) => {
+			if (ready) api('/api/changes/coming').then(({ commits }) => setComing(commits), report)
+		},
+	)
 	onSettled(() => {
-		setIsNews(hasNews())
-		api(changesPath()).then(({ commits }) => setCommits(commits), report)
-		markSeen()
+		api('/api/changes').then(({ commits }) => setHad(commits), report)
 	})
+	const earlier = () =>
+		coming() === null ? [] : had().filter((change) => !coming().some(sameChange(change)))
+	const count = () => (coming() ?? []).filter((change) => !INTERNAL.test(change.subject)).length
+	/** Main's commits an Update here can't bring: the checkout needs a pull by hand first */
+	const pullFirst = () => (!props.checkout?.canUpdate && props.checkout?.behind) || 0
+	const needs = () => (pullFirst() === 1 ? 'needs' : 'need')
+	const standing = () => {
+		if (restarting() === 'stopped') return 'The server stopped: start it again with arbe start.'
+		if (restarting()) return 'Restarting…'
+		const { checkout, install, release } = server()
+		const all = coming()?.length ?? 0
+		if (checkout && !props.checkout) return 'Checking for updates…'
+		if (count()) return `${count()} change${count() === 1 ? '' : 's'} since yours`
+		if (all) return `${all} internal change${all === 1 ? '' : 's'} since yours`
+		if (shellUpdate() && !restarts()) return 'A new Arbe app is ready'
+		if (canUpdate()) return 'An update is waiting'
+		if (coming() === null) return ''
+		if (props.checkout?.error || install?.checked?.error) return "Couldn't check"
+		if (install && !install.checked) return "Hasn't checked for updates yet"
+		if (pullFirst())
+			return `${pullFirst()} change${pullFirst() === 1 ? '' : 's'} on main ${needs()} a pull first`
+		return release ? 'No update waiting' : "You're up to date"
+	}
+	const aside = () => {
+		if (pullFirst() && coming()?.length)
+			return `${pullFirst()} more on main ${needs()} a pull first`
+		if (coming()?.length && !canUpdate() && !restarting()) return 'Waiting for the owner to update'
+		return ''
+	}
 	return html`<div class="version-list">
-		<${Show} when=${versions}><p class="mute selectable">${versions}</p><//>
-		<${Show} when=${updateShown}><p class="mute">${updateHead}</p><//>
-		<ol>
-			<${For} each=${groups}>
-				${(group) =>
-					html`<li>
-						<h3>${() => group.label}</h3>
-						<ul>
-							<${For} each=${() => group.items}>
-								${(commit) =>
-									html`<li data-new=${() => isNews() || waiting(commit) || undefined}>
-										<span>${() => splitSubject(commit.subject).headline}</span>
-										<${Show} when=${() => splitSubject(commit.subject).detail}>
-											<small>${() => splitSubject(commit.subject).detail}</small>
-										<//>
-									</li>`}
-							<//>
-							<${Show} when=${() => group.folded > 0}>
-								<li>
-									<small
-										>Plus ${() => group.folded} internal
-										change${() => (group.folded === 1 ? '' : 's')}</small
-									>
-								</li>
-							<//>
-						</ul>
-					</li>`}
+		<header>
+			<p role="status">${standing}</p>
+			<${Show} when=${() => canUpdate() && !restarting()}>
+				<button
+					type="button"
+					class="primary small"
+					data-fuzz-skip
+					disabled=${going}
+					onClick=${(_e) => press()()}
+				>
+					<${Busy} state=${() => press().state()}>Update<//>
+				</button>
 			<//>
-		</ol>
+			<${Show} when=${aside}><small class="mute">${aside}</small><//>
+		</header>
+		<${Show} when=${() => coming()?.length}><${ChangeList} changes=${coming} /><//>
+		<${Show} when=${() => earlier().length}>
+			<details open=${() => !coming()?.length}>
+				<summary>Earlier changes</summary>
+				<${ChangeList} changes=${earlier} />
+			</details>
+		<//>
 	</div>`
 }
 
-/** House's status and controls; What changed has the installed versions and their notes. */
+/** House's status and controls, and the versions it and the Arbe app run. */
 export function HouseVersion(props) {
 	const updateNow = restartUpdate()
 	const updateCheckout = busy(() => update())
@@ -259,8 +275,8 @@ export function HouseVersion(props) {
 		const name = app ? 'App' : 'House'
 		const current = shownVersion(app ? desktopVersion() : runningVersion())
 		const next = shownVersion(app ? shellUpdate() : houseUpdate())
-		// Only an update needs its versions: up to date, the running one is Changes' tooltip
-		if (!next) return ''
+		// Up to date, the line names what runs; What changed has no version numbers
+		if (!next) return versions()
 		return current ? `${app ? 'App ' : ''}${current} → ${next}` : `${name} update: ${next}`
 	}
 	const checkedTitle = () => (checkedAt() ? `Checked ${sinceThen(checkedAt())}` : undefined)
@@ -294,7 +310,6 @@ export function HouseVersion(props) {
 					type="button"
 					data-find="changes"
 					class="ghost small"
-					title=${() => runningVersion() && `Running ${shownVersion(runningVersion())}`}
 					onClick=${(_e) => props.onChanges()}
 				>
 					Changes <${Icon} name="next" />

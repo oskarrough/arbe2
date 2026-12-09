@@ -2775,33 +2775,28 @@ connect-runner {
 
 /* What changed and feedback (version.js, feedback.js) */
 .version-list {
-	/* Insets as the sidebar's: a date where a section's heading sits, an entry where a thread's title does, its dot
-	 * where the thread's dot does */
+	/* Insets as the sidebar's: the standing where a section's heading sits, a change where a thread's title does */
 	padding: var(--space-3) var(--space-2) var(--space-4);
 
-	> p {
-		margin: 0 0 var(--space-4);
+	> header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		margin-bottom: var(--space-4);
+
+		> p {
+			margin: 0;
+			font-weight: 500;
+		}
 	}
 
 	ul {
+		margin: 0;
 		padding-inline-start: calc(var(--dot) + var(--space-2));
 	}
 
-	> ol > li + li {
-		margin-top: var(--space-5);
-	}
-
-	> ol > li > h3 {
-		margin: 0 0 var(--space-2);
-		font-size: var(--text-small);
-		line-height: var(--text-small-line);
-		font-weight: 500;
-		color: var(--mute);
-	}
-
 	ul > li {
-		position: relative;
-
 		& + li {
 			margin-top: var(--space-4);
 		}
@@ -2817,17 +2812,26 @@ connect-runner {
 		> small:only-child {
 			margin-top: 0;
 		}
+	}
 
-		&[data-new]::before {
-			content: '';
-			position: absolute;
-			left: calc(-1 * (var(--dot) + var(--space-2)));
-			top: calc((var(--text-ui-line) - var(--dot)) / 2);
-			width: var(--dot);
-			height: var(--dot);
-			border-radius: var(--radius-circle);
-			background: var(--pick);
+	/* What the house already runs, quieter than what an update brings */
+	details {
+		color: var(--mute);
+
+		> ul {
+			margin-top: var(--space-4);
 		}
+
+		> summary {
+			cursor: default;
+			font-size: var(--text-small);
+			line-height: var(--text-small-line);
+			font-weight: 500;
+		}
+	}
+
+	> ul + details {
+		margin-top: var(--space-6);
 	}
 }
 
