@@ -40,7 +40,9 @@ func makeTray() {
 		return &mygo.MenuItem{Label: label, Hidden: true, Click: func(*mygo.MenuItem, *mygo.Window) { click() }}
 	}
 	trayItems.update = item("Update and restart", func() { _ = houseUpdate.Emit(win, "") })
-	trayItems.restart = item("Restart", func() { go tellIfFailed("Couldn't restart the house", restartHouse()) })
+	trayItems.restart = item("Restart", func() {
+		go func() { tellIfFailed("Couldn't restart the house", restartHouse()) }()
+	})
 	trayItems.stop = item("Stop the house", func() { go stopHouse() })
 	trayItems.start = item("Start the house", startFromTray)
 	var err error
