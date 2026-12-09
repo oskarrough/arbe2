@@ -1,7 +1,10 @@
-/** Writes each agent's conversation as a pi session file on its runner, in the folder's own sessions directory, so `pi --resume` there lists it and carries on, and starts a thread from a pi session there.
+/**
+ * Writes each agent's conversation as a pi session file on its runner, in the folder's own sessions directory, so
+ * `pi --resume` there lists it and carries on, and starts a thread from a pi session there (Import a pi session,
+ * `arbe import`).
  */
 import { existsSync } from 'node:fs'
-import { appendFile, mkdir, open as openFile, readdir, readFile } from 'node:fs/promises'
+import { appendFile, mkdir, open, readdir, readFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import {
@@ -48,7 +51,7 @@ export async function server(core) {
 		const to = await core.agentOf(conversation)
 		const runner = to && (await core.known())[to.runner]
 		if (!runner) return
-		const cwd = path.resolve(runner.dir, to.dir ?? '.')
+		const cwd = core.folder(runner, to)
 		const where = `${to.runner} ${cwd}`
 		// The conversation's own session identity, a UUID that pi uses the same way; a fork has a fresh one
 		state.session ??= await core.commit(
@@ -148,12 +151,12 @@ export async function server(core) {
 				followed.set(conversation, { thread: threadId, seen: 0, last: 0 })
 	}
 
+	/** A folder as the model picker takes it: relative to the runner's first, or any path there, `~` included */
 	async function folderOf({ runner: name = undefined, dir = undefined }) {
-		const known = await core.known()
-		const runner = name && known[name]
+		const runner = name && (await core.known())[name]
 		if (!runner) throw new Error(`No runner named ${name}`)
 		if (!core.runners.isOnline(name)) throw new Error(`${name} is offline`)
-		return { name, cwd: path.resolve(runner.dir, dir || '.') }
+		return { name, cwd: core.folder(runner, { dir }) }
 	}
 
 	async function bring({ runner, dir, session, title }, by) {
@@ -248,7 +251,9 @@ export async function server(core) {
 	async function serve(threadId, query, body, by) {
 		if (threadId !== undefined) {
 			if (body !== undefined)
-				throw new Error('POST /api/pi-sessions {runner, session} starts a thread from a pi session')
+				throw new Error(
+					'POST /api/pi-sessions {runner, dir?, session, title?} starts a thread from a pi session',
+				)
 			const [first] = (
 				await core.commit((tx) =>
 					tx.scanEntries({ conversationId: threadId, order: 'ascending' }, 1),
@@ -306,12 +311,14 @@ async function sessionDir(cwd) {
 	return path.join(getAgentDir(), 'sessions', safe)
 }
 
+/** Each session file arbe writes, as `load` read it and appends have moved it on, so a push reads nothing */
 const opened = new Map()
 
-async function open(dir, id) {
+/** Where arbe's entries in a session file end: its last one, the model and thinking it last set, and its title */
+async function load(dir, session) {
 	const { parseSessionEntries } = await loadPi()
 	const found =
-		existsSync(dir) && (await readdir(dir)).find((file) => file.endsWith(`_${id}.jsonl`))
+		existsSync(dir) && (await readdir(dir)).find((file) => file.endsWith(`_${session}.jsonl`))
 	const state = { file: found && path.join(dir, found), leaf: null, last: 0, kept: [], tail: true }
 	if (!found) return state
 	const text = await readFile(state.file, 'utf8')
@@ -351,7 +358,7 @@ export async function writePiSession({ session, cwd, entries, title }) {
 	const { CURRENT_SESSION_VERSION } = await loadPi()
 	const dir = await sessionDir(cwd)
 	const key = `${dir}\n${session}`
-	const state = opened.get(key) ?? (await open(dir, session))
+	const state = opened.get(key) ?? (await load(dir, session))
 	opened.set(key, state)
 	const lines = []
 	const add = (entry) => {
@@ -470,7 +477,7 @@ export async function listPiSessions({ cwd }) {
 
 /** The last thing said in a session file, read from its tail, so a long session isn't read twice */
 async function lastWords(file) {
-	const handle = await openFile(file, 'r')
+	const handle = await open(file, 'r')
 	try {
 		const { size } = await handle.stat()
 		const length = Math.min(size, 256 * 1024)
