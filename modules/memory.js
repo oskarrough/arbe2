@@ -23,7 +23,6 @@ import { messageText } from '../runner/protocol.js'
 import {
 	complete,
 	AGENT,
-	agentTo,
 	byAgent,
 	collect,
 	firstIn,
@@ -31,6 +30,7 @@ import {
 	finished,
 	background,
 	smallModel,
+	configuredModel,
 	addressOnline,
 } from '../lib/util.js'
 
@@ -160,10 +160,8 @@ async function newestSeenBy(api, cut, context) {
 }
 
 export function server(core) {
+	/** `model:thinking@runner`, on the thread agent's runner when it names none */
 	const name = process.env.MEMORY_MODEL || core.config?.memory?.model
-	if (name && !name.includes('@'))
-		throw new Error("memory's model is model@runner, or leave it out")
-	const override = name && agentTo(name)
 	const compactAt = Number(core.config?.memory?.compactAt) || 100000
 
 	const remembers = (row, to = []) =>
@@ -171,12 +169,13 @@ export function server(core) {
 		[...Object.keys(row.agents), ...to].some((name) => !name.includes('@') && name !== AGENT)
 
 	async function writerOf(threadId, signal) {
-		if (override) return addressOnline(core, override, signal)
 		const { agents } = await core.thread(threadId)
 		const [slot, recipient] = agents[AGENT]
 			? [AGENT, agents[AGENT]]
 			: (Object.entries(agents)[0] ?? [])
 		const to = recipient && (await core.agentOf(recipient.conversation, slot))
+		if (name && (to || name.includes('@')))
+			return addressOnline(core, configuredModel(name, to?.runner), signal)
 		if (!to) return to
 		return addressOnline(
 			core,

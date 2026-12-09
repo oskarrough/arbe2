@@ -5519,8 +5519,6 @@ async function saveSettings({ house, ...others }) {
 	}
 	if (memory?.model !== undefined) {
 		const model = trimmed(memory.model)
-		if (model && !model.includes('@'))
-			throw new Error("A memory model is model@runner, or empty for each thread's agent")
 		put('memory', 'model', model, !model)
 	}
 	if (memory?.compactAt !== undefined) {
