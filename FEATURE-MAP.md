@@ -233,7 +233,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   jump.js                Jump (Cmd-K), openJump, go; fit, fitAction and fittingActions rank rows, found the threads, TIE the sections; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms; Settings and Scheduled tasks open through settings.js `openSettings` and schedule.js `openScheduled`
   theme.js               Auto/Light/Dark, chosen from Cmd-K's Choose theme: theme, chooseTheme, THEMES
   usage.js               Usage, Mix, Days, ThreadUsage
-  inbox.js               Inbox, brief, InboxQuestion (questionName from markdown.js, one open at a time with its answer composer), UnreadAnswer (up to three linked answers or failures), InboxRow, InboxWhen, RecapLine
+  inbox.js               Inbox, brief, InboxQuestion (questionName from markdown.js, one open at a time with its answer composer), FailedRun (a failure, with up to three linked lines and Dismiss), FinishedThread (one line per thread under the folded Finished), InboxRow, InboxWhen, RecapLine
   reply.js               isReply: a person's own message, the one kind whose `re` answers an agent's question, shared with the server
   checkouts.js           CheckoutChoice (the picker's main or its own), CheckoutDetails (a thread's details); newThreadCheckout is in server.js
   thread-details.js      DetailsPage: threads as pieces (pieces, stateOf, URGENCY, PieceItem: your move first, the question under it, live branches visible, quiet branches folded), scheduled, then Settings and Usage folded, for a thread and a bot's home

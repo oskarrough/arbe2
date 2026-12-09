@@ -1,6 +1,6 @@
-/** Open questions from `inbox`, and unread replies, failures and answers from `threads`. */
+/** What needs you, open questions from `inbox` and unread failures from `threads`; then unread answers, folded under Finished. */
 import html from '@solidjs/html'
-import { createSignal, For, Show, untrack } from 'solid-js'
+import { createEffect, createSignal, For, Show, untrack } from 'solid-js'
 import { feedItem } from './feed.js'
 import { colorOf, tintOf } from './hues.js'
 import {
@@ -30,6 +30,8 @@ import { Icon } from './icons.js'
 import { Dot } from './dot.js'
 
 const [openQuestionKey, setOpenQuestionKey] = createSignal(null)
+/** Whether Finished is open; it stays open between visits while you catch up, and folds again once it's empty */
+const [catchingUp, setCatchingUp] = createSignal(false)
 
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
 const count = (number) => WORDS[number] ?? String(number)
@@ -43,9 +45,7 @@ const IDLE_WORKING = [
 	'Nobody has asked you anything.',
 	'You are not the bottleneck.',
 	'The work is out of your hands for now.',
-	"You've answered everything.",
 	"They're on it.",
-	"You're caught up.",
 	'Your desk is clear.',
 	"They'll knock when they need you.",
 	'Your silence is holding nothing up.',
@@ -70,22 +70,18 @@ const IDLE_WORKING = [
 	'Nothing requires your seal.',
 	'The machinery hums. You may leave it to hum.',
 	'No summons. Carry on.',
-	'Clean slate.',
 ]
 
 const IDLE_QUIET = [
 	'Nothing is waiting on you, and nothing is running.',
-	"Everything's done. Even the bots.",
 	'The house is quiet.',
 	'All threads at rest.',
 	'Nothing running. Nothing owed.',
 	'The candles are out. The work is done.',
 	'Even the familiars are asleep.',
-	'This inbox is no more. It has ceased to be. It is empty.',
 	'Calm waters.',
 	'A blank page, if you want one.',
 	'Done is a fine place to be.',
-	'Nothing in, nothing out.',
 	'The fellowship has disbanded for the evening.',
 	'Not all who wander are behind on email.',
 	"Go outside. It'll keep.",
@@ -101,36 +97,28 @@ function idleLines() {
 	return { working: pick(IDLE_WORKING, 'working'), quiet: pick(IDLE_QUIET, 'quiet') }
 }
 
+/** What needs you, counted; else one quiet line. Answers and finished threads wait under Finished, uncounted here. */
 function brief(idle) {
-	const waiting = inboxWaits()
-	const { replies, failures, finished } = inboxUnread()
-	const answered = replies.length
-	const failed = failures.length
-	const done = finished.length
-	const working = threadRows().open.filter(
+	const waiting = inboxWaits() + inboxUnread().failures.length
+	if (waiting)
+		return `${count(waiting)} ${waiting === 1 ? 'thing is' : 'things are'} waiting on you.`
+	const working = threadRows().open.some(
 		(row) =>
 			row.status === 'working' ||
 			(row.status === 'waiting' && row.agents.some((agent) => agent.status === 'working')),
-	).length
-	return [
-		waiting
-			? `${count(waiting)} ${waiting === 1 ? 'thing is' : 'things are'} waiting on you.`
-			: answered || failed || done
-				? 'Nothing is waiting on you.'
-				: working
-					? idle.working
-					: idle.quiet,
-		answered ? `${count(answered)} ${answered === 1 ? 'reply' : 'replies'}.` : '',
-		failed ? `${count(failed)} failed.` : '',
-		done ? `${count(done)} finished.` : '',
-		working ? `${count(working)} still working.` : '',
-	]
-		.filter(Boolean)
-		.join(' ')
+	)
+	return working ? idle.working : idle.quiet
 }
 
 export function Inbox() {
 	const idle = idleLines()
+	const finished = () => [...inboxUnread().replies, ...inboxUnread().finished]
+	createEffect(
+		() => finished().length,
+		(left) => {
+			if (!left) setCatchingUp(false)
+		},
+	)
 	const [viewing, setViewing] = createSignal(null)
 	const [images, setImages] = createSignal([])
 	const openImages = (image, group) => {
@@ -165,17 +153,27 @@ export function Inbox() {
 				<${For} each=${() => inboxQuestions} keyed=${inboxQuestionKey}>
 					${(item) => html`<${InboxQuestion} item=${item} />`}
 				<//>
-				<${For} each=${() => inboxUnread().replies} keyed=${(row) => row.id}>
-					${(row) => html`<${UnreadAnswer} row=${row} />`}
-				<//>
 				<${For} each=${() => inboxUnread().failures} keyed=${(row) => row.id}>
-					${(row) => html`<${UnreadAnswer} row=${row} />`}
+					${(row) => html`<${FailedRun} row=${row} />`}
 				<//>
-				<${Show} when=${() => inboxUnread().finished.length}>
-					<li class="band"><h3>Finished</h3></li>
-				<//>
-				<${For} each=${() => inboxUnread().finished} keyed=${(row) => row.id}>
-					${(row) => html`<${UnreadAnswer} row=${row} />`}
+				<${Show} when=${() => finished().length}>
+					<li class="band">
+						<button
+							type="button"
+							class="ghost"
+							aria-expanded=${() => String(catchingUp())}
+							onClick=${() => setCatchingUp((was) => !was)}
+						>
+							<span>Finished</span>
+							<small>${() => finished().length}</small>
+							<${Icon} name="next" />
+						</button>
+					</li>
+					<${Show} when=${catchingUp}>
+						<${For} each=${finished} keyed=${(row) => row.id}>
+							${(row) => html`<${FinishedThread} row=${row} />`}
+						<//>
+					<//>
 				<//>
 			</ul>
 			<${Lightbox} images=${images} image=${viewing} onPick=${setViewing} />
@@ -273,18 +271,31 @@ function InboxQuestion(props) {
 	`
 }
 
-function UnreadAnswer(props) {
+/** One line per thread: its newest unread answer, which the line opens */
+function FinishedThread(props) {
+	const thread = untrack(() => props.row.id)
+	const newest = () => props.row.unread.answers[0]
+	return html`
+		<li class="mail" data-thread=${thread}>
+			<${InboxRow}
+				thread=${thread}
+				message=${() => newest().id}
+				state="done"
+				data=${newest}
+				preview=${() => newest().opening || 'An answer with no words'}
+			/>
+		</li>
+	`
+}
+
+/** A thread whose newest unread is a failure, with up to three lines, and a Dismiss that marks it read */
+function FailedRun(props) {
 	const thread = untrack(() => props.row.id)
 	const unread = () => props.row.unread
 	const newest = () => unread().answers[0]
 	return html`
-		<li class=${() => ({ mail: true, failed: newest().failed })} data-thread=${thread}>
-			<${InboxRow}
-				thread=${thread}
-				message=${() => newest().id}
-				state=${() => (newest().failed ? 'error' : 'done')}
-				data=${newest}
-			>
+		<li class="mail failed" data-thread=${thread}>
+			<${InboxRow} thread=${thread} message=${() => newest().id} state="error" data=${newest}>
 				<ul class="answer-lines">
 					<${For} each=${() => unread().answers} keyed=${(answer) => answer.id}>
 						${(answer) => html`
@@ -306,16 +317,14 @@ function UnreadAnswer(props) {
 						<li><small>+${() => unread().more} more</small></li>
 					<//>
 				</ul>
-				<${Show} when=${() => newest().failed}>
-					<button
-						type="button"
-						class="ghost small"
-						title="Mark it read"
-						onClick=${() => markRead(thread).catch(report)}
-					>
-						Dismiss
-					</button>
-				<//>
+				<button
+					type="button"
+					class="ghost small"
+					title="Mark it read"
+					onClick=${() => markRead(thread).catch(report)}
+				>
+					Dismiss
+				</button>
 			<//>
 		</li>
 	`

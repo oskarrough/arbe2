@@ -3839,12 +3839,31 @@ agent-memory {
 		padding-bottom: var(--space-3);
 	}
 
-	> ul > li.band > h3 {
-		margin: 0;
-		padding: 0 var(--space-2) var(--space-1);
-		color: var(--mute);
-		font-size: var(--text-small);
-		font-weight: 400;
+	/* Finished: one muted line, its count, and a chevron that turns down once it's open */
+	> ul > li.band {
+		margin: var(--space-3) 0 0;
+
+		> button {
+			display: flex;
+			align-items: center;
+			gap: var(--space-2);
+			min-height: 44px;
+			padding: var(--space-2);
+			color: var(--mute);
+			font-size: var(--text-ui);
+
+			> small {
+				margin: 0;
+			}
+		}
+
+		&:has([aria-expanded='true']) {
+			border-bottom: 1px solid var(--line);
+
+			svg.icon {
+				rotate: 90deg;
+			}
+		}
 	}
 
 	> ul > li.mail {

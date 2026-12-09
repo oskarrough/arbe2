@@ -673,7 +673,7 @@ export default function(pi) {
 			[
 				'You finished designing how the Inbox should catch Oskar up. What you found and did:',
 				'- Oskar keeps asking agents "recap since my last message", and sometimes the status is wrong. The recap writer only sees whether each child thread is busy or idle, never what it last said or which questions are open. Right now a recap lists four "awaits Oskar" lines with zero open questions.',
-				'- The design: open questions stay on top of the Inbox and are the only thing that says something waits on Oskar. Each finished thread lists the first line of up to three unread answers, each linking to its message. The recap writer is told each child thread’s latest answer and the open questions.',
+				'- The design: open questions stay on top of the Inbox and are the only thing that says something waits on Oskar. Finished threads fold under one line, each showing its newest unread answer, linking to its message. The recap writer is told each child thread’s latest answer and the open questions.',
 				'- Trevor attacked the first draft: recap lines in Inbox rows go stale after hours away, since recaps only rewrite while a thread is open. You dropped that, a footer about pending updates, and a coined band name.',
 				'- Options: A, build the three pieces above. B, the same plus Recap on by default with each thread’s recap line in its row, a small-model call per answer. You pick A: the facts are already there, and a paraphrase is what got the status wrong.',
 				'Nothing is built. End with a report Oskar can read as is; anything only Oskar can decide goes to him with ask_person before you end your turn.',

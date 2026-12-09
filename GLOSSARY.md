@@ -25,4 +25,4 @@
 - **Scheduled task**: instructions that arrive in a thread later, on a time or an event. [docs/modules.md](docs/modules.md)
 - **Director**: picks who answers a message in a group, or nobody. [docs/modules.md](docs/modules.md)
 - **Notes**: a thread's one scratchpad, kept by its people and agents together; free text, where a `- [ ]` line ticks. [docs/modules.md](docs/modules.md)
-- **Inbox**: every open question an agent has left for you, plus failed runs and unread answers, replies to you first. [docs/modules.md](docs/modules.md)
+- **Inbox**: every open question an agent has left for you and every failed run; below them, unread answers fold under Finished, one line per thread. [docs/modules.md](docs/modules.md)
