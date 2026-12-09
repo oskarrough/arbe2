@@ -313,12 +313,16 @@ const ExchangeMessage = (props) =>
 function Call(props) {
 	const result = () => props.step.result
 	const [open, setOpen] = createSignal(false)
+	/** The step it lit, kept, since a live turn's thought step is gone by the time its row closes */
+	let shown = null
 	const toggle = (on) => {
 		setOpen(on)
-		if (props.step.held) light(on ? props.step : null, props.step)
+		if (!props.step?.held) return
+		shown = on ? props.step : null
+		light(shown, props.step)
 	}
 	// Closed with its turn, it lets go of what it lit
-	onSettled(() => () => props.step.held && light(null, props.step))
+	onSettled(() => () => shown && light(null, shown))
 	return html`
 		<li
 			class=${() =>
