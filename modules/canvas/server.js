@@ -1,10 +1,6 @@
-/**
- * A tldraw canvas for each thread, drawn on by people in the browser and by agents with `canvas_look` and `canvas_act`.
- *
- * The tab needs the internet the first time it opens, to load tldraw from esm.sh. On localhost or plain http tldraw runs
- * without a licence key and shows its watermark; served over https at a domain it would need a key.
- */
-import { errorLine } from '../../lib/util.js'
+/** A thread's tldraw room, shared by the browser and the canvas tools. The browser loads tldraw from esm.sh on first
+ * open. On localhost or plain HTTP it shows a watermark; serving it over HTTPS at a domain needs a licence key. */
+import { copyDoc, errorLine } from '../../lib/util.js'
 import { readFileSync } from 'node:fs'
 import { arr, num, obj, opt } from '@earendil-works/pi-schema'
 import { defineDoc, defineExtension, defineTool } from '@earendil-works/pi-durable'
@@ -93,7 +89,6 @@ const ACTIONS = (() => {
 	}
 	return schema
 })()
-const ALONE = ['create', 'update', 'delete', 'move', 'label']
 
 /** The starter kit's shape types and tldraw's geo kinds, both ways (its convertFocusedShapeToTldrawShape) */
 const GEO = {
@@ -142,9 +137,8 @@ export function server(core) {
 	async function start(threadId) {
 		const { InMemorySyncStorage, TLSocketRoom, schema } = await loadTldraw()
 		await core.conversation(threadId)
-		// A doc's value is a live view of the store: copied before it leaves the commit
 		const stored = await core.commit(async (tx) =>
-			JSON.parse(JSON.stringify((await tx.doc(Canvas, threadId)).snapshot)),
+			copyDoc((await tx.doc(Canvas, threadId)).snapshot),
 		)
 		let timer
 		const save = async () => {
@@ -175,7 +169,7 @@ export function server(core) {
 			authorizeRecord: {
 				shape: ({ session, type, prev, next }) => {
 					const { by } = /** @type {any} */ (session).meta
-					if (type === 'create') return { ...next, meta: { ...next.meta, by } }
+					if (type === 'create') return stamped(next, by)
 					if (type === 'update' && next.meta?.by !== by && !grew(prev, next))
 						touched.set(next.id, by)
 					return next ?? prev
@@ -217,7 +211,7 @@ export function server(core) {
 	const recordsOf = (storage) =>
 		storage.transaction((txn) => Object.fromEntries(txn.entries())).result
 
-	async function alone(threadId, actions, by) {
+	async function act(threadId, actions, by) {
 		const { storage, save } = await open(threadId)
 		try {
 			const records = recordsOf(storage)
@@ -226,11 +220,16 @@ export function server(core) {
 			const touched = new Set()
 			const applied = actions.map((action) => {
 				const type = action?._type
-				if (!ALONE.includes(type)) return { _type: type, skipped: 'not one arbe does' }
 				try {
-					for (const record of apply(action, all, by, renamed))
+					const changes = apply(action, all, by, renamed)
+					if (!changes) return { _type: type, skipped: 'not one arbe does' }
+					for (const record of changes) {
 						if (record.gone) delete all[record.id]
-						else touched.add((all[record.id] = record).id)
+						else {
+							all[record.id] = record
+							touched.add(record.id)
+						}
+					}
 					return { _type: type, ok: true }
 				} catch (error) {
 					return { _type: type, skipped: errorLine(error, `canvas ${threadId}`) }
@@ -248,7 +247,7 @@ export function server(core) {
 				applied,
 				shapes: [...touched]
 					.filter((id) => now[id]?.typeName === 'shape')
-					.map((id) => blurry(simple(now[id], now))),
+					.map((id) => shapeForAgent(canvasShape(now[id], now))),
 				deleted: gone.filter((id) => id.startsWith('shape:')).map(short),
 				renamed,
 			}
@@ -293,7 +292,7 @@ export function server(core) {
 		close(threadId)
 		const shapes = Object.values(records)
 			.filter((record) => record.typeName === 'shape')
-			.map((shape) => simple(shape, records))
+			.map((shape) => canvasShape(shape, records))
 			.filter((shape) => !bounds || overlaps(shape, bounds))
 			.sort(
 				(one, other) =>
@@ -307,7 +306,7 @@ export function server(core) {
 		const { shapes, people } = await read(threadId, bounds)
 		return {
 			bounds: bounds ?? null,
-			shapes: shapes.map(blurry),
+			shapes: shapes.map(shapeForAgent),
 			...(people.length && { people }),
 		}
 	}
@@ -343,7 +342,7 @@ export function server(core) {
 		replay: 'unsafe',
 		execute: async ({ actions }, api) => {
 			const { threadId, by } = await caller(api)
-			const done = await alone(threadId, actions, by)
+			const done = await act(threadId, actions, by)
 			return {
 				output: [{ type: 'text', text: `${summary(done.applied)}\n${JSON.stringify(done)}` }],
 			}
@@ -355,7 +354,7 @@ export function server(core) {
 		async serve(threadId, query, body, user) {
 			if (threadId === undefined) throw new Error('A canvas is at /api/threads/:id/canvas')
 			if (body === undefined) return { shapes: (await read(threadId)).shapes, tldraw: version }
-			if (Array.isArray(body.actions)) return alone(threadId, body.actions, user)
+			if (Array.isArray(body.actions)) return act(threadId, body.actions, user)
 			if (body.look) return look(threadId, body.look.bounds)
 			if ('seen' in body) {
 				report(threadId, user, body.seen)
@@ -369,11 +368,7 @@ export function server(core) {
 			const sessionId = url.searchParams.get('sessionId')
 			if (!sessionId) return socket.close(4000, 'no sessionId')
 			const { room } = await open(threadId)
-			room.handleSocketConnect({
-				sessionId,
-				socket,
-				meta: { by },
-			})
+			room.handleSocketConnect({ sessionId, socket, meta: { by } })
 		},
 	}
 }
@@ -407,7 +402,7 @@ const boundsOf = (shape) =>
 			}
 		: { x: shape.x, y: shape.y, w: shape.w ?? 0, h: shape.h ?? 0 }
 
-function blurry(shape) {
+function shapeForAgent(shape) {
 	return {
 		shapeId: shape.id,
 		type: FOCUSED[shape.type] ?? shape.type,
@@ -440,7 +435,7 @@ const shapeOf = (id, records) => {
 }
 
 function apply(action, records, by, renamed) {
-	switch (action._type) {
+	switch (action?._type) {
 		case 'create':
 			return created(action.shape ?? {}, records, by, renamed)
 		case 'update': {
@@ -544,7 +539,7 @@ function grew(prev, next) {
 	return Boolean(prev) && layout(prev) === layout(next)
 }
 
-function simple(shape, records) {
+function canvasShape(shape, records) {
 	const { props } = shape
 	const text = props.richText ? plain(props.richText) : props.text
 	const said = {
@@ -602,7 +597,7 @@ function created(shape, records, by, renamed) {
 		.at(-1)?.index
 	const id = shape.shapeId && unique(shape.shapeId, records)
 	if (id !== shape.shapeId) renamed[shape.shapeId] = id
-	const made = (type, x, y, props) => {
+	const makeShape = (type, x, y, props) => {
 		const made = {
 			id: `shape:${id ?? crypto.randomUUID().slice(0, 8)}`,
 			typeName: 'shape',
@@ -640,7 +635,7 @@ function created(shape, records, by, renamed) {
 		})
 		const head = middle(start, records),
 			tail = middle(end, records)
-		const arrow = made('arrow', head.x, head.y, {
+		const arrow = makeShape('arrow', head.x, head.y, {
 			kind: 'arc',
 			labelColor: 'black',
 			fill: 'none',
@@ -684,7 +679,7 @@ function created(shape, records, by, renamed) {
 	if (typeof x !== 'number' || typeof y !== 'number') throw new Error(`A ${type} needs x and y`)
 	if (type === 'text')
 		return [
-			made('text', x, y, {
+			makeShape('text', x, y, {
 				textAlign: 'start',
 				w: w ?? 200,
 				autoSize: w === undefined,
@@ -692,7 +687,7 @@ function created(shape, records, by, renamed) {
 		]
 	if (type === 'note')
 		return [
-			made('note', x, y, {
+			makeShape('note', x, y, {
 				labelColor: 'black',
 				fontSizeAdjustment: 1,
 				align: 'middle',
@@ -704,7 +699,7 @@ function created(shape, records, by, renamed) {
 			}),
 		]
 	return [
-		made('geo', x, y, {
+		makeShape('geo', x, y, {
 			geo: type,
 			dash: 'draw',
 			url: '',

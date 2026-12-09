@@ -114,6 +114,9 @@ async function Antigravity(signal) {
 	)
 }
 
+const sources = { Claude, Codex, Antigravity }
+export const providers = Object.keys(sources)
+
 export function runner({ readOnly, config, lent, server }) {
 	// The house's switch is for its own runner. A runner joining another house names its destination explicitly.
 	const { limits, limitsFor } = config.usage ?? {}
@@ -127,7 +130,7 @@ export function runner({ readOnly, config, lent, server }) {
 			const signal = AbortSignal.any([abortSignal, AbortSignal.timeout(8000)])
 			return Object.fromEntries(
 				await Promise.all(
-					Object.entries({ Claude, Codex, Antigravity }).map(async ([provider, read]) => [
+					Object.entries(sources).map(async ([provider, read]) => [
 						provider,
 						await read(signal).catch(() => []),
 					]),

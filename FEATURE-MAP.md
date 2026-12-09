@@ -99,7 +99,7 @@ cli/
   cli.js                 the API from a terminal (bin.js hands it every command but start, a bare stop, house and runner); `parse` the flags, `api` and `withExit` the exit codes (3 missing, 4 unreachable or refused, 124 `wait --for`), `subscribe` a feed view; `send` JSON receipts, `show` for `read` and `wait` JSON lines, `waitThread` for the feed; `thread` (start), a thread working in this shell's folder on a runner on this machine, its link printed; `link`, the owner's browser link (POST /api/link), --qr as a QR code (qr); `update` (POST /api/update); `runners`
 lib/
   util.js                shared helpers: serveLine (a named house's Serve line takes its own https port), errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, summoned, keyOf, authorLine, said,
-                         written, byAgent, finished, background, collect, firstIn, complete (module model calls), stepText
+                         written, byAgent, copyDoc (detach live document data), finished, background, collect, firstIn, complete (module model calls), stepText
 modules/                 one file each, or a folder with its server.js and client.js; a client half is served at /modules/<name>/
   talk.js                `send` and `threads` tools: resolveThread by id or title; answeredQuestions and reply for
                          cross-thread answers; ownCheckout, openMessage by address, readAgentWork in its conversation
@@ -116,13 +116,13 @@ modules/                 one file each, or a folder with its server.js and clien
   recap.js               a thread's recap: WRITER, Recap doc, Write task, walkMessages, newMessages, recentStart, misshapen, looking,
                          serve, the `recap` tool
   canvas/                a tldraw canvas per thread
-    server.js            Canvas doc, rooms, `canvas_look` (look, seen, report, present), `canvas_act` (apply, created,
-                         updated), meta.by (authorizeRecord, onCommittedChanges, grew); serve, connect
+    server.js            Canvas doc, rooms, `canvas_look` (look, seen, report, present), `canvas_act` (act, apply, created,
+                         updated); canvasShape (API), shapeForAgent (tool output); meta.by (authorizeRecord, onCommittedChanges, grew); serve, connect
     client.js            Canvas: load, board, fitLabels, reportSeen; CanvasRow, showOnCanvas
     agent/               canvas_act's action schema from tldraw's agent starter kit
     tldraw.js            the one place tldraw's version is named
   notes/                 a thread's notes, one scratchpad people and agents share
-    server.js            Notes doc, write, edited (the tool's add/tick/edit/remove), the `notes/` feed, the section, the
+    server.js            Notes doc, pad (read), write, edited (the tool's add/tick/edit/remove), the `notes/` feed, the section, the
                          `notes` tool; serve, mentionsOf (server.js titledThreads, threadStates)
     merge.js             merge: two edits of one text, line by line, both kept where they clash; lineEdits keeps current provenance
     mentions.js          stateLabel, the words on a thread mention in the pad and prompt
@@ -155,7 +155,8 @@ modules/                 one file each, or a folder with its server.js and clien
                          saveSettings, restart, checkCheckout): VIEWS (house_run_calls, house_threads, house_runs, house_questions,
                          house_tool_calls, house_days; RUN_SPANS, each run's entries up to the next), CHILD (the process a query runs
                          in, read-only, its authorizer), query, schema; serve, the `house` tool
-  usage.js, usage/       ledger.js counts tokens and cost; optional limits.js snapshot and limitsLine, sources.js reads CLI limits, client.js Limits
+  usage.js, usage/       ledger.js: build, entryStored, spent, settle (compactions), priceRows (list price vs billed), house and thread (usage totals and feeds)
+                         limits.js: snapshot and limitsLine; sources.js: runner, providers and windowOf for CLI limits; client.js: Limits
   checkouts.js           a thread's own checkout: Checkout doc, DETECT, PACKAGES, MAKE, REMOVE, ownCheckout (before the thread), prepare
                          (in Admit, before its agent runs), Remove task (archiving), the `checkout/` feed; serve
   pi-sessions.js         threads as pi session files (push, sync, changed, writePiSession) and back (bring);

@@ -1,30 +1,15 @@
 /**
- * Usage and cost: the tokens each thread's agents spent and what they'd cost at list price, per thread and for the
- * whole house. Off by default; MODULES=+usage turns it on.
- *
- * Agents' turns are read from what Pi keeps: each holds its model, its tokens (fresh input, output, cache reads and
- * writes) and their cost as pi prices the model. Compaction summaries are what Pi's own ledger of each conversation's
- * spend (`pi.usage`) holds beyond its turns, dated by the compactions it wrote. Calls modules make for themselves
- * (titles, memory lines and merges, the director's picks, recaps) go through util's `complete`, which hands what each
- * spent to `spent`; that is kept on the thread's `arbe.usage` doc, an hour's calls of one purpose and model together.
- * With the module off, nothing is kept.
- *
- * The cost is the list price, which a subscription login (Claude Code, ChatGPT) never bills, so it's `billed` only
- * where the runner that ran it bills the provider per token, an API key or pi's Anthropic login (its `metered` providers, less its `free` models) or
- * the provider reported the cost itself (OpenRouter). Each turn and module call keeps its runner for that. Tokens are the honest number either way.
- *
- * `GET /api/usage?since=&until=&timeZone=` answers the house's `{total, models, days, threads, by, threadCount}`: days
- * start at midnight on `timeZone`'s clock, the server's if left out; `by` is who or what spent it,
- * each bot across its threads, `agent` the threads' own agents, then `titles`, `memory`, `director`, `recap` and
- * `compaction`. `GET /api/threads/:id/usage` answers the thread's `{total, models}`, a model row for each agent there,
- * or `purpose` for the rest, and with threads under it `withChildren`, its total and theirs, archived ones too, all the
- * way down; `since` and `until` are epoch milliseconds. Each count
- * is `{calls, input, output, cacheRead, cacheWrite, cost, billed}`, cost and billed in dollars. The turns are read
- * once, on the first request, then kept as Pi stores each new one.
+ * GET /api/usage returns {total, models, days, threads, by, threadCount}. `by` groups spend by bot, a thread's own
+ * agent, module purpose or compaction. Days start at midnight in `timeZone` (default: the server's zone).
+ * GET /api/threads/:id/usage returns {total, models}, with model rows by agent or purpose. `withChildren` includes
+ * all descendants, archived too, and is absent on a leaf. Both routes take `since` (inclusive) and `until` (exclusive)
+ * in epoch milliseconds. Each sum has calls, input, output, cacheRead, cacheWrite, cost and billed. Cost is list price
+ * in dollars; billed counts that price for metered models, otherwise only cost the provider itself reported.
+ * Pi turns, module calls and compactions are indexed in memory on first read and kept current by commit hooks.
  */
 import { DatabaseSync } from 'node:sqlite'
 import { defineDoc, UsageDoc } from '@earendil-works/pi-durable'
-import { AGENT } from '../../lib/util.js'
+import { AGENT, copyDoc } from '../../lib/util.js'
 import { midnight } from '../../client/clock.js'
 
 const ASSISTANT = 'pi.assistant'
@@ -154,7 +139,7 @@ export function ledger(core) {
 			bucket.cacheWrite += usage.cacheWrite ?? 0
 			bucket.cost += usage.cost?.total ?? 0
 			bucket.reported ||= Boolean(usage.cost?.totalFromProvider)
-			return JSON.parse(JSON.stringify(doc.buckets))
+			return copyDoc(doc.buckets)
 		})
 		if (done) calls(thread, buckets)
 	}
@@ -251,25 +236,23 @@ export function ledger(core) {
 	 * the free ones there. A row that doesn't know its runner, compaction's or one from before rows kept it, is a bill
 	 * when any runner meters it so.
 	 */
-	async function meteredOf() {
+	async function priceRows() {
 		const all = await core.known()
 		const meters = (runner, provider, model) =>
 			Boolean(runner?.metered?.includes(provider) && !runner.free?.includes(`${provider}/${model}`))
-		return (provider, model, runner) =>
-			runner
+		return (/** @type {any} */ { runner, reported, ...row }) => {
+			const { provider, model } = row
+			const cost = row.cost ?? 0
+			const metered = runner
 				? meters(all[runner], provider, model)
 				: Object.values(all).some((one) => meters(one, provider, model))
+			return { ...row, cost, billed: metered ? cost : (reported ?? 0) }
+		}
 	}
 
 	const range = (query) => ({
 		since: Number(query.get('since')) || 0,
 		until: Number(query.get('until')) || Number.MAX_SAFE_INTEGER,
-	})
-	/** A row of sums as the API answers it: billed is the whole cost on a metered model, else what the provider reported */
-	const counted = ({ reported, ...row }, metered) => ({
-		...row,
-		cost: row.cost ?? 0,
-		billed: metered ? (row.cost ?? 0) : (reported ?? 0),
 	})
 	const add = (rows) =>
 		rows.reduce(
@@ -280,14 +263,10 @@ export function ledger(core) {
 			{ calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, billed: 0 },
 		)
 	/** Rows summed by what `key` says each belongs to, most expensive first */
-	const grouped = (rows, key) => {
-		/** @type {Map<any, any[]>} */
-		const groups = new Map()
-		for (const row of rows) groups.set(key(row), [...(groups.get(key(row)) ?? []), row])
-		return [...groups]
+	const grouped = (rows, key) =>
+		[...Map.groupBy(rows, key)]
 			.map(([group, of]) => [group, add(of)])
 			.sort((one, other) => other[1].cost - one[1].cost)
-	}
 
 	// Each grouped by runner too, as one model may be a bill on one runner and a subscription on another
 	const byModel = db.prepare(`
@@ -332,9 +311,7 @@ export function ledger(core) {
 	async function house(query) {
 		await built()
 		const between = range(query)
-		const metered = await meteredOf()
-		const priced = (/** @type {any} */ { runner, ...row }) =>
-			counted(row, metered(row.provider, row.model, runner))
+		const priced = await priceRows()
 		const models = merged(/** @type {any[]} */ (byModel.all(between)).map(priced))
 		const days = grouped(/** @type {any[]} */ (byDay.all(between)).map(priced), (row) =>
 			midnight(row.quarter, query.get('timeZone') ?? undefined),
@@ -381,7 +358,7 @@ export function ledger(core) {
 		if (!doc) throw Object.assign(new Error('Thread not found'), { status: 404 })
 		await built()
 		const between = range(query)
-		const metered = await meteredOf()
+		const priced = await priceRows()
 		const labels = await core.botLabels()
 		const names = new Map(
 			Object.entries(doc.agents ?? {}).map(([key, { conversation }]) => [
@@ -394,9 +371,9 @@ export function ledger(core) {
 		const models = merged(
 			owned.flatMap((one) =>
 				/** @type {any[]} */ (ofConversation.all({ conversation: one.id, ...between })).map(
-					({ runner, purpose, ...row }) => ({
+					({ purpose, ...row }) => ({
 						agent: purpose || (names.get(one.id) ?? AGENT),
-						...counted(row, metered(row.provider, row.model, runner)),
+						...priced(row),
 					}),
 				),
 			),
@@ -410,7 +387,7 @@ export function ledger(core) {
 			.map((one) => one.id)
 		const spentUnder = /** @type {any[]} */ (
 			ofConversations.all({ conversations: JSON.stringify(theirs), ...between })
-		).map(({ runner, ...row }) => counted(row, metered(row.provider, row.model, runner)))
+		).map(priced)
 		return { total, models, withChildren: add([total, ...spentUnder]) }
 	}
 
@@ -419,28 +396,23 @@ export function ledger(core) {
 		return threadId === undefined ? house(query) : thread(threadId, query)
 	}
 
+	// A child's spend counts in its parent's view too.
+	const spendChanged = (change) =>
+		(change.type === 'entry' && change.value.kind === ASSISTANT) ||
+		(change.type === 'document' &&
+			[UsageDoc.definition.kind, Spent.definition.kind].includes(change.record.kind))
 	core.feed.define('usage', {
 		keyOf: () => 'usage',
 		all: async (_viewer, _param, query) => [{ key: 'usage', ...(await house(query)) }],
-		match: (change) => {
-			if (change.type === 'entry') return change.value.kind === 'pi.assistant'
-			if (change.type === 'document')
-				return ['pi.usage', 'arbe.usage', 'arbe.thread'].includes(change.record.kind)
-			return false
-		},
+		match: (change) =>
+			spendChanged(change) || (change.type === 'document' && change.record.kind === 'arbe.thread'),
 	})
 	core.feed.define('usage/', {
 		keyOf: () => 'usage',
 		all: async (_viewer, param, query) => [
 			{ key: 'usage', ...(await thread(Number(param), query)) },
 		],
-		// A child's spend counts here too, so any thread's
-		match: (change) => {
-			if (change.type === 'entry') return change.value.kind === 'pi.assistant'
-			if (change.type === 'document')
-				return change.record.kind === 'pi.usage' || change.record.kind === 'arbe.usage'
-			return false
-		},
+		match: spendChanged,
 	})
 
 	return { entryStored, documentStored, spent, serve }

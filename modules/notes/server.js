@@ -1,12 +1,8 @@
-/**
- * Each thread's notes: one scratchpad the people in it and its agents keep together, things not to forget first. Free
- * text, where a `- [ ] ` line is one to tick. People edit it on its page beside the thread; agents read it in their
- * instructions before every request, so an edit reaches them at their next step without a message, and change it with
- * the `notes` tool. Two edits made from the same text merge line by line (merge.js), so neither loses words.
- */
+/** Thread notes: the same pad feeds the page and the agent’s next request. */
 import { arr, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineDoc, defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { inline, threadMention } from '../../client/markdown.js'
+import { copyDoc } from '../../lib/util.js'
 import { lineOf } from './lines.js'
 import { stateLabel } from './mentions.js'
 import { lineEdits, merge } from './merge.js'
@@ -30,14 +26,16 @@ export function server(core) {
 		initial: () => ({ text: '', by: '', at: '', rev: 0 }),
 	})
 
-	const read = async (threadId) => {
+	const pad = async (threadId, view = undefined) => {
 		const doc = await core.snapshot(Notes, threadId)
+		const text = doc?.text ?? ''
 		return {
-			text: doc?.text ?? '',
+			text,
 			by: doc?.by ?? '',
 			at: doc?.at ?? '',
 			rev: doc?.rev ?? 0,
 			lineEdits: doc?.lineEdits ?? [],
+			mentions: await mentionsOf(text, view),
 		}
 	}
 
@@ -50,12 +48,7 @@ export function server(core) {
 			if (next.length > MOST) throw new Error(`The notes hold at most ${MOST} characters`)
 			if (next !== doc.text) {
 				const edit = { by, at: new Date().toISOString(), rev: doc.rev + 1 }
-				const edits = lineEdits(
-					doc.text,
-					next,
-					JSON.parse(JSON.stringify(doc.lineEdits ?? [])),
-					edit,
-				)
+				const edits = lineEdits(doc.text, next, copyDoc(doc.lineEdits ?? []), edit)
 				Object.assign(doc, { ...edit, text: next })
 				if (edits.length) doc.lineEdits = edits
 				else delete doc.lineEdits
@@ -94,11 +87,6 @@ export function server(core) {
 			const state = states.get(row.id)
 			return state ? [{ ...row, state }] : []
 		})
-	}
-
-	const pad = async (id, view = undefined) => {
-		const note = await read(id)
-		return { ...note, mentions: await mentionsOf(note.text, view) }
 	}
 
 	core.feed.define('notes/', {

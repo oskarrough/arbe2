@@ -1,6 +1,5 @@
 /** Shows how much of each runner’s subscriptions is left, in Usage and the runners tool. */
-import { windowOf } from './sources.js'
-const providers = ['Claude', 'Codex', 'Antigravity']
+import { providers, windowOf } from './sources.js'
 const FRESH = 5 * 60_000
 
 function summary({ provider, status, windows, fetchedAt }) {
