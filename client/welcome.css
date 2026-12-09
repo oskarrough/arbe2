@@ -674,6 +674,30 @@ body.welcome {
 		display: none;
 	}
 
+	.machines {
+		.ask::after {
+			content: '';
+			position: absolute;
+			top: 100%;
+			left: 50%;
+			block-size: calc(var(--space-5) / 2);
+			border-left: 1px solid var(--edge);
+		}
+
+		.fan {
+			position: relative;
+		}
+
+		.fan::before {
+			content: '';
+			position: absolute;
+			top: calc(var(--space-5) / -2);
+			left: calc((100% - 2 * var(--space-3)) / 6);
+			right: calc((100% - 2 * var(--space-3)) / 6);
+			border-top: 1px solid var(--edge);
+		}
+	}
+
 	.stack {
 		display: grid;
 		gap: var(--space-5);
