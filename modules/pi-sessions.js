@@ -329,6 +329,8 @@ async function sessionDir(cwd) {
 
 /** Each session file arbe writes, as `load` read it and appends have moved it on, so a push reads nothing */
 const opened = new Map()
+/** How many stay open; the one written longest ago is dropped first, and read from its file again when it's next written */
+const OPEN_AT_MOST = 50
 
 /** Where arbe's entries in a session file end: its last one, the model and thinking it last set, and its title */
 async function load(dir, session) {
@@ -375,7 +377,9 @@ export async function writePiSession({ session, cwd, entries, title }) {
 	const dir = await sessionDir(cwd)
 	const key = `${dir}\n${session}`
 	const state = opened.get(key) ?? (await load(dir, session))
+	opened.delete(key)
 	opened.set(key, state)
+	if (opened.size > OPEN_AT_MOST) opened.delete(opened.keys().next().value)
 	const lines = []
 	const add = (entry) => {
 		const line = { ...entry, parentId: state.leaf }
