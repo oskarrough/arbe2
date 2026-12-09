@@ -14,6 +14,7 @@ import {
 	byAgent,
 	finished,
 	smallModel,
+	addressOnline,
 	written,
 } from '../lib/util.js'
 
@@ -104,21 +105,18 @@ export function server(core) {
 	}
 
 	async function writerOf(threadId, signal) {
-		if (chosen) {
-			await core.runners.online(chosen.runner, signal)
-			return core.address(chosen, signal)
-		}
+		if (chosen) return addressOnline(core, chosen, signal)
 		const { agents } = await core.thread(threadId)
 		const agent = agents[AGENT] ?? Object.values(agents)[0]
 		const own = agent && (await core.agentOf(agent.conversation))
 		if (!own) return undefined
 		const to = { runner: own.runner, model: own.model, thinkingLevel: 'off' }
+		if (core.runners.isOnline(own.runner)) return to
 		// Its agent's runner offline, a small model on any runner that's online writes it
-		const writer = core.runners.isOnline(own.runner)
-			? to
-			: smallModel(to, await core.known(), 'off', core.runners.isOnline)
-		await core.runners.online(writer.runner, signal)
-		return writer === to ? to : core.address(writer, signal)
+		const writer = smallModel(to, await core.known(), 'off', core.runners.isOnline)
+		if (writer !== to) return addressOnline(core, writer, signal)
+		await core.runners.online(to.runner, signal)
+		return to
 	}
 
 	/** The thread's messages from position `from`, forward or `back`, read a batch at a time */

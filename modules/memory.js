@@ -31,6 +31,7 @@ import {
 	finished,
 	background,
 	smallModel,
+	addressOnline,
 } from '../lib/util.js'
 
 export const on = true
@@ -170,19 +171,18 @@ export function server(core) {
 		[...Object.keys(row.agents), ...to].some((name) => !name.includes('@') && name !== AGENT)
 
 	async function writerOf(threadId, signal) {
-		if (override) {
-			await core.runners.online(override.runner, signal)
-			return core.address(override)
-		}
+		if (override) return addressOnline(core, override, signal)
 		const { agents } = await core.thread(threadId)
 		const [slot, recipient] = agents[AGENT]
 			? [AGENT, agents[AGENT]]
 			: (Object.entries(agents)[0] ?? [])
 		const to = recipient && (await core.agentOf(recipient.conversation, slot))
 		if (!to) return to
-		const small = smallModel(to, await core.known(), 'low', core.runners.isOnline)
-		await core.runners.online(small.runner, signal)
-		return core.address(small, signal)
+		return addressOnline(
+			core,
+			smallModel(to, await core.known(), 'low', core.runners.isOnline),
+			signal,
+		)
 	}
 
 	/**

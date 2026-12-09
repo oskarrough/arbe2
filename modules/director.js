@@ -27,10 +27,11 @@ import { messageText } from '../runner/protocol.js'
 import {
 	complete,
 	AGENT,
-	agentTo,
 	writtenTo,
 	summoned,
 	smallModel,
+	configuredModel,
+	addressOnline,
 	directorTimes,
 	finished,
 	PAUSED,
@@ -108,15 +109,14 @@ export function server(core) {
 	 * TYPESAFE_API_KEY, else the chooser model fills the same choice. Throws when it can't choose.
 	 */
 	async function decide({ thread, said, fresh, candidates }, to, signal) {
-		const names = candidates.map((candidate) => candidate.name)
-		const known = (choice) =>
-			typeof choice === 'string'
-				? [...names, 'all', 'nobody'].find(
-						(known) => known.toLowerCase() === choice.replace(/^@/, '').trim().toLowerCase(),
-					)
-				: undefined
+		const choices = [...candidates.map((candidate) => candidate.name), 'all', 'nobody']
 		const typed = (choice, confidence, reason) => {
-			const name = known(choice)
+			const name =
+				typeof choice === 'string'
+					? choices.find(
+							(one) => one.toLowerCase() === choice.replace(/^@/, '').trim().toLowerCase(),
+						)
+					: undefined
 			if (!name || typeof confidence !== 'number' || !(confidence >= 0 && confidence <= 1))
 				throw new Error(`the chooser returned no valid choice (${choice})`)
 			return { choice: name === 'nobody' ? undefined : name, confidence, reason }
@@ -258,7 +258,7 @@ export function server(core) {
 			body: (data.body ?? '').slice(0, SAID),
 		}))
 		const setup = agents.find((agent) => !agent.name) ?? agents[0]
-		const chosen = name && agentTo(name.includes('@') ? name : `${name}@${setup.runner}`)
+		const chosen = name && configuredModel(name, setup.runner)
 		// The model it's set to, while its runner is online; else a small one on any runner that is
 		const chooser =
 			chosen && core.runners.isOnline(chosen.runner)
@@ -286,10 +286,9 @@ export function server(core) {
 		})
 		let decided
 		try {
-			if (!jev) await core.runners.online(chooser.runner, signal)
 			decided = await decide(
 				{ thread: threadId, said, fresh, candidates },
-				jev ? undefined : await core.address(chooser, signal),
+				jev ? undefined : await addressOnline(core, chooser, signal),
 				signal,
 			)
 		} catch (error) {
@@ -446,7 +445,6 @@ export function server(core) {
 		phases: {
 			async wait(task, rt, ctx) {
 				const { id, conversationId: threadId, input } = task
-				/** @type {any} */
 				const checkpoint = /** @type {any} */ (task.state).checkpoint ?? {}
 				const { round = 0 } = checkpoint
 				const now = rt.now()
@@ -550,6 +548,7 @@ export function server(core) {
 		typing,
 		/** A pick keeps its thread working, so Stop shows */
 		work: [Pick.definition.name],
+		/** Agents asked by one message answer in turn, each after the one before */
 		turns: true,
 		/** The model it picks with as written (DIRECTOR_MODEL's when set), empty for Haiku or Luna on each thread's runner; `jev` false when arbe.json turns Jev off, `typesafe` whether the server has its key, never the key itself */
 		settings: {

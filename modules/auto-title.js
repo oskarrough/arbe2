@@ -3,7 +3,15 @@
  */
 import { defineDoc, defineExtension, defineTask } from '@earendil-works/pi-durable'
 import { messageText } from '../runner/protocol.js'
-import { complete, AGENT, agentTo, background, finished, smallModels } from '../lib/util.js'
+import {
+	complete,
+	AGENT,
+	addressOnline,
+	background,
+	configuredModel,
+	finished,
+	smallModels,
+} from '../lib/util.js'
 import { defaultTitle } from '../client/title.js'
 import { messagesAt } from './memory.js'
 
@@ -49,8 +57,7 @@ Your output must be a single line, at most 36 characters, with no explanation.
 "hello!" → Greeting
 </examples>`
 
-/** The opening and the newest messages, each cut short, so a thread that moved on from "hey hey" is titled for where it is now */
-/** The opening message and the newest six */
+/** The opening and the newest six messages, each cut short, so a thread that moved on from "hey hey" is titled for where it is now */
 function recent(opening, newest) {
 	const shown = opening?.id === newest[0]?.id ? newest : [opening, ...newest.slice(-6)]
 	return shown
@@ -117,7 +124,7 @@ export function server(core) {
 					const own = await core.agentOf(input.conversation)
 					// Sonnet low on Claude Code's subscription, else Luna on ChatGPT's; a failed login moves on to the next
 					const choices = modelName
-						? [agentTo(modelName.includes('@') ? modelName : `${modelName}@${own.runner}`)]
+						? [configuredModel(modelName, own.runner)]
 						: smallModels(own, await core.known(), 'low', core.runners.isOnline, [
 								'claude-code/claude-sonnet-5-5',
 								'openai-codex/gpt-6-luna',
@@ -126,10 +133,9 @@ export function server(core) {
 					let reply
 					for (const [index, choice] of choices.entries()) {
 						try {
-							await core.runners.online(choice.runner, rt.signal)
 							reply = await complete(
 								core,
-								await core.address(choice, rt.signal),
+								await addressOnline(core, choice, rt.signal),
 								[
 									{ role: 'system', content: SYSTEM_PROMPT, timestamp: Date.now() },
 									{
@@ -147,9 +153,11 @@ export function server(core) {
 					}
 					const title = sanitizeThreadTitle(messageText(reply))
 					if (!title) throw new Error('model returned no usable title')
-					return rt.commit(async (tx) => {
-						return finished('completed', await core.setTitleIn(tx, threadId, title, expected))
-					}, ctx)
+					return rt.commit(
+						async (tx) =>
+							finished('completed', await core.setTitleIn(tx, threadId, title, expected)),
+						ctx,
+					)
 				} catch (error) {
 					if (rt.signal.aborted) throw error
 					console.error(`auto-title: thread ${threadId}: ${error.message}`)

@@ -97,8 +97,10 @@ cli/
   house.js               `arbe house create|ls|remove`: the houses on this machine, each a folder under houses/; `arbe start -d` and `arbe stop`
   cli.js                 the API from a terminal (bin.js hands it every command but start, a bare stop, house and runner); `parse` the flags, `api` and `withExit` the exit codes (3 missing, 4 unreachable or refused, 124 `wait --for`), `subscribe` a feed view; `send` JSON receipts, `show` for `read` and `wait` JSON lines, `waitThread` for the feed; `thread` (start), a thread working in this shell's folder on a runner on this machine, its link printed; `link`, the owner's browser link (POST /api/link), --qr as a QR code (qr); `update` (POST /api/update); `runners`
 lib/
-  util.js                shared helpers: serveLine (a named house's Serve line takes its own https port), errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, summoned, keyOf, authorLine, said,
-                         written, byAgent, copyDoc (detach live document data), finished, background, collect, firstIn, complete (module model calls), stepText
+  util.js                shared helpers: serveLine (a named house's Serve line takes its own https port), errorLine, plainError, personName, agentTo, writtenTo, mentioned, summoned, keyOf, authorLine, said,
+                         written, byAgent, copyDoc (detach live document data), finished, background, collect, firstIn, stepText
+    side work's model    memory, recap, the director and auto-title: smallModel/smallModels (the fallback model, on any online
+                         runner when the agent's is offline), configuredModel (a model set in arbe.json), addressOnline, complete
 modules/                 one file each, or a folder with its server.js and client.js; a client half is served at /modules/<name>/; docs/building-modules.md says how to build one
   talk.js                `send` and `threads` tools: resolveThread by id or title; answeredQuestions and reply for
                          cross-thread answers; ownCheckout, openMessage by address, readAgentWork in its conversation
