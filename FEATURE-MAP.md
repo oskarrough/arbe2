@@ -44,7 +44,7 @@ server/
     factsOf                           listFacts for one thread, read together on startup and refreshed for just the threads that changed
     loadEntries                       the shared entry cache
     recent, older, back, conversationRecord   each thread's newest entries, older ones on demand
-    anyRunner                         `bash` with a `runner`, and the `runners` tool
+    anyRunner                         `bash` with a `runner`, and the `runners` tool (modelLines, each online runner's `offered` models by provider)
     whom, address, modelOn, nearest   a `to` as an agent's address; a model no online runner offers fails naming the `closest` (runner.js `resolve` with `named`)
     harnessSettings, provide          Pi's settings; a runner's models as Pi's provider
     forkThread, positionInFork        forks: which answer each agent is forked at, what it had seen by then and what it was still to read
@@ -158,7 +158,7 @@ modules/                 one file each, or a folder with its server.js and clien
                          house_tool_calls, house_days; RUN_SPANS, each run's entries up to the next), CHILD (the process a query runs
                          in, read-only, its authorizer), query, schema; serve, the `house` tool
   usage.js, usage/       ledger.js: build, entryStored, spent, settle (compactions), priceRows (list price vs billed), house and thread (usage totals and feeds)
-                         limits.js: snapshot and limitsLine; sources.js: runner, providers and windowOf for CLI limits; client.js: Limits
+                         limits.js: snapshot, limitsLine and limitsOut (talk.js `send` says a model's subscription shows 0% left); sources.js: runner, providers and windowOf for CLI limits; client.js: Limits
   checkouts.js           a thread's own checkout: Checkout doc, DETECT, PACKAGES, MAKE, REMOVE, ownCheckout (before the thread), prepare
                          (in Admit, before its agent runs), Remove task (archiving), the `checkout/` feed; serve
   pi-sessions.js         threads as pi session files (push, sync, changed, writePiSession) and back (bring);

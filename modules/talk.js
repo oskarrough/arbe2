@@ -186,6 +186,7 @@ export function server(core) {
 			const title = fresh ? givenTitle || defaultTitle(words) : ''
 			/** The messages this turn answers, on the new thread's `created` step, so a task its turns serve never runs on it */
 			const held = fresh ? await core.heldNow(api.conversationId) : []
+			const limits = await core.limitsOut(to)
 			return core.once(requestId, sendReceipt, async (tx) => {
 				signal?.throwIfAborted()
 				const id = thread ?? (await core.startThread(tx, title, from, null, { held }))
@@ -225,7 +226,10 @@ export function server(core) {
 						: asked
 							? `Answered thread ${id}'s question, for ${who}.`
 							: `Sent to thread ${id} for ${who}.${!to.length && !direct ? '' : child ? ' The answer will come to you here on its own; carry on, or end your turn with no text: any text you end with is sent.' : ' Its agent chooses whether to send you a reply.'}`
-				return { output: [{ type: 'text', text }], details: { thread: id } }
+				return {
+					output: [{ type: 'text', text: limits ? `${text} ${limits}` : text }],
+					details: { thread: id },
+				}
 			})
 		},
 	})

@@ -45,6 +45,9 @@ export function limits({ runners, known, feed, presence }) {
 			}
 			state = cache.get(runner)
 		}
+		return rowsOf(runner, state)
+	}
+	function rowsOf(runner, state = cache.get(runner) ?? { rows: {} }) {
 		return providers.map((provider) => {
 			const row = state.rows[provider]
 			if (!row) return { runner, provider, fetchedAt: null, windows: [], status: 'unknown' }
@@ -54,6 +57,8 @@ export function limits({ runners, known, feed, presence }) {
 			return { runner, provider, ...row, status: stale ? 'stale' : row.status }
 		})
 	}
+	/** The check under way for each runner, which sends share */
+	const checks = new Map()
 	const all = async () =>
 		(await Promise.all(Object.keys(await known()).map((name) => snapshot(name)))).flat()
 	/** A window's reset passing turns it stale */
@@ -68,6 +73,48 @@ export function limits({ runners, known, feed, presence }) {
 		async limitsLine(name, signal) {
 			return (await snapshot(name, signal)).map(summary).join('; ')
 		},
+		/** A line for an agent sent to `model` on `runner` when its subscription shows 0% left there. A send reads the
+		 * last check and starts one if it's old, sharing any under way; only a runner never checked is waited for, two
+		 * seconds at most */
+		async limitsOut({ runner, model = '' }) {
+			const [provider, id] = [
+				model.slice(0, model.indexOf('/')),
+				model.slice(model.indexOf('/') + 1),
+			]
+			const source = SOURCES[provider]
+			if (!source) return ''
+			const checking =
+				checks.get(runner) ??
+				snapshot(runner)
+					.catch(() => {})
+					.finally(() => checks.delete(runner))
+			checks.set(runner, checking)
+			const last = cache.get(runner)
+			if (!last?.checked || last.connection !== runners.connectionId(runner))
+				await Promise.race([checking, new Promise((resolve) => setTimeout(resolve, 2000).unref())])
+			const rows = rowsOf(runner)
+			const row = rows.find((row) => row.provider === source && row.status === 'current')
+			const out = (row?.windows ?? []).filter(
+				({ label, remaining, resetsAt }) =>
+					remaining <= 0 && !(resetsAt && resetsAt <= Date.now()) && covers(label, id),
+			)
+			if (!out.length) return ''
+			const resets = out.map((window) => window.resetsAt)
+			const when = resets.includes(null)
+				? 'reset unknown'
+				: `resets ${new Date(Math.max(...resets)).toISOString().slice(0, 16).replace('T', ' ')}Z`
+			return `${source} on ${runner} shows 0% left (${out.map((window) => window.label).join(', ')}; ${when}), so ${model} may refuse until then.`
+		},
 		all,
 	}
+}
+/** Which limits each pi provider draws on */
+const SOURCES = { 'claude-code': 'Claude', 'openai-codex': 'Codex', antigravity: 'Antigravity' }
+const FAMILIES = ['opus', 'sonnet', 'haiku', 'gemini', 'claude', 'gpt']
+/** A window named for model families, like "Opus weekly" or "Claude and GPT models 5h", covers only those; one for
+ * OAuth apps may not be the one pi draws on, so it covers none */
+function covers(label, id) {
+	if (/oauth/i.test(label)) return false
+	const named = FAMILIES.filter((family) => label.toLowerCase().includes(family))
+	return !named.length || named.some((family) => id.toLowerCase().includes(family))
 }

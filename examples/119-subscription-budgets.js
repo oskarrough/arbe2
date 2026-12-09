@@ -1,6 +1,8 @@
 /** Subscription windows belong to the runner that read them, not to the house's ledger. */
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { createModels } from '@earendil-works/pi-ai/models'
+import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import {
 	configDir,
 	base,
@@ -8,6 +10,7 @@ import {
 	home,
 	runner,
 	kill,
+	localRunner,
 	api,
 	call,
 	check,
@@ -109,5 +112,36 @@ await runner('remote', { env })
 check(
 	(await remote()).windows[0]?.remaining === 74,
 	'the runner shares its CLI reading with the house it explicitly named',
+)
+
+// An agent sent to a model whose subscription shows nothing left still goes, and hears when it resets
+const subscription = fauxProvider({ provider: 'openai-codex', models: [{ id: 'gpt-x' }] })
+subscription.setResponses(Array.from({ length: 5 }, () => say('on it')))
+const models = createModels()
+models.setProvider(subscription.provider)
+await localRunner('codex', {
+	models,
+	resolve: () => ({ model: subscription.getModel() }),
+	echo: subscription,
+	ops: { usage: async () => ({ Codex: [{ label: 'Weekly', remaining: 0, resetsAt }] }) },
+})
+let sent = false
+await scriptedRunner('asker', (request) =>
+	request.messages.at(-1)?.role === 'toolResult'
+		? say(text(request.messages.at(-1)))
+		: sent
+			? say('')
+			: ((sent = true), call('send', { body: 'take this', to: 'openai-codex/gpt-x@codex' })),
+)
+const asked = (
+	await api('POST', '/api/threads', { title: 'Hand it on', body: 'go', to: 'echo/echo@asker' })
+).json.id
+const result = answers(await answered(asked))[0].data.body
+check(
+	/Sent to thread \d+/.test(result) &&
+		result.includes('0% left') &&
+		result.includes(`resets ${new Date(resetsAt).toISOString().slice(0, 16).replace('T', ' ')}Z`),
+	'a send to a model whose subscription is used up goes, and says when it resets',
+	result,
 )
 done()

@@ -800,25 +800,26 @@ registry.install(
 			defineTool({
 				name: 'runners',
 				description:
-					"List the house's runners, the machines agents work and run commands on: name, machine, online, folder.",
+					"List the house's runners, the machines agents work and run commands on: name, machine, online, folder, and the models each online one offers, to `send` to as provider/model@runner.",
 				parameters: obj({}),
 				replay: 'safe',
 				execute: async (_args, api, { abortSignal }) => {
 					const own = api.env?.id.replace(/^runner:/, '')
 					const all = await known()
 					const lines = await Promise.all(
-						Object.entries(all).map(async ([name, runner]) =>
-							[
-								name,
-								`machine ${runner.host || '?'}`,
-								runners.isOnline(name) ? 'online' : 'offline',
-								`folder ${runner.dir}`,
-								runner.readOnly && 'read-only',
-								name === own && '(yours)',
-								await limitsLine?.(name, abortSignal),
-							]
-								.filter(Boolean)
-								.join(', '),
+						Object.entries(all).map(
+							async ([name, runner]) =>
+								[
+									name,
+									`machine ${runner.host || '?'}`,
+									runners.isOnline(name) ? 'online' : 'offline',
+									`folder ${runner.dir}`,
+									runner.readOnly && 'read-only',
+									name === own && '(yours)',
+									await limitsLine?.(name, abortSignal),
+								]
+									.filter(Boolean)
+									.join(', ') + (runners.isOnline(name) ? modelLines(runner) : ''),
 						),
 					)
 					return { output: [{ type: 'text', text: lines.join('\n') }] }
@@ -827,6 +828,16 @@ registry.install(
 		],
 	}),
 )
+/** A runner's models by provider, one line each, its default marked */
+function modelLines(runner) {
+	const byProvider = Map.groupBy(offered(runner), (ref) => ref.slice(0, ref.indexOf('/')))
+	return [...byProvider]
+		.map(
+			([provider, refs]) =>
+				`\n  ${provider}: ${refs.map((ref) => ref.slice(provider.length + 1) + (ref === runner.model ? ' (default)' : '')).join(', ')}`,
+		)
+		.join('')
+}
 // Scripts that call the other tools, so a run of calls costs the model one turn
 const codemode = createCodemodeExtension({
 	sandbox: new CodemodeSandbox({ memoryLimitBytes: 256 * 1024 * 1024 }),
@@ -3554,6 +3565,9 @@ const core = {
 	/** Every bot's name by its home, a forgotten one's too: `{[home]: name}` */
 	botLabels: async () => (await botLabels?.()) ?? {},
 	botNames: () => botNames?.() ?? [],
+	/** What the subscriptions behind `to`, the agents asked, show as used up, a line each */
+	limitsOut: async (to) =>
+		(await Promise.all(to.map((one) => limitsOut?.(one) ?? ''))).filter(Boolean).join(' '),
 	/** Each bot's home: `{[thread]: name}` */
 	homes: async () => (await homesOf?.()) ?? {},
 	startThread,
@@ -3654,6 +3668,7 @@ const withdrawn = modules.flatMap((module) => module.withdrawn ?? [])
 const moduleWork = modules.flatMap((module) => module.work ?? [])
 const archiving = modules.flatMap((module) => module.archiving ?? [])
 const limitsLine = hook('limitsLine')
+const limitsOut = hook('limitsOut')
 const direct = hook('direct')
 const directing = hook('directing')
 const supersede = hook('supersede')

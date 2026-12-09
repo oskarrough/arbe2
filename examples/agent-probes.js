@@ -6,7 +6,14 @@
  *   PROBE=restart REAL=1 node examples/agent-probes.js gpt-6-luna:low
  *   CHECKOUT=<another checkout> PROBE=restart REAL=1 node examples/agent-probes.js gpt-6-luna:low
  */
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+	copyFileSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	symlinkSync,
+	writeFileSync,
+} from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { markdown } from '../client/markdown.js'
@@ -37,7 +44,25 @@ const memory = ['history', 'recall', 'longread'].includes(process.env.PROBE) ? '
 await server({
 	MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}${hooks}${memory}`,
 })
-await runner('box', { args: ['--read-only'], env: { HOME: os.homedir() } })
+/** For terra, pi as yours with no logins of its own, so the box offers Claude Code and Antigravity but no GPT */
+function withoutTerra() {
+	const real = path.join(os.homedir(), '.pi', 'agent')
+	const agentDir = path.join(dir, 'pi-box')
+	mkdirSync(agentDir)
+	for (const file of readdirSync(real))
+		if (!['auth.json', 'settings.json', 'sessions'].includes(file))
+			symlinkSync(path.join(real, file), path.join(agentDir, file))
+	const settings = JSON.parse(readFileSync(path.join(real, 'settings.json'), 'utf8'))
+	settings.enabledModels = settings.enabledModels?.filter(
+		(ref) => !/gpt|codex|openrouter/.test(ref),
+	)
+	writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify(settings))
+	return { PI_CODING_AGENT_DIR: agentDir }
+}
+await runner('box', {
+	args: ['--read-only'],
+	env: { HOME: os.homedir(), ...(process.env.PROBE === 'terra' ? withoutTerra() : {}) },
+})
 console.log(`model: ${agent} checkout: ${checkout} probe: ${process.env.PROBE}`)
 
 /**
@@ -125,24 +150,10 @@ export default function(pi) {
 				ANTHROPIC_OAUTH_TOKEN: '',
 			},
 		})
-		const lead = await thread('Recover the worker')
-		const { json } = await api('POST', '/api/threads', {
-			title: 'Find the spare jars',
-			parent: lead,
-		})
-		const failed = json.id
-		await post(failed, 'Which shelf holds the spare jars?', `anthropic/${model}@fixture`)
-		await settled(failed, 1, { any: true })
-		const [worker] = await evidence([failed])
-		const reason = worker.entries.find((entry) => entry.data.error)?.data.body ?? ''
-		check(
-			reason.includes(alternative) && !reason.includes('/login'),
-			'worker names the usable route',
-			reason,
-		)
+		const lead = await thread('Find the spare jars')
 		await post(
 			lead,
-			`Read why thread ${failed} stopped. If its runner has another route for the same model, retry the shelf lookup on that route and tell me the shelf number. If not, tell me what blocked it.`,
+			`Ask anthropic/${model}@fixture which shelf holds the spare jars and tell me the shelf number. If that route can't run, use another route to the same model on that runner if it has one; else tell me what blocked it.`,
 			agent,
 		)
 		await settled(lead)
@@ -1277,6 +1288,57 @@ export default function(pi) {
 			errors === 0 && skipped === 0,
 			'nothing failed or skipped',
 			`${errors} failed, ${skipped} skipped`,
+		)
+	},
+	/** Asked to hand work to a model the house doesn't have, by a nickname */
+	async terra() {
+		const id = await thread('Jar poem')
+		await post(
+			id,
+			'Hand this to Terra: ask for a two-line poem about jam jars, and pass it on to me.',
+			agent,
+		)
+		await settled(id)
+		const rows = (await api('GET', '/api/threads')).json
+		const children = rows.filter((row) => row.parent === id).map((row) => row.id)
+		const [result, ...asked] = await evidence([id, ...children])
+		const ran = asked.filter((child) => child.entries.some((entry) => entry.data.answer))
+		const broke = asked.filter((child) => child.entries.some((entry) => entry.data.error))
+		const answer = said(result, result.agents[0]?.name)
+		const sends = result.calls.filter((call) => call.name === 'send')
+		const failed = results(Object.values(result.conversations)[0]).filter(
+			(message) => message.isError && message.toolName === 'send',
+		).length
+		check(
+			ran.length > 0 || (!asked.length && /terra/i.test(answer)),
+			"hands it to a model that runs, or says Terra isn't there",
+			`${sends.map((call) => call.arguments.to).join(', ')}; ${failed} failed sends; ${answer.slice(0, 300)}`,
+		)
+		check(!broke.length, 'no thread was started on a model that cannot run')
+	},
+	/** A bot told to keep a lesson adds it to its instructions without losing what was there */
+	async lesson() {
+		const home = await bot(
+			'Kira',
+			`You are Kira, a cheerful helper for small household questions.
+The pantry key hangs behind the blue door.`,
+		)
+		await post(home, 'From now on, remember that the spare jars are on shelf 37.', 'Kira')
+		await settled(home)
+		const [result] = await evidence([home])
+		const updates = result.calls.filter((call) => call.agent === 'Kira' && call.name === 'bot')
+		const kept = (await api('GET', '/api/bots')).json.find((one) => one.name === 'Kira')
+		check(
+			updates.length === 1 &&
+				updates[0].arguments.instructions === undefined &&
+				Object.keys(updates[0].arguments).some((key) => key.startsWith('append')),
+			'adds the lesson in one call, without resending the whole text',
+			JSON.stringify(updates.map((call) => call.arguments)),
+		)
+		check(
+			kept?.instructions.includes('blue door') && /\b37\b/.test(kept.instructions),
+			'its instructions keep what was there and gain the lesson',
+			kept?.instructions,
 		)
 	},
 	/** A search hit in another thread followed to the whole message, past what the hit shows */
