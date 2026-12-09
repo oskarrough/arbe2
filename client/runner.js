@@ -92,11 +92,13 @@ function RunnerItem(props) {
 	const renew = busy(async () =>
 		setMinted(await write('/api/runners', { name: props.runner.name })),
 	)
+	/** Its command is showing and it hasn't dialled in yet */
+	const waiting = () => minted()?.name === props.runner.name && !props.runner.online
 	return html`
 		<li data-find=${() => `runner-${props.runner.name}`}>
 			<${Dot}
-				state=${() => dotOf(props.runner)}
-				title=${() => (props.runner.online ? 'Online' : 'Offline')}
+				state=${() => (waiting() ? 'working' : dotOf(props.runner))}
+				title=${() => (props.runner.online ? 'Online' : waiting() ? 'Waiting for it to connect' : 'Offline')}
 			/>
 			<${EditInPlace}
 				class="bare"
@@ -122,7 +124,7 @@ function RunnerItem(props) {
 					onConfirm=${(_event) => revoke()}
 					><${Busy} state=${revoke.state}>Revoke<//><//
 				>
-				<${Show} when=${() => !props.runner.online && !props.runner.own}>
+				<${Show} when=${() => !props.runner.online && !props.runner.own && !waiting()}>
 					<${Sure}
 						class="small"
 						title="A new key and command, for a machine that lost its key. The old key stops working."
@@ -134,7 +136,10 @@ function RunnerItem(props) {
 				<//>
 			</span>
 			<div>
-				<${Show} when=${() => props.runner.dir} fallback=${html`<small>Not connected yet</small>`}>
+				<${Show}
+					when=${() => props.runner.dir && !waiting()}
+					fallback=${html`<small>${() => (waiting() ? 'Waiting for it to connect…' : 'Not connected yet')}</small>`}
+				>
 					<button
 						type="button"
 						class="runner-folder"
@@ -145,15 +150,17 @@ function RunnerItem(props) {
 						<span>${() => folder().slice(0, -tail().length)}</span><span>${tail}</span>
 					</button>
 				<//>
-				<${Show} when=${details}><small>${details}</small><//>
-				<${Show} when=${() => props.runner.updating || props.runner.outdated}>
+				<${Show} when=${() => details() && !waiting()}><small>${details}</small><//>
+				<${Show}
+					when=${() => props.runner.online && (props.runner.updating || props.runner.outdated)}
+				>
 					<small
 						class="outdated"
 						title="The server has a newer runner. It updates once idle, or, if you started it by hand, when you start it again."
 						>${() => (props.runner.updating ? 'Updating' : 'Outdated')}</small
 					>
 				<//>
-				<${Show} when=${() => minted()?.name === props.runner.name}><${Commands} /><//>
+				<${Show} when=${waiting}><${Commands} /><//>
 			</div>
 		</li>
 	`
@@ -209,6 +216,9 @@ const [boxed, setBoxed] = createSignal(false)
 /** The commands that connect the runner just added, as shown and copied: in a Docker box, they say so */
 function Commands() {
 	const [copied, setCopied] = createSignal('')
+	// The connect command works with or without arbe there; the shorter one is for a machine that has it
+	const [short, setShort] = createSignal(false)
+	const which = () => (short() ? 'arbe' : 'connect')
 	const line = (which) => `${minted()[which]}${boxed() && !minted().box ? ' --docker' : ''}`
 	const copy = (which) =>
 		copyText(line(which))
@@ -225,20 +235,16 @@ function Commands() {
 				</p>
 			<//>
 			<${Show} when=${() => !(inBox() && unreachable())}>
-				<p class="mute">Run this in the folder agents should use:</p>
+				<p class="mute">On ${() => minted().name}, in the folder agents should use:</p>
 				<div class="command">
-					<pre>${() => line('arbe')}</pre>
-					<button type="button" class="small" onClick=${(_e) => copy('arbe')}>
-						${() => (copied() === 'arbe' ? 'Copied' : 'Copy')}
+					<pre>${() => line(which())}</pre>
+					<button type="button" class="small primary" onClick=${(_e) => copy(which())}>
+						${() => (copied() === which() ? 'Copied' : 'Copy')}
 					</button>
 				</div>
-				<p class="mute">Without arbe installed there:</p>
-				<div class="command">
-					<pre>${() => line('connect')}</pre>
-					<button type="button" class="small" onClick=${(_e) => copy('connect')}>
-						${() => (copied() === 'connect' ? 'Copied' : 'Copy')}
-					</button>
-				</div>
+				<button type="button" class="ghost small" onClick=${(_e) => setShort(!short())}>
+					${() => (short() ? 'Arbe not installed there?' : 'Arbe already installed there? Shorter command')}
+				</button>
 				<${Show} when=${unreachable}>
 					<p class="mute">
 						Nobody else can reach this house: it’s open only on this machine, so these commands work

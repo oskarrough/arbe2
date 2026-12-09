@@ -47,7 +47,7 @@ import { Panes } from './panes.js'
 import { Notice, report } from './notice.js'
 import { Busy, busy } from './busy.js'
 import { Stranded } from './runner.js'
-import { imageContent, imageUrl } from './images.js'
+import { imageContent, imageUrl, lightboxes } from './images.js'
 import { openSide, sideOf } from './side.js'
 import { addNotes } from '../modules/notes/client.js'
 import { isOut } from '../modules/notes/float.js'
@@ -384,7 +384,15 @@ export function Composer(props) {
 					<${For} each=${() => draft().images}
 						>${(image, index) => html`
 							<li>
-								<img src=${() => imageUrl(image)} alt="" />
+								<button
+									type="button"
+									class="view"
+									aria-label="See this image full size"
+									onClick=${(event) =>
+										lightboxes.get(event.currentTarget.closest('article'))?.(image)}
+								>
+									<img src=${() => imageUrl(image)} alt="" />
+								</button>
 								<button
 									type="button"
 									class="small"
@@ -544,12 +552,11 @@ export function Composer(props) {
 									when=${() => asking() && !free() && whom().length}
 									fallback=${() =>
 										members().group
-											? `${folderLabel(props.thread)}pick someone`
+											? `pick someone ${placeLabel(props.thread)}`
 											: asking() || 'Pick a model'}
 									><${For} each=${() => whom()}
 										>${(to, index) => [
-											() =>
-												index() ? ' + ' : agent(props.thread) ? folderLabel(props.thread) : '',
+											() => (index() ? ' + ' : ''),
 											() => recipientWords(to, props.thread)[0],
 											html`<${Show} when=${() => recipientWords(to, props.thread)[1]}
 												><span class="thinking-word"
@@ -560,6 +567,8 @@ export function Composer(props) {
 												>${' '}<${Metered}
 											/><//>`,
 										]}<//
+									><span class="thinking-word"
+										>${() => (agent(props.thread) ? placeLabel(props.thread) : '')}</span
 									><//
 								></span
 							>
@@ -611,6 +620,10 @@ export function Composer(props) {
 	`
 }
 
+/** A token count in a few characters: 101k, 1M, 1.5M */
+const tokens = (count) =>
+	count >= 1e6 ? `${+(count / 1e6).toFixed(1)}M` : `${Math.round(count / 1000)}k`
+
 function ContextSheet(props) {
 	let contextSheet
 	const [memoryOpen, setMemoryOpen] = createSignal(false)
@@ -619,7 +632,11 @@ function ContextSheet(props) {
 		const used = (conversations[agent?.conversation] ?? []).findLast(
 			(entry) => entry.kind === 'pi.assistant',
 		)?.model?.[0]?.usage?.totalTokens
-		return used && { used, share: Math.round((used / agent.contextWindow) * 100) }
+		if (!used) return
+		// Past about 400k a model answers worse, whatever its window; warmer from halfway there
+		const fill =
+			used >= 400_000 ? 'past' : used >= 300_000 ? 'due' : used >= 200_000 ? 'near' : undefined
+		return { used, window: agent.contextWindow, fill }
 	})
 	const compactNow = busy(() => api(`/api/threads/${props.thread}/compact`, {}))
 	return html`
@@ -629,13 +646,14 @@ function ContextSheet(props) {
 				button=${() =>
 					html`<button
 						type="button"
-						class="ghost small pick"
+						class="ghost small pick context"
+						data-fill=${() => contextUsage().fill}
 						aria-label="Context"
-						title="How full the agent's context is"
+						title="How much of the agent's context window is used"
 						onClick=${(event) => props.onEnter(event)}
 					>
 						<span
-							>${() => `${contextUsage().share}%, ${Math.round(contextUsage().used / 1000)}k`}</span
+							>${() => `${tokens(contextUsage().used)} of ${tokens(contextUsage().window)}`}</span
 						>
 					</button>`}
 				ref=${(el) => (contextSheet = el)}
@@ -1074,12 +1092,11 @@ const listed = (names) => {
 	return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 /** Prefix a folder with its runner only when there is more than one online. */
-const folderLabel = (thread) => {
+/** Where the agent works, written after it like a URL's host and path: `@runner/folder` */
+const placeLabel = (thread) => {
 	const folder = folderOf(thread)?.split(/[\\/]/).filter(Boolean).pop()
-	if (!folder) return ''
-	const several = runners.filter((runner) => runner.online).length > 1
 	const runner = (agent(thread) ?? ownAgent(thread))?.runner
-	return `${several ? `${runner}:` : ''}${folder}/ `
+	return runner ? `@${runner}${folder ? `/${folder}` : ''}` : ''
 }
 /** What a runner's controls show: the agent asked, if it runs there, else what was last chosen there */
 export const toFor = (runner, thread = current()) => {

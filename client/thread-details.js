@@ -33,6 +33,12 @@ import { Sure } from './sure.js'
 import { Busy, busy } from './busy.js'
 import { CheckoutDetails } from './checkouts.js'
 
+/** A reason's line without the word its dot already says: how long it's been working, what it answered, why it failed */
+const withoutStatus = (reason, line) =>
+	['working', 'done', 'failed'].includes(reason.kind)
+		? line.replace(/^(Working|Done|Failed)(: | · )?/, '') || undefined
+		: line
+
 /** How soon a state wants you, smallest first: your move, a failure, running, an answer to read, nothing */
 const URGENCY = (state) => {
 	const rank = ['blocked', 'error', 'working', 'done'].indexOf(state)
@@ -160,10 +166,13 @@ export function DetailsPage(props) {
 			const state = stateOf(thread)
 			const note =
 				reason && reason.kind !== 'idle'
-					? statusReason(
+					? withoutStatus(
 							reason,
-							reason.since && (lasted(reason.since) || '<1m'),
-							reason.kind === 'thread' ? threadOf(reason.thread)?.title : undefined,
+							statusReason(
+								reason,
+								reason.since && (lasted(reason.since) || '<1m'),
+								reason.kind === 'thread' ? threadOf(reason.thread)?.title : undefined,
+							),
 						)
 					: state === 'blocked'
 						? questions.get(thread.id)?.data?.body?.trim().split('\n')[0]
@@ -283,7 +292,7 @@ export function DetailsPage(props) {
 						<h2>Scheduled</h2>
 						<${ThreadTasks} thread=${id()} />
 					<//>
-					<details class="fold">
+					<details class="fold settings">
 						<summary><h2>Settings</h2></summary>
 						<${Show} when=${() => !bot()}><${Title} thread=${id()} /><//>
 						<${Show} when=${() => members().length > 1}>

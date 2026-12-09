@@ -23,6 +23,9 @@ const paths = {
 	// Three dots in a row, a menu of more
 	more: 'M5 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M11 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M17 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
 	search: 'M20 20l-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0',
+	// A screen on its stand, a machine that runs agents
+	computer:
+		'M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8 20h8M12 16v4',
 	// The clock's face is the schedule ring's circle
 	clock: 'M12 8v4l2.5 2.5M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
 	again: 'M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5',

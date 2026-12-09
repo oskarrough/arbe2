@@ -38,3 +38,6 @@ export async function imageContent(file) {
 export const imageUrl = (image) => image.url ?? `data:${image.mimeType};base64,${image.data}`
 /** What tells one image from another, by address or by bytes */
 export const imageKey = (image) => image.url ?? image.data
+
+/** Each thread or Inbox article → what opens one of its images in its lightbox */
+export const lightboxes = new WeakMap()

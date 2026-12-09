@@ -458,7 +458,7 @@ export function ScheduledTaskList() {
 					aria-label="Scheduled tasks"
 					title="Scheduled tasks"
 				>
-					<span>Scheduled</span>
+					<${Icon} name="clock" />
 				</button>`}
 			ref=${(el) => (panel = el)}
 			onToggle=${(event) => {

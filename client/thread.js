@@ -83,7 +83,7 @@ import { Dot } from './dot.js'
 import { ImportPiSession } from './pi-sessions.js'
 import { report } from './notice.js'
 import { Busy, busy } from './busy.js'
-import { imageKey, imageUrl } from './images.js'
+import { imageKey, imageUrl, lightboxes } from './images.js'
 import { markdown, questionName } from './markdown.js'
 import { messageDiagrams } from './mermaid.js'
 import { SideToggle, openSide, sideOf, toggleSide } from './side.js'
@@ -1336,9 +1336,6 @@ export const Images = (props) => html`
 		</div>
 	<//>
 `
-
-/** Each thread or Inbox article → what opens one of its images in its lightbox */
-export const lightboxes = new WeakMap()
 
 /** The image a swipe has to travel, in px, to move to the next */
 const SWIPE = 48

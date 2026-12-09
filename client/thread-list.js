@@ -277,7 +277,7 @@ export const threadMenu = (id, { open = true, onRename } = {}) => {
 	}
 	return [
 		open && { label: 'Open', run: () => openThread(id) },
-		bot && { label: 'Settings', run: openDetails },
+		bot && { label: 'Settings', run: () => (openDetails(), openSettingsFold()) },
 		{ label: 'Rename…', run: onRename ?? renameInDetails },
 		!bot &&
 			server().modules.includes('auto-title') && {
@@ -314,6 +314,16 @@ export const threadMenu = (id, { open = true, onRename } = {}) => {
 			run: () => archiveThread(id, !archived),
 		},
 	]
+}
+
+/** Opens the details' Settings fold and brings it into view */
+function openSettingsFold() {
+	requestAnimationFrame(() => {
+		const fold = document.querySelector('details.fold.settings')
+		if (!(fold instanceof HTMLDetailsElement)) return
+		fold.open = true
+		fold.scrollIntoView({ block: 'start', behavior: 'smooth' })
+	})
 }
 
 function focusRenameField(id) {

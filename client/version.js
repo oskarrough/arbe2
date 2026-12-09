@@ -36,7 +36,7 @@ const restarts = () =>
 export const updateShown = () => restarts() || Boolean(shellUpdate())
 const updateButtonShown = (canUpdateCheckout) =>
 	updateShown() && !restarting() && !canUpdateCheckout
-export const houseRestartShown = (checkout) => !restarts() || updateButtonShown(checkout?.canUpdate)
+export const houseRestartShown = (checkout) => restarts() && updateButtonShown(checkout?.canUpdate)
 
 const [seen, setSeen] = createSignal(localStorage.getItem(SEEN_VERSION))
 /** Whether a restart brought a version newer than the one this browser last looked at; a checkout pulled but not
@@ -158,7 +158,7 @@ function UpdateButton() {
 	const going = () => update.state() === 'busy' || Boolean(restarting())
 	return html`<button
 		type="button"
-		class="ghost small update"
+		class="primary small update"
 		data-fuzz-skip
 		title=${updateHead}
 		disabled=${going}
@@ -229,10 +229,8 @@ export function WhatChanged() {
 export function HouseVersion(props) {
 	const updateNow = restartUpdate()
 	const updateCheckout = busy(() => update())
-	const restartNow = busy(() => restart())
 	const working = () =>
-		Boolean(restarting()) ||
-		[updateNow, updateCheckout, restartNow].some((press) => press.state() === 'busy')
+		Boolean(restarting()) || [updateNow, updateCheckout].some((press) => press.state() === 'busy')
 	const canUpdateCheckout = () => isOwner() && props.checkout?.canUpdate
 	// Pages hear of a look only when its outcome changes, so the time comes from asking
 	const [asked, setAsked] = createSignal(null)
@@ -256,10 +254,10 @@ export function HouseVersion(props) {
 		const name = app ? 'App' : 'House'
 		const current = shownVersion(app ? desktopVersion() : runningVersion())
 		const next = shownVersion(app ? shellUpdate() : houseUpdate())
-		if (!current) return next ? `${name} update: ${next}` : ''
-		return next ? `${name} ${current} → ${next}` : `${name} ${current}`
+		// Only an update needs its versions: up to date, the running one is Changes' tooltip
+		if (!next) return ''
+		return current ? `${app ? 'App ' : ''}${current} → ${next}` : `${name} update: ${next}`
 	}
-
 	const checkedTitle = () => (checkedAt() ? `Checked ${sinceThen(checkedAt())}` : undefined)
 	return html`<div data-find="version">
 		<div class="house-version">
@@ -267,6 +265,9 @@ export function HouseVersion(props) {
 				<${Show} when=${versionLine}
 					><span class="version-number selectable">${versionLine}</span><//
 				>
+				<${Show} when=${() => server().checkout && !restarting()}>
+					<span role="status" title=${checkedTitle}>${() => checkoutStanding(props.checkout)}</span>
+				<//>
 				<${Show}
 					when=${() => updateButtonShown(canUpdateCheckout())}
 					fallback=${html`<${Show} when=${() => !server().checkout || restarting()}><span role="status" title=${checkedTitle}>${() => (restarting() === 'stopped' ? 'The server stopped: start it again with arbe start.' : restarting() ? 'Restarting…' : standing(checked()))}</span><//>`}
@@ -288,29 +289,15 @@ export function HouseVersion(props) {
 					type="button"
 					data-find="changes"
 					class="ghost small"
+					title=${() => runningVersion() && `Running ${shownVersion(runningVersion())}`}
 					onClick=${(_e) => props.onChanges()}
 				>
 					Changes <${Icon} name="next" />
 				</button>
 			</div>
-			<${Show} when=${() => !restarts()}>
-				<button
-					type="button"
-					class="small"
-					data-find="restart"
-					data-fuzz-skip
-					disabled=${working}
-					onClick=${(_e) => restartNow()}
-				>
-					<${Busy} state=${restartNow.state}
-						>${() => (shellUpdate() ? 'Restart house' : 'Restart')}<//
-					>
-				</button>
-			<//>
 		</div>
-		<${Show} when=${() => server().checkout && !restarting()}>
+		<${Show} when=${() => server().checkout && !restarting() && props.checkout?.behind > 0}>
 			<footer class="checkout-update">
-				<span role="status" title=${checkedTitle}>${() => checkoutStanding(props.checkout)}</span>
 				<${Show} when=${canUpdateCheckout}>
 					<button
 						type="button"

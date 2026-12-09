@@ -134,16 +134,16 @@ button.list-toggle {
 	color: var(--mute);
 }
 
+/* Inbox, bots and threads scroll as one list under the search and above the foot, which stay put */
 .thread-list > ul {
-	overflow-y: auto;
-}
-
-.thread-list > ul:has(+ h2) {
 	flex: none;
-	max-block-size: clamp(5rem, 30dvh, 12rem);
 }
 
 .thread-list > menu:first-of-type {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	background: Canvas;
 	min-height: var(--header-height);
 	flex: none;
 	display: flex;
@@ -195,8 +195,6 @@ button.list-toggle {
 
 	> li > .row:has(> .ask) > .ask {
 		font-weight: 400;
-		color: var(--mute);
-		--ask-lines: 1;
 	}
 }
 
@@ -255,12 +253,9 @@ button.list-toggle {
 			overflow: hidden;
 		}
 
-		> .ask {
-			color: var(--ink);
-			-webkit-line-clamp: var(--ask-lines, 2);
-		}
-
-		> .parent-title {
+		/* Muted and one line, the same as the app list's parent title: the title leads, the note follows */
+		> :is(.ask, .parent-title) {
+			color: var(--mute);
 			-webkit-line-clamp: 1;
 		}
 	}
@@ -275,11 +270,20 @@ button.list-toggle {
 			grid-area: 1 / 1 / 2 / 2;
 		}
 
+		/* A plain muted count, like a bot's in the app list, not a boxed button */
 		> button.fold {
 			grid-area: 1 / 2;
 			min-width: var(--control);
 			min-height: var(--control);
+			border-color: transparent;
+			background: none;
+			color: var(--mute);
+			font-size: var(--text-small);
 			font-variant-numeric: tabular-nums;
+
+			&:hover {
+				background: var(--tint);
+			}
 
 			&[aria-expanded='true'] {
 				color: Canvas;
@@ -373,6 +377,8 @@ button.list-toggle {
 
 .thread-list > footer {
 	bottom: 0;
+	/* Covers the list's bottom padding too, so nothing scrolls by under it */
+	box-shadow: 0 var(--space-2) 0 Canvas;
 	align-items: center;
 	gap: var(--space-1);
 	/* Same height and padding as the composer's bar below it, so the two rows share a baseline across the divider. */
@@ -430,9 +436,10 @@ button.list-toggle {
 		font-size: var(--text-small);
 	}
 
-	/* Keep Update the same width when its label becomes Restarting…. */
+	/* Keep Update the same width when its label becomes Restarting…, at the foot's far end. */
 	> .update {
 		display: grid;
+		margin-inline-start: auto;
 
 		> span {
 			grid-area: 1 / 1;
@@ -456,8 +463,14 @@ button.list-toggle {
 	block-size: var(--control);
 }
 
+/* A post-it's yellow, out of the title's way at the header's end */
 button.note-toggle {
 	flex: none;
+	color: var(--wait);
+
+	&[aria-pressed='true'] {
+		background: color-mix(in srgb, var(--wait) 18%, transparent);
+	}
 }
 
 /* Thread and transcript (thread.js, run.js, composer.js) */
@@ -543,19 +556,31 @@ button.note-toggle {
 			flex: none;
 		}
 
-		> button.side-toggle {
+		> button.side-toggle,
+		> button.note-toggle {
 			position: absolute;
 			top: 50%;
 			right: calc(var(--space-4) + var(--under-controls, 0px));
 			translate: 0 -50%;
 		}
 
+		&:has(> .side-toggle) > button.note-toggle {
+			right: calc(var(--space-4) + var(--under-controls, 0px) + var(--control) + var(--space-1));
+		}
+
 		/* Leave the panel toggle's square free when the title and note fill a narrow column. */
-		&:has(.note-toggle):has(.side-toggle) {
+		&:has(.note-toggle) {
 			&::before,
 			&::after {
 				content: '';
 				flex: 0 0 var(--control);
+			}
+		}
+
+		&:has(.note-toggle):has(.side-toggle) {
+			&::before,
+			&::after {
+				flex-basis: calc(2 * var(--control) + var(--space-1));
 			}
 		}
 
@@ -733,7 +758,6 @@ button.note-toggle {
 			}
 
 			&.failed {
-				box-shadow: inset 2px 0 var(--danger);
 				color: var(--danger);
 			}
 
@@ -1358,6 +1382,26 @@ button.note-toggle {
 			button.add {
 				margin-left: calc(-1 * var(--space-1));
 			}
+
+			/* How full the context is sits beside the agent it belongs to, not halfway across */
+			&:has(.pick.context) .pick:not(.context) {
+				margin-left: 0;
+			}
+
+			/* Warmer as it nears where compaction starts: yellow, orange, then red once past it */
+			.pick.context {
+				&[data-fill='near'] {
+					color: var(--wait);
+				}
+
+				&[data-fill='due'] {
+					color: color-mix(in srgb, var(--wait), var(--danger));
+				}
+
+				&[data-fill='past'] {
+					color: var(--danger);
+				}
+			}
 		}
 
 		.pick {
@@ -1384,6 +1428,14 @@ button.note-toggle {
 				position: relative;
 			}
 
+			button.view {
+				display: block;
+				padding: 0;
+				border: 0;
+				background: none;
+				cursor: zoom-in;
+			}
+
 			img {
 				display: block;
 				width: var(--space-8);
@@ -1392,7 +1444,7 @@ button.note-toggle {
 				border-radius: var(--radius);
 			}
 
-			button {
+			button:not(.view) {
 				position: absolute;
 				top: calc(-1 * var(--space-2));
 				right: calc(-1 * var(--space-2));
@@ -2498,6 +2550,10 @@ svg.ring {
 				font-weight: inherit;
 			}
 		}
+
+		> button {
+			margin-inline-start: var(--space-2);
+		}
 	}
 
 	.house-version {
@@ -2516,7 +2572,7 @@ svg.ring {
 			overflow-wrap: anywhere;
 		}
 
-		.version-number {
+		:is(.version-number, [role='status']) {
 			margin-inline-end: var(--space-1);
 			font-size: var(--text-small);
 			color: var(--mute);
@@ -2853,11 +2909,14 @@ body.resizing {
 .sure {
 	display: contents;
 
+	/* Both words centred in one cell, each a grid of its own, so no line box sets their height and they sit in the middle */
 	> button {
 		display: inline-grid;
+		place-items: center;
 	}
 
 	> button > span {
+		display: grid;
 		grid-area: 1 / 1;
 	}
 
@@ -4174,7 +4233,8 @@ agent-memory {
 				flip-block,
 				flip-inline,
 				flip-block flip-inline;
-			margin: 0 var(--space-2);
+			/* Hugs its row, so it just overlaps the sidebar's edge rather than sitting on it */
+			margin: 0 var(--space-1);
 			width: max-content;
 			max-width: min(20rem, var(--popover-available-width));
 			display: none;
@@ -4242,12 +4302,18 @@ agent-memory {
 			}
 
 			> small {
+				display: -webkit-box;
+				-webkit-box-orient: vertical;
+				-webkit-line-clamp: 4;
+				overflow: hidden;
+				margin-bottom: var(--space-1);
 				padding: 0 var(--space-2);
 				color: var(--mute);
 				overflow-wrap: anywhere;
 			}
 
 			> .rows > li {
+				min-width: 0;
 				padding: 0;
 
 				&:last-child > a.row {

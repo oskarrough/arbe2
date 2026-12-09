@@ -227,8 +227,12 @@ export function Sharing() {
 			<${Show} when=${machine}>
 				<li class="connect-runner" data-find="share" aria-disabled=${() => String(unreachable())}>
 					<div>
-						<span>Tailscale share link</span
-						><small>Lets people on other tailnets reach this machine.</small>
+						<span>Guests without your Tailscale</span
+						><small
+							>Your house only opens on your tailnet. Press Get the link, then in Tailscale: Share,
+							turn on Reusable, Copy share link, and paste it here. Every invite then starts with
+							it.</small
+						>
 					</div>
 					<form
 						onSubmit=${(event) => {
@@ -239,7 +243,7 @@ export function Sharing() {
 						<input
 							name="share"
 							aria-label="Tailscale share link"
-							placeholder="Paste share link"
+							placeholder="https://login.tailscale.com/admin/invite/…"
 							spellcheck="false"
 							autocomplete="off"
 							disabled=${unreachable}
@@ -249,11 +253,11 @@ export function Sharing() {
 						<button
 							type="button"
 							class="small"
-							title="This machine in Tailscale: Share, then Copy share link, with Reusable on"
+							title="Opens this machine in Tailscale's admin"
 							disabled=${unreachable}
 							onClick=${(_event) => window.open(machine(), '_blank', 'noopener')}
 						>
-							Open Tailscale
+							Get the link
 						</button>
 					</form>
 				</li>

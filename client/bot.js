@@ -274,6 +274,10 @@ const botCardThreads = (bot) => {
 	}
 }
 
+/** What a working thread is doing right now; its bare status is the dot's to show */
+const doing = (thread) =>
+	thread.status === 'working' && liveOf(thread) !== 'working' ? liveOf(thread) : ''
+
 /** The bot's instructions, its live threads, and a line to all of them in its home */
 function BotCard(props) {
 	const threads = () => botCardThreads(props.bot)
@@ -292,7 +296,9 @@ function BotCard(props) {
 						>
 							<${Dot} state=${() => thread.status} />
 							<span>${() => thread.title}</span>
-							<small>${() => liveOf(thread)}</small>
+							<${Show} when=${() => doing(thread)}>
+								<small>${() => doing(thread)}</small>
+							<//>
 						</a>
 					</li>`}
 			<//>

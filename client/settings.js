@@ -886,7 +886,7 @@ export function RunnersButton() {
 		title=${() => `${online()} runner${online() === 1 ? '' : 's'} online`}
 		onClick=${(_event) => openSettings('runners')}
 	>
-		<span>Runners</span>
+		<${Icon} name="computer" />
 		<small aria-hidden="true">${online}</small>
 	</button>`
 }
