@@ -233,7 +233,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   clock.js               when a scheduled task runs, shared with the server: nextRun, runsAfter, lastRun, wall, instant, dayNumbers, daysText, listed; duration for schedules and CLI wait deadlines
   events.js              house events (EVENTS) and outside events (OUTSIDE) with their words, and happening, shared with the server
   jump.js                Jump (Cmd-K), openJump, go; fit, fitAction and fittingActions rank rows, found the threads, TIE the sections; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms; Settings and Scheduled tasks open through settings.js `openSettings` and schedule.js `openScheduled`
-  theme.js               Auto/Light/Dark, chosen from Cmd-K's Choose theme: theme, chooseTheme, THEMES
+  theme.js               Auto/Light/Dark, chosen from Cmd-K's Choose theme: theme, chooseTheme, THEMES; Floating panels (`data-panes` on the root, Cmd-K): floating, toggleFloating
   usage.js               Usage, Mix, Days, ThreadUsage
   inbox.js               Inbox, brief, InboxQuestion (questionName from markdown.js, one open at a time with its answer composer), FailedRun (a failure, with up to three linked lines and Dismiss), FinishedThread (one line per thread under the folded Finished), InboxRow, InboxWhen, RecapLine
   reply.js               isReply: a person's own message, the one kind whose `re` answers an agent's question, shared with the server
@@ -290,7 +290,7 @@ Where a feature lives:
 - Recaps: modules/recap.js (shown: catch-up and links as message addresses), client recap.js, side.js. Dismissing a question calls questionDismissed from modules/inbox.js for both the thread and its parent.
 - Message addresses: client/address.js addressOf; server.js messageAt and GET /api/messages/:id; talk.js `threads({message})`; cli.js read; client thread.js showMessage, followMessage, messageHref (timestamp links and Copy link) and the `?message=` link on load. The talk section tells agents how to write links; markdown.js marks `/?thread=N` links so thread.js `MessageMarkdown` opens them in place.
 - Canvas: modules/canvas/, server.js upgrade, side.js.
-- Notes: modules/notes/, side.js, composer.js saveNote (Alt+Enter), system.js `floating` (notes floating over the threads), thread.js and run.js LASTING for its row.
+- Notes: modules/notes/ (the note only floats; float.js floatNote, closeNote), composer.js saveNote (Alt+Enter), system.js `floating` (notes floating over the threads), thread.js and run.js LASTING for its row.
 - Memory and compaction: modules/memory.js (newestSeenBy: the newest message delivered before a cut, including in a fork), server.js compact, agent-memory.js, thread.js rows, run.js cutOf.
 - Shared instructions: `server/server.js` installs the `shared-instructions` prompt section from `DEFAULT_SHARED_INSTRUCTIONS` or arbe.json's `sharedInstructions` (empty means none). `client/settings.js` edits it via `pendingSettings` and `POST /api/settings` (`saveSettings`); `client/bot.js` Prompt links there with `openSettings('shared-instructions')`. Pi's global `AGENTS.md` is separate.
 - What an agent was told: `server/server.js` `promptOf` reads the last answer's saved prompt, not today's settings; `client/bot.js` `Prompt` and `shownSections` label and split that text for display.

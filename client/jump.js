@@ -34,7 +34,14 @@ import { markMatches, nearMatch, searchFor } from '../modules/search/client.js'
 import { showMessage } from './thread.js'
 import { setArchivedPage, setCreatingBot, threadMenu } from './thread-list.js'
 import { openScheduled, openTaskForm } from './schedule.js'
-import { chooseTheme, LABEL as THEME_LABEL, theme, THEMES } from './theme.js'
+import {
+	chooseTheme,
+	floating,
+	LABEL as THEME_LABEL,
+	theme,
+	THEMES,
+	toggleFloating,
+} from './theme.js'
 import { openSettings } from './settings.js'
 import { listKey, listLabel, toggleList } from './panel-toggle.js'
 
@@ -185,6 +192,7 @@ export function Jump() {
 				stepInto: true,
 				run: () => toStep('theme'),
 			},
+			{ label: 'Floating panels', note: floating() ? 'on' : 'off', run: toggleFloating },
 			{ label: 'What changed', run: () => openSettings('changes') },
 			{ label: 'Send feedback', run: () => openSettings('feedback') },
 			updateShown() && { label: 'Update and restart', run: updateNow },

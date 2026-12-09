@@ -394,14 +394,6 @@ export function ThreadTasks(props) {
 					/>`}<//
 			>
 		</ul>
-		<ul class="thread-family">
-			<li class="new">
-				<button type="button" class="row" onClick=${(_event) => openTaskForm(props.thread)}>
-					<span class="plus" aria-hidden="true"><${Icon} name="plus" /></span>
-					<span>New task</span>
-				</button>
-			</li>
-		</ul>
 	`
 }
 /** Asked to open the form from somewhere else, with its starting fields */

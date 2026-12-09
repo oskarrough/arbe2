@@ -21,7 +21,6 @@ import { QuoteButton } from './quote.js'
 import { Usage } from './usage.js'
 
 const SIDE_PAGES = {
-	notes: Notes,
 	canvas: Canvas,
 	story: MessageStory,
 	recap: Recap,
@@ -75,7 +74,7 @@ export function System() {
 								<//>
 							`}<//
 						>
-						<${For} each=${floating}>${(id) => html`<${Notes} id=${id} floating />`}<//>
+						<${For} each=${floating}>${(id) => html`<${Notes} id=${id} />`}<//>
 					</div>
 				</div>
 			</div>

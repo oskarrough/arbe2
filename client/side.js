@@ -1,5 +1,5 @@
 /**
- * The side column beside a thread: one page at a time, its siblings as tabs (the thread's details, and Notes, Recap, Canvas
+ * The side column beside a thread: one page at a time, its siblings as tabs (the thread's details, and Recap, Canvas
  * when their modules are on). The thread's name opens it on Details; its tabs do the rest. A column too
  * narrow for its tabs, or any on a phone, shows the page alone with a back arrow to the list of pages, and a phone
  * opens it on that list. The toggle opens it on the page last used in that thread.
@@ -11,7 +11,6 @@ import { PanelToggle } from './panel-toggle.js'
 import { Sections } from './sections.js'
 import { titleOf } from './lists.js'
 import { server } from './server.js'
-import { dockNote, isOut } from '../modules/notes/float.js'
 
 const phone = matchMedia('(max-width: 700px)')
 export const [onPhone, setOnPhone] = createSignal(phone.matches)
@@ -19,7 +18,6 @@ phone.addEventListener('change', () => setOnPhone(phone.matches))
 
 const PAGES = [
 	{ key: 'details', label: 'Details' },
-	{ key: 'notes', label: 'Notes', title: "This thread's notes" },
 	{ key: 'recap', label: 'Recap', title: 'Where this thread stands' },
 	{ key: 'canvas', label: 'Canvas', title: "This thread's canvas" },
 ]
@@ -48,8 +46,6 @@ const keepLast = (id, key) => {
 }
 /** Shows a page in the thread's column, or closes it with none */
 export const openSide = (id, key, entry = undefined) => {
-	// The note is in one place at a time: opened in the column, a floating one comes back to it
-	if (key === 'notes' && isOut(id)) dockNote(id)
 	if (id && key && key !== 'list' && key !== 'story') keepLast(id, key)
 	setShown((pages) => {
 		const next = new Map(pages)
@@ -61,14 +57,7 @@ export const openSide = (id, key, entry = undefined) => {
 export const toggleSide = (id, key) => openSide(id, sideOf(id)?.key === key ? null : key)
 /** Opens the column where the toggle does, or shuts it: the list on a phone, else the page last used */
 export const toggleShown = (id) =>
-	openSide(
-		id,
-		sideOf(id)
-			? null
-			: onPhone()
-				? 'list'
-				: ((isOut(id) && lastOf(id) === 'notes' ? null : lastOf(id)) ?? 'details'),
-	)
+	openSide(id, sideOf(id) ? null : onPhone() ? 'list' : (lastOf(id) ?? 'details'))
 
 /**
  * The column's head: a page's name, or the tabs between its pages, the active one closing the column. Where the tabs

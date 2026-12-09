@@ -26,7 +26,7 @@ import { ThreadItem } from './thread-list.js'
 import { Switch } from './dot.js'
 import { PiSource } from './pi-sessions.js'
 import { ThreadUsage } from './usage.js'
-import { ThreadTasks } from './schedule.js'
+import { openTaskForm, ThreadTasks } from './schedule.js'
 import { agent, folderOf, openPicker } from './composer.js'
 import { EditInPlace } from './edit-in-place.js'
 import { Sure } from './sure.js'
@@ -229,8 +229,9 @@ export function DetailsPage(props) {
 			})
 			.sort((a, b) => URGENCY(a.lead.state) - URGENCY(b.lead.state) || b.latest - a.latest)
 	})
-	/** Only the live pieces; the others wait behind All threads */
-	const live = () => pieces().filter((piece) => piece.root.visible || piece.lead.state !== 'idle')
+	/** Only the pieces still moving; quiet ones and finished ones wait behind All threads, unread or not */
+	const live = () =>
+		pieces().filter((piece) => piece.root.visible || !['idle', 'done'].includes(piece.lead.state))
 	/** Pieces opened to show their quiet branches too */
 	const [unfolded, setUnfolded] = createSignal(new Set())
 	const fold = (id) =>
@@ -291,7 +292,18 @@ export function DetailsPage(props) {
 						</ul>
 					<//>
 					<${Show} when=${scheduling}>
-						<h2>Scheduled</h2>
+						<header class="section">
+							<h2>Scheduled</h2>
+							<button
+								type="button"
+								class="ghost small"
+								aria-label="New task"
+								title="New task"
+								onClick=${(_event) => openTaskForm(id())}
+							>
+								<${Icon} name="plus" />
+							</button>
+						</header>
 						<${ThreadTasks} thread=${id()} />
 					<//>
 					<details class="fold settings">

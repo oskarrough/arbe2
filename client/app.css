@@ -317,10 +317,6 @@ button.list-toggle {
 		background: var(--line);
 	}
 
-	@media (prefers-reduced-motion: no-preference) {
-		transition: background-color var(--duration-press) var(--ease-out);
-	}
-
 	@media (hover: none) {
 		&:has(> [aria-current]) button {
 			visibility: visible;
@@ -1739,15 +1735,44 @@ button.note-toggle {
 	/* A folded section of the details: its heading as the closed line, what it holds in a word after it, then the chevron. */
 	details.fold > summary {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		gap: var(--space-2);
+		/* A section's gap above it, on the line rather than its heading, so the chevron centres on the heading */
 		color: var(--mute);
 
-		/* A section's gap above it, though it's the first thing in its line */
 		> h2 {
 			margin-top: var(--space-4);
 			margin-inline-end: 0;
 		}
+
+		&:has(> h2) {
+			margin-block: var(--space-4) var(--space-2);
+
+			> h2 {
+				margin-block: 0;
+			}
+
+			&::after {
+				translate: none;
+			}
+		}
+	}
+
+	/* A section heading with its one action at the end of the line */
+	header.section {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-block: var(--space-4) var(--space-2);
+
+		> h2 {
+			margin-block: 0;
+		}
+	}
+
+	/* All threads reads as a way in, muted like the list's Archived */
+	.thread-family > li.new > .row {
+		color: var(--mute);
 	}
 
 	:is(.bot, .fold) > .prompt-link {
@@ -4489,5 +4514,54 @@ agent-memory {
 		-webkit-touch-callout: none;
 		-webkit-user-select: none;
 		user-select: none;
+	}
+}
+
+/* Floating panels, an experiment (theme.js, Cmd-K "Floating panels"): the list sits a shade below, threads and side columns float on it as cards. */
+@media (min-width: 701px) {
+	:root[data-panes='float'] {
+		--floor: light-dark(
+			color-mix(in srgb, CanvasText 4%, Canvas),
+			color-mix(in srgb, black 40%, Canvas)
+		);
+		--card-edge: color-mix(in srgb, CanvasText 8%, Canvas);
+		--pane-gap: var(--space-2);
+
+		.server {
+			background: var(--floor);
+		}
+
+		.thread-list {
+			border-inline-end: 0;
+
+			> menu:first-of-type,
+			> :is(aside, footer) {
+				background: var(--floor);
+			}
+
+			> footer {
+				box-shadow: 0 var(--space-2) 0 var(--floor);
+			}
+		}
+
+		.threads {
+			gap: var(--pane-gap);
+			padding: var(--pane-gap) var(--pane-gap) var(--pane-gap) 0;
+		}
+
+		body.list-shut .threads {
+			padding-left: var(--pane-gap);
+		}
+
+		:is(.thread, .side) {
+			border: 1px solid var(--card-edge);
+			border-radius: var(--radius-large);
+			overflow: clip;
+		}
+
+		/* The resize handle stays centred in the gap instead of adding its own */
+		:is(.side-edge, .column-edge) {
+			margin-inline: calc(-3px - var(--pane-gap) / 2) calc(-4px - var(--pane-gap) / 2);
+		}
 	}
 }

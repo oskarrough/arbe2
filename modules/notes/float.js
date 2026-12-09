@@ -53,11 +53,11 @@ export const placeOf = (id, bottom) => {
 	return { x, y, w, h }
 }
 
-/** Takes the thread's note out of the column, where it was last left or, the first time, beside the thread */
+/** Opens the thread's floating note, where it was last left or, the first time, beside the thread */
 export const floatNote = (id) =>
 	keep(id, { ...(floats()[id]?.x === undefined && firstPlace(id)), out: true })
-/** Puts the note back in the column; it's no longer pinned */
-export const dockNote = (id) => {
+/** Closes the floating note; it's no longer pinned */
+export const closeNote = (id) => {
 	keep(id, { out: false })
 	if (pinned() === id) pinNote(null)
 }

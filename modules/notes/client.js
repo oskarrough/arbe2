@@ -9,16 +9,15 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack }
 import { shortLabel } from '#client/agent.js'
 import { inline } from '#client/markdown.js'
 import { report } from '#client/notice.js'
-import { Panes } from '#client/panes.js'
 import { PlainStep } from '#client/run.js'
 import { Icon } from '#client/icons.js'
-import { onPhone, openSide, PageTabs, sideOf, SideToggle } from '#client/side.js'
+import { onPhone, openSide, sideOf } from '#client/side.js'
 import { api, feedItem } from '#client/feed.js'
 import { colorOf } from '#client/hues.js'
 import { titleOf } from '#client/lists.js'
 import { columns, current, followThread, hrefOf } from '#client/router.js'
 import { me, server } from '#client/server.js'
-import { dockNote, floatNote, isOut, pinned, pinNote, placeOf, track } from './float.js'
+import { closeNote, floatNote, isOut, pinned, pinNote, placeOf, track } from './float.js'
 import { agoNow } from '#client/time.js'
 import { lineOf, TICK } from './lines.js'
 import { stateLabel } from './mentions.js'
@@ -50,9 +49,9 @@ export const noteToggle = (threadId) => html`
 			aria-pressed=${() => String(isOut(threadId()))}
 			onClick=${() => {
 				const id = threadId()
-				if (isOut(id)) return dockNote(id)
+				if (isOut(id)) return closeNote(id)
 				const side = sideOf(id)
-				if (side && (side.key === 'notes' || onPhone())) {
+				if (side && onPhone()) {
 					openSide(id, null)
 					requestAnimationFrame(() => floatNote(id))
 				} else floatNote(id)
@@ -317,20 +316,7 @@ export function Notes(props) {
 			<//>
 		</div>
 	`
-	if (untrack(() => props.floating))
-		return html`<${Floating} id=${id} actions=${clearTicked}>${pad}<//>`
-	return html`
-		<aside class="side notes" aria-label="Notes">
-			<${Panes}
-				title="Notes"
-				head=${html`<${PageTabs} id=${id} />`}
-				actions=${clearTicked}
-				closer=${(_) => html`<${SideToggle} id=${id} />`}
-			>
-				${pad}
-			<//>
-		</aside>
-	`
+	return html`<${Floating} id=${id} actions=${clearTicked}>${pad}<//>`
 }
 
 /** The note out of the column, over the thread: moved by its top edge, sized by its corner, pinned or dismissed from its top edge */
@@ -394,7 +380,7 @@ function Floating(props) {
 					class="ghost small"
 					aria-label="Close the floating note"
 					title="Close the floating note"
-					onClick=${() => dockNote(id)}
+					onClick=${() => closeNote(id)}
 				>
 					<${Icon} name="close" />
 				</button>
@@ -455,11 +441,7 @@ export function NotesRow(props) {
 	return html`
 		<${PlainStep} icon="check" said=${said}>
 			<div class="whole">
-				<button
-					type="button"
-					class="ghost small"
-					onClick=${(_event) => isOut(props.thread) || openSide(props.thread, 'notes')}
-				>
+				<button type="button" class="ghost small" onClick=${(_event) => floatNote(props.thread)}>
 					Show the notes
 				</button>
 			</div>

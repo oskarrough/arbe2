@@ -48,9 +48,8 @@ import { Notice, report } from './notice.js'
 import { Busy, busy } from './busy.js'
 import { Stranded } from './runner.js'
 import { imageContent, imageUrl, lightboxes } from './images.js'
-import { openSide, sideOf } from './side.js'
 import { addNotes } from '../modules/notes/client.js'
-import { isOut } from '../modules/notes/float.js'
+import { floatNote, isOut } from '../modules/notes/float.js'
 
 const growsWithText = CSS.supports('field-sizing', 'content')
 
@@ -240,7 +239,7 @@ export function Composer(props) {
 					changeDraft((draft) => {
 						draft.text = ''
 					}, id)
-				if (!sideOf(id) && !isOut(id) && !touch()) openSide(id, 'notes')
+				if (!isOut(id) && !touch()) floatNote(id)
 			})
 			.catch(say)
 	}
