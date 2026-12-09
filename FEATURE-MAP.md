@@ -247,6 +247,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   icons.js               Icon, the stroke icons
   title.js               defaultTitle
   settings.js            Settings: section list and search entries (`moduleFinds` skips hidden module rows), including House first (HouseName and renameHouse for the list's foot and the House page; checkoutCheck on open, shown by HouseVersion in version.js), Memory and Director model pages (modelPickerPage), Matrix (matrixPage: sign-in fields, what a mention asks, rooms and threads), and pendingSettings for the unsaved bar and Save and restart
+  keys.js                Keybindings: KEYED (the four actions with a key and their defaults), keysOf and keyHint (this browser's binding, kept in localStorage), onKey (what a key does; panel-toggle.js, side.js, search's client.js and jump.js register), the one keydown listener that skips plain keys while you type, and Keybindings/keyFinds, Settings → Keybindings
   thread-view.js         ThreadView and viewFinds: Settings → Thread view and its search entries; stageOn and PIPELINE build a thread's rows from the stages enabled in this browser (localStorage)
   people.js              Settings' Sharing: loadInvites on open, otherInvites for guest rows and Settings search, forgetLinks on close; houseAddress also supplies House
                          DeviceLink is Open on another device (POST /api/link); CopyWithQR shows that link or Copy message for a new invite; Unreachable shows server.js's serveFix
@@ -254,7 +255,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   desktop.js             desktopMenu, the Arbe app's native menus; clearOfControls, pane headers clear of the window buttons
   menu.js                Menu, withMenu, MoreButton: a thing's menu on right-click, long press or Shift-F10, the title pill's …
   system.js              the server's box: the thread list beside the threads and their side pages
-  panel-toggle.js        PanelToggle, the two panels' mirrored icon; the thread list's ListToggle, listShut (this device's), toggleList, Cmd/Ctrl-B
+  panel-toggle.js        PanelToggle, the two panels' mirrored icon; the thread list's ListToggle, listShut (this device's), toggleList, its key through keys.js
   panes.js, popover.js, sure.js, busy.js, notice.js, dot.js   Panes, Popover, placePopover, Sure, Busy, Notice, Dot, Switch (track and knob)
   list-keys.js           listKeys: one keyboard for the lists you type above (Cmd-K, @ and /, the model picker)
   edit-in-place.js       EditInPlace, every field that renames or sets a value where it's shown

@@ -11,6 +11,8 @@ import { PanelToggle } from './panel-toggle.js'
 import { Sections } from './sections.js'
 import { titleOf } from './lists.js'
 import { server } from './server.js'
+import { onKey } from './keys.js'
+import { current, page } from './router.js'
 
 const phone = matchMedia('(max-width: 700px)')
 export const [onPhone, setOnPhone] = createSignal(phone.matches)
@@ -58,6 +60,11 @@ export const toggleSide = (id, key) => openSide(id, sideOf(id)?.key === key ? nu
 /** Opens the column where the toggle does, or shuts it: the list on a phone, else the page last used */
 export const toggleShown = (id) =>
 	openSide(id, sideOf(id) ? null : onPhone() ? 'list' : (lastOf(id) ?? 'details'))
+
+onKey('side', () => {
+	if (onPhone() || page().kind !== 'threads') return false
+	toggleShown(current())
+})
 
 /**
  * The column's head: a page's name, or the tabs between its pages, the active one closing the column. Where the tabs

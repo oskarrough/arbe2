@@ -2,12 +2,13 @@
  * The two panels' toggles, one icon mirrored: a window with its left column marked for the thread list, its right for
  * the side panel, filled while that panel is open. Each stays in one spot, open or shut.
  *
- * The thread list's open or shut is this device's, like its width; Cmd-B on a Mac, Ctrl-B elsewhere, does the same.
+ * The thread list's open or shut is this device's, like its width; its key, `[` unless rebound, does the same.
  * A phone keeps its own list, a screen under the thread, so neither applies there.
  */
 import html from '@solidjs/html'
 import { createSignal } from 'solid-js'
 import { Icon } from './icons.js'
+import { onKey } from './keys.js'
 
 /** A panel's toggle: `side` says which column the icon marks, `open` fills it */
 export const PanelToggle = (props) => html`
@@ -24,8 +25,6 @@ export const PanelToggle = (props) => html`
 `
 
 const SHUT = 'arbe.list-shut'
-const mac = /Mac|iPhone|iPad/.test(navigator.platform)
-export const listKey = mac ? '⌘B' : 'Ctrl+B'
 const readShut = () => {
 	try {
 		return localStorage.getItem(SHUT) === '1'
@@ -49,12 +48,9 @@ export const toggleList = () => {
 }
 export const listLabel = () => (listShut() ? 'Show the sidebar' : 'Hide the sidebar')
 
-addEventListener('keydown', (event) => {
-	if (event.altKey || event.shiftKey || event.key.toLowerCase() !== 'b') return
-	if (!(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return
-	if (matchMedia('(max-width: 700px)').matches) return
-	event.preventDefault()
-	if (!event.repeat) toggleList()
+onKey('list', () => {
+	if (matchMedia('(max-width: 700px)').matches) return false
+	toggleList()
 })
 
 /** The thread list's toggle, at the window's top left over the list's top row, or the first pane's header once it's shut */

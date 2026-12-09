@@ -2315,6 +2315,21 @@ svg.ring {
 	gap: var(--space-1);
 }
 
+.rows.keybindings {
+	kbd {
+		font: inherit;
+	}
+
+	kbd + kbd {
+		margin-left: var(--space-2);
+	}
+
+	/* Above a row's mute note */
+	li small.clash {
+		color: var(--danger);
+	}
+}
+
 /* Popovers, sections and Settings */
 .popover:has(> :is(.panes, .sections)) {
 	padding: 0;

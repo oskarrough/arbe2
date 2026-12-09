@@ -30,8 +30,22 @@ import { authorLabel } from '#client/agent.js'
 import { Stamp } from '#client/time.js'
 import { Icon } from '#client/icons.js'
 import { showMessage } from '#client/thread.js'
+import { onKey } from '#client/keys.js'
+import { listShut, toggleList } from '#client/panel-toggle.js'
 
 const searchQuery = () => (page().kind === 'search' ? page().query : null)
+
+let field
+/** Puts you in the sidebar's field, bringing the sidebar back first if it's shut; its key and Jump's row do it */
+export const focusSearch = () => {
+	if (matchMedia('(max-width: 700px)').matches) drawer('list')
+	else if (listShut()) toggleList()
+	requestAnimationFrame(() => {
+		field?.focus()
+		field?.select()
+	})
+}
+onKey('search', focusSearch)
 
 /** Results follow each letter under the field on a phone, beside it elsewhere. Enter closes the phone's drawer. */
 export function SearchField() {
@@ -69,6 +83,7 @@ export function SearchField() {
 					enterkeyhint="search"
 					autocomplete="off"
 					spellcheck="false"
+					ref=${(element) => (field = element)}
 					value=${() => draft()}
 					onInput=${(event) => typed(event.currentTarget.value)}
 					onKeyDown=${(event) => {

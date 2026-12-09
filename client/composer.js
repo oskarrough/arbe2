@@ -443,6 +443,8 @@ export function Composer(props) {
 							return event.preventDefault()
 						}
 						if (listing() && mentionKeys.keydown(event)) return
+						// Out of the field, keys like [ and ] reach their actions instead of the message
+						if (event.key === 'Escape' && !event.isComposing) return event.currentTarget.blur()
 						if (event.key === 'Enter' && event.altKey && !event.isComposing) return saveNote(event)
 						if (event.key !== 'Enter' || event.isComposing || event.shiftKey || touch()) return
 						submit(event)

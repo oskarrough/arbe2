@@ -1,5 +1,5 @@
 /**
- * Jump: Cmd-K or Ctrl-K (and -O) opens one field over everything, the model picker's frame. Empty, it lists the threads
+ * Jump: Cmd-K or Ctrl-K (and -O), or the key it's rebound to, opens one field over everything, the model picker's frame. Empty, it lists the threads
  * you opened last, the thread in view's own menu under its name, then the actions; typed, the threads whose title has
  * every word (archived ones too), the bots, the actions, found by their name or a word they also answer to ("new task"),
  * and with search on, the messages that match. The arrows walk the rows, Enter goes, Escape closes. An action can open a
@@ -15,6 +15,7 @@ import {
 	besideKey,
 	current,
 	drawer,
+	page,
 	openBeside,
 	openInbox,
 	openSearch,
@@ -30,7 +31,7 @@ import { Dot } from './dot.js'
 import { Icon } from './icons.js'
 import { placePopover } from './popover.js'
 import { listKeys } from './list-keys.js'
-import { markMatches, nearMatch, searchFor } from '../modules/search/client.js'
+import { focusSearch, markMatches, nearMatch, searchFor } from '../modules/search/client.js'
 import { showMessage } from './thread.js'
 import { setArchivedPage, setCreatingBot, threadMenu } from './thread-list.js'
 import { openScheduled, openTaskForm } from './schedule.js'
@@ -43,7 +44,9 @@ import {
 	toggleFloating,
 } from './theme.js'
 import { openSettings } from './settings.js'
-import { listKey, listLabel, toggleList } from './panel-toggle.js'
+import { listLabel, toggleList } from './panel-toggle.js'
+import { sideOf, toggleShown } from './side.js'
+import { keyHint, onKey } from './keys.js'
 
 const RECENT = 'arbe.recent'
 const readRecent = () => {
@@ -80,6 +83,10 @@ const ALSO = {
 	'Scheduled tasks': 'timers cron jobs',
 	'Schedule a task': 'new task timer cron remind later',
 	'Choose theme': 'dark light mode appearance colors',
+	'Search messages': 'find',
+	Keybindings: 'keyboard shortcuts keys hotkeys',
+	'Show the side panel': 'details right column',
+	'Hide the side panel': 'details right column',
 	'What changed': 'changelog version update news',
 	'Send feedback': 'bug report idea',
 	Rename: 'title name',
@@ -115,7 +122,6 @@ const fittingActions = (text, actions) =>
 const opens = (id) => (event) => (besideKey(event) ? openBeside : openThread)(id)
 /** An open popover that Jump opening would close: any but a manual one, like the @ list */
 const OTHER_OPEN = '[popover]:not([popover="manual"], .jump):popover-open'
-const mac = /Mac|iPhone|iPad/.test(navigator.platform)
 const phone = () => matchMedia('(max-width: 700px)').matches
 const on = (module) => server().modules.includes(module)
 /** Opens one of the list foot's popovers; on a phone the list comes in first, since they sit in it */
@@ -172,9 +178,21 @@ export function Jump() {
 				note: String(inboxWaits() || ''),
 				run: openInbox,
 			},
-			!phone() && { label: listLabel(), note: listKey, run: toggleList },
+			on('search') && {
+				label: 'Search messages',
+				note: keyHint('search'),
+				run: focusSearch,
+			},
+			!phone() && { label: listLabel(), note: keyHint('list'), run: toggleList },
+			!phone() &&
+				page().kind === 'threads' && {
+					label: sideOf(current()) ? 'Hide the side panel' : 'Show the side panel',
+					note: keyHint('side'),
+					run: () => toggleShown(current()),
+				},
 			{ label: 'Settings', run: inList(openSettings) },
 			{ label: 'Runners', run: () => openSettings('runners') },
+			{ label: 'Keybindings', run: () => openSettings('keys') },
 			on('schedule') && {
 				label: 'Scheduled tasks',
 				run: inList(openScheduled),
@@ -356,20 +374,14 @@ export function Jump() {
 
 	onSettled(() => {
 		show = () => panel.showPopover()
-		const keydown = (event) => {
-			const key = event.key.toLowerCase()
-			if (event.altKey || event.shiftKey || (key !== 'k' && key !== 'o')) return
-			if (!(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return
-			event.preventDefault()
-			if (event.repeat) return
+		const off = onKey('jump', () => {
 			// Over another open popover, like the model picker, it waits: opening would close that one
 			if (!panel.matches(':popover-open') && document.querySelector(OTHER_OPEN)) return
 			panel.togglePopover()
-		}
-		addEventListener('keydown', keydown)
+		})
 		return () => {
 			show = undefined
-			removeEventListener('keydown', keydown)
+			off()
 		}
 	})
 

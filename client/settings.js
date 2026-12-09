@@ -18,6 +18,7 @@ import { HouseVersion, houseRestartShown, WhatChanged } from './version.js'
 import { Feedback } from './feedback.js'
 import { Runners } from './runner.js'
 import { ThreadView, viewFinds } from './thread-view.js'
+import { keyFinds, Keybindings } from './keys.js'
 import { house, houseControls, joinHouse } from './desktop.js'
 import { EditInPlace } from './edit-in-place.js'
 import { withMenu } from './menu.js'
@@ -648,6 +649,12 @@ export function Settings() {
 			label: 'Thread view',
 			find: viewFinds,
 			page: () => html`<${ThreadView} />`,
+		},
+		{
+			id: 'keys',
+			label: 'Keybindings',
+			find: keyFinds,
+			page: () => html`<${Keybindings} />`,
 		},
 		{
 			id: 'modules',
