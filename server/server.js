@@ -3072,15 +3072,6 @@ async function checkoutOf(checkout, to, message) {
 	return { at, place: await ownCheckout(to[at]) }
 }
 
-/** The walkthrough's example thread, written by its three people as the server names them, since no page can */
-async function exampleShed({ key }) {
-	const { SHED } = await import('../client/tutorial-shed.js')
-	const { id } = await createThread({ title: 'The shed', key })
-	for (const [index, [author, body]] of SHED.entries())
-		await sendEntry(id, personName(author), { body, to: null, key: `shed-${index}` })
-	return { id }
-}
-
 /** A thread's tools, as `pi --tools` takes them */
 function toolList(tools) {
 	if (tools === null || tools === undefined) return null
@@ -3951,7 +3942,6 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 		'POST /api/threads': async (req) => createThread(await readJson(req), user(req)),
 		'GET /api/draft': readDraft,
 		'POST /api/draft': writeDraft,
-		'POST /api/threads/shed': async (req) => exampleShed(await readJson(req)),
 		'GET /api/threads/:id': (req, id, url) => {
 			const number = (name) =>
 				url.searchParams.has(name) ? Number(url.searchParams.get(name)) : undefined

@@ -56,7 +56,6 @@ server/
     reachableAt, servedAt, serveFix, ownerLink   addresses and Serve hints for invite and runner links, POST /api/link (a person's own device link), and the server's `open` line on startup
     newKey                            a new runner or invite key; a request key derives it, so a retry gets it again
     fromAgent, agentPeer              an agent's command on this machine (runner.js sets ARBE_AGENT_OF) writes nothing
-    exampleShed                       the walkthrough's example thread (POST /api/threads/shed)
     httpRoutes, moduleHttpRoutes      the HTTP route table and the house-wide and per-thread routes each module's `serve` adds
     handleRequest, readJson, respond  HTTP request checks, POST /api/me (keeps the key in a cookie), static files, API dispatch and JSON replies
     listener, HOOK, webhook           owner and Serve listeners; the separate POST /hooks/:id listener for scheduled tasks
@@ -250,8 +249,6 @@ client/                  the web client, Solid 2, no build (README.md there)
   menu.js                Menu, withMenu, MoreButton: a thing's menu on right-click, long press or Shift-F10, the title pill's …
   system.js              the server's box: the thread list beside the threads and their side pages
   panel-toggle.js        PanelToggle, the two panels' mirrored icon; the thread list's ListToggle, listShut (this device's), toggleList, Cmd/Ctrl-B
-  tutorial-shed.js       loadShed
-  tutorial-shed-memory.js   recorded memory lines for the shed
   panes.js, popover.js, sure.js, busy.js, notice.js, dot.js   Panes, Popover, placePopover, Sure, Busy, Notice, Dot, Switch (track and knob)
   list-keys.js           listKeys: one keyboard for the lists you type above (Cmd-K, @ and /, the model picker)
   edit-in-place.js       EditInPlace, every field that renames or sets a value where it's shown

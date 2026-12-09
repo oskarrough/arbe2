@@ -139,7 +139,6 @@ POST   /api/runners/:name/rename {name}  a new name, anyone's to give: what asks
 GET    /api/runners/:name/available    every model pi is logged in for there, as a list of names; the runner row’s `offers` are its scoped ones
 GET    /api/threads                    each thread's row; its `parent`, or `conversation.parent` for a fork, places it in a family
 POST   /api/threads {title, parent?, tools?, key?, body?, to?, images?, steer?, checkout?}  with a body, its first message in the same commit; `checkout: "own"` puts its agent in a checkout of its own (`checkouts`)
-POST   /api/threads/shed {key?}        makes the walkthrough’s thread and messages: {id}
 GET    /api/draft                      {draft}: yours for a thread not started yet, or null
 POST   /api/draft {key, text?, images?, pick?, page?}  saves it, as a thread's draft saves
 GET    /api/threads/:id                its row, people and its newest 50 shaped messages, with `earlier` when there are more; `?last=n` newest n, `?before=id&last=n` the page before one, `?after=id` those after one, `?all` every message
