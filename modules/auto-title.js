@@ -122,13 +122,16 @@ export function server(core) {
 						return rt.commit(() => finished('completed', { title: row.title }), ctx)
 					// Whoever asked for it, so a new thread whose own agent is offline is still titled
 					const own = await core.agentOf(input.conversation)
-					// Sonnet low on Claude Code's subscription, else Luna on ChatGPT's; a failed login moves on to the next
-					const choices = modelName
-						? [configuredModel(modelName, own.runner)]
-						: smallModels(own, await core.known(), 'low', core.runners.isOnline, [
-								'claude-code/claude-sonnet-5-5',
-								'openai-codex/gpt-6-luna',
-							])
+					const chosen = modelName && configuredModel(modelName, own.runner)
+					// The model it's set to, while its runner is online; else Sonnet low on Claude Code's subscription,
+					// then Luna on ChatGPT's, then its own model; a failed login moves on to the next
+					const choices =
+						chosen && core.runners.isOnline(chosen.runner)
+							? [chosen]
+							: smallModels(own, await core.known(), 'low', core.runners.isOnline, [
+									'claude-code/claude-sonnet-5-5',
+									'openai-codex/gpt-6-luna',
+								])
 					if (!choices.length) choices.push(own)
 					let reply
 					for (const [index, choice] of choices.entries()) {

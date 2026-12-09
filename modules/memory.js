@@ -174,8 +174,10 @@ export function server(core) {
 			? [AGENT, agents[AGENT]]
 			: (Object.entries(agents)[0] ?? [])
 		const to = recipient && (await core.agentOf(recipient.conversation, slot))
-		if (name && (to || name.includes('@')))
-			return addressOnline(core, configuredModel(name, to?.runner), signal)
+		const chosen = name && (to || name.includes('@')) && configuredModel(name, to?.runner)
+		// The model it's set to, while its runner is online; else the one it would pick unset
+		if (chosen && (!to || core.runners.isOnline(chosen.runner)))
+			return addressOnline(core, chosen, signal)
 		if (!to) return to
 		return addressOnline(
 			core,

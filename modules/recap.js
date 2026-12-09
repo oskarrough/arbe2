@@ -107,8 +107,10 @@ export function server(core) {
 		const { agents } = await core.thread(threadId)
 		const agent = agents[AGENT] ?? Object.values(agents)[0]
 		const own = agent && (await core.agentOf(agent.conversation))
-		if (name && (own || name.includes('@')))
-			return addressOnline(core, configuredModel(name, own?.runner), signal)
+		const chosen = name && (own || name.includes('@')) && configuredModel(name, own?.runner)
+		// The model it's set to, while its runner is online; else the one it would pick unset
+		if (chosen && (!own || core.runners.isOnline(chosen.runner)))
+			return addressOnline(core, chosen, signal)
 		if (!own) return undefined
 		const to = { runner: own.runner, model: own.model, thinkingLevel: 'off' }
 		if (core.runners.isOnline(own.runner)) return to
