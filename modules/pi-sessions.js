@@ -28,8 +28,14 @@ export async function server(core) {
 	// The thread contract's two kinds of entry, as server.js writes them
 	const MESSAGE = 'arbe.message'
 	const DELIVERY = 'arbe.delivery'
+	/** A step in a thread's trail, where a rename shows */
+	const TRAIL = 'arbe.trail'
+	/** Each conversation written as a pi session, by its id: its thread, and how far its file is */
 	const followed = new Map()
+	/** Threads posted in since the last sync, whose agents are followed from then on */
 	const touched = new Set()
+	/** Conversations with something new to write: an entry, or a renamed thread */
+	const changed = new Set()
 	/** Pi has no place for a reset, and a system message would put arbe's tools where pi's own belong */
 	const sendable = (entry) => entry.kind !== 'pi.system' && entry.kind !== 'pi.reset' && entry.model
 
@@ -146,9 +152,11 @@ export async function server(core) {
 	async function follow(threadId) {
 		const row = await core.thread(threadId)
 		if (!row) return
-		for (const { conversation } of Object.values(row.agents))
+		for (const { conversation } of Object.values(row.agents)) {
 			if (!followed.has(conversation))
 				followed.set(conversation, { thread: threadId, seen: 0, last: 0 })
+			changed.add(conversation)
+		}
 	}
 
 	/** A folder as the model picker takes it: relative to the runner's first, or any path there, `~` included */
@@ -268,13 +276,15 @@ export async function server(core) {
 
 	let syncing
 	const scheduleSync = () => {
-		syncing ??= setTimeout(() => {
+		syncing ??= setTimeout(async () => {
 			syncing = undefined
 			const threads = [...touched]
 			touched.clear()
-			for (const threadId of threads) void follow(threadId).catch((error) => console.error(error))
-			for (const [conversation, state] of followed)
-				void sync(conversation, state).catch((error) => console.error(error))
+			for (const threadId of threads) await follow(threadId).catch((error) => console.error(error))
+			const due = [...changed]
+			changed.clear()
+			for (const conversation of due)
+				void sync(conversation, followed.get(conversation)).catch((error) => console.error(error))
 		}, 100)
 	}
 	return {
@@ -283,7 +293,13 @@ export async function server(core) {
 			touched.add(threadId)
 			scheduleSync()
 		},
-		entryStored: () => scheduleSync(),
+		entryStored: (entry) => {
+			if (followed.has(entry.conversationId)) changed.add(entry.conversationId)
+			else if (entry.kind === TRAIL && entry.data.kind === 'renamed')
+				for (const [conversation, state] of followed)
+					if (state.thread === entry.data.thread) changed.add(conversation)
+			if (changed.size) scheduleSync()
+		},
 	}
 }
 

@@ -1,5 +1,5 @@
-/** A thread's agent is a pi session in its folder, which `pi --resume` there lists; a pi session there starts a thread
- * again, the folder written as the model picker takes it, `~` included. */
+/** A thread's agent is a pi session in its folder, which `pi --resume` there lists, named after the thread; a pi
+ * session there starts a thread again, the folder written as the model picker takes it, `~` included. */
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { answered, api, check, done, home, runner, server, until, view } from './lib.js'
@@ -29,6 +29,11 @@ check(
 	sessions?.[0]?.firstMessage.includes('Where does the keeper sleep?'),
 	"the thread is a pi session in its agent's folder",
 	JSON.stringify(sessions),
+)
+await api('POST', `/api/threads/${id}/title`, { title: 'Lamp room' })
+check(
+	await until(async () => (await listed(project))[0]?.name === 'Lamp room'),
+	'renaming the thread renames its session',
 )
 const tilde = await listed('~/project')
 check(
