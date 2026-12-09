@@ -1,6 +1,7 @@
 /**
  * Keeps one living recap per thread someone looks at, a short checklist of where it stands, rewritten after each
- * answer by a cheap model from the recap before and the messages since.
+ * answer by a cheap model from the recap before and the messages since: Haiku or Luna when the thread agent's runner
+ * offers one, else the agent's own model with thinking off.
  */
 import { num, obj, opt } from '@earendil-works/pi-schema'
 import { defineDoc, defineExtension, defineTask, defineTool } from '@earendil-works/pi-durable'
@@ -113,12 +114,11 @@ export function server(core) {
 			return addressOnline(core, chosen, signal)
 		if (!own) return undefined
 		const to = { runner: own.runner, model: own.model, thinkingLevel: 'off' }
-		if (core.runners.isOnline(own.runner)) return to
-		// Its agent's runner offline, a small model on any runner that's online writes it
-		const writer = smallModel(to, await core.known(), 'off', core.runners.isOnline)
-		if (writer !== to) return addressOnline(core, writer, signal)
-		await core.runners.online(to.runner, signal)
-		return to
+		return addressOnline(
+			core,
+			smallModel(to, await core.known(), 'off', core.runners.isOnline),
+			signal,
+		)
 	}
 
 	/** The thread's messages from position `from`, forward or `back`, read a batch at a time */
