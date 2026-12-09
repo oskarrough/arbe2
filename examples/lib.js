@@ -301,16 +301,18 @@ export const quiet = (ms) =>
 	until(
 		async () =>
 			(await api('GET', '/api/threads')).json.every(
-				(thread) => !['working', 'blocked'].includes(thread.status),
+				(thread) => !['working', 'waiting', 'offline'].includes(thread.status),
 			),
 		ms,
 	)
 
-/** One thread settled, `blocked` counting as settled when the runner it waits for is away */
-export const settled = (id, { blocked = false, ms } = {}) =>
+/** One thread settled: not working, and not `waiting` or `offline` unless `or` names that status */
+export const settled = (id, { or = undefined, ms = undefined } = {}) =>
 	until(async () => {
 		const thread = await view(id)
-		return thread.status !== 'working' && (blocked || thread.status !== 'blocked') ? thread : null
+		return thread.status === or || !['working', 'waiting', 'offline'].includes(thread.status)
+			? thread
+			: null
 	}, ms)
 
 /** A runner's row says it's online */
@@ -338,7 +340,8 @@ export const executing = (name = undefined) =>
 export const answered = (id, count = 1, ms) =>
 	until(async () => {
 		const thread = await view(id)
-		return answers(thread).length >= count && !['working', 'blocked'].includes(thread.status)
+		return answers(thread).length >= count &&
+			!['working', 'waiting', 'offline'].includes(thread.status)
 			? thread
 			: null
 	}, ms)

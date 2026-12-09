@@ -19,7 +19,7 @@ export function Runners(props) {
 	/** Agents working or waiting, read once for every row: a thread's status turns with its agents', so idle threads are skipped whole */
 	const active = createMemo(() =>
 		threadRows()
-			.open.filter((thread) => thread.status === 'working' || thread.status === 'blocked')
+			.open.filter((thread) => ['working', 'waiting', 'offline'].includes(thread.status))
 			.flatMap((thread) =>
 				thread.agents
 					.filter((agent) => agent.status !== 'idle')
@@ -67,7 +67,7 @@ function RunnerItem(props) {
 		).size
 	const summary = createMemo(() => {
 		const online = props.runner.online
-		const count = countThreads(online ? 'working' : 'blocked')
+		const count = countThreads(online ? 'working' : 'offline')
 		const threads = count === 1 ? 'thread' : 'threads'
 		if (online) return count ? `${count} active ${threads}` : ''
 		return count ? `${count} ${threads} waiting` : ''
@@ -350,7 +350,7 @@ export function Stranded(props) {
 	const waiting = createMemo(() =>
 		(threadOf(props.thread)?.agents ?? []).filter(
 			(agent) =>
-				agent.status === 'blocked' &&
+				agent.status === 'offline' &&
 				agent.to?.runner &&
 				!runners.find((runner) => runner.name === agent.to.runner)?.online,
 		),

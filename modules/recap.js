@@ -185,9 +185,9 @@ export function server(core) {
 				return `- @"${other.title}": ${other.status}${answer ? `; its newest answer (/?thread=${other.id}&message=${answer.id}): ${opening(written(answer.data))}` : ''}`
 			}),
 		)
-		// A row's `kind` already says whether a question waits; only those threads are read for it
+		// A row's status already says whether a question waits; only those threads are read for it
 		const asking = [rows.find((other) => other.id === threadId), ...kids].filter(
-			(other) => other?.kind === 'question',
+			(other) => other?.status === 'waiting',
 		)
 		const open = (
 			await Promise.all(

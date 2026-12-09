@@ -30,7 +30,7 @@ export function storedRows(ctx) {
 			name: agent.name,
 		}))
 		// Asked while its runner is offline, before any delivery
-		if (agent.status === 'blocked' && !live?.run)
+		if (agent.status === 'offline' && !live?.run)
 			turns.push({
 				key: `${agent.conversation}:waiting`,
 				agent,

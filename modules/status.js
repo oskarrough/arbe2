@@ -5,8 +5,17 @@
 
 export const on = true
 
+/** A thread's status in the protocol's states: waiting on a person and waiting for an offline runner are both `blocked` */
+const STATES = {
+	working: { status: 'working' },
+	waiting: { status: 'blocked', kind: 'question' },
+	offline: { status: 'blocked' },
+	done: { status: 'done' },
+	error: { status: 'error' },
+}
+
 /**
- * Each runner hears the threads a commit touched, as its owner's list has them: `{id, title, agents, status, kind}` for
+ * Each runner hears the threads a commit touched, as its owner's list has them, in the protocol's words: `{id, title, agents, status, kind}` for
  * one its agents work in, wait in, answered or failed, `{id}` for one that's none of those now; and all of them once it's online.
  * One telling at a time, so an older one never lands after a newer one.
  */
@@ -24,8 +33,8 @@ export function server({ runners, known, threadIds, threadRows, threadMatch }) {
 						.filter((agent) => agent.to?.runner === name)
 						.map((agent) => agent.name)
 						.join(' ')
-					return agents && ['working', 'blocked', 'done', 'error'].includes(thread.status)
-						? { id, title: thread.title, agents, status: thread.status, kind: thread.kind }
+					return agents && thread.status in STATES
+						? { id, title: thread.title, agents, ...STATES[thread.status] }
 						: { id }
 				})
 				runners.tell(name, { op: 'status', threads })

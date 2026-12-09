@@ -38,26 +38,30 @@ export function server(core) {
 				const defaultColor = madeHue(index)
 				const family = core.familyOf(bot.home)
 				let working = 0
-				let blocked = false
+				let waiting = false
+				let offline = false
 				let errored = false
 				let homeDone = false
 				for (const { id } of family) {
 					const busy = allWork.filter((job) => job.thread === id)
 					const state = await core.statusOf(id, busy, viewer)
 					if (state === 'working') working++
-					else if (state === 'blocked') blocked = true
+					else if (state === 'waiting') waiting = true
+					else if (state === 'offline') offline = true
 					else if (state === 'error') errored = true
 					else if (state === 'done' && id === bot.home) homeDone = true
 				}
 				const status = working
 					? 'working'
-					: blocked
-						? 'blocked'
-						: errored
-							? 'error'
-							: homeDone
-								? 'done'
-								: 'idle'
+					: waiting
+						? 'waiting'
+						: offline
+							? 'offline'
+							: errored
+								? 'error'
+								: homeDone
+									? 'done'
+									: 'idle'
 				return {
 					...bot,
 					color: bot.color ?? defaultColor,

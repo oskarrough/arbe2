@@ -38,7 +38,7 @@ server/
     shown, picturePaths               images an answer, `send` or `ask_person` shows as `![](path)`, read through its runner and attached
     reachable                         a message waits for its agent's runner
     moveAgent, askAgain               move an agent to another runner (POST /api/threads/:id/move); a turn stuck on the offline one starts again there, unless it had called a tool
-    work, status, busiest, agentsIn   working / blocked / idle for agents, threads, runners
+    work, status, busiest, agentsIn   working / offline / idle for agents, threads, runners; a thread waiting on a question
     threadIds, threadList, threadRows, threadRow, unreadOf, threadPage, threadView, newest   GET /api/threads and a thread's view, which `thread/<id>` shares; a row's `unread` answer or failure, which the inbox lists
     listFacts, placedTo               what a whole list reads of messages and agents, from the `arbe_` tables, inherited messages included
     factsOf                           listFacts for one thread, read together on startup and refreshed for just the threads that changed

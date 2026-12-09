@@ -115,12 +115,12 @@ check(
 laptop.kill()
 await until(() => api('GET', '/api/runners').then((r) => r.json.every((x) => !x.online)))
 await sendEntry(a, 'while away', undefined, 'cy')
-await until(async () => (await view(a)).status === 'blocked')
+await until(async () => (await view(a)).status === 'offline')
 const busy = await view(a)
 const f3 = (await api('POST', `/api/threads/${a}/fork`, { at: busy.entries.at(-1).id })).json.id
 const f3v = await view(f3)
 check(
-	!['working', 'blocked'].includes(f3v.status) && f3v.agents.every((x) => x.status === 'idle'),
+	!['working', 'offline'].includes(f3v.status) && f3v.agents.every((x) => x.status === 'idle'),
 	'fork of a busy thread inherits no run or queue',
 	JSON.stringify({ status: f3v.status, agents: f3v.agents }),
 )

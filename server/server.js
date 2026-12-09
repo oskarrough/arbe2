@@ -1501,8 +1501,8 @@ async function reachable(agent, signal) {
 	await runners.online(model?.provider?.replace(/^runner:/, ''), signal)
 }
 
-/** One status for an agent, a thread, a runner or a bot: `working`, `blocked` while its runner is offline, or `idle` */
-const STATUSES = ['idle', 'blocked', 'working']
+/** One status for an agent, a thread, a runner or a bot: `working`, `offline` while its runner is, or `idle` */
+const STATUSES = ['idle', 'offline', 'working']
 const busiest = (statuses) =>
 	STATUSES[Math.max(0, ...statuses.map((status) => STATUSES.indexOf(status)))]
 /**
@@ -1529,7 +1529,7 @@ async function work(threads = undefined) {
 					row: to && (to.name ?? `${to.model}@${to.runner}`),
 					runner: on,
 					since: record.startedAt,
-					status: on && runners.isOnline(on) ? 'working' : 'blocked',
+					status: on && runners.isOnline(on) ? 'working' : 'offline',
 				}
 			}),
 	)
@@ -2298,9 +2298,10 @@ async function faulted({ task, reason }) {
 const readThrough = (reads, reader) =>
 	reader ? (reads[reader] ?? 0) : Math.max(0, ...Object.values(reads))
 
-/** A thread's own status, or when idle, `done` or `error` for an unread answer in a thread its reader wrote in. */
+/** A thread's own status: `waiting` on a person while a question is open, else its work's, or when idle, `done` or
+ * `error` for an unread answer in a thread its reader wrote in. */
 function status(row, busy, reader, facts) {
-	if (facts.question) return 'blocked'
+	if (facts.question) return 'waiting'
 	const now = busiest(busy.map((job) => job.status))
 	if (now !== 'idle') return now
 	const found = answerStatus(facts, readThrough(row.reads, reader))
@@ -2331,8 +2332,7 @@ async function threadStates(ids) {
 				const facts = await factsOf(id)
 				if (facts.question) return /** @type {const} */ ([id, 'waiting'])
 				const running = busiest(jobs.filter((job) => job.thread === id).map((job) => job.status))
-				if (running !== 'idle')
-					return /** @type {const} */ ([id, running === 'blocked' ? 'offline' : running])
+				if (running !== 'idle') return /** @type {const} */ ([id, running])
 				const last = (await latestRun((await thread(id)).trail))?.data.kind
 				if (last)
 					return /** @type {const} */ ([
@@ -2373,8 +2373,6 @@ async function threadRow(id, reader, doc, busy, runnersKnown = undefined, names 
 		/** Whether it has work, whatever its status shows: an open question doesn't hide a running agent */
 		busy: busy.length > 0,
 		status: rowStatus,
-		/** What a blocked thread waits for, in the Program Status Protocol's words: `question` while a person must answer; none while only its runner is offline */
-		kind: facts.question ? 'question' : undefined,
 		/** An archived thread's never waits in the inbox, and reading it back would cost the list a read of each */
 		unread:
 			!hidden && ['done', 'error'].includes(rowStatus)
@@ -3623,7 +3621,7 @@ const core = {
 	waitingFor: async (threadId) => [
 		...new Set(
 			(await work())
-				.filter((job) => job.thread === threadId && job.status === 'blocked' && job.runner)
+				.filter((job) => job.thread === threadId && job.status === 'offline' && job.runner)
 				.map((job) => job.runner),
 		),
 	],

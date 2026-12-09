@@ -115,7 +115,7 @@ const crossing = await write(
 	'The zebra crossing by the canteen was painted last spring, with the other road markings.',
 )
 await sendEntry(zebras, 'ask please', echo)
-await settled(zebras, { blocked: true })
+await settled(zebras, { or: 'waiting' })
 await sendEntry(zebras, 'withdraw please', echo)
 await until(async () => (await view(zebras)).entries.some((entry) => entry.data.withdraws))
 await sendEntry(asking, 'find the best', echo)

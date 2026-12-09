@@ -110,7 +110,7 @@ function brief(idle) {
 	const working = threadRows().open.filter(
 		(row) =>
 			row.status === 'working' ||
-			(row.kind === 'question' && row.agents.some((agent) => agent.status === 'working')),
+			(row.status === 'waiting' && row.agents.some((agent) => agent.status === 'working')),
 	).length
 	return [
 		waiting
@@ -222,7 +222,7 @@ function InboxQuestion(props) {
 			data-thread=${thread}
 			data-question=${id}
 		>
-			<${InboxRow} thread=${thread} message=${id} state="blocked" data=${data} preview=${name}>
+			<${InboxRow} thread=${thread} message=${id} state="waiting" data=${data} preview=${name}>
 				<button
 					type="button"
 					class="small"

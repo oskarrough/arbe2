@@ -221,7 +221,7 @@ const stranded = await createThread('stranded')
 await sendEntry(stranded, 'work', { runner: 'lap', model: 'echo/echo' })
 await executing('lap')
 laptop.close()
-const waiting = await settled(stranded, { blocked: true })
+const waiting = await settled(stranded, { or: 'offline' })
 const agent = waiting.agents[0]
 const movedOn = await api('POST', `/api/threads/${stranded}/move`, {
 	conversation: agent.conversation,
@@ -230,7 +230,8 @@ const movedOn = await api('POST', `/api/threads/${stranded}/move`, {
 const cut = await settled(stranded)
 check(
 	movedOn.status === 201 &&
-		waiting.status === 'blocked' &&
+		waiting.status === 'offline' &&
+		waiting.agents[0].status === 'offline' &&
 		cut.agents[0].to.runner === 'desk' &&
 		answers(cut).length === 0 &&
 		cut.entries.at(-1).data.error &&
@@ -242,14 +243,14 @@ check(
 
 // Its runner offline before the turn starts: moving it asks again there
 await sendEntry(stranded, 'go on', { runner: 'lap', model: 'echo/echo' })
-const queued = await settled(stranded, { blocked: true })
+const queued = await settled(stranded, { or: 'offline' })
 await api('POST', `/api/threads/${stranded}/move`, {
 	conversation: agent.conversation,
 	runner: 'desk',
 })
 const after = await answered(stranded)
 check(
-	queued.status === 'blocked' &&
+	queued.status === 'offline' &&
 		after.agents[0].to.runner === 'desk' &&
 		answers(after).at(-1).data.author === 'echo@desk',
 	'an agent waiting for an offline runner before its turn starts moves with one request, and that turn starts where it moved',

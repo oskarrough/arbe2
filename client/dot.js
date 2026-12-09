@@ -1,4 +1,4 @@
-/** One dot everywhere: on, working or blocked, or a thread's unread answer, `done` or `error`; and a switch, a row
+/** One dot everywhere: on, working, waiting on you or offline, or a thread's unread answer, `done` or `error`; and a switch, a row
  * whose track and knob say on or off */
 import html from '@solidjs/html'
 import { createSignal, flush } from 'solid-js'
@@ -9,7 +9,9 @@ export const Dot = (props) => html`
 		title=${() => props.title}
 		class=${() => [
 			'dot',
-			['on', 'working', 'blocked', 'done', 'error'].includes(props.state) ? props.state : '',
+			['on', 'working', 'waiting', 'offline', 'done', 'error'].includes(props.state)
+				? props.state
+				: '',
 		]}
 	></span>
 `

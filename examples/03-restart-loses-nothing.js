@@ -48,7 +48,7 @@ check(
 await kill(srv, 'SIGKILL')
 srv = await server()
 const queued = await view(id)
-check(queued.status === 'blocked', 'after restart the delivery waits for the runner', queued.status)
+check(queued.status === 'offline', 'after restart the delivery waits for the runner', queued.status)
 
 // A stop closes Pi on its way out, quickly, and the delivery still waits
 srv.kill('SIGTERM')
@@ -57,7 +57,7 @@ check(
 	'a stopped server closes and exits',
 )
 srv = await server()
-check((await view(id)).status === 'blocked', 'after a stop the delivery still waits for the runner')
+check((await view(id)).status === 'offline', 'after a stop the delivery still waits for the runner')
 
 laptop = await runner('laptop', { wait: false })
 const after = await answered(id, 2, 15000)
@@ -166,8 +166,8 @@ check(
 	JSON.stringify(known),
 )
 check(
-	Boolean(await until(async () => (await view(gone)).status === 'blocked')),
-	'a thread waiting for an offline runner is blocked',
+	Boolean(await until(async () => (await view(gone)).status === 'offline')),
+	'a thread waiting for an offline runner is offline',
 )
 await api('POST', `/api/threads/${gone}/stop`, {})
 const stopped = await settled(gone)

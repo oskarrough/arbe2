@@ -40,7 +40,7 @@ export async function post(id, body, to) {
 export async function settled(ms = 120000) {
 	const rows = await until(async () => {
 		const rows = (await api('GET', '/api/threads')).json
-		return rows.every((row) => !['working', 'blocked'].includes(row.status)) && rows
+		return rows.every((row) => !['working', 'waiting', 'offline'].includes(row.status)) && rows
 	}, ms)
 	check(Boolean(rows), 'all deliveries finished')
 	return rows || (await api('GET', '/api/threads')).json

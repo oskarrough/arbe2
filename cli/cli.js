@@ -279,10 +279,10 @@ async function send() {
 		}
 		socket.send(JSON.stringify({ sync: `thread/${id}`, seq: sent.seq }))
 		await waitThread(frames, id, sent.seq, (row, messages) => {
-			const blocked = (row.agents ?? [])
-				.filter((agent) => agent.status === 'blocked')
+			const offline = (row.agents ?? [])
+				.filter((agent) => agent.status === 'offline')
 				.map((agent) => agent.to?.runner)
-			if (blocked.join() !== waiting && (waiting = blocked.join()))
+			if (offline.join() !== waiting && (waiting = offline.join()))
 				console.error(`waiting for ${waiting}, offline…`)
 			route = messages.find((entry) => entry.id === sent.entry && entry.data.picked)?.data ?? route
 			shows(messages)

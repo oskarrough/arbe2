@@ -119,14 +119,14 @@ export const setServer = mygo ? (link) => mygo.call('Desktop.SetServer', link) :
 export function notifyChanges(rows) {
 	if (!mygo) return
 	const seen = new Map()
-	const said = { blocked: 'Waiting for you', done: 'Done', error: 'Failed' }
+	const said = { waiting: 'Waiting for you', done: 'Done', error: 'Failed' }
 	createRoot(() =>
 		createEffect(rows, (list) => {
 			for (const row of list) {
 				const before = seen.get(row.id)
 				seen.set(row.id, row.status)
 				if (before === undefined || before === row.status || !said[row.status]) continue
-				if (row.status === 'blocked' || before === 'working')
+				if (row.status === 'waiting' || before === 'working')
 					mygo.call('Desktop.Notify', row.id, row.title, said[row.status]).catch(() => {})
 			}
 		}),

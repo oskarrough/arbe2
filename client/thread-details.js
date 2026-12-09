@@ -39,10 +39,10 @@ const withoutStatus = (reason, line) =>
 		? line.replace(/^(Working|Done|Failed)(: | · )?/, '') || undefined
 		: line
 
-/** How soon a state wants you, smallest first: your move, a failure, running, an answer to read, nothing */
+/** How soon a state wants you, smallest first: your move, a failure, a runner to start, running, an answer to read, nothing */
 const URGENCY = (state) => {
-	const rank = ['blocked', 'error', 'working', 'done'].indexOf(state)
-	return rank < 0 ? 4 : rank
+	const rank = ['waiting', 'error', 'offline', 'working', 'done'].indexOf(state)
+	return rank < 0 ? 5 : rank
 }
 
 /** Show the live branches by default. Opening the fold brings back the quiet threads in tree order. */
@@ -142,9 +142,11 @@ export function DetailsPage(props) {
 			server().modules.includes('thread-status') &&
 			`thread-status/${id()}`,
 	)
-	/** What a thread asks of you now: `blocked`, `working`, or a failure or answer you haven't read; else `idle` */
+	/** What a thread asks of you now: `waiting`, `working`, `offline`, or a failure or answer you haven't read; else `idle` */
 	const stateOf = (thread) =>
-		['blocked', 'working'].includes(thread.status) || thread.unread ? thread.status : 'idle'
+		['waiting', 'working', 'offline'].includes(thread.status) || thread.unread
+			? thread.status
+			: 'idle'
 	/**
 	 * The threads around this one as pieces of work: each thread whose parent isn't among them, with everything
 	 * under it. Sort by the most urgent member, then by latest activity. Keep the path to each live
@@ -174,12 +176,12 @@ export function DetailsPage(props) {
 								reason.kind === 'thread' ? threadOf(reason.thread)?.title : undefined,
 							),
 						)
-					: state === 'blocked'
+					: state === 'waiting'
 						? questions.get(thread.id)?.data?.body?.trim().split('\n')[0]
 						: undefined
 			const label = reason
 				? undefined
-				: state === 'blocked' && thread.agents.some((agent) => agent.status === 'working')
+				: state === 'waiting' && thread.agents.some((agent) => agent.status === 'working')
 					? 'Still working'
 					: level && state === 'working'
 						? 'Working'
@@ -189,7 +191,7 @@ export function DetailsPage(props) {
 			)
 			const visible =
 				reason?.kind === 'thread' ||
-				['working', 'blocked', 'error'].includes(state) ||
+				['working', 'waiting', 'offline', 'error'].includes(state) ||
 				childrenBelow.some((member) => member.visible)
 			return [
 				{

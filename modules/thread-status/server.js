@@ -29,7 +29,7 @@ export function server(core) {
 					const working = running.some((job) => job.status === 'working')
 					const facts = await core.factsOf(id)
 					const question = facts.question && (await core.openQuestions(id))?.at(-1)
-					const runner = running.find((job) => job.status === 'blocked')?.runner
+					const runner = running.find((job) => job.status === 'offline')?.runner
 					const after = waits?.get(id)
 					const reason = question
 						? {

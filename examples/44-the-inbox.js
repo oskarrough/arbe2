@@ -58,7 +58,7 @@ const answer = (id, item, body) =>
 		to: 'echo/echo@laptop',
 		re: [item.question.id],
 	})
-/** Once the thread's agent has answered `sent`, a message's post, and works no more: with a question open, it stays blocked */
+/** Once the thread's agent has answered `sent`, a message's post, and works no more: with a question open, it stays waiting */
 const settled = (id, sent) =>
 	until(async () => {
 		const thread = await view(id)
@@ -87,7 +87,7 @@ await settled(db, await post(db, 'remind me tomorrow'))
 items = await inbox()
 check(
 	asks(items) === `${db}: which port? | ${ship}: ship it today? | ${db}: SQLite or Postgres?` &&
-		(await view(db)).status === 'blocked',
+		(await view(db)).status === 'waiting',
 	'a plain message in the thread answers no question',
 	JSON.stringify(items),
 )
@@ -99,7 +99,7 @@ items = await inbox()
 check(
 	sent.status === 201 &&
 		asks(items) === `${db}: which port? | ${ship}: ship it today?` &&
-		read.status === 'blocked',
+		read.status === 'waiting',
 	'answering one question by name takes out that one alone, and the thread still waits on the other',
 	JSON.stringify([sent.json, items, read.status]),
 )
@@ -140,7 +140,7 @@ const stillOpen = async () => {
 	const row = (await api('GET', '/api/threads')).json.find((one) => one.id === review)
 	return (
 		item?.question.id === asker?.question.id &&
-		row.status === 'blocked' &&
+		row.status === 'waiting' &&
 		(await trailOf()).length === 0
 	)
 }
@@ -205,7 +205,7 @@ const rowOf = async () =>
 check(
 	Boolean(refused) &&
 		(await inbox()).some((item) => item.question.id === wicks.question.id) &&
-		(await rowOf()).status === 'blocked' &&
+		(await rowOf()).status === 'waiting' &&
 		(await stepsOf('question-withdrawn')).length === 0,
 	'another agent cannot withdraw a question it did not ask',
 	JSON.stringify([refused?.data.body, await inbox(), (await rowOf()).status]),
@@ -223,7 +223,7 @@ check(
 		withdrawn.why === "answered in the lead's thread" &&
 		unasked?.data.withdraws === wicks.question.id &&
 		!(await inbox()).some((item) => item.thread === elsewhere) &&
-		(await rowOf()).status !== 'blocked' &&
+		(await rowOf()).status !== 'waiting' &&
 		(await stepsOf('question-answered')).length === 0,
 	'the agent that asked withdraws it: out of the inbox, the thread no longer waits, and the trail says withdrawn by it, not answered',
 	JSON.stringify([withdrawn, unasked?.data, await inbox(), (await rowOf()).status]),
@@ -239,7 +239,7 @@ check(
 	dismissed.status === 201 &&
 		dismissed.json.dismissed === shipped.question.id &&
 		items.length === 0 &&
-		row.status !== 'blocked' &&
+		row.status !== 'waiting' &&
 		row.dismissed.includes(shipped.question.id),
 	'dismissing closes the question without answering it',
 	JSON.stringify([dismissed.json, items, row.status, row.dismissed]),
@@ -343,13 +343,13 @@ check(
 )
 const sourceRow = async () =>
 	(await api('GET', '/api/threads')).json.find((one) => one.id === source)
-await until(async () => (await sourceRow()).status === 'blocked')
+await until(async () => (await sourceRow()).status === 'waiting')
 const taken = await api('POST', `/api/threads/${fork.id}/withdraw`, {
 	entry: (await view(fork.id)).entries.find((entry) => entry.data.re)?.id,
 })
 check(
 	(await inbox()).some((item) => item.thread === source) &&
-		(await sourceRow()).status === 'blocked' &&
+		(await sourceRow()).status === 'waiting' &&
 		taken.status >= 400,
 	"the source thread's own question stays open, and an answer can't be taken back",
 	JSON.stringify([await inbox(), (await sourceRow()).status, taken.json]),
@@ -385,7 +385,7 @@ const nestedRow = (await api('GET', '/api/threads')).json.find((one) => one.id =
 check(
 	Boolean(inherited) &&
 		closed.has(nested) &&
-		nestedRow?.status === 'blocked' &&
+		nestedRow?.status === 'waiting' &&
 		!(await openIn()).has(cutAfter.json.id),
 	"a fork's fork inherits the question, and its parent's answer, a sibling's dismissal or its source's later answer leave it open there, while a fork cut after the answer has it closed",
 	JSON.stringify([

@@ -581,8 +581,13 @@ input[type='checkbox'] {
 		color: var(--ok);
 	}
 
-	&.blocked {
+	&.waiting {
 		color: var(--wait);
+	}
+
+	&.offline::before {
+		background: none;
+		box-shadow: inset 0 0 0 1.5px currentColor;
 	}
 
 	&.working {

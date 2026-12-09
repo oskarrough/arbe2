@@ -314,7 +314,7 @@ const pending = cli(
 	(error) => ({ error: error.message }),
 )
 check(
-	await until(async () => (await view(stopped)).status === 'blocked'),
+	await until(async () => (await view(stopped)).status === 'offline'),
 	'CLI waits for the offline runner',
 )
 const unreached = await promisify(execFile)(

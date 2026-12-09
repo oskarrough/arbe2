@@ -52,7 +52,7 @@ export function Turn(props) {
 			return running.name === 'send'
 				? `asking ${running.args.thread ? titleOf(running.args.thread) : (running.args.title ?? 'a new thread')}`
 				: `${running.name}(${(touched(running.args) ?? JSON.stringify(running.args)).split('\n')[0]})`
-		if (props.agent.status === 'blocked')
+		if (props.agent.status === 'offline')
 			return `waiting for ${props.agent.to?.runner ?? 'its runner'} to come online`
 		return messageText(live()?.message) ? 'writing' : 'thinking'
 	}
@@ -230,7 +230,7 @@ export function Exchange(props) {
 	const answer = () => side().answer
 	const questions = () => side().questions
 	const status = () => threadOf(side().sent ? row().otherThread : props.thread)?.status
-	const working = () => !answer() && ['working', 'blocked'].includes(status())
+	const working = () => !answer() && ['working', 'waiting', 'offline'].includes(status())
 	const failed = () => row().failed || (!answer() && status() === 'error')
 	const took = () => {
 		const start = side().sent ? row().ask.result?.time : Date.parse(questions()[0]?.createdAt)

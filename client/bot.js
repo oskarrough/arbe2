@@ -256,8 +256,8 @@ export function NewBot(props) {
 	`
 }
 
-/** A thread that needs a look: running, waiting on you, failed, or answered and unread by you */
-const LIVE = ['working', 'blocked', 'error', 'done']
+/** A thread that needs a look: running, waiting on you or its runner, failed, or answered and unread by you */
+const LIVE = ['working', 'waiting', 'offline', 'error', 'done']
 const SHOWN = 5
 
 /** A bot's open threads, and the live ones among them, working first */

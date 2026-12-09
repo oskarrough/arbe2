@@ -102,7 +102,13 @@ export const lastToolCall = (agents) =>
 export const liveOf = (thread) =>
 	(thread.status === 'working' &&
 		lastToolCall(thread.agents.map((agent) => ({ ...agent, thread: thread.id })))) ||
-	{ working: 'working', blocked: 'waiting', error: 'failed', done: 'answered' }[thread.status] ||
+	{
+		working: 'working',
+		waiting: 'waiting',
+		offline: 'offline',
+		error: 'failed',
+		done: 'answered',
+	}[thread.status] ||
 	'idle'
 
 export const touched = (args = {}) =>
