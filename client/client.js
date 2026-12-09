@@ -1,4 +1,4 @@
-/** Just the chat, or the live system around it. */
+/** The app: its bar, the system under it, and what opens over them. */
 import html from '@solidjs/html'
 import { Icon } from './icons.js'
 import { render } from '@solidjs/web'
@@ -6,15 +6,13 @@ import { createEffect, Errored, Loading, onSettled, Show } from 'solid-js'
 import { shutOut } from './feed.js'
 import { tintOf } from './hues.js'
 import { inboxTitle, sidebarReady, threadOf, threadRows, titleOf } from './lists.js'
-import { backToList, chat, current, drawer, page, params, setChat } from './router.js'
+import { backToList, current, drawer, page, params } from './router.js'
 import { server } from './server.js'
 import { notifyChanges } from './desktop.js'
 import { updateFromDesktop } from './version.js'
 import { sideOf, toggleShown } from './side.js'
 import { Dot } from './dot.js'
 import { System } from './system.js'
-import { Tutorial } from './tutorial.js'
-import { storyDiagram } from './mermaid.js'
 import { Jump, openJump } from './jump.js'
 import { Menu, MoreButton, withMenu } from './menu.js'
 import { threadMenu } from './thread-list.js'
@@ -30,16 +28,6 @@ function Client() {
 			if (settings) startSentry(settings)
 		},
 	)
-	createEffect(chat, (on) => {
-		document.body.classList.toggle('chat', on)
-		if (!on) void storyDiagram()
-		drawer(null)
-		const next = new URL(location.href)
-		if (on) next.searchParams.delete('story')
-		else next.searchParams.set('story', '')
-		history.replaceState(history.state, '', next)
-		dispatchEvent(new Event('resize'))
-	})
 	onSettled(() => {
 		const close = (event) => {
 			if (event.key === 'Escape') drawer(null)
@@ -60,11 +48,6 @@ function Client() {
 					<h1>Starting Arbe</h1>
 					<p>Loading your threads</p>
 				</div>
-			<//>
-			<${Show} when=${() => !chat()}>
-				<button class="ghost small mode-toggle" type="button" onClick=${() => setChat(true)}>
-					Just the chat
-				</button>
 			<//>
 			<${Errored}
 				fallback=${(error, retry) => {
@@ -127,7 +110,6 @@ function Client() {
 					<${System} />
 					<${Show} when=${() => server().modules.includes('jump')}><${Jump} /><//>
 					<${Menu} />
-					<${Tutorial} story=${() => !chat()} />
 				<//>
 			<//>
 		`}<//

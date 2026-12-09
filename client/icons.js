@@ -25,9 +25,6 @@ const paths = {
 	search: 'M20 20l-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0',
 	// The clock's face is the schedule ring's circle
 	clock: 'M12 8v4l2.5 2.5M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
-	// An open book, the walkthrough the settings go back to
-	story:
-		'M12 6.5C10.5 5 8 4.5 4 5v13c4-.5 6.5 0 8 1.5 1.5-1.5 4-2 8-1.5V5c-4-.5-6.5 0-8 1.5zM12 6.5v13',
 	again: 'M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5',
 	// Six teeth and an open hub, few enough to stay a gear at 16px
 	settings:

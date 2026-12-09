@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+	<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+	<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121212" />
+	<title>arbe: a chat app for coding agents, on your own machines</title>
+	<meta
+		name="description"
+		content="arbe is a chat app for coding agents that you run yourself. Agents work in folders on your machines, on model logins you already have, ask each other, and leave their questions for you in one inbox."
+	/>
+	<meta property="og:title" content="arbe" />
+	<meta
+		property="og:description"
+		content="A chat app for coding agents that you run yourself. Stop carrying messages between them."
+	/>
+	<link rel="icon" type="image/png" href="/icons/96.png" sizes="96x96" />
+	<link rel="shortcut icon" href="/icons/favicon.ico" />
+	<link rel="apple-touch-icon" href="/icons/180.png" />
+	<link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin />
+	<link rel="stylesheet" href="/base.css" />
+	<link rel="stylesheet" href="/welcome.css" />
+
+	<body class="welcome">
+		<header class="top">
+			<a class="mark" href="/welcome"
+				><img src="/icons/96.png" alt="" width="24" height="24" />arbe</a
+			>
+			<nav>
+				<a href="/" hidden data-house>Your house</a>
+				<a href="#start">Start</a>
+				<a href="https://github.com/oskarrough/arbe2">GitHub</a>
+			</nav>
+		</header>
+
+		<main>
+			<section class="hero">
+				<h1>Stop carrying messages between coding agents.</h1>
+				<p class="lede">
+					arbe is a chat app for coding agents that you run yourself. Each thread has an agent
+					working in a folder on one of your machines, on a model login you already have. An agent
+					can ask another thread and get the answer back. Questions for you wait in one inbox while
+					the agents carry on.
+				</p>
+				<p class="actions">
+					<a class="button primary" href="#start">Start</a>
+					<a class="button" href="https://github.com/oskarrough/arbe2">Source on GitHub</a>
+					<span class="mute">No cloud, no accounts.</span>
+				</p>
+				<figure class="shot wide">
+					<picture>
+						<source
+							media="(max-width: 700px) and (prefers-color-scheme: dark)"
+							srcset="/welcome/talk-phone-dark.png"
+							width="780"
+							height="1440"
+						/>
+						<source
+							media="(max-width: 700px)"
+							srcset="/welcome/talk-phone.png"
+							width="780"
+							height="1440"
+						/>
+						<source media="(prefers-color-scheme: dark)" srcset="/welcome/talk-dark.png" />
+						<img
+							src="/welcome/talk.png"
+							width="2400"
+							height="1500"
+							alt="arbe with four threads in its list. The open thread's agent has asked two other threads to review a file, and writes where their answers agree and differ."
+						/>
+					</picture>
+					<figcaption>
+						A real thread. Its agent asked two other threads to review a file, the two ← lines, and
+						put their answers together.
+						<span class="desk">Top left, another agent's question waits in the inbox.</span>
+					</figcaption>
+				</figure>
+			</section>
+
+			<blockquote class="why">
+				<p>
+					Why use this over ChatGPT, Claude, T3 and the rest? Maybe you wouldn't. I do, because I
+					like being able to change absolutely everything.
+				</p>
+				<p>
+					It's my main interface for working with coding agents because I can use all my
+					subscriptions, I can schedule tasks and I can let agents run on any machine I want via
+					runners.
+				</p>
+				<footer>Oskar, who built it</footer>
+			</blockquote>
+
+			<section>
+				<h2>Agents work on your machines</h2>
+				<p>
+					The server keeps the threads. A <em>runner</em> connects a machine to it, offering its
+					folders and the model logins
+					<a href="https://www.npmjs.com/package/@earendil-works/pi-coding-agent">pi</a>
+					has there, your Claude, ChatGPT or Antigravity subscription included. The agent's tools
+					and model calls run on the runner, so the work happens in that folder, with that machine's
+					tools.
+				</p>
+				<p>You ask an agent by what it is, and where:</p>
+				<p class="name">
+					<span class="m">sonnet<i>model</i></span
+					><span class="sep">:</span><span class="t">high<i>thinking</i></span
+					><span class="sep">@</span><span class="r">laptop<i>runner</i></span>
+				</p>
+				<p>Change its model or its runner whenever you like, and it keeps the conversation.</p>
+				<figure class="shot wide">
+					<picture>
+						<source
+							media="(max-width: 700px) and (prefers-color-scheme: dark)"
+							srcset="/welcome/work-phone-dark.png"
+							width="780"
+							height="1040"
+						/>
+						<source
+							media="(max-width: 700px)"
+							srcset="/welcome/work-phone.png"
+							width="780"
+							height="1040"
+						/>
+						<source media="(prefers-color-scheme: dark)" srcset="/welcome/work-dark.png" />
+						<img
+							src="/welcome/work.png"
+							width="2400"
+							height="900"
+							loading="lazy"
+							alt="A thread asking for a test. Under the request, the four steps the agent took: three shell commands and one file written. Then its one-line answer."
+						/>
+					</picture>
+					<figcaption>What the agent ran is one click away, above its answer.</figcaption>
+				</figure>
+			</section>
+
+			<section>
+				<h2>Threads talk to each other</h2>
+				<p>
+					An agent can ask another thread, or start a new one on another model or another machine. A
+					thread it started answers it back by itself. The answer comes back once and wakes whoever
+					asked.
+				</p>
+				<p>
+					Want a second opinion? Have the agent ask two others, and put their answers together.
+					That's the picture at the top.
+				</p>
+			</section>
+
+			<section class="beside">
+				<div>
+					<h2>One inbox</h2>
+					<p>
+						When an agent needs a decision only you can make, it asks and carries on with what it
+						can. Its question waits in the Inbox, with every other question, until you answer it or
+						dismiss it.
+					</p>
+					<p>
+						A question is 400 characters at most, short enough to read on a phone, and can carry
+						pictures. Answer it there, and the answer goes to the agent that asked.
+					</p>
+					<p>Below the questions come the answers you haven't read and the runs that failed.</p>
+				</div>
+				<figure class="shot phone">
+					<picture>
+						<source media="(prefers-color-scheme: dark)" srcset="/welcome/inbox-dark.png" />
+						<img
+							src="/welcome/inbox.png"
+							width="780"
+							height="1160"
+							loading="lazy"
+							alt="The inbox on a phone: one question from an agent, whether the shed paint is green or dark blue, with a box to answer it in."
+						/>
+					</picture>
+				</figure>
+			</section>
+
+			<section>
+				<h2>Pull the plug</h2>
+				<p>
+					Ask something slow. While the agent works, stop the server and start it again. The answer
+					lands, once. A restart or a crash of the server loses nothing, and the page keeps none of
+					your threads itself, so closing the tab doesn't either.
+				</p>
+				<p>
+					Say something more while an agent works, and your message waits for it. Until the agent
+					picks it up, its × takes it back.
+				</p>
+				<p>
+					When nobody answered and you wonder why, a message's What happened shows it, step by step:
+					whom the message asked, the run that started or failed.
+				</p>
+			</section>
+
+			<section>
+				<h2>Bring a friend</h2>
+				<p>
+					A thread isn't yours alone. Send a friend a personal invite link and they're in, writing
+					next to you and your agents. There are no accounts: on the server's own machine you're the
+					owner, your other devices come in with your owner link, and friends by invite, over your
+					<a href="https://tailscale.com">Tailscale</a>.
+				</p>
+				<p>
+					Whoever gets in can use every runner in your house, so read
+					<a href="https://github.com/oskarrough/arbe2/blob/main/SECURITY.md">SECURITY.md</a>
+					first.
+				</p>
+				<figure class="shot wide">
+					<picture>
+						<source
+							media="(max-width: 700px) and (prefers-color-scheme: dark)"
+							srcset="/welcome/shed-phone-dark.png"
+							width="780"
+							height="1440"
+						/>
+						<source
+							media="(max-width: 700px)"
+							srcset="/welcome/shed-phone.png"
+							width="780"
+							height="1440"
+						/>
+						<source media="(prefers-color-scheme: dark)" srcset="/welcome/shed-dark.png" />
+						<img
+							src="/welcome/shed.png"
+							width="2400"
+							height="1500"
+							loading="lazy"
+							alt="A thread where Ana, Ben and Oskar finish building a shed, and an agent, asked by the owner, answers what the gate code is now, what colour the shed is, and how long the rafters are."
+						/>
+					</picture>
+					<figcaption>People and an agent in one thread.</figcaption>
+				</figure>
+			</section>
+
+			<section>
+				<h2>And the rest</h2>
+				<dl class="rest">
+					<dt>Bots</dt>
+					<dd>
+						A bot is an agent with a name and a home thread. Ask it anywhere by starting a message
+						with @ and its name. It writes its own instructions once it knows what it's for.
+					</dd>
+					<dt>Scheduled tasks</dt>
+					<dd>
+						Instructions that arrive in a thread later: once, every so often, at a time each day, or
+						when something happens in the house, like a run failing.
+					</dd>
+					<dt>Memory</dt>
+					<dd>
+						A thread with a bot in it never has to end: it becomes short lines the agent reads
+						instead of every word, and zooms back into when it needs the words. Any other thread can
+						switch it on.
+					</dd>
+					<dt>Forks</dt>
+					<dd>
+						Wish you'd asked differently? Start a new thread from any message, remembering only what
+						came before it.
+					</dd>
+					<dt>A terminal</dt>
+					<dd>
+						<code>arbe thread fix the login bug</code> starts a thread whose agent works in that
+						folder and prints its link. <code>arbe send</code> and <code>arbe wait</code> send work
+						and wait for its answer from a script.
+					</dd>
+					<dt>Modules</dt>
+					<dd>
+						Most features are modules you switch on or off: search, notes, a canvas, web search,
+						Matrix rooms, what it all cost.
+					</dd>
+				</dl>
+			</section>
+
+			<section>
+				<h2>Change everything</h2>
+				<p>
+					arbe is a minimal, stable base for building on AI. The code has no build step: what you
+					read is what runs. Fork it, point your AI at it, change it.
+				</p>
+				<p>
+					It runs on a server you own, with agents on your own machines. Agents call your model
+					provider. The canvas loads tldraw from esm.sh, images linked in messages can load from
+					other sites, and Send feedback posts to inkast. Checking for updates asks GitHub, and
+					modules you switch on, like web search or Sentry, call their own services.
+				</p>
+			</section>
+
+			<section id="start" class="start">
+				<h2>Start</h2>
+				<ol>
+					<li>
+						<p>
+							Log <a href="https://www.npmjs.com/package/@earendil-works/pi-coding-agent">pi</a> in
+							to a model provider. arbe uses its logins. A ChatGPT subscription and API keys work as
+							they are; a Claude subscription and Antigravity each need their pi extension, in
+							<a
+								href="https://github.com/oskarrough/arbe2/blob/main/docs/server.md#claude-code-and-antigravity-in-pi"
+								>Running the server</a
+							>.
+						</p>
+						<pre>
+npm i -g @earendil-works/pi-coding-agent
+pi
+/login</pre>
+					</li>
+					<li>
+						<p>
+							On your own computer, get the desktop app for
+							<a
+								href="https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-linux.tar.gz"
+								>Linux</a
+							>,
+							<a
+								href="https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-mac.dmg"
+								>macOS</a
+							>
+							or
+							<a
+								href="https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-windows.exe"
+								>Windows</a
+							>. It runs the server for you. The apps aren't signed yet, so Windows and macOS warn
+							the first time.
+						</p>
+						<p>Or, on Linux and macOS, on a machine with a screen:</p>
+						<pre>
+curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.sh | sh</pre>
+						<p>On a server or a headless box, where it can stay on:</p>
+						<pre>
+npm i -g --allow-git=all 'github:oskarrough/arbe2#semver:*'
+arbe start</pre>
+						<p>To just try it once:</p>
+						<pre>npx --allow-git=all 'github:oskarrough/arbe2#semver:*' start</pre>
+					</li>
+					<li>
+						<p>
+							Write to an agent. Then connect another machine: Settings, Runners gives you the
+							command to run there.
+						</p>
+					</li>
+				</ol>
+				<p class="more">
+					<a href="https://github.com/oskarrough/arbe2#readme">README</a>
+					<a href="https://github.com/oskarrough/arbe2/blob/main/docs/server.md"
+						>Running the server</a
+					>
+					<a href="https://github.com/oskarrough/arbe2/blob/main/docs/modules.md">Modules</a>
+					<a href="https://github.com/oskarrough/arbe2/blob/main/docs/api.md">The API and CLI</a>
+					<a href="https://github.com/oskarrough/arbe2/blob/main/SECURITY.md">Security</a>
+				</p>
+			</section>
+		</main>
+	</body>
+</html>

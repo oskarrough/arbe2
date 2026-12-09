@@ -1,16 +1,12 @@
-/** The client, server, threads and runners, with the routes between them. */
+/** The server's box: the thread list, and the threads and pages side by side. */
 import html from '@solidjs/html'
 import { createMemo, For, onSettled, Show } from 'solid-js'
 import { connected, url } from './feed.js'
-import { runners, threadOf } from './lists.js'
-import { chat, columns, current, page } from './router.js'
+import { columns, current, page } from './router.js'
 import { server } from './server.js'
 import { Inbox } from './inbox.js'
 import { Search } from '../modules/search/client.js'
-import { rowOf } from './agent.js'
-import { recipients } from './composer.js'
 import { Dot } from './dot.js'
-import { Runner } from './runner.js'
 import { Thread } from './thread.js'
 import { Canvas } from '../modules/canvas/client.js'
 import { Notes } from '../modules/notes/client.js'
@@ -21,7 +17,6 @@ import { isOut, pinned } from '../modules/notes/float.js'
 import { DetailsPage } from './thread-details.js'
 import { ThreadList } from './thread-list.js'
 import { ListToggle } from './panel-toggle.js'
-import { Wires } from './wires.js'
 import { QuoteButton } from './quote.js'
 import { Usage } from './usage.js'
 
@@ -45,87 +40,9 @@ export function System() {
 		const ids = activePage() === 'threads' ? visible.filter(isOut) : []
 		return pinned() && isOut(pinned()) && !ids.includes(pinned()) ? [...ids, pinned()] : ids
 	})
-	const shown = createMemo(
-		() => columns().map(threadOf).filter(Boolean),
-		// `columns` keeps its own ids stable; `.map`/`.filter` doesn't, so an unrelated thread update still rebuilt
-		// this and reran every reader of the columns on screen.
-		{ equals: (a, b) => a.length === b.length && a.every((row, i) => row === b[i]) },
-	)
-	const agents = createMemo(
-		() =>
-			shown().flatMap((thread) => thread.agents.map((agent) => ({ ...agent, thread: thread.id }))),
-		// Each agent is a fresh `{...agent, thread}` object every run; compare what they say, not their identity.
-		{
-			equals: (a, b) =>
-				a.length === b.length &&
-				a.every(
-					(agent, i) =>
-						agent.thread === b[i].thread &&
-						agent.conversation === b[i].conversation &&
-						agent.status === b[i].status,
-				),
-		},
-	)
-	const connections = () => {
-		const asking = recipients()
-		const down = { fromSide: 'bottom', toSide: 'top', fromAt: 'to' }
-		const row = (to) =>
-			`[data-runner="${CSS.escape(to.runner)}"] [data-agent="${CSS.escape(rowOf(to))}"]`
-		const state = (status) => (['working', 'blocked'].includes(status) ? status : '')
-		/** @type {{ from: string, to: string, fromSide: string, toSide: string, fromAt: number | string, toAt: number, state: string }[]} */
-		const edges = [
-			{
-				from: '.client',
-				to: '.server',
-				fromSide: 'right',
-				toSide: 'left',
-				fromAt: 18,
-				toAt: 18,
-				state: connected() ? '' : 'off',
-			},
-		]
-		const reached = new Set([
-			...asking.map((to) => to.runner),
-			...agents().map((agent) => agent.to.runner),
-		])
-		for (const runner of runners)
-			if (!reached.has(runner.name))
-				edges.push({
-					...down,
-					from: '.server',
-					to: `[data-runner="${CSS.escape(runner.name)}"]`,
-					toAt: 40,
-					state: connected() && runner.online ? '' : 'off',
-				})
-		for (const agent of agents()) {
-			if (agent.thread === current() && asking.some((to) => rowOf(to) === rowOf(agent.to))) continue
-			edges.push({
-				...down,
-				from: `[data-thread="${agent.thread}"]`,
-				to: row(agent.to),
-				toAt: -20,
-				state: state(agent.status),
-			})
-		}
-		for (const to of asking)
-			edges.push({
-				...down,
-				from: '.thread.current .pick',
-				to: row(to),
-				toAt: -20,
-				state:
-					state(
-						agents().find((agent) => agent.thread === current() && rowOf(agent.to) === rowOf(to))
-							?.status,
-					) || 'route',
-			})
-		return edges
-	}
 	return html`
 		<div class="system">
 			<${QuoteButton} />
-			<${Show} when=${() => !chat()}><${Wires} connections=${connections} /><//>
-			<div class="node client"><b>Client</b></div>
 			<div class=${() => ['node', 'server', { off: !connected() }]}>
 				<b><${Dot} state=${() => (connected() ? 'on' : '')} />Server</b>
 				<small><code>${() => url}</code></small>
@@ -161,11 +78,6 @@ export function System() {
 						<${For} each=${floating}>${(id) => html`<${Notes} id=${id} floating />`}<//>
 					</div>
 				</div>
-			</div>
-			<div class="runners">
-				<${For} each=${() => runners}
-					>${(runner) => html` <${Runner} runner=${() => runner} agents=${() => agents()} /> `}<//
-				>
 			</div>
 		</div>
 	`

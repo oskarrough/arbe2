@@ -82,7 +82,7 @@
 	--duration-press: 140ms;
 	--duration-popover: 200ms;
 	--duration-sheet: 350ms;
-	/* One scale on a 4px grid: every margin, padding and gap is one of these, but markdown's em and hairlines; the two largest are the walkthrough's page margins. */
+	/* One scale on a 4px grid: every margin, padding and gap is one of these, but markdown's em and hairlines; the two largest are the welcome page's margins. */
 	--space-1: 0.25rem;
 	--space-2: 0.5rem;
 	--space-3: 0.75rem;

@@ -12,8 +12,6 @@ import {
 import { createEffect, createMemo, createRoot, createSignal, latest, untrack } from 'solid-js'
 
 export const params = new URLSearchParams(location.search)
-/** Just the chat, or the live system around it */
-export const [chat, setChat] = createSignal(!params.has('story'))
 /** The threads side by side on screen, in their order, as an address lists them: `columns=7,12,34` */
 const columnsIn = (search) => [
 	...new Set(

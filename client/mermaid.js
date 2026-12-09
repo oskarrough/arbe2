@@ -1,4 +1,4 @@
-/** Load Pele once, when a closed message block or the walkthrough needs it. */
+/** Load Pele once, when a closed message block needs it. */
 let loading, loaded
 let diagramId = 0
 const load = () =>
@@ -49,15 +49,4 @@ export function messageDiagrams(element) {
 				if (pele) draw(pele)
 			})
 	}
-}
-
-export async function storyDiagram() {
-	const source = document.querySelector('pre.mermaid')
-	if (!source) return
-	const pele = await load()
-	if (!pele || !source.isConnected) return
-	const diagram = document.createElement('div')
-	diagram.className = 'diagram'
-	source.replaceWith(diagram)
-	pele.mount(diagram, source.textContent, { zoom: false })
 }

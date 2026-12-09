@@ -166,8 +166,9 @@ desktop/                 the Arbe app, a Go app on mygo (main.go, tray.go, prelo
   install-command.go     adds the terminal command at app start on Linux and macOS; install-command.sh calls the same installer from the Linux one-liner, and arbe-command.sh runs the house’s active release
 client/                  the web client, Solid 2, no build (README.md there)
   browser-modules.d.ts   type declarations for CDN imports (tldraw, diff)
-  client.html            the walkthrough and the app's page; starts the client and offers Reload if its modules fail to load
-  client.js              root: the chat, or the live system around it
+  client.html            the app's page; starts the client and offers Reload if its modules fail to load
+  welcome.html, welcome.css, welcome/   the welcome page at /welcome and its screenshots: no scripts, so client/ is also the public site (cloudflare.config.ts, .assetsignore, _redirects)
+  client.js              root: the app's bar, the system under it, and what opens over them
   shut-out.js            ShutOut: the page a browser or window the house doesn't let in gets, why, a field for the invite link, and where one comes from
   feed.js                transport and feed: api, write, the one socket, restart and restarting (reload once it's back), the in-memory views (`subscribeView` with its `heard`, `viewStore`, `feedView`, `feedItem`, `caughtUp`)
   server.js              the `server` view: server, behind, changes, me, isOwner, isPerson
@@ -247,9 +248,8 @@ client/                  the web client, Solid 2, no build (README.md there)
   sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
   desktop.js             desktopMenu, the Arbe app's native menus; clearOfControls, pane headers clear of the window buttons
   menu.js                Menu, withMenu, MoreButton: a thing's menu on right-click, long press or Shift-F10, the title pill's …
-  system.js, wires.js    the live system diagram and its wires
+  system.js              the server's box: the thread list beside the threads and their side pages
   panel-toggle.js        PanelToggle, the two panels' mirrored icon; the thread list's ListToggle, listShut (this device's), toggleList, Cmd/Ctrl-B
-  tutorial.js            walkthrough buttons
   tutorial-shed.js       loadShed
   tutorial-shed-memory.js   recorded memory lines for the shed
   panes.js, popover.js, sure.js, busy.js, notice.js, dot.js   Panes, Popover, placePopover, Sure, Busy, Notice, Dot, Switch (track and knob)
@@ -257,11 +257,10 @@ client/                  the web client, Solid 2, no build (README.md there)
   edit-in-place.js       EditInPlace, every field that renames or sets a value where it's shown
   quote.js               QuoteButton
   images.js, markdown.js image shrinking; markdown, threadMention (by title), threadLinkText (a picked thread by id), threadLabel (a numbered link's state on notes)
-  mermaid.js             messageDiagrams, storyDiagram
+  mermaid.js             messageDiagrams
   base.css               tokens, reset, every control's look, popover, rows, panes, dot
   app.css                layout by component: Thread list and family rows includes the sidebar Inbox toggle and foot; Thread and transcript includes question rows (`.question`, `.asks-line`), turns and the composer; Inbox has its own question detail (`.question-detail`)
                          Popovers, sections and Settings covers the Settings frame and lists; House, Runners, Sharing, Matrix and What changed follow it; Phone layout and Desktop window hold the app-wide overrides
-  walkthrough.css        the story page and live system, under body:not(.chat)
 scripts/
   echo.js                echo/try scripted model responses
   try.js                 scratch server with a real runner, using echo/try; each detached house has its own log and stop command, and no provider keys reach it

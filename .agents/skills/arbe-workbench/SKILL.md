@@ -53,7 +53,7 @@ To share a scratch house on the same tailnet without changing Serve, start `serv
 
 ## In the browser: agent-browser
 
-- `agent-browser --session <yours> open <url>`; add `?story` for the walkthrough. `--headers` doesn't reach the app on `open`: run `set headers` first.
+- `agent-browser --session <yours> open <url>`; `/welcome` is the welcome page. `--headers` doesn't reach the app on `open`: run `set headers` first.
 - `fill` sets text without key events; anything that reacts to typing, like the @mention list, needs `keyboard type`.
 - Read back with `node bin.js wait N`, `snapshot`, or one `eval` of `document.querySelector('.thread').innerText`. `eval` takes no top-level `await`; return the promise.
 - Give it absolute paths, and read a screenshot only after its command returned.

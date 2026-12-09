@@ -1,0 +1,311 @@
+/* The welcome page: what arbe is and how to start, one column of prose with the app's own screenshots. It takes base.css's tokens and nothing from the app, so it stands alone on a public site too. */
+body.welcome {
+	--prose: 38rem;
+	--wide: 62rem;
+
+	a[href] {
+		user-select: text;
+		text-underline-offset: 0.2em;
+		text-decoration-thickness: 1px;
+		text-decoration-color: var(--edge);
+
+		&:hover {
+			text-decoration-color: currentColor;
+		}
+	}
+
+	.top,
+	main {
+		padding-inline: var(--space-5);
+	}
+
+	.top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		max-width: calc(var(--wide) + 2 * var(--space-5));
+		margin: 0 auto;
+		padding-block: var(--space-4);
+
+		a[href] {
+			text-decoration: none;
+		}
+
+		nav {
+			display: flex;
+			gap: var(--space-5);
+			font-size: var(--text-ui);
+			color: var(--mute);
+
+			a:hover {
+				color: var(--ink);
+			}
+		}
+	}
+
+	.mark {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		font-weight: 700;
+
+		img {
+			border-radius: var(--radius-small);
+		}
+	}
+
+	main > * {
+		max-width: var(--prose);
+		margin: 0 auto;
+	}
+
+	main > section {
+		padding-block: var(--space-7);
+	}
+
+	p {
+		margin: 0 0 var(--space-4);
+	}
+
+	h1 {
+		font-size: clamp(2rem, 1.2rem + 3.6vw, 3.25rem);
+		line-height: 1.08;
+		letter-spacing: -0.025em;
+		margin: 0 0 var(--space-5);
+	}
+
+	h2 {
+		font-size: 1.5rem;
+		line-height: 2rem;
+		letter-spacing: -0.01em;
+		margin: 0 0 var(--space-3);
+	}
+
+	.hero {
+		padding-top: var(--space-7);
+
+		h1 {
+			max-width: 13em;
+		}
+	}
+
+	.lede {
+		font-size: 1.125rem;
+		line-height: 1.75rem;
+	}
+
+	.mute {
+		color: var(--mute);
+		font-size: var(--text-ui);
+	}
+
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-3);
+		margin: var(--space-5) 0 0;
+	}
+
+	a.button {
+		padding: var(--space-2) var(--space-4);
+		border: 1px solid var(--edge);
+		border-radius: var(--radius-small);
+		font-size: var(--text-ui);
+		line-height: var(--text-ui-line);
+		font-weight: 600;
+		text-decoration: none;
+		user-select: none;
+
+		&:hover {
+			background: var(--hover-fill);
+		}
+
+		&.primary {
+			background: var(--ink);
+			border-color: var(--ink);
+			color: Canvas;
+
+			&:hover {
+				background: color-mix(in srgb, CanvasText 85%, Canvas);
+			}
+		}
+	}
+
+	/* A screenshot runs wider than the prose, out of its column on both sides, and never past the window. */
+	.shot {
+		margin: var(--space-6) 0 0;
+
+		img {
+			display: block;
+			width: 100%;
+			height: auto;
+			border: 1px solid var(--line);
+			border-radius: var(--radius);
+		}
+
+		figcaption {
+			max-width: var(--prose);
+			margin: var(--space-3) auto 0;
+			color: var(--mute);
+			font-size: var(--text-ui);
+			line-height: var(--text-ui-line);
+		}
+
+		&.wide {
+			--out: max(
+				0px,
+				min((var(--wide) - var(--prose)) / 2, (100vw - var(--prose)) / 2 - var(--space-5))
+			);
+			margin-inline: calc(-1 * var(--out));
+		}
+
+		&.phone {
+			flex: none;
+			width: 15rem;
+			margin: 0;
+
+			img {
+				border-radius: var(--radius-large);
+			}
+		}
+	}
+
+	.beside {
+		display: flex;
+		align-items: center;
+		gap: var(--space-6);
+		max-width: var(--wide);
+
+		> div {
+			flex: 1;
+			max-width: var(--prose);
+		}
+	}
+
+	.why {
+		padding: var(--space-5) 0 var(--space-5) var(--space-5);
+		border-left: 2px solid var(--ink);
+		font-size: 1.125rem;
+		line-height: 1.75rem;
+
+		footer {
+			color: var(--mute);
+			font-size: var(--text-ui);
+		}
+	}
+
+	/* An agent's name, each part over what it is. */
+	.name {
+		margin: var(--space-5) 0 var(--space-6);
+		font: 700 1.5rem / 2rem var(--font-mono);
+
+		span {
+			position: relative;
+			display: inline-block;
+		}
+
+		i {
+			position: absolute;
+			top: 100%;
+			left: 0;
+			font: 400 var(--text-small) / var(--text-small-line) var(--font-ui);
+			color: var(--mute);
+		}
+
+		.m {
+			color: var(--pick);
+		}
+
+		.t {
+			color: var(--wait);
+		}
+
+		.r {
+			color: var(--ok);
+		}
+
+		.sep {
+			color: var(--mute);
+			padding: 0 0.15em;
+		}
+	}
+
+	.rest {
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		gap: var(--space-4) var(--space-5);
+		margin: 0;
+
+		dt {
+			font-weight: 700;
+		}
+
+		dd {
+			margin: 0;
+		}
+	}
+
+	.start {
+		padding-bottom: var(--space-8);
+
+		ol {
+			padding-left: 1.25em;
+
+			> li {
+				margin-bottom: var(--space-5);
+				padding-left: var(--space-1);
+			}
+		}
+
+		pre {
+			margin: 0 0 var(--space-4);
+			user-select: all;
+		}
+	}
+
+	.more {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2) var(--space-5);
+		padding-top: var(--space-5);
+		border-top: 1px solid var(--line);
+		font-size: var(--text-ui);
+	}
+
+	@media (max-width: 700px) {
+		.top,
+		main {
+			padding-inline: var(--space-4);
+		}
+
+		main > section {
+			padding-block: var(--space-6);
+		}
+
+		.shot.wide {
+			max-width: 24rem;
+			margin-inline: auto;
+		}
+
+		.desk {
+			display: none;
+		}
+
+		.beside {
+			display: block;
+
+			.shot.phone {
+				margin: var(--space-5) auto 0;
+			}
+		}
+
+		.rest {
+			display: block;
+
+			dd {
+				margin-bottom: var(--space-4);
+			}
+		}
+	}
+}

@@ -1,0 +1,9 @@
+# What `cf deploy client` leaves out: everything but the welcome page and what it loads
+/*
+!/welcome.html
+!/welcome.css
+!/welcome/
+!/base.css
+!/fonts/
+!/icons/
+!/_redirects

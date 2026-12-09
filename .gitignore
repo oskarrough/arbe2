@@ -21,3 +21,6 @@ owner.key
 .review/
 
 /AGENTS.local.md
+
+# what `cf deploy client` builds before it uploads
+.cloudflare/

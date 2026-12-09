@@ -1,126 +1,19 @@
-/** Runners show their agents and choose whom the composer asks. */
+/** Runners in Settings: each one's state, models and logins, and the command that connects a new one. */
 import { homeShort } from './folder.js'
 import { copyText } from './copy-text.js'
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import { api, write } from './feed.js'
 import { minted, revokeRunner, runners, setMinted, threadOf, threadRows } from './lists.js'
-import { rowOf, lastToolCall, modelsOf, modelWord, thinkingWord, unmarked } from './agent.js'
-import { choose, configure, recipients, toFor } from './composer.js'
-import { Popover } from './popover.js'
+import { unmarked } from './agent.js'
 import { report } from './notice.js'
 import { Sure } from './sure.js'
 import { busy, Busy } from './busy.js'
 import { Dot } from './dot.js'
 import { EditInPlace } from './edit-in-place.js'
-import { ModelPicker } from './model-picker.js'
-
-export function Runner(props) {
-	let pickPanel
-	const runner = () => props.runner
-	const to = () => toFor(runner())
-	const agents = () => props.agents.filter((agent) => agent.to.runner === runner().name)
-	const models = () => modelsOf(runner(), to())
-	const others = () =>
-		[...new Map(agents().map((agent) => [rowOf(agent.to), agent.to])).values()].filter(
-			(other) => rowOf(other) !== rowOf(to()),
-		)
-	const stop = (event) => event.stopPropagation()
-	const pick = () => choose(to())
-	// The card is the mouse's way to ask it; its name is the keyboard's, and a press bubbles up to the card.
-	return html`
-		<div
-			class=${() => [
-				'node',
-				'card',
-				{
-					off: !runner().online,
-					routed: recipients().some((to) => to.runner === runner().name),
-				},
-			]}
-			data-runner=${() => runner().name}
-			title="Click to ask it"
-			onClick=${pick}
-		>
-			<button type="button" class="ask">
-				<${Dot} state=${() => dotOf(runner())} />${() => runner().name}
-			</button>
-			<small>${() => runner().dir}</small>
-			<${Show} when=${() => runner().dir && !models().length}
-				><small
-					>No models here
-					yet:${' '}${() =>
-						canLogIn(runner()) ? html`<${LogIn} />` : 'run pi there and /login.'}</small
-				><//
-			>
-			<${Show} when=${() => !runner().dir}
-				><small>Not connected yet. Run the command on ${() => runner().name}.</small><//
-			>
-			<ul class="models">
-				<${Show} when=${() => models().length}>
-					<${AgentRow} to=${() => to()} runner=${() => runner()} agents=${() => agents()}>
-						<${Popover}
-							class="model-picker"
-							button=${() =>
-								html`<button
-									type="button"
-									class="ghost small pick"
-									aria-label="Model"
-									onClick=${stop}
-								>
-									<span
-										>${() => (to().model ? modelWord(to().runner, to().model) : 'Pick a model')}</span
-									><${Show} when=${() => to().thinkingLevel}
-										><span class="thinking-word"
-											>:${() => thinkingWord(to().thinkingLevel)}</span
-										><//
-									>
-								</button>`}
-							ref=${(el) => (pickPanel = el)}
-							onClick=${stop}
-						>
-							<${ModelPicker}
-								getTo=${(other) => toFor(other)}
-								selectedRunner=${() => runner().name}
-								onChoose=${(next) => {
-									configure(next)
-									pickPanel.hidePopover()
-								}}
-								onConfigure=${(next) => configure(next)}
-								onClose=${(_e) => pickPanel.hidePopover()}
-							/>
-						<//>
-					<//>
-				<//>
-				<${For} each=${() => others()}
-					>${(to) => html`
-						<${AgentRow} to=${() => to} runner=${() => runner()} agents=${() => agents()}>
-							<span class="name" title=${() => to.model}>${() => to.name ?? to.model}</span>
-						<//>
-					`}<//
-				>
-			</ul>
-		</div>
-	`
-}
 
 const dotOf = (runner) =>
 	runner.status && runner.status !== 'idle' ? runner.status : runner.online ? 'on' : ''
-
-function AgentRow(props) {
-	const agents = () => props.agents.filter((agent) => rowOf(agent.to) === rowOf(props.to))
-	const status = () => props.runner.agents?.[rowOf(props.to)] ?? 'idle'
-	const call = () => lastToolCall(agents())
-	return html`
-		<li data-agent=${() => rowOf(props.to)}>
-			${() => props.children}
-			<${Show} when=${() => agents().length}><${Dot} state=${status} title=${status} /><//>
-			<${Show} when=${() => call()}
-				><span class="hands" title=${() => call()}>${() => call()}</span><//
-			>
-		</li>
-	`
-}
 
 export function Runners(props) {
 	/** Agents working or waiting, read once for every row: a thread's status turns with its agents', so idle threads are skipped whole */

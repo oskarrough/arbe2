@@ -2,7 +2,7 @@ import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, createStore, For, onSettled, Show } from 'solid-js'
 import { api, restart, restarting } from './feed.js'
 import { bots, runners, threadOf } from './lists.js'
-import { followThread, hrefOf, openUsage, setChat } from './router.js'
+import { followThread, hrefOf, openUsage } from './router.js'
 import { isOwner, server } from './server.js'
 import { forgetLinks, houseAddress, loadInvites, otherInvites, Sharing } from './people.js'
 import { ModelPicker } from './model-picker.js'
@@ -402,7 +402,7 @@ export function Settings() {
 							},
 						]
 					: []),
-				{ id: 'story', label: 'Story', text: 'walkthrough' },
+				{ id: 'welcome', label: 'Welcome page', text: 'story walkthrough about' },
 			],
 			page: () =>
 				html`<div class="house-page">
@@ -435,10 +435,10 @@ export function Settings() {
 						<button
 							type="button"
 							class="ghost small"
-							data-find="story"
-							onClick=${(_e) => setChat(false)}
+							data-find="welcome"
+							onClick=${(_e) => location.assign('/welcome')}
 						>
-							Story
+							Welcome page
 						</button>
 						<${Show} when=${() => joinHouse}>
 							<button
