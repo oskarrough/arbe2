@@ -19,7 +19,7 @@
 ## What to build
 
 - A change serves a promise in [client/client.html](client/client.html), or it needs a chat with Oskar. When an idea looks wrong, Oskar's included, argue before building.
-- New features are modules, off by default.
+- New features are modules, off by default; [docs/building-modules.md](docs/building-modules.md) says what to reuse.
 - A thread's contract (its entries, their data, what the API returns) and how the client shows it are two decisions. Solve a UI wish in the client; change the contract only on purpose, in its own commit, with the README and an example.
 - Don't over-fix. A rare failure that would need a new store, task layer or journal stays a known gap, written on its issue.
 - Apple restraint, Bret Victor directness: show the thing itself, make the invisible visible, keep people in control. New UI reuses its siblings' markup and styles.

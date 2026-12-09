@@ -100,7 +100,7 @@ cli/
 lib/
   util.js                shared helpers: serveLine (a named house's Serve line takes its own https port), errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, summoned, keyOf, authorLine, said,
                          written, byAgent, copyDoc (detach live document data), finished, background, collect, firstIn, complete (module model calls), stepText
-modules/                 one file each, or a folder with its server.js and client.js; a client half is served at /modules/<name>/
+modules/                 one file each, or a folder with its server.js and client.js; a client half is served at /modules/<name>/; docs/building-modules.md says how to build one
   talk.js                `send` and `threads` tools: resolveThread by id or title; answeredQuestions and reply for
                          cross-thread answers; ownCheckout, openMessage by address, readAgentWork in its conversation
   auto-title.js          AutoTitle, sanitizeThreadTitle, TITLE_RULES, fits, agentTitled (a new thread an agent titled); serve
