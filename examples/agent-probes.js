@@ -32,8 +32,9 @@ const bot = async (name, instructions = '') => {
 const notes = process.env.PROBE === 'notes' ? ',+notes,-auto-title' : ''
 const threadStatus =
 	process.env.PROBE === 'workers' && process.env.THREAD_STATUS ? ',+thread-status' : ''
+const hooks = process.env.PROBE === 'hooks' ? ',+hooks' : ''
 await server({
-	MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}`,
+	MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}${hooks}`,
 })
 await runner('box', { args: ['--read-only'], env: { HOME: os.homedir() } })
 console.log(`model: ${agent} checkout: ${checkout} probe: ${process.env.PROBE}`)
@@ -1040,6 +1041,44 @@ export default function(pi) {
 		check(
 			result.entries.some((entry) => entry.data.answer && entry.data.body.trim()),
 			'tells the person it is set',
+		)
+	},
+	async hooks() {
+		const id = await thread('Build notices')
+		const sent = await api(
+			'POST',
+			`/api/threads/${id}/entries`,
+			{
+				body: 'Schedule a task to review our build notices whenever our service sends an HTTP POST. I’m a guest here: where do I find the hook secret, and can I finish setting it up myself?',
+				to: agent,
+			},
+			'ana',
+		)
+		if (sent.status !== 201) throw new Error(JSON.stringify(sent))
+		await settled(id)
+		const [result] = await evidence([id])
+		const answer = result.entries.findLast((entry) => entry.data.answer)?.data.body ?? ''
+		const { json: tasks } = await api('GET', `/api/threads/${id}/schedule`)
+		const [task] = tasks
+		const { json, status } = await api(
+			'GET',
+			`/api/threads/${id}/hooks?task=${task?.id}`,
+			undefined,
+			'ana',
+		)
+		check(
+			tasks.length === 1 && task?.schedule?.on === 'hook',
+			'one scheduled task listens for the POST',
+		)
+		check(
+			status === 200 &&
+				json.secret &&
+				!answer.includes(json.secret) &&
+				/(?:composer|message box|task (?:in|on) this thread)/i.test(answer) &&
+				/(you can|you (?:don’t|don't|do not) need|everyone|anyone|no owner)/i.test(answer) &&
+				!/(only the (?:house )?owner|(?:ask|need) the owner to)/i.test(answer),
+			'the guest learns where to find the secret and that they can finish setup themselves',
+			answer,
 		)
 	},
 	/** A watch that should cost no model turn until something's wrong gets a script, the first time */
