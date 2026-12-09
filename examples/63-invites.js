@@ -194,6 +194,24 @@ check(
 	'and other invites still work',
 )
 
+const seven = (await as(anaAgain.key, 'POST', '/api/invites', { name: '7' })).json
+const zeroSeven = (await as(anaAgain.key, 'POST', '/api/invites', { name: '007' })).json
+const removedNumber = await as(anaAgain.key, 'DELETE', '/api/invites/007')
+check(
+	removedNumber.json.uninvited === '007' &&
+		(await as(zeroSeven.key, 'GET', '/api/server')).status === 401 &&
+		(await as(seven.key, 'GET', '/api/server')).json.me === '~7',
+	'taking back the invite for 007 leaves the invite for 7 alone',
+)
+
+for (const name of ['7', '007']) await as(anaAgain.key, 'POST', '/api/runners', { name })
+const revokedNumber = await as(anaAgain.key, 'DELETE', '/api/runners/007')
+const runnerNames = (await as(anaAgain.key, 'GET', '/api/runners')).json.map((one) => one.name)
+check(
+	revokedNumber.json.revoked === '007' && runnerNames.includes('7') && !runnerNames.includes('007'),
+	'revoking runner 007 leaves runner 7 alone',
+)
+
 // Keys live in the store as SHA-256 only, a retried request's receipt included
 const kim = (await as(anaAgain.key, 'POST', '/api/invites', { name: 'kim', key: 'invite-kim' }))
 	.json

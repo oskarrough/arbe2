@@ -357,4 +357,10 @@ check(
 	'a new bot taking a name other bots answered under here reads their answers',
 	JSON.stringify([oldPine.id, newPine.id, third]),
 )
+const numbered = await api('POST', '/api/bots', { name: '007', to: 'echo/echo@laptop' })
+const forgotten = await api('DELETE', '/api/bots/007')
+check(
+	forgotten.json.home === numbered.json.home && forgotten.json.name === '007',
+	'a bot with a name made of digits can be forgotten',
+)
 done()

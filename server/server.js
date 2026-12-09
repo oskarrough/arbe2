@@ -4025,7 +4025,7 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 	}),
 	...moduleHttpRoutes(),
 ]).map(([key, handle]) => [
-	new RegExp(`^${key.replace(':id', String.raw`(\d+)`).replace(':name', '([^/]+)')}$`),
+	new RegExp(`^${key.replace(':id', String.raw`(?<id>\d+)`).replace(':name', '(?<name>[^/]+)')}$`),
 	handle,
 ])
 
@@ -4393,12 +4393,9 @@ async function handleRequest(req, res, serve) {
 		const match = pattern.exec(key)
 		if (!match) continue
 		try {
-			const result = await handle(
-				req,
-				match[1] && (/^\d+$/.test(match[1]) ? Number(match[1]) : decodeURIComponent(match[1])),
-				url,
-				res,
-			)
+			const { id, name } = match.groups ?? {}
+			const param = id !== undefined ? Number(id) : name && decodeURIComponent(name)
+			const result = await handle(req, param, url, res)
 			if (res.headersSent) return
 			// A body too big to hold comes as pieces, sent as they're made
 			if (result?.[Symbol.asyncIterator]) {
