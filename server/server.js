@@ -30,6 +30,7 @@ import {
 } from 'node:fs/promises'
 import { Worker } from 'node:worker_threads'
 import { pipeline } from 'node:stream/promises'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { parseArgs } from 'node:util'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
@@ -212,6 +213,16 @@ const alive = (pid) => {
 		return process.kill(pid, 0)
 	} catch (error) {
 		return error.code === 'EPERM'
+	}
+}
+// A replacement process must wait for the old one to release both the store and the listening ports.
+const restartingFrom = Number(process.env.ARBE_RESTART_FROM)
+delete process.env.ARBE_RESTART_FROM
+if (Number.isSafeInteger(restartingFrom) && restartingFrom > 0) {
+	const deadline = Date.now() + 5000
+	while (alive(restartingFrom)) {
+		if (Date.now() >= deadline) throw new Error('The previous house process did not exit')
+		await sleep(25)
 	}
 }
 const holder = withHouseFolder(houseDir(), () => {
@@ -3831,7 +3842,7 @@ async function serverInfo(viewer) {
 			),
 			/** Set in the environment, these win over arbe.json */
 			overrides: ['MODULES', 'MEMORY_MODEL', 'DIRECTOR_MODEL'].filter((name) => process.env[name]),
-			restarts: typeof process.execve === 'function',
+			restarts: true,
 		},
 	}
 }
@@ -4077,12 +4088,7 @@ async function checkCheckout() {
 			ahead,
 			behind,
 			at: Date.now(),
-			canUpdate:
-				typeof process.execve === 'function' &&
-				branch === 'main' &&
-				!status &&
-				!ahead &&
-				behind > 0,
+			canUpdate: branch === 'main' && !status && !ahead && behind > 0,
 		}
 	} catch {
 		return { error: "Couldn't check", at: Date.now() }
@@ -5617,37 +5623,28 @@ async function backup(folder) {
 	}
 }
 
-/** Restarts once this request is answered; where the runtime can't restart in place, it stops */
+/** Restarts after the request is answered. */
 function restartSoon(why) {
-	const restarts = typeof process.execve === 'function'
-	setTimeout(
-		() => restart(why, restarts).catch((error) => (console.error(error), process.exit(1))),
-		100,
-	)
-	return { restarts }
+	setTimeout(() => restart(why).catch((error) => (console.error(error), process.exit(1))), 100)
+	return { restarts: true }
 }
-/**
- * Closes the store, so nothing in flight is lost, then starts again with the same port and environment, or stops.
- * In place: the same process, so its terminal, its process group and the Arbe app's house token stay.
- */
-async function restart(why, again) {
-	if (again && !release && !install) {
+/** Close the store before starting again. Keep the process where possible so the desktop still owns it. */
+async function restart(why) {
+	if (!release && !install) {
 		// A failed install leaves this server as it is, since the new code would stop on a missing package
 		const failed = await installed(root, 'restart')
 		if (failed) return console.error(`restart: this server keeps running, since ${failed}`)
 	}
-	console.log(
-		`restart: ${again ? `${why}; restarting` : `${why}; stopped, start it again to take it up`}`,
-	)
+	if (stopping) return
+	console.log(`restart: ${why}; restarting`)
 	// Waits for its runner, so the process after the restart isn't left a zombie it can't reap
 	const runnerExit =
 		lent?.kill && lent.exitCode === null && lent.signalCode === null
 			? new Promise((resolve) => lent.once('exit', resolve))
 			: undefined
-	stopping ??= close()
+	stopping = close()
 	if (lent?.kill) lent.kill()
 	await Promise.all([stopping, runnerExit])
-	if (!again) process.exit(0)
 	try {
 		takeStaged()
 	} catch (error) {
@@ -5656,12 +5653,27 @@ async function restart(why, again) {
 			error,
 		)
 	}
-	process.execve(process.execPath, process.argv, {
+	const env = {
 		...process.env,
 		PORT: String(port),
 		SERVE_PORT: String(servePort),
 		...(hookPort ? { HOOK_PORT: String(hookPort) } : {}),
+	}
+	try {
+		process.execve?.(process.execPath, process.argv, env)
+	} catch (error) {
+		// Native Windows Node has the function but cannot replace the process.
+		if (error.code !== 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM') throw error
+	}
+	await new Promise((resolve, reject) => {
+		const next = spawn(process.execPath, process.argv.slice(1), {
+			env: { ...env, ARBE_RESTART_FROM: String(process.pid) },
+			stdio: 'inherit',
+		})
+		next.once('spawn', resolve)
+		next.once('error', reject)
 	})
+	process.exit(0)
 }
 
 let lent

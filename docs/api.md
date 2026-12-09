@@ -116,7 +116,7 @@ POST   /api/share {share}              save the Tailscale link for future invite
 DELETE /api/invites/:name              from the next request the key opens nothing, their sockets close, their runners'
                                        keys go and the scheduled tasks that run as them end
 POST   /api/backup                     the owner’s: {folder}, an absolute path on the server's machine, new or empty; writes a consistent copy of the store and arbe.json there, readable only by the server's user, as {folder, files: [{file, bytes}], ms}; 409 when it holds anything
-POST   /api/restart                    {restarts}, whether the server starts again in place or stops
+POST   /api/restart                    {restarts: true}; anyone in the house can restart it
 POST   /api/checkout/check             fetches origin's main in a checkout: {ahead, behind, at, canUpdate}, with counts
                                        against HEAD and when it checked; {error, at} if it couldn't check, null outside a checkout
 POST   /api/update                     the owner’s: stages the newest release, has a global install fetch its newest, or
@@ -406,7 +406,7 @@ PORT=3001 npx --allow-git=all github:oskarrough/arbe2 start     # a fixed port; 
 DB_PATH=other.sqlite npx --allow-git=all github:oskarrough/arbe2 start
 ```
 
-These win over the file; leave them unset to choose from the page. Everyone in the house can use `POST /api/settings`; only the owner can include `owner` to change their name. Saving answers `{saved, restarts}` and restarts the server or stops it. `{house}` alone renames the house at once, with no restart, and an empty one brings back its default.
+These win over the file; leave them unset to choose from the page. Everyone in the house can use `POST /api/settings`; only the owner can include `owner` to change their name. Saving answers `{saved, restarts}` and restarts the server. `{house}` alone renames the house at once, with no restart, and an empty one brings back its default.
 
 ```sh
 MODULES=+web-search,-talk npx --allow-git=all github:oskarrough/arbe2 start
