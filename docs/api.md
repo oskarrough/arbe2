@@ -361,7 +361,7 @@ An event is something that happened in the house, which anything can react to: a
 | Kind                | When                                  | Its own fields                                                            |
 | ------------------- | ------------------------------------- | ------------------------------------------------------------------------- |
 | `failed`            | A run in the thread failed            | `agent`, `conversation`, `held` (the messages it was answering), `reason` |
-| `answered`          | An agent there answered               | `agent`, `conversation`, `held`, `answer`                                 |
+| `answered`          | An agent there answered               | `agent`, `conversation`, `held`, and `answer` if it posted there          |
 | `created`           | The thread was made, not by a fork    | `title`, `parent`, and `held` when an agent's turn made it                |
 | `archived`          | The thread was archived               |                                                                           |
 | `asked`             | An agent left a question for a person | `by`, and `entry`, the question                                           |

@@ -1171,7 +1171,7 @@ export function server(core) {
 						script: opt(
 							str({
 								description:
-									'A Code Mode script that runs before each automatic run, as you, with your tools and no model: `input` is {state, runs, now, event?}; post(text) has this run post your instructions, with text beside them; done() ends the task after this run; keep(value) is input.state next time. If it calls none, nothing is posted. It cannot call schedule.',
+									"A Code Mode script that runs before each automatic run, as you, with your tools and no model: `input` is {state, runs, now, event?}; a `when` event is {kind, thread, at, text} and, by kind, failed: agent, reason; answered: agent, answer (the answer's message id, if it posted one: read it with threads({message})); created: title, parent; asked, question-answered: entry (the question); online, offline: runner, no thread. post(text) has this run post your instructions, with text beside them; done() ends the task after this run; keep(value) is input.state next time. If it calls none, nothing is posted. It cannot call schedule.",
 							}),
 						),
 					}

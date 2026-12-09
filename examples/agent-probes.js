@@ -1197,6 +1197,52 @@ export default function(pi) {
 			`${errors} errors, ${calls.length} calls`,
 		)
 	},
+	/** A task on each answer in another thread: its script reads the answer by the id the event carries, and posts */
+	async rewrite() {
+		const draft =
+			'Regarding the matter of the ferry timetable, it should be noted that, owing to a variety of operational considerations which have been raised by a number of stakeholders over the course of the season, the departure of the first ferry to Inishmore will henceforth take place at a time that is somewhat later than has previously been the case, namely 08:40 rather than 08:10, with effect from Monday.'
+		const fixture = await scriptedRunner('fixture', () => say(draft))
+		const drafts = await thread('Drafts')
+		const id = await thread('Editor')
+		await post(
+			id,
+			`Whenever an agent answers in thread ${drafts}, rewrite its answer in plain words and post the rewrite here. Answers under 300 characters can stay as they are, and checking those shouldn't cost a model turn.`,
+			agent,
+		)
+		await until(
+			async () => (await api('GET', `/api/threads/${id}/schedule`)).json.length,
+			240000,
+			1000,
+		)
+		await settled(id, 0)
+		await post(drafts, 'Write the ferry notice.', 'echo/echo@fixture')
+		const rewritten = await until(
+			async () => {
+				const { entries } = (await api('GET', `/api/threads/${id}?all`)).json
+				const fired = entries.findIndex((entry) => entry.data.scheduledTask !== undefined)
+				return fired >= 0 && entries.slice(fired + 1).find((entry) => entry.data.answer)
+			},
+			240000,
+			1000,
+		)
+		await settled(id, 0)
+		const [result] = await evidence([id])
+		const errors = failures(Object.values(result.conversations)[0])
+		const calls = result.calls.filter((call) => call.name === 'schedule')
+		const args = calls.at(-1)?.arguments ?? {}
+		check(
+			args.when?.event === 'answered' && /\banswer\b/.test(args.script ?? ''),
+			'on answered, with a script that reads the answer',
+			JSON.stringify(args),
+		)
+		check(
+			/08:40/.test(rewritten?.data.body ?? ''),
+			'the long answer comes back rewritten',
+			rewritten?.data.body ?? 'no post',
+		)
+		check(errors === 0, 'no failed call', `${errors}`)
+		fixture.close()
+	},
 	/** Two boxes, a joined arrow and a move, with nothing refused or skipped */
 	async canvas() {
 		const id = await thread('Board')
