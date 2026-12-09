@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -108,15 +106,10 @@ func latestApp() string {
 // skippedApp is the version you chose Skip This Version for, which the
 // updater keeps in updater.json.
 func skippedApp() string {
-	dir, err := mygo.App.Path(mygo.PathUserData)
-	if err != nil {
-		return ""
-	}
 	var state struct {
 		SkippedVersion string `json:"skippedVersion"`
 	}
-	data, _ := os.ReadFile(filepath.Join(dir, "updater.json"))
-	_ = json.Unmarshal(data, &state)
+	readAppJSON("updater.json", &state)
 	return state.SkippedVersion
 }
 

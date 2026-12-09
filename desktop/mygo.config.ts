@@ -10,6 +10,11 @@ const released = /^## (\d+\.\d+\.\d+\S*)/m.exec(
 )?.[1]
 const version = process.env.GITHUB_ACTIONS ? released : `${released}-local`
 
+// The house checks signatures before it has any other files; keep the shared key in its script.
+const [, publicKey] = /^update_key=(\S+)$/m.exec(
+	readFileSync(new URL('./house.sh', import.meta.url), 'utf8'),
+)
+
 export default {
 	name: 'Arbe',
 	/** The update files, installers and download links keep the name they had, so installs keep finding them */
@@ -17,8 +22,7 @@ export default {
 	identifier: 'run.arbe.desktop',
 	version,
 	updates: {
-		/** The secret half signs releases and stays out of the repo; see README.md */
-		publicKey: '0IOUbgQBfrOBWn+70aFQIM2KcbLbWm/nZBzKTYg8vVg=',
+		publicKey,
 		github: 'oskarrough/arbe2',
 		tagPrefix: 'desktop-v',
 	},

@@ -158,6 +158,7 @@ modules/                 one file each, or a folder with its server.js and clien
   pi-sessions.js         threads as pi session files (push, sync, changed, writePiSession) and back (bring);
                          serve, listPiSessions, readPiSession
 desktop/                 the Arbe app, a Go app on mygo (main.go, tray.go, preload.js, starting/ with its fonts, release.sh; README.md there); .github/workflows/desktop-release.yml builds its releases
+  house.go, house.sh     runHouse sends the embedded script to a login shell; ARBE_DESKTOP_HOUSE identifies the process it started and tells a bare bin.js to start the house. main.go probeHouse checks the address before loading it in the window
   install-command.go     adds the terminal command at app start on Linux and macOS; install-command.sh calls the same installer from the Linux one-liner, and arbe-command.sh runs the house’s active release
 client/                  the web client, Solid 2, no build (README.md there)
   browser-modules.d.ts   type declarations for CDN imports (tldraw, diff)

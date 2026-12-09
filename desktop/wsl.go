@@ -6,7 +6,6 @@ import (
 	"errors"
 	"os"
 	"os/exec"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -17,7 +16,6 @@ import (
 // startHouse wakes it first with a wait of its own, and says in plain words
 // when it can't: not installed, no Linux in it yet, a feature it needs off.
 
-// waking is how long WSL gets to boot.
 const waking = 2 * time.Minute
 
 // wslCommand is wsl.exe with no console window, telling its own messages in
@@ -61,12 +59,7 @@ func resumeWaking() {
 	wake.Unlock()
 }
 
-// wakeWSL boots WSL's default Linux, or says why it couldn't. Elsewhere it
-// does nothing.
 func wakeWSL() error {
-	if runtime.GOOS != "windows" {
-		return nil
-	}
 	if _, err := exec.LookPath("wsl.exe"); err != nil {
 		return errors.New(wslNotInstalled)
 	}
@@ -87,10 +80,7 @@ func wakeWSL() error {
 		cancel()
 		close(done)
 	}()
-	cmd := wslCommand(ctx, "-e", "sh", "-c", ":")
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
-	err := cmd.Run()
+	out, err := wslCommand(ctx, "-e", "sh", "-c", ":").CombinedOutput()
 	if err == nil {
 		return nil
 	}
@@ -100,19 +90,17 @@ func wakeWSL() error {
 	if ctx.Err() != nil {
 		return errors.New("WSL didn't start within " + waking.String() + ". Open Ubuntu (or your WSL terminal) from the Start menu to see why; then try again once WSL starts.")
 	}
-	return errors.New(explainWSL(decodeWSL(out.Bytes()), err))
+	return errors.New(explainWSL(decodeWSL(out), err))
 }
 
 const wslNotInstalled = "The house needs WSL. In PowerShell as administrator, run: wsl --install --no-distribution\nRestart Windows, then try again."
 
-// wslProblem is what a failed wsl.exe said, in words a person can act on, or
-// "" when it isn't one WSL is known to say. Its error codes are the same in
-// every language; the English phrases catch older versions without them.
-func wslProblem(said string) string {
-	s := strings.ToLower(said)
+// WSL's error codes work in every language; the English phrases catch older versions.
+func explainWSL(said string, err error) string {
+	message := strings.ToLower(said)
 	has := func(words ...string) bool {
-		for _, w := range words {
-			if strings.Contains(s, strings.ToLower(w)) {
+		for _, word := range words {
+			if strings.Contains(message, strings.ToLower(word)) {
 				return true
 			}
 		}
@@ -127,15 +115,6 @@ func wslProblem(said string) string {
 		return "Virtual Machine Platform is off. In PowerShell as administrator, run: wsl --install --no-distribution\nRestart Windows, then try again."
 	case has("0x80370102", "HCS_E_HYPERV_NOT_INSTALLED"):
 		return "WSL can't start: a Windows feature it needs isn't available. Check that Task Manager, Performance, CPU says Virtualization: Enabled (if not, turn it on in your PC's firmware settings), and that Virtual Machine Platform is on in Windows Features. Restart Windows, then try again."
-	}
-	return ""
-}
-
-// explainWSL is wslProblem, or for anything else a plain first line with
-// what WSL said below it.
-func explainWSL(said string, err error) string {
-	if problem := wslProblem(said); problem != "" {
-		return problem
 	}
 	detail := strings.TrimSpace(said)
 	if detail == "" {

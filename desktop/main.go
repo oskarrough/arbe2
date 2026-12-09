@@ -11,6 +11,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"encoding/json"
@@ -66,40 +67,40 @@ type settings struct {
 	Flagged string `json:"flagged,omitempty"`
 }
 
-func settingsPath() string {
+func appFile(name string) string {
 	dir, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(dir, "settings.json")
+	return filepath.Join(dir, name)
 }
 
 func saveSettings(s settings) {
 	data, _ := json.Marshal(s)
-	_ = os.WriteFile(settingsPath(), data, 0o600)
+	_ = os.WriteFile(appFile("settings.json"), data, 0o600)
 }
 
-func loadSettings() (s settings) {
-	if data, err := os.ReadFile(settingsPath()); err == nil {
-		_ = json.Unmarshal(data, &s)
+func readAppJSON(name string, target any) {
+	if data, err := os.ReadFile(appFile(name)); err == nil {
+		_ = json.Unmarshal(data, target)
 	}
-	return s
 }
 
-// startURL is a -url flag new to the app, else the page the last run closed
-// on, else localhost:3000.
+func loadSettings() (saved settings) {
+	readAppJSON("settings.json", &saved)
+	return saved
+}
+
+const defaultHouseURL = "http://localhost:3000"
+
 func startURL(flagged string) string {
-	if s := loadSettings(); flagged != "" && flagged != s.Flagged {
-		s.URL, s.Last, s.Flagged = flagged, "", flagged
-		saveSettings(s)
+	saved := loadSettings()
+	if flagged != "" && flagged != saved.Flagged {
+		saved.URL, saved.Last, saved.Flagged = flagged, "", flagged
+		saveSettings(saved)
 		return flagged
 	}
-	if saved := loadSettings(); saved.Last != "" {
-		return saved.Last
-	} else if saved.URL != "" {
-		return saved.URL
-	}
-	return "http://localhost:3000"
+	return cmp.Or(saved.Last, saved.URL, defaultHouseURL)
 }
 
 func originOf(raw string) (string, bool) {
@@ -125,20 +126,10 @@ func inviteKey(raw string) string {
 	return key
 }
 
-// keyPath is where SetServer leaves an invite's key for the app it
-// relaunches, readable by this user alone, beside settings.json but never in
-// it, and out of the process list, where an argument would show it.
-func keyPath() string {
-	if dir := filepath.Dir(settingsPath()); settingsPath() != "" {
-		return filepath.Join(dir, "invite.key")
-	}
-	return ""
-}
-
-// handKey leaves the key for the next start. A relaunch that doesn't happen
-// takes it back: the app still running a while after asking for one.
+// A relaunch takes the invite from a private file, never settings.json or the process list.
+// A relaunch that doesn't happen leaves the current process to remove it.
 func handKey(key string) error {
-	file := keyPath()
+	file := appFile("invite.key")
 	if file == "" {
 		return fmt.Errorf("no folder to keep the invite in")
 	}
@@ -157,7 +148,7 @@ func handKey(key string) error {
 // read; one older than a minute is a relaunch that never came, and opens
 // nothing.
 func takeKey() string {
-	file := keyPath()
+	file := appFile("invite.key")
 	if file == "" {
 		return ""
 	}
@@ -333,7 +324,6 @@ func setReturnTo(page string) {
 	returnToMu.Unlock()
 }
 
-// CancelSwitch leaves the switch-server view and returns to arbe or the starting page.
 // JoinHouse opens the switch-server form from arbe's page, where the House
 // menu is out of sight under the page's own title bar.
 func (Desktop) JoinHouse() { openSwitchServer() }
@@ -396,20 +386,20 @@ var waiting struct {
 // the owner key, so it shows it's arbe first, keyless: every arbe serves its
 // runner script at /connect-runner. Anything else answering there, a 404 or a
 // 503 say, is a stranger, and holds the port arbe would start on.
-type answer int
+type houseAnswer int
 
 const (
-	silent   answer = iota // nothing listens
-	stranger               // something other than arbe answers
-	starting               // arbe, not yet with your threads
-	threads                // arbe, with your threads, or without a key its page asking for one
+	silent   houseAnswer = iota // nothing listens
+	stranger                    // something other than arbe answers
+	starting                    // arbe, not yet with your threads
+	threads                     // arbe, with your threads, or without a key its page asking for one
 )
 
 // arbeSays is how arbe's runner script begins, in server.js runnerScript, up
 // to its name.
 const arbeSays = "#!/bin/sh\n# Connects a machine without "
 
-func ask(wait time.Duration) answer {
+func probeHouse(wait time.Duration) houseAnswer {
 	client := http.Client{Timeout: wait}
 	resp, err := client.Get(origin + "/connect-runner")
 	if err != nil {
@@ -447,10 +437,6 @@ func ask(wait time.Duration) answer {
 	}
 	return threads
 }
-
-// ready is whether it's safe to go into arbe. The page itself then says when
-// it has drawn.
-func ready(wait time.Duration) bool { return ask(wait) == threads }
 
 //go:embed starting
 var startingFiles embed.FS
@@ -555,26 +541,19 @@ func waitForServer(target string) {
 	})
 }
 
-func checkWait(home bool) time.Duration {
-	if home {
-		return 2 * time.Second
-	}
-	return 5 * time.Second
-}
-
 // untilReady waits until ready, saying on the starting page what it waits
 // for, and turning it into the error page when something went wrong: the
 // house stopped, arbe hasn't come up in a long while, it answers but not with
 // your threads, or a server elsewhere doesn't answer.
 func untilReady(home bool) (waited bool) {
 	// A server elsewhere that doesn't answer soon gets the error page soon
-	first := 5 * time.Second
+	first, later := 5*time.Second, 2*time.Second
 	if !home {
-		first = 2 * time.Second
+		first, later = later, first
 	}
 	choose := firstLaunch
 	firstLaunch = false
-	found := ask(first)
+	found := probeHouse(first)
 	switch {
 	case found == threads:
 		return false
@@ -599,7 +578,7 @@ func untilReady(home bool) (waited bool) {
 	var answered time.Time
 	for checks := 1; ; checks++ {
 		wasStranger := found == stranger
-		if found = ask(checkWait(home)); found == threads {
+		if found = probeHouse(later); found == threads {
 			break
 		}
 		down := home && found == silent && !listening()
@@ -615,18 +594,11 @@ func untilReady(home bool) (waited bool) {
 				startHouse(false)
 			}
 		}
-		if boot.isStopped() {
-			select {
-			case <-time.After(2 * time.Second):
-			case <-tryNow:
-				began, answered = time.Now(), time.Time{}
-				if home {
-					startHouse(true)
-				}
-			}
-			continue
-		}
-		if found == stranger {
+		stopped := boot.isStopped()
+		pause := time.Second
+		if stopped {
+			pause = 2 * time.Second
+		} else if found == stranger {
 			// Starting arbe here wouldn't help: the port is taken
 			boot.fail("Another service is using "+origin+". Stop it or join another house.", true)
 		} else if found != silent {
@@ -657,14 +629,14 @@ func untilReady(home bool) (waited bool) {
 			}
 		}
 		select {
-		case <-time.After(time.Second):
+		case <-time.After(pause):
 		case <-tryNow:
 			began, answered = time.Now(), time.Time{}
 			if home {
 				startHouse(true)
 			}
 		}
-		if checks%2 == 0 && houseStopped() {
+		if !stopped && checks%2 == 0 && houseStopped() {
 			answered = time.Time{}
 		}
 	}
@@ -774,7 +746,7 @@ func main() {
 		start := startURL(*flagURL)
 		found, ok := originOf(start)
 		if !ok {
-			start, found = "http://localhost:3000", "http://localhost:3000"
+			start, found = defaultHouseURL, defaultHouseURL
 		}
 		origin = found
 		if key != "" {
@@ -836,7 +808,7 @@ func main() {
 				return
 			}
 			go func() {
-				if !ready(3 * time.Second) {
+				if probeHouse(3*time.Second) != threads {
 					waitForServer(e.URL)
 				}
 			}()
@@ -873,7 +845,7 @@ func main() {
 		}
 		target := origin + "/?thread=" + url.QueryEscape(id)
 		go func() {
-			if !ready(3 * time.Second) {
+			if probeHouse(3*time.Second) != threads {
 				waitForServer(target)
 				return
 			}

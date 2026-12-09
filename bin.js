@@ -19,10 +19,10 @@ async function main() {
 		args.splice(at, inline ? 1 : 2)
 		process.argv.splice(2, Infinity, ...args)
 	}
-	// The desktop app's house, started by an app or a release from before `start`, which run plain bin.js
+	// house.sh runs bare bin.js with its house token, even on a restart.
 	if (!args.length && process.env.ARBE_DESKTOP_HOUSE) {
 		args.push('start')
-		process.argv.splice(2, 0, 'start')
+		process.argv.push('start')
 	}
 	if (!args.length || args[0] === '--help' || args[0] === '-h' || args[0] === 'help') {
 		const { houseUrl } = await import('./server/modules.js')

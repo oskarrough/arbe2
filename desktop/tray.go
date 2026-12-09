@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -254,9 +253,7 @@ func trayState(fresh bool) {
 	ours := houseSeen.ours
 	houseSeen.Unlock()
 	if came {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		out, err := runHouse(ctx, "status", loadHouse())
-		cancel()
+		out, err := runHouse("status", loadHouse(), 20*time.Second)
 		ours = err == nil && strings.HasSuffix(out, "running")
 		houseSeen.Lock()
 		houseSeen.ours = ours
@@ -270,9 +267,7 @@ func trayState(fresh bool) {
 func stopHouse() {
 	stoppedByHand.Store(true)
 	houseMu.Lock()
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
-	_, err := runHouse(ctx, "stop", loadHouse())
-	cancel()
+	_, err := runHouse("stop", loadHouse(), 40*time.Second)
 	houseMu.Unlock()
 	if err != nil {
 		stoppedByHand.Store(false)

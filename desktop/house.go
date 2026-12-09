@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -11,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -40,7 +40,7 @@ type house struct {
 	Dir string `json:"dir,omitempty"`
 	// Command starts it, as you would in a terminal there, like "arbe start".
 	// "arbe", the default, is the arbe checkout in Dir or the app's own copy,
-	// by path, started with `start` (house.sh).
+	// by path; bin.js starts the server when house.sh sets ARBE_DESKTOP_HOUSE.
 	Command string `json:"command,omitempty"`
 }
 
@@ -48,40 +48,19 @@ func (h house) starts() bool {
 	return h.Start == nil || *h.Start
 }
 
-func (h house) dir() string {
-	if h.Dir == "" {
-		return "~"
-	}
-	return h.Dir
-}
-
-func (h house) command() string {
-	if h.Command == "" {
-		return "arbe"
-	}
-	return h.Command
-}
+func (h house) dir() string     { return cmp.Or(h.Dir, "~") }
+func (h house) command() string { return cmp.Or(h.Command, "arbe") }
 
 // The house's settings have a file of their own, house.json beside
 // settings.json, so an older app that rewrites settings.json keeps them.
-func housePath() string {
-	dir, err := mygo.App.Path(mygo.PathUserData)
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(dir, "house.json")
-}
-
-func loadHouse() (h house) {
-	if data, err := os.ReadFile(housePath()); err == nil {
-		_ = json.Unmarshal(data, &h)
-	}
-	return h
+func loadHouse() (saved house) {
+	readAppJSON("house.json", &saved)
+	return saved
 }
 
 func saveHouse(h house) {
 	data, _ := json.MarshalIndent(h, "", "\t")
-	_ = os.WriteFile(housePath(), data, 0o600)
+	_ = os.WriteFile(appFile("house.json"), data, 0o600)
 }
 
 // local is whether the server's address is this machine, the only house the
@@ -110,12 +89,12 @@ func port(origin string) string {
 	return map[string]string{"http": "80", "https": "443"}[u.Scheme]
 }
 
-// shellQuote quotes s for sh.
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-// runHouse runs house.sh with an action: start or status. It answers
-// the script's output: the log's path, then the house's state.
-func runHouse(ctx context.Context, action string, h house) (string, error) {
+// runHouse passes each action to the login shell, inside WSL on Windows.
+func runHouse(action string, h house, timeout time.Duration) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
 	dir := h.dir()
 	if dir == "~" || strings.HasPrefix(dir, "~/") {
 		dir = `"$HOME"` + shellQuote(strings.TrimPrefix(dir, "~"))
@@ -129,12 +108,12 @@ func runHouse(ctx context.Context, action string, h house) (string, error) {
 	script := "HOUSE_DIR=" + dir + "\nHOUSE_COMMAND=" + shellQuote(h.command()) + "\nHOUSE_PORT=" + shellQuote(port(origin)) +
 		"\nHOUSE_SHELL=" + shellQuote(mygo.App.Version()) + "\nHOUSE_APP=" + shellQuote(app) +
 		"\nHOUSE_SCRIPT=" + shellQuote(houseScript) + "\n" + houseScript
-	// The login shell's environment, as in a terminal: PATH with node and arbe
+	login := `exec "${SHELL:-sh}" -lc "exec sh -s ` + action + `"`
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {
-		cmd = wslCommand(ctx, "--cd", "~", "-e", "sh", "-c", `exec "${SHELL:-sh}" -lc "exec sh -s `+action+`"`)
+		cmd = wslCommand(ctx, "--cd", "~", "-e", "sh", "-c", login)
 	} else {
-		cmd = exec.CommandContext(ctx, "sh", "-c", `exec "${SHELL:-sh}" -lc "exec sh -s `+action+`"`)
+		cmd = exec.CommandContext(ctx, "sh", "-c", login)
 	}
 	cmd.Stdin = strings.NewReader(script)
 	var out, problem bytes.Buffer
@@ -198,34 +177,29 @@ func logPath(out string) string {
 // way before it stops what it started.
 var houseMu sync.Mutex
 
-// startHouse starts the house unless it is set not to; true when it started
-// one, or one this app started is already starting. Otherwise the starting
-// page turns into the error page, saying why.
-func startHouse(manual bool) bool {
+func startHouse(manual bool) {
 	houseMu.Lock()
 	defer houseMu.Unlock()
 	h := loadHouse()
 	if stoppedByHand.Load() || (!manual && !h.starts()) {
-		return false
+		return
 	}
 	if runtime.GOOS == "windows" {
 		boot.set("Waking WSL")
 		if err := wakeWSL(); err != nil {
 			boot.fail(err.Error(), true)
-			return false
+			return
 		}
 		boot.set("Connecting to the house")
 	}
 	// The port can change hands even while WSL wakes. HTTP silence isn't an empty port.
 	if !local(origin) || listening() {
-		return false
+		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	out, err := runHouse(ctx, "start", h)
+	out, err := runHouse("start", h, 30*time.Second)
 	if err != nil {
 		boot.fail(whyNotStarted(h, err), true)
-		return false
+		return
 	}
 	boot.Lock()
 	if _, pos, ok := strings.Cut(out, "\nlog-from "); ok {
@@ -237,7 +211,6 @@ func startHouse(manual bool) bool {
 	boot.starting, boot.failed, boot.stopped, boot.note = true, false, false, ""
 	boot.Unlock()
 	boot.tell()
-	return true
 }
 
 // leaveHouse stops the house's first-time setup, for a switch to another
@@ -250,9 +223,7 @@ func leaveHouse() error {
 	if woke || !local(origin) {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	if _, err := runHouse(ctx, "cancel-setup", loadHouse()); err != nil {
+	if _, err := runHouse("cancel-setup", loadHouse(), 20*time.Second); err != nil {
 		resumeWaking()
 		houseMu.Unlock()
 		return fmt.Errorf("couldn't stop house setup: %w", err)
@@ -437,9 +408,7 @@ func houseStopped() bool {
 	if !starting {
 		return false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	out, err := runHouse(ctx, "status", loadHouse())
+	out, err := runHouse("status", loadHouse(), 20*time.Second)
 	if err != nil || !strings.HasSuffix(out, "stopped") {
 		return false
 	}
@@ -459,9 +428,7 @@ func updateHouse() {
 	if !h.starts() || !local(origin) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	out, _ := runHouse(ctx, "update", h)
-	cancel()
+	out, _ := runHouse("update", h, 30*time.Second)
 	last := out[strings.LastIndex(out, "\n")+1:]
 	if fields := strings.Fields(last); len(fields) == 3 && fields[0] == "needs-shell" && fields[1] != toldTooOld {
 		toldTooOld = fields[1]
@@ -495,9 +462,7 @@ func tooOld(release, need string) {
 // Login opens pi in a terminal on this machine, to log in to a model with
 // /login; the page offers it when the house's runner has none.
 func (Desktop) Login() error {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	_, err := runHouse(ctx, "login", loadHouse())
+	_, err := runHouse("login", loadHouse(), 30*time.Second)
 	return err
 }
 
@@ -514,9 +479,7 @@ func ownerKey() {
 	if err != nil || !local(origin) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	out, err := runHouse(ctx, "key", loadHouse())
+	out, err := runHouse("key", loadHouse(), 20*time.Second)
 	key := out[strings.LastIndex(out, "\n")+1:]
 	if err != nil || !strings.HasPrefix(key, "aok_") {
 		return
@@ -591,9 +554,7 @@ func (Desktop) SetStartOnNextLaunch(on bool) {
 
 func openHouseLog() {
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		out, _ := runHouse(ctx, "status", loadHouse())
+		out, _ := runHouse("status", loadHouse(), 20*time.Second)
 		if path := logPath(out); path != "" {
 			mygo.Shell.OpenPath(path)
 		}

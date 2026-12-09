@@ -1,19 +1,10 @@
-# The Arbe app's house: starts, updates or tells the state of the arbe server and runner it started, in a login shell
-# on the machine (inside WSL on Windows). main.go puts HOUSE_DIR, HOUSE_COMMAND, HOUSE_PORT, the window's server's
-# port, and HOUSE_SCRIPT, this script's own text, above it. The first line it prints is "<WSL distro>:<log file>", the
-# last the state: running, elsewhere, stopped, started, installing or updating; for key, the owner key.
-# It keeps the process group, a token and the port in the pid file; stop ends it, as kill -TERM -- -<pid>, its first word.
-# Its default command, arbe, runs the arbe checkout in HOUSE_DIR, else the app's own copy, never an arbe on PATH: arbe's
-# newest release from GitHub in $own/arbe, and Node from nodejs.org in $own/node when the shell has no Node 24 or
-# newer. update stages a newer release in $own/arbe.next, never main; the
-# page then offers Update, and the server's restart, or the next start here, takes it up. A release goes in only signed
-# with the app's update key, and only when the installed app is as new as the release needs; the one it replaces
-# waits in $own/arbe.old until the new one comes up, and run goes back to it if it doesn't.
+# house.go feeds this script and its HOUSE_* settings to a login shell (in WSL on Windows).
+# The app reads <WSL distro>:<log file> first, then the action's result. The detached run
+# and update actions get the same script with HOUSE_SCRIPT empty.
 set -u
 state="${XDG_STATE_HOME:-$HOME/.local/state}/arbe-desktop"
 own="${XDG_DATA_HOME:-$HOME/.local/share}/arbe-desktop"
 mkdir -p "$state" "$own"
-# The release this app keeps
 release="$own/arbe"
 log="$state/house.log"
 pidfile="$state/house.pid"
@@ -56,13 +47,12 @@ began() { ps -o lstart= -p "$1" | sed 's/^ *//'; }
 # The house this app started, on the window's server's port: the only one stop ends and status calls running
 here() { ours && [ -n "${port:-}" ] && [ "$port" = "${HOUSE_PORT:-}" ]; }
 
-# Whether the house runs the app's own arbe rather than one the user installed
 # The default command, arbe, never means whatever arbe comes first on PATH: it's the arbe checkout the house starts
 # in, if it is one, else the app's own copy, each run by its path
 checkout() { [ "$HOUSE_COMMAND" = arbe ] && [ -f "$HOUSE_DIR/bin.js" ] && grep -q '"name": "arbe"' "$HOUSE_DIR/package.json" 2> /dev/null; }
 own_arbe() { [ "$HOUSE_COMMAND" = arbe ] && ! checkout; }
 
-# mygo.config.ts's publicKey: a release of arbe is signed with the same key as this app's own updates
+# mygo.config.ts and scripts/release.sh read this same public key for app and house releases.
 update_key=0IOUbgQBfrOBWn+70aFQIM2KcbLbWm/nZBzKTYg8vVg=
 
 sha256() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1; }
@@ -361,11 +351,11 @@ run)
 		PORT="$HOUSE_PORT"
 		export PORT
 	fi
+	[ "$HOUSE_COMMAND" = arbe ] || exec sh -c "$HOUSE_COMMAND"
 	if checkout; then
 		node_on_path || exit 1
 		exec node "$HOUSE_DIR/bin.js"
 	fi
-	own_arbe || exec sh -c "$HOUSE_COMMAND"
 	if [ ! -f "$release/bin.js" ]; then
 		echo "${ARBE_DESKTOP_HOUSE:-}" > "$setup"
 		echo "Preparing the first house release"

@@ -79,7 +79,7 @@ The versioned files beside them are what updates use: apps read `update-<platfor
 
 ## The update key
 
-Releases are signed with a key pair, the app's and arbe's (`pnpm release` signs those too). The public half is in `mygo.config.ts`; the secret half is the repo's Actions secret `MYGO_UPDATER_PRIVATE_KEY`, and at
+Releases are signed with a key pair, the app's and arbe's (`pnpm release` signs those too). The public half is in `house.sh`, which `mygo.config.ts` reads; the secret half is the repo's Actions secret `MYGO_UPDATER_PRIVATE_KEY`, and at
 
 ```
 ~/.config/mygo/update-keys/mygo-update.key   (WSL, Oskar's machine)
