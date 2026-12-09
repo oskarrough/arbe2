@@ -108,6 +108,15 @@ check(
 	'arbe events --under prints each event in the branch as it happens, one JSON object a line',
 	printed.slice(0, 600),
 )
+const failure = lines && lines.find((event) => event.kind === 'failed' && event.thread === child)
+check(
+	failure?.held?.[0]?.opening === 'break it' &&
+		failure.entry?.opening === 'break it' &&
+		typeof failure.entry.id === 'number' &&
+		'author' in failure.entry,
+	'each message an event names comes as {id, author, opening}',
+	JSON.stringify(failure),
+)
 stream.kill()
 
 const tasks = (await api('GET', `/api/threads/${lead}/schedule`)).json
@@ -214,6 +223,29 @@ check(
 		stripped.json.error?.includes('needs a script'),
 	"a task waiting anywhere in the house can't lose its script in an edit",
 	JSON.stringify({ anywhere: anywhere.json, stripped: stripped.json }),
+)
+
+// A script reads the answer's author and first line off the event, without reading the message
+const quoter = await createThread('quoter')
+await sendEntry(quoter, 'hello', to)
+await answered(quoter)
+const quoted = await createThread('quoted')
+await api('POST', `/api/threads/${quoter}/schedule`, {
+	instructions: 'quote it',
+	thread: quoter,
+	when: { event: 'answered', thread: quoted },
+	script: 'post(`${input.event.answer.author} opened with ${input.event.answer.opening}`)',
+})
+await sendEntry(quoted, 'first line\nsecond line', to)
+const quote = await until(async () =>
+	(await view(quoter)).entries.find((entry) => entry.data.scheduledTask && entry.data.found),
+)
+check(
+	/opened with heard: first line$/.test(quote?.data.found ?? '') &&
+		!quote.data.found.startsWith('undefined') &&
+		quote.data.event.text.endsWith('answered'),
+	"a script reads the answer's author and opening off the event, and text stays the step's line",
+	JSON.stringify(quote?.data),
 )
 
 const maker = await createThread('maker')

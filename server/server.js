@@ -289,6 +289,128 @@ if (existsSync(file)) {
 		process.exit(1)
 	}
 }
+/**
+ * A store from when house events named messages by bare ids: the scheduled tasks still waiting on them, the events
+ * they hold and haven't run on yet, and their scripts, which read `event.answer` as a number. Each message is
+ * `{id, author, opening}` now (core.houseEvent), and a script reads `event.answer?.id`. Converted before the store
+ * opens, under its lock and in one transaction, after a copy of the store goes beside it. Once only: the store's
+ * `user_version` says it's done (EVENT_MESSAGES), even for a new store, so a script written for the new shape is never
+ * rewritten. A script still reading them some other way, as `const { answer } = input.event`, is named to check by hand.
+ */
+const EVENT_MESSAGES = 1
+function convertEventScripts() {
+	const db = new DatabaseSync(file)
+	try {
+		if (Number(db.prepare('pragma user_version').get()?.user_version) >= EVENT_MESSAGES) return
+		let tasks = []
+		try {
+			tasks = db
+				.prepare(
+					`select id, record from tasks where status != 'terminal' and kind in ('arbe.scheduled-task', 'arbe.script-run')`,
+				)
+				.all()
+		} catch (error) {
+			if (!/no such table/.test(error.message)) throw error
+		}
+		if (!tasks.length) return void db.exec(`pragma user_version = ${EVENT_MESSAGES}`)
+		const entry = db.prepare('select record from entries where id = ?')
+		const message = (id) => {
+			if (typeof id !== 'number') return id
+			const row = entry.get(id)
+			const data = row ? JSON.parse(String(row.record)).data : undefined
+			return { id, author: data?.author, opening: firstLine(data?.body) }
+		}
+		const event = (value) =>
+			value && EVENTS[value.kind]?.of === 'thread'
+				? {
+						...value,
+						...(value.entry !== undefined && { entry: message(value.entry) }),
+						...(value.answer !== undefined && { answer: message(value.answer) }),
+						...(Array.isArray(value.held) && { held: value.held.map(message) }),
+					}
+				: value
+		const script = (code) => {
+			if (typeof code !== 'string') return code
+			const names = [
+				String.raw`input\.event`,
+				...[...code.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*input\.event\b/g)].map(
+					([, name]) => name.replace(/\$/g, String.raw`\$`),
+				),
+				...(/\{[^}]*\bevent\b[^}]*\}\s*=\s*input\b/.test(code) ? ['event'] : []),
+			]
+			let converted = code
+			for (const name of names)
+				converted = converted
+					.replace(
+						new RegExp(
+							`((?<![\\w$])${name}\\s*\\??\\.\\s*)(answer|entry)\\b(?!\\s*\\??\\.\\s*(?:id|author|opening)\\b)`,
+							'g',
+						),
+						'$1$2?.id',
+					)
+					.replace(
+						new RegExp(
+							`((?<![\\w$])${name}\\s*\\??\\.\\s*held)\\b(?!\\?\\.map\\(\\(\\{ id \\}\\) => id\\))`,
+							'g',
+						),
+						'$1?.map(({ id }) => id)',
+					)
+			return converted
+		}
+		/** Whether a script still names a message field outside the forms the rewrite leaves */
+		const unsure = (code) =>
+			typeof code === 'string' &&
+			/\b(answer|entry|held)\b/.test(
+				code.replace(/(answer|entry)\?\.id\b|held\?\.map\(\(\{ id \}\) => id\)/g, ''),
+			)
+		const changed = []
+		const check = []
+		for (const { id, record } of tasks) {
+			const task = JSON.parse(String(record))
+			const before = JSON.stringify(task)
+			if (task.kind === 'arbe.script-run') {
+				if (task.input?.input?.event) {
+					task.input.code = script(task.input.code)
+					task.input.input.event = event(task.input.input.event)
+				}
+			} else if (EVENTS[task.input?.schedule?.when?.event]?.of === 'thread') {
+				task.input.script = script(task.input.script)
+				if (unsure(task.input.script)) check.push(id)
+				const checkpoint = task.state?.checkpoint
+				if (checkpoint?.script !== undefined) checkpoint.script = script(checkpoint.script)
+				if (checkpoint?.event) checkpoint.event = event(checkpoint.event)
+				for (const [key, memo] of Object.entries(task.memos ?? {}))
+					if (key.startsWith('pi.signal.arbe.happened/') && !memo.consumed && memo.value)
+						memo.value = event(memo.value)
+			}
+			const after = JSON.stringify(task)
+			if (after !== before) changed.push([id, after])
+		}
+		if (!changed.length) return void db.exec(`pragma user_version = ${EVENT_MESSAGES}`)
+		const backup = [
+			`${file}.before-event-messages`,
+			`${file}.before-event-messages-${Date.now()}`,
+		].find((name) => !existsSync(name))
+		db.prepare('vacuum into ?').run(backup)
+		db.exec('begin immediate')
+		try {
+			const update = db.prepare('update tasks set record = ? where id = ?')
+			for (const [id, after] of changed) update.run(after, id)
+			db.exec(`pragma user_version = ${EVENT_MESSAGES}`)
+			db.exec('commit')
+		} catch (error) {
+			db.exec('rollback')
+			throw error
+		}
+		console.log(
+			`converted scheduled tasks ${changed.map(([id]) => id).join(', ')} to house events naming each message as {id, author, opening}${check.length ? `; check the scripts of ${check.join(', ')} by hand` : ''}; the store as it was is in ${backup}`,
+		)
+	} finally {
+		db.close()
+	}
+}
+convertEventScripts()
+
 /** `--dir` folders for the server's own runner, the first where threads start; `--no-runner` lends no runner */
 const { values: flags } = parseArgs({
 	// After `arbe start`, which bin.js leaves in place so a restart starts the same way
@@ -3636,6 +3758,23 @@ indexInviteKeys(storedInvites)
 /** `job(all)` on the read tables once they hold Pi's last commit; `all(sql, ...params)` answers rows */
 core.exact = read.exact
 core.entry = async (id) => (await storage.entry(id, context))?.entry ?? null
+/**
+ * A thread's trail step as the house event it is: each message it names, its `entry`, `answer` and `held`, as
+ * `{id, author, opening}` with the first line of its body, and `text` the step in one line
+ */
+core.houseEvent = async (step) => {
+	const message = async (id) => {
+		const data = (await storage.entry(id, context))?.entry.data
+		return { id, author: data?.author, opening: firstLine(data?.body) }
+	}
+	return {
+		...step,
+		...(step.entry !== undefined && { entry: await message(step.entry) }),
+		...(step.answer !== undefined && { answer: await message(step.answer) }),
+		...(step.held && { held: await Promise.all(step.held.map(message)) }),
+		text: step.text ?? eventText(step),
+	}
+}
 const modules = await load('server', core, settings)
 // The prompt keeps its sections in this order, and a cached prompt survives up to its first change, so the sections
 // that change most go last: a module's `volatility`, 0 unless it says otherwise
@@ -4658,7 +4797,8 @@ const inEvents = (event, query) =>
 /** How many events a view keeps for whoever subscribes next */
 const EVENTS_KEPT = 200
 /**
- * The house's events as they happen (client/events.js EVENTS): each `{id, kind, at, text, thread?, entry?, runner?, …}`,
+ * The house's events as they happen (client/events.js EVENTS): each `{id, kind, at, text, thread?, entry?, runner?, …}`
+ * (core.houseEvent),
  * the newest EVENTS_KEPT kept, from when the view was first asked for. A thread's come from its trail; a runner's only
  * to the whole house's view.
  */
@@ -4668,12 +4808,14 @@ feed.define('events', {
 	rows: async (keys, _viewer, _param, query, state) => {
 		const found = []
 		for (const key of keys) {
-			const event =
-				typeof key === 'string'
-					? runnerEvents.get(key)
-					: (await storage.entry(key, context))?.entry.data
-			if (!event || !inEvents(event, query)) continue
-			found.push([key, { id: key, ...event, text: event.text ?? eventText(event) }])
+			if (typeof key === 'string') {
+				const event = runnerEvents.get(key)
+				if (event && inEvents(event, query)) found.push([key, { id: key, ...event }])
+				continue
+			}
+			const step = (await storage.entry(key, context))?.entry.data
+			if (step && inEvents(step, query))
+				found.push([key, { id: key, ...(await core.houseEvent(step)) }])
 		}
 		const held = [...state.rows.keys(), ...found.map(([key]) => key)]
 		const dropped = held.slice(0, -EVENTS_KEPT)

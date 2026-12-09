@@ -2,7 +2,8 @@
  * The events a scheduled task can wait for, in words, shared by the server and the page.
  *
  * The house's events: what happened in it that anything can react to, a scheduled task, its script, or
- * `arbe events`. Each is a trail step of one of these kinds, `{kind, thread, at, entry?, …}`, but for a runner's
+ * `arbe events`. Each is a trail step of one of these kinds, `{kind, thread, at, entry?, …}`, each message it names as
+ * `{id, author, opening}` (core.houseEvent), but for a runner's
  * `online` and `offline`, `{kind, runner, at}`. A kind joins this list only when something real waits for it: tasks
  * and scripts depend on the names. `of` is whose it is, a thread's or a runner's; `does` what that thread or runner
  * did; `short` the word in a timetable's column.

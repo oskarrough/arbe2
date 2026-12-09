@@ -478,6 +478,8 @@ export function server(core) {
 	 * Signals each task, or only task `only`, whose trigger `holds` for it, with `event`, what happened, for a `when`
 	 * task; a `duplicate` signal is fine. Nobody waits on it, so it reports its own trouble.
 	 */
+	/** The house events being read in, one after another, so they're signalled in the order they happened */
+	let heardSteps = Promise.resolve()
 	async function signalHappened(holds, event = undefined, only = undefined) {
 		try {
 			for (const task of await stillToRun()) {
@@ -1171,7 +1173,7 @@ export function server(core) {
 						script: opt(
 							str({
 								description:
-									"A Code Mode script that runs before each automatic run, as you, with your tools and no model: `input` is {state, runs, now, event?}; a `when` event is {kind, thread, at, text} and, by kind, failed: agent, reason; answered: agent, answer (the answer's message id, if it posted one: read it with threads({message})); created: title, parent; asked, question-answered: entry (the question); online, offline: runner, no thread. post(text) has this run post your instructions, with text beside them; done() ends the task after this run; keep(value) is input.state next time. If it calls none, nothing is posted. It cannot call schedule.",
+									'A Code Mode script that runs before each automatic run, as you, with your tools and no model: `input` is {state, runs, now, event?}; a `when` event is {kind, thread, at, text}, text being one line about the step, not a message, and, by kind, failed: agent, reason; answered: agent, answer (if it posted one); created: title, parent; asked, question-answered: entry (the question); online, offline: runner, no thread. Each message an event names, its answer, entry or held, is {id, author, opening}, opening its first line: read the whole with threads({message: id}). post(text) has this run post your instructions, with text beside them; done() ends the task after this run; keep(value) is input.state next time. If it calls none, nothing is posted. It cannot call schedule.',
 							}),
 						),
 					}
@@ -1554,17 +1556,25 @@ export function server(core) {
 		/** A runner came online or went offline */
 		runner: (name, online, event) =>
 			signalHappened((trigger) => trigger.event === event.kind && trigger.runner === name, event),
-		/** A house event in a thread, as its trail says */
+		/** A house event in a thread, as its trail says, signalled in the order they happen */
 		entryStored: (entry) => {
 			const step = entry.kind === 'arbe.trail' ? /** @type {any} */ (entry.data) : undefined
 			if (HOUSE_EVENTS[step?.kind]?.of !== 'thread') return
-			signalHappened(
-				(trigger, task) =>
-					trigger.event === step.kind &&
-					inScope(trigger, step.thread, core.descendants) &&
-					!ownRun(step, task),
-				{ ...step, text: eventText(step) },
-			)
+			heardSteps = heardSteps
+				.then(() => core.houseEvent(step))
+				.catch((error) => {
+					console.error(error)
+					return { ...step, text: eventText(step) }
+				})
+				.then((event) =>
+					signalHappened(
+						(trigger, task) =>
+							trigger.event === step.kind &&
+							inScope(trigger, step.thread, core.descendants) &&
+							!ownRun(step, task),
+						event,
+					),
+				)
 		},
 		extension: defineExtension({
 			name: 'arbe.schedule',

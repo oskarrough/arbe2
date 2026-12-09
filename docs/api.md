@@ -356,7 +356,7 @@ Outside the API, `/` serves the page, its assets alongside it and its dependenci
 
 ## Events
 
-An event is something that happened in the house, which anything can react to: a scheduled task (`when`), its script, a script on the `events` feed view, or `arbe events`. Each is a thread's trail step of one of these kinds, `{kind, thread, at, entry?, text, …}`, `text` the step in plain words, or a runner's, `{kind, runner, at, text}`; on the feed view each also has its `id`:
+An event is something that happened in the house, which anything can react to: a scheduled task (`when`), its script, a script on the `events` feed view, or `arbe events`. Each is a thread's trail step of one of these kinds, `{kind, thread, at, entry?, text, …}`, `text` the step in one plain line, or a runner's, `{kind, runner, at, text}`; on the feed view each also has its `id`. Each message an event names, its `entry`, `answer` or `held`, comes as `{id, author, opening}`, `opening` the first line of its body, trimmed; `GET /api/messages/:id` reads it whole. The trail itself keeps their ids:
 
 | Kind                | When                                  | Its own fields                                                            |
 | ------------------- | ------------------------------------- | ------------------------------------------------------------------------- |
