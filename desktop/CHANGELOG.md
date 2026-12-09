@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.24
+
+- The tray menu keeps answering while your house restarts.
+- Logging in to a model opens its terminal even when your folders have an apostrophe in their name.
+- If the app crashes, the reason lands in crash.log beside its other logs.
+- Ctrl+wheel still zooms the page on Windows.
+
 ## 0.1.23
 
 - The app works as before; update your house to v0.5.13 for the Inbox, thread view and other changes.
