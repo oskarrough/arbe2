@@ -94,9 +94,10 @@ func houseUpTo(next string, restarting ...func()) error {
 	if !houseState().Ours || houseKey == "" {
 		return nil
 	}
+	// A house that doesn't answer, as one already restarting, isn't one to bring along
 	was, err := houseServer()
 	if err != nil {
-		return err
+		return nil
 	}
 	want := ""
 	switch {

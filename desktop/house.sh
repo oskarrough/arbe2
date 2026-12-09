@@ -244,7 +244,7 @@ fetch_arbe() {
 	done
 	[ "$(cat "$release.bad" 2> /dev/null)" = "$tag" ] && rm -rf "$staging" && return 2
 	echo "Downloading house release $tag"
-	curl -fsSL --speed-limit 1 --speed-time 30 "https://codeload.github.com/${ARBE_REPO:-oskarrough/arbe2}/tar.gz/$commit" | tar -xz -C "$staging" --strip-components=1 || return 1
+	curl -fsSL --connect-timeout 30 --speed-limit 1 --speed-time 30 "https://codeload.github.com/${ARBE_REPO:-oskarrough/arbe2}/tar.gz/$commit" | tar -xz -C "$staging" --strip-components=1 || return 1
 	if ! verify "$staging" "$tag" "$(field "$found" signature)"; then
 		echo "Signature check failed for house release $tag. It was not installed." >&2
 		rm -rf "$staging"
