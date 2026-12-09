@@ -315,7 +315,9 @@ function GuestRow(props) {
 				onConfirm=${(_event) => remove()}
 				><${Busy} state=${remove.state}>Remove<//><//
 			>
-			<${CopyInviteLink} link=${() => props.invite.link} />
+			<${Show} when=${() => props.invite.link}>
+				<${CopyInviteLink} link=${() => props.invite.link} />
+			<//>
 		</li>
 	`
 }
