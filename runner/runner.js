@@ -45,36 +45,31 @@ const { DEFAULT_THINKING_LEVEL } = await import(
 	new URL('./core/defaults.js', import.meta.resolve('@earendil-works/pi-coding-agent')).href
 ).catch(() => ({ DEFAULT_THINKING_LEVEL: 'medium' }))
 
-/** Flags from when a runner could keep to its owner: everyone in the house uses every runner now */
-const gone = ['owner', 'allow']
-const dropped = new Set()
-const argv = process.argv.slice(2).filter((arg, index, all) => {
-	const flag = gone.find((name) => arg === `--${name}` || arg.startsWith(`--${name}=`))
-	const value = gone.some((name) => all[index - 1] === `--${name}`)
-	if (flag) dropped.add(flag)
-	return !flag && !value
-})
-if (dropped.size)
-	console.log(
-		`Everyone in the house uses every runner now; drop ${[...dropped].map((flag) => `--${flag}`).join(' and ')}.`,
-	)
+const argv = process.argv.slice(2)
 // --server, --dir and --docker have no defaults here: what's left out comes from the key saved for its name, below
-const { values: args } = parseArgs({
-	args: argv,
-	allowNegative: true,
-	options: {
-		server: { type: 'string' },
-		name: { type: 'string' },
-		dir: { type: 'string', multiple: true },
-		'discover-dirs': { type: 'boolean', default: false },
-		'read-only': { type: 'boolean', default: false },
-		docker: { type: 'boolean' },
-		login: { type: 'boolean', default: false },
-		key: { type: 'string' },
-		'key-file': { type: 'string' },
-		help: { type: 'boolean', short: 'h' },
-	},
-})
+const { values: args } = (() => {
+	try {
+		return parseArgs({
+			args: argv,
+			allowNegative: true,
+			options: {
+				server: { type: 'string' },
+				name: { type: 'string' },
+				dir: { type: 'string', multiple: true },
+				'discover-dirs': { type: 'boolean', default: false },
+				'read-only': { type: 'boolean', default: false },
+				docker: { type: 'boolean' },
+				login: { type: 'boolean', default: false },
+				key: { type: 'string' },
+				'key-file': { type: 'string' },
+				help: { type: 'boolean', short: 'h' },
+			},
+		})
+	} catch (error) {
+		console.log(`${error.message}. \`arbe runner --help\` lists the options.`)
+		process.exit(1)
+	}
+})()
 if (args.help) {
 	console.log(`arbe runner [options]
 

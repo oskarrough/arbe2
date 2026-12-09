@@ -64,7 +64,8 @@ export async function runnerBundle(dir) {
 			RUNNER_FILES.map(async (file) => [file, await readFile(path.join(dir, file), 'utf8')]),
 		),
 	)
-	// Updaters installed while the runner was runner.js at the top start that file; it hands over to where it is now
+	// Updaters fetched from a house older than v0.3.0 start runner.js at the top; it hands over to where it is now.
+	// The house can't tell those updaters from newer ones, so this goes in v0.6.0, past a few months of releases.
 	files['runner.js'] = "import './runner/runner.js'"
 	const require = createRequire(path.join(dir, 'package.json'))
 	const dependencies = Object.fromEntries(
