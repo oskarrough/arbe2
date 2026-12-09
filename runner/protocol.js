@@ -13,6 +13,29 @@ import { ExecutionError, FileError } from '@earendil-works/pi-durable/env'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { tryEcho } from '../scripts/echo.js'
 
+/** The `count` model refs, `provider/id` with or without `@runner`, whose ids look most like `asked`, best first,
+ * none that share nothing: a shared run of letters counts, so `terra` finds `gpt-6.1-terra` and `sonet-5` finds
+ * `claude-sonnet-5-5` */
+export function closest(asked, refs, count = 3) {
+	const pairs = (text) => {
+		const bare = text.toLowerCase().replace(/^.*\//, '')
+		return new Set(Array.from(bare.slice(1), (_, at) => bare.slice(at, at + 2)))
+	}
+	const want = pairs(asked)
+	const score = (ref) => {
+		const have = pairs(ref)
+		let shared = 0
+		for (const pair of want) if (have.has(pair)) shared++
+		return shared / (want.size || 1)
+	}
+	return [...new Set(refs)]
+		.map((ref) => ({ ref, score: score(ref.replace(/@[^@]*$/, '')) }))
+		.filter(({ score }) => score > 0)
+		.sort((a, b) => b.score - a.score || a.ref.localeCompare(b.ref))
+		.slice(0, count)
+		.map(({ ref }) => ref)
+}
+
 let piSessions
 const loadPiSessions = () => (piSessions ??= import('../modules/pi-sessions.js'))
 
@@ -517,7 +540,7 @@ export function serveRunner(config) {
 	const temps = path.join(os.tmpdir(), `arbe-${config.name}`)
 	const ops = {
 		...config.ops,
-		resolve: ({ model, prefer }) => resolved(model, prefer),
+		resolve: ({ model, prefer }) => resolved(model, prefer, true),
 		/** The pi session files of a folder, one of them read, and a conversation's new entries appended to its own */
 		'pi-session-list': async ({ cwd }) => (await loadPiSessions()).listPiSessions({ cwd: at(cwd) }),
 		'pi-session-read': async ({ cwd, file }) =>
@@ -535,12 +558,12 @@ export function serveRunner(config) {
 	const at = (target, cwd = dir) => path.resolve(cwd, target ?? '.')
 
 	/** A model goes to the server without its headers, which can hold credentials */
-	async function resolved(pattern, prefer) {
+	async function resolved(pattern, prefer, named) {
 		const {
 			model: { headers: _headers, ...model },
 			thinkingLevel,
 			defaultThinkingLevel,
-		} = await resolve(pattern, prefer)
+		} = await resolve(pattern, prefer, named)
 		return {
 			model,
 			...(thinkingLevel ? { thinkingLevel } : {}),

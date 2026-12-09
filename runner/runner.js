@@ -38,7 +38,7 @@ import {
 	whereHouse,
 } from '../server/modules.js'
 import { box, boxLogin } from './box.js'
-import { runnerBundle, serveRunner } from './protocol.js'
+import { closest, runnerBundle, serveRunner } from './protocol.js'
 
 // Prefer the installed pi's default; an internal path change must not stop the runner.
 const { DEFAULT_THINKING_LEVEL } = await import(
@@ -376,20 +376,44 @@ async function refreshModels() {
 /**
  * What `pi --model pattern` runs. A model id more than one logged-in provider offers is `prefer`'s, the provider
  * already in use, when it offers it; else it's refused with the choices written out, since providers differ in cost.
+ * A model someone `named` by part of its id is looked for among those offered first. One pi doesn't know, or knows
+ * only from a provider without a login here, is refused with the closest of those offered.
  */
-function resolve(pattern, prefer) {
+function resolve(pattern, prefer, named = false) {
 	const settings = SettingsManager.create(dir)
 	const asked = pattern
 		? { cliModel: pattern }
 		: { cliProvider: settings.getDefaultProvider(), cliModel: settings.getDefaultModel() }
-	let found = resolveCliModel({ ...asked, modelRuntime: models })
+	const usable = named ? scoped.filter((model) => models.hasConfiguredAuth(model.provider)) : []
+	const choices = usable.length ? usable : named ? models.getAvailableSnapshot() : []
+	const among = (list) =>
+		resolveCliModel({
+			cliModel: pattern,
+			// Only these two are read when no key is given inline
+			modelRuntime: /** @type {any} */ ({ getModels: () => list, hasConfiguredAuth: () => true }),
+		})
+	const exact = (model) =>
+		[model.id, modelRef(model)].some((ref) => ref.toLowerCase() === pattern.toLowerCase())
+	const guess = named && pattern && !models.getModels().some(exact) ? among(choices) : undefined
+	let found =
+		guess?.model && !guess.warning ? guess : resolveCliModel({ ...asked, modelRuntime: models })
 	const offering = pattern && !found.model ? sharedBy(pattern) : []
 	if (offering.includes(prefer))
 		found = resolveCliModel({ cliProvider: prefer, cliModel: pattern, modelRuntime: models })
-	else if (offering.length > 1)
+	else if (offering.length > 1 && !(named && !models.hasConfiguredAuth(offering[0])))
 		throw new Error(
 			`${pattern} is offered by more than one provider on ${name}; ask for one: ${offering.map((provider) => `${provider}/${pattern}@${name}`).join(', ')}`,
 		)
+	if (named && pattern && !(found.model && models.hasConfiguredAuth(found.model.provider))) {
+		const provider = models
+			.getModels()
+			.find((model) => pattern.startsWith(`${model.provider}/`))?.provider
+		const near = closest(pattern, choices.map(modelRef))
+		const listed = near.length ? near : choices.slice(0, 5).map(modelRef)
+		throw new Error(
+			`${pattern} isn't a model ${name} can run${provider && !models.hasConfiguredAuth(provider) ? `: it has no login for ${provider}` : ''}. ${near.length ? 'Closest' : 'It offers'}: ${listed.map((ref) => `${ref}@${name}`).join(', ')}`,
+		)
+	}
 	if (!found.model)
 		throw new Error(
 			found.error?.replace(
@@ -505,25 +529,24 @@ async function shared() {
 	return [...providers].filter(([, of]) => of.size > 1).map(([id]) => id)
 }
 
+/** The models pi scopes here, as last offered */
+let scoped = []
 const offers = async () => {
-	let scoped = []
 	try {
-		;({ scopedModels: scoped } = await resolveModelScopeWithDiagnostics(
+		const { scopedModels } = await resolveModelScopeWithDiagnostics(
 			SettingsManager.create(dir).getEnabledModels() ?? [],
 			models,
-		))
+		)
+		scoped = scopedModels.map(({ model }) => model)
 	} catch (error) {
 		if (!warnedOffers) console.error(`${name}: couldn't list models: ${error.message}`)
 		warnedOffers = true
 	}
-	const leveled = [
-		...(defaultModel().model ? [resolve('').model] : []),
-		...scoped.map(({ model }) => model),
-	]
+	const leveled = [...(defaultModel().model ? [resolve('').model] : []), ...scoped]
 	return {
 		...(await billing()),
 		shared: await shared(),
-		offers: [...new Set(scoped.map(({ model }) => modelRef(model)))],
+		offers: [...new Set(scoped.map(modelRef))],
 		thinkingLevels: Object.fromEntries(
 			leveled.map((model) => [modelRef(model), getSupportedThinkingLevels(model)]),
 		),

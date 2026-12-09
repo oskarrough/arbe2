@@ -124,6 +124,7 @@ import { commitsOf, fetchNewest, findInstall, installed, newestOf } from './inst
 import { createFeed } from './feed.js'
 import { createRead } from './read.js'
 import {
+	closest,
 	createRunners,
 	messageText,
 	remoteEnv,
@@ -1158,7 +1159,8 @@ async function address(to, signal, useDefaultThinking = true, prefer = undefined
 		)
 	if (bot) to = { ...bot, ...to }
 	const name = field(to?.runner, 'to.runner')
-	if (!(await keys())[name]) throw new Error(`No runner named ${name}`)
+	if (!(await keys())[name])
+		throw new Error(`No runner named ${name}${await nearest(to.model || name)}`)
 	const runner = (await known())[name]
 	if (!runner) throw new Error(`${name} hasn't connected yet`)
 	/** @type {Partial<To>} */
@@ -1190,6 +1192,32 @@ async function address(to, signal, useDefaultThinking = true, prefer = undefined
 			)
 	}
 	return clean
+}
+/** The models a runner offers: its default, then those pi scopes */
+const offered = (runner) => [...new Set([runner.model, ...(runner.offers ?? [])].filter(Boolean))]
+/** The online runners' models most like `asked`, for an address that names none of them; a runner that offers
+ * none is asked what it's logged in for */
+async function nearest(asked) {
+	const online = Object.entries(await known()).filter(([name]) => runners.isOnline(name))
+	const lists = await Promise.all(
+		online.map(async ([name, runner]) => {
+			const refs = offered(runner).length
+				? offered(runner)
+				: ((
+						await runners
+							.call(name, { op: 'available' }, { signal: AbortSignal.timeout(2000) })
+							.catch(() => null)
+					)?.available ?? [])
+			return refs.map((ref) => `${ref}@${name}`)
+		}),
+	)
+	const refs = lists.flat()
+	const near = closest(asked, refs)
+	return near.length
+		? `. Closest models: ${near.join(', ')}`
+		: refs.length
+			? `. Models: ${refs.slice(0, 5).join(', ')}`
+			: ''
 }
 /** A level the model can use, as pi clamps one, so a level it can't use is never saved or shown; as asked for a model the server hasn't resolved */
 const clamped = async (to, level) => {
