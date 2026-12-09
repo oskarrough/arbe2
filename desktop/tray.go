@@ -187,7 +187,8 @@ func askHouse(method, path string, into any, timeout time.Duration) error {
 	}
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if resp.StatusCode != http.StatusOK {
+	// The house answers a POST with 201
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		var said struct {
 			Error string `json:"error"`
 		}
