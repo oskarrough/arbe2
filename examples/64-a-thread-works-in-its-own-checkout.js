@@ -134,6 +134,10 @@ const back = await own('Back', 'shell pwd')
 await said(back)
 const { path: backPath } = await checkout(back)
 await kill(here)
+check(
+	await until(() => api('GET', '/api/runners').then((r) => r.json.every((x) => !x.online))),
+	'a killed runner shows offline',
+)
 await api('POST', `/api/threads/${back}/archive`, { archived: true })
 const removing = (await checkout(back)).state
 await api('POST', `/api/threads/${back}/archive`, { archived: false })

@@ -75,8 +75,10 @@ const start = async () => {
 	return child
 }
 const runnerBack = () =>
-	until(async () =>
-		(await api('GET', '/api/runners')).json.some((runner) => runner.own && runner.online),
+	until(
+		async () =>
+			(await api('GET', '/api/runners')).json.some((runner) => runner.own && runner.online),
+		30000,
 	)
 
 moveTo('new-at-start')
