@@ -92,7 +92,8 @@ async function measure() {
 	fs.mkdirSync(path.join(config, 'arbe'), { recursive: true })
 	fs.mkdirSync(folder, { recursive: true })
 	const source = new DatabaseSync(live, { readOnly: true })
-	await backup(source, copy)
+	// In one step: copied a page at a time, every commit the house makes meanwhile starts the copy over
+	await backup(source, copy, { rate: 1e9 })
 	source.close()
 	const liveConfig = path.join(
 		process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'),
