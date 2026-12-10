@@ -24,6 +24,8 @@ const [open, setOpen] = createSignal(
 let panel
 /** @type {(restore?: boolean) => void} */
 let close = () => {}
+/** When the context-menu key last opened one, so its own contextmenu event that follows doesn't open it again */
+let keyedAt = -Infinity
 
 /** No separator first, last or twice */
 const tidy = (items) => {
@@ -41,8 +43,8 @@ const tidy = (items) => {
 }
 
 /** Shows `items` at a point, or under `element` when the keys opened it; returns whether there was anything to show */
-function show(items, { x, y, right = x, opener }) {
-	const shown = tidy(items ?? [])
+function showMenu(items, { x, y, right = x, opener }) {
+	const shown = tidy(items || [])
 	if (!shown.length) return false
 	if (desktopMenu) {
 		desktopMenu(shown.map((item) => item?.label ?? ''))
@@ -55,8 +57,8 @@ function show(items, { x, y, right = x, opener }) {
 	return true
 }
 
-const field = (target) => target.closest?.('input, textarea, [contenteditable]')
-const under = (element) => {
+const inField = (target) => target.closest?.('input, textarea, [contenteditable]')
+const below = (element) => {
 	const rect = element.getBoundingClientRect()
 	return { x: rect.left, y: rect.bottom + 4, right: rect.right, opener: element }
 }
@@ -72,7 +74,7 @@ export const MoreButton = (props) => html`
 		onClick=${(event) => {
 			const button = event.currentTarget
 			if (open()?.opener === button && panel?.matches(':popover-open')) return close()
-			show(props.items, under(button))
+			showMenu(props.items, below(button))
 		}}
 	>
 		<${Icon} name="more" />
@@ -84,7 +86,7 @@ export const MoreButton = (props) => html`
  * leaves the browser's own menu, as a message does over an image or a link.
  */
 export const withMenu = (itemsOf) => (element) => {
-	const items = (target) => (field(target) ? undefined : itemsOf(element, target))
+	const items = (target) => (inField(target) ? undefined : itemsOf(element, target))
 	/** @type {ReturnType<typeof setTimeout> | undefined} */
 	let pressing
 	let pressed = false
@@ -98,7 +100,7 @@ export const withMenu = (itemsOf) => (element) => {
 		stop()
 		if (pressed) return true
 		const list = items(target)
-		if (!list || !show(list, { x, y, opener: element })) return false
+		if (!list || !showMenu(list, { x, y, opener: element })) return false
 		pressed = true
 		document.getSelection()?.removeAllRanges()
 		const swallow = (event) => {
@@ -142,22 +144,21 @@ export const withMenu = (itemsOf) => (element) => {
 		const at =
 			event.button === 2 || event.clientX || event.clientY
 				? { x: event.clientX, y: event.clientY, opener: element }
-				: under(element)
-		if (show(list, at)) event.preventDefault()
+				: below(element)
+		if (showMenu(list, at)) event.preventDefault()
 	})
 	element.addEventListener('keydown', (event) => {
 		if (!(event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) return
 		if (event.target !== element) return
 		const list = items(event.target)
-		if (!list || !show(list, under(element))) return
+		if (!list || !showMenu(list, below(element))) return
 		keyedAt = performance.now()
 		event.preventDefault()
 	})
 }
-let keyedAt = -Infinity
 
 /** Sits at the point, flipped to its left or above it where it wouldn't fit; a phone shows it as a bottom sheet */
-function place(at) {
+function placeMenu(at) {
 	if (matchMedia('(max-width: 700px)').matches) return panel.removeAttribute('style')
 	const { offsetWidth: width, offsetHeight: height } = panel
 	const left = at.x + width <= innerWidth - 8 ? at.x : at.right - width
@@ -195,7 +196,7 @@ export function Menu() {
 	createEffect(open, (at) => {
 		if (!at) return
 		if (!panel.matches(':popover-open')) panel.showPopover()
-		place(at)
+		placeMenu(at)
 		panel.focus({ preventScroll: true })
 	})
 	onSettled(() => {

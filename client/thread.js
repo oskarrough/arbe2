@@ -458,9 +458,7 @@ export function Thread(props) {
 		}
 		requestAnimationFrame(look)
 	}
-	const pillMenu = () => threadMenu(props.id, { open: false })
-	const titleClick = () =>
-		current() !== props.id ? openThread(props.id) : toggleSide(props.id, 'details')
+	const titleMenu = () => props.id && threadMenu(props.id, { open: false })
 	let list,
 		room,
 		followed,
@@ -907,14 +905,15 @@ export function Thread(props) {
 						title="Thread details and tools"
 						aria-pressed=${() => String(sideOf(props.id)?.key === 'details')}
 						style=${() => tintOf(props.id)}
-						onClick=${titleClick}
-						ref=${withMenu(() => props.id && pillMenu())}
+						onClick=${() =>
+							current() !== props.id ? openThread(props.id) : toggleSide(props.id, 'details')}
+						ref=${withMenu(titleMenu)}
 					>
-						<span>${() => (props.id ? thread()?.title : 'New thread')}</span>
+						<span>${() => (props.id ? titleOf(props.id) : 'New thread')}</span>
 						<${Show} when=${() => props.id}><${Dot} state=${() => thread()?.status} /><//>
 					</button>
 					<${Show} when=${() => props.id}>
-						<${MoreButton} items=${pillMenu} />
+						<${MoreButton} items=${titleMenu} />
 					<//>
 				</h2>
 				${noteToggle(() => props.id)}

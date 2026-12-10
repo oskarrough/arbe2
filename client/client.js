@@ -41,6 +41,8 @@ function Client() {
 			phone.removeEventListener('change', resize)
 		}
 	})
+	const titleMenu = () =>
+		page().kind === 'threads' && current() && threadMenu(current(), { open: false })
 	return html`<${Show} when=${() => !shutOut()} fallback=${html`<${ShutOut} />`}
 		>${html`
 			<${Show} when=${() => !sidebarReady()}>
@@ -76,12 +78,7 @@ function Client() {
 								aria-pressed=${() => String(Boolean(sideOf(current())))}
 								style=${() => tintOf(current())}
 								onClick=${() => page().kind === 'threads' && toggleShown(current())}
-								ref=${withMenu(
-									() =>
-										page().kind === 'threads' &&
-										current() &&
-										threadMenu(current(), { open: false }),
-								)}
+								ref=${withMenu(titleMenu)}
 							>
 								<${Show} when=${() => page().kind === 'threads' && current()}>
 									<${Dot} state=${() => threadOf(current())?.status} />
@@ -97,7 +94,7 @@ function Client() {
 								>
 							</button>
 							<${Show} when=${() => page().kind === 'threads' && current()}>
-								<${MoreButton} items=${() => threadMenu(current(), { open: false })} />
+								<${MoreButton} items=${titleMenu} />
 							<//>
 							${noteToggle(() => page().kind === 'threads' && current())}
 						</div>

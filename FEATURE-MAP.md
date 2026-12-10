@@ -156,7 +156,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   browser-modules.d.ts   type declarations for CDN imports (tldraw, diff)
   client.html            the app's page; starts the client and offers Reload if its modules fail to load
   welcome.html, welcome.css, welcome/   the welcome page at /welcome and its screenshots: no scripts, so client/ is also the public site (cloudflare.config.ts, .assetsignore, _redirects)
-  client.js              root: the app's bar, the system under it, and what opens over them
+  client.js              root: the app's bar (on a phone, its title pill and titleMenu), the system under it, and what opens over them
   shut-out.js            ShutOut: the page a browser or window the house doesn't let in gets, why, a field for the invite link, and where one comes from
   feed.js                api, write (retry ServerUnreachable on reconnect), connectSocket (resume /ws views; stop reconnecting on 401), restart and restarting (reload once it’s back); in-memory views: applyFrame, subscribeView (with heard), requestView, viewStore, feedView, feedItem, caughtUp
   server.js              the `server` view: server, behind, changes, me, isOwner, isPerson
@@ -168,7 +168,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   request-key.js         requestKey, a random UUID for writes and draft pages, including over plain HTTP
   copy-text.js           copyText, the copy buttons and menus, including over plain HTTP
   thread.js              one thread on screen
-    Thread               `thread/<id>` (shaped messages, people, earlier) and `agents/<id>` (turns, cuts, live work, `?from=` for earlier pages) feeds; follow, onScreen, shownFrom, nearTop, hold; renderRow picks each row's component; readIfVisible
+    Thread               `thread/<id>` (shaped messages, people, earlier) and `agents/<id>` (turns, cuts, live work, `?from=` for earlier pages) feeds; follow, onScreen, shownFrom, nearTop, hold; renderRow picks each row's component; readIfVisible; the header's title pill, its titleMenu (thread-list.js threadMenu) and MoreButton
     rows                 the projection of rows.js's stages; `built` keeps unchanged rows the same object
     Message              one message: author (your bubble right, other people’s bubbles left with names), pick, fork link, waiting, an agent's question (QuestionAnswer shows the question, a reply field and Dismiss, or shows who answered), Body, Clamp (Show more), Images; `Exchange` for one that crossed threads
     showMessage, reveal, wanted   open a thread on one message, unfolding memory lines and loading earlier pages until its row shows, then light it
@@ -240,7 +240,7 @@ client/                  the web client, Solid 2, no build (README.md there)
                          DeviceLink is Open on another device (POST /api/link); CopyWithQR shows that link or Copy message for a new invite; Unreachable shows auth.js's serveFix
   sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
   desktop.js             desktopMenu, the Arbe app's native menus; clearOfControls, pane headers clear of the window buttons
-  menu.js                Menu, withMenu, MoreButton: a thing's menu on right-click, long press or Shift-F10, the title pill's …
+  menu.js                Menu, withMenu, MoreButton, showMenu, placeMenu: a thing's menu on right-click, long press or Shift-F10, the title pill's …
   house-layout.js        the server's box: the thread list beside the threads and their side pages
   panel-toggle.js        PanelToggle, the two panels' mirrored icon; the thread list's ListToggle, listShut (this device's), toggleList, its key through keys.js
   panes.js, popover.js, sure.js, busy.js, notice.js, dot.js   Panes, Popover, placePopover, Sure, Busy, Notice, Dot, Switch (track and knob)
