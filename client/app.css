@@ -94,22 +94,6 @@ body.resizing {
 
 :is(.thread-list, .thread) > ul {
 	overscroll-behavior: contain;
-	scrollbar-width: thin;
-	scrollbar-color: var(--edge) transparent;
-
-	&::-webkit-scrollbar {
-		width: 6px;
-		height: 6px;
-	}
-
-	&::-webkit-scrollbar-thumb {
-		background: var(--edge);
-		border-radius: 99px;
-	}
-
-	&::-webkit-scrollbar-track {
-		background: none;
-	}
 }
 
 /* Thread list and family rows (thread-list.js) */
