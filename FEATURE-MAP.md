@@ -268,7 +268,7 @@ examples/lib.js          shared: start, command, kill, server, runner, scriptedR
                          view, until, quiet, settled, online, executing, check
 examples/NN-*.js         one user promise each
   13-a-steer-shares-the-answer.js   steering and withdrawal; holdReply holds the scripted answer, admitted waits for the thread's trail
-examples/*-real-model.js the bench, REAL=1 only (real-model-bench.js, real-model-bench.md)
+examples/*-real-model.js the bench, REAL=1 only (real-model-bench.js: evidence, toolCalls, steps; real-model-bench.md)
 examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 only (docs/agent-probes.md)
 ```
 

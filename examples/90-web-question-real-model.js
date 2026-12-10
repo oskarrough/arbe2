@@ -11,7 +11,9 @@ await post(
 await settled()
 const [result] = await evidence([home])
 check(
-	result.calls.some((call) => call.name === 'web_search' && call.arguments.query?.trim()),
+	result.calls.some(
+		(call) => call.name === 'web_search' && call.status === 'ok' && call.arguments?.query?.trim(),
+	),
 	'searches the web for the current release',
 )
 check(

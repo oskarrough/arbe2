@@ -20,6 +20,8 @@ done; done
 
 Run the two sides one after the other or side by side, but not more than two at a time: a rate limit shows up as failed probes. Don't set `TMPDIR` inside a checkout: the scratch runner then picks up that checkout's `AGENTS.md` and the prompts are no longer comparable. Each log has the agents' tool calls (`calls #…`) and every message (`thread #…`); read those when a probe fails. Results move by up to two passes out of three on the same probe between rounds, so read one probe as a direction and the total as the result.
 
+`calls #…` includes the tools a Code Mode script actually called, their statuses and their parent call ID. The scorer uses the conversation API's nested call records, never the outer script text. Nested arguments are only available if the whole JSON fits in the 200-character preview. Schedule checks read the saved task and its full script, and Inbox checks read the questions and withdrawals in the thread. A check that needs exact arguments won't guess from a cut preview. `chatgo` needs separate results for withdrawal and canvas work: one script's call list shows issue order, not whether the withdrawal finished before the canvas call began. `steps` still counts only model-issued tool calls; `errors` also counts failed nested calls, even if the script caught them.
+
 ## The probes
 
 | Probe          | Scenario                                                                                                            | Right move                                                                                                                             | Real failure behind it                                                                                                     |

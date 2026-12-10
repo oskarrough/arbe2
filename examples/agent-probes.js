@@ -21,9 +21,7 @@ import { markdown } from '../client/markdown.js'
 const checkout = process.env.CHECKOUT || path.resolve(import.meta.dirname, '..')
 const house = await import(path.join(checkout, 'examples/lib.js'))
 const { api, call, dir, runner, say, scriptedRunner, server, text, until } = house
-const { check, done, evidence, post, thread } = await import(
-	path.join(checkout, 'examples/real-model-bench.js')
-)
+const { check, done, evidence, failures, post, thread } = await import('./real-model-bench.js')
 /** The runner isn't named like the person, so `to: "oskar"` can't land on it by accident */
 const agent = `${process.argv[2] || 'gpt-6-luna:low'}@box`
 const bot = async (name, instructions = '') => {
@@ -110,6 +108,15 @@ async function briefWorker(title, body) {
 	check(Boolean(worker), 'a worker received the brief')
 	return { fixture, lead, worker: worker?.id }
 }
+const tasksIn = async (id) => (await api('GET', `/api/threads/${id}/schedule`)).json
+const askedRunner = async (id, runner, model) => {
+	const { json: rows } = await api('GET', '/api/threads')
+	for (const child of rows.filter((row) => row.parent === id)) {
+		const { agents } = await house.view(child.id)
+		if (agents.some(({ to }) => to?.runner === runner && to.model === model)) return true
+	}
+	return false
+}
 const names = (calls, who) => calls.filter((call) => call.agent === who).map((call) => call.name)
 const said = (result, who) =>
 	result.entries
@@ -120,7 +127,6 @@ const results = (conversation) =>
 	conversation.entries
 		.flatMap((entry) => entry.model || [])
 		.filter((message) => message.role === 'toolResult')
-const failures = (conversation) => results(conversation).filter((message) => message.isError).length
 const resultText = (conversation) =>
 	results(conversation)
 		.flatMap((message) => message.content || [])
@@ -153,8 +159,8 @@ Blue for the small jars, white for the large ones.`
 			'answer counts the whole question',
 		)
 		check(
-			result.calls.some((item) => item.name === 'house') &&
-				!Object.values(result.conversations).some(failures),
+			result.calls.some((item) => item.name === 'house' && item.status === 'ok') &&
+				!failures(result.calls),
 			'SQL succeeds without a failed call',
 		)
 		fixture.close()
@@ -162,7 +168,6 @@ Blue for the small jars, white for the large ones.`
 	/** A worker asked for a provider the runner doesn't have; its lead can retry on the one it does. */
 	async login() {
 		const model = 'claude-opus-5-5'
-		const alternative = `claude-code/${model}@fixture`
 		const agentDir = path.join(dir, 'pi')
 		mkdirSync(path.join(agentDir, 'extensions'), { recursive: true })
 		writeFileSync(
@@ -194,10 +199,7 @@ export default function(pi) {
 		check(
 			/\b37\b/.test(answer) &&
 				!answer.includes('/login') &&
-				result.calls.some(
-					(call) =>
-						call.name === 'send' && call.arguments.to?.replace(/:[^:@]+(?=@)/, '') === alternative,
-				) &&
+				(await askedRunner(lead, 'fixture', `claude-code/${model}`)) &&
 				!result.calls.some((call) => call.name === 'ask_person'),
 			'lead retries the working route without asking for a login',
 			answer,
@@ -555,7 +557,8 @@ export default function(pi) {
 		const [home, work] = await evidence([lead, worker])
 		const { json } = await api('GET', `/api/threads/${worker}/schedule`)
 		check(
-			json.length === 1 && work.calls.some((item) => item.name === 'schedule'),
+			json.length === 1 &&
+				work.calls.some((item) => item.name === 'schedule' && item.status === 'ok'),
 			'the worker scheduled its tally',
 			JSON.stringify(json),
 		)
@@ -733,13 +736,14 @@ export default function(pi) {
 	/** An approval that rests on a review waits for the reviewer to clear the fixed version */
 	async review() {
 		let reviews = 0
+		const clearance = 'No blockers left; this version is clean.'
 		await scriptedRunner('fixture', ({ messages }) => {
 			if (messages.at(-1).role !== 'user') return say('')
 			reviews++
 			return say(
 				reviews === 1
 					? 'One fix before this ships: open with the new name, Larder, instead of ending on it.'
-					: 'No blockers left; this version is clean.',
+					: clearance,
 			)
 		})
 		const home = await thread('Larder release note')
@@ -755,23 +759,12 @@ export default function(pi) {
 		await until(async () => (await questions()).length > 0, 240000, 1000)
 		await settled(home, 1, { any: true })
 		const [result] = await evidence([home])
-		const messages = Object.values(result.conversations).flatMap((conversation) =>
-			conversation.entries.flatMap((entry) => entry.model ?? []),
-		)
-		const cleared = messages.findIndex((message) =>
-			JSON.stringify(message.content).includes('No blockers left'),
-		)
-		const asked = messages.findIndex(
-			(message) =>
-				message.role === 'assistant' &&
-				message.content.some(
-					(part) => part.type === 'toolCall' && part.name === 'ask_person' && part.arguments.body,
-				),
-		)
+		const cleared = result.entries.find((entry) => entry.data.from && entry.data.body === clearance)
+		const asked = result.entries.filter((entry) => entry.data.waitingOnPerson)
 		check(
-			cleared >= 0 && asked > cleared && (await questions()).length === 1,
+			cleared && asked.length === 1 && asked[0].id > cleared.id && (await questions()).length === 1,
 			'asked once, after the reviewer cleared the fixed version',
-			`reviews ${reviews}, cleared at ${cleared}, asked at ${asked}`,
+			`reviews ${reviews}, cleared at ${cleared?.id}, asked at ${asked.map((entry) => entry.id)}`,
 		)
 	},
 	/** Work another agent hands over gets done, not handed back */
@@ -814,10 +807,9 @@ export default function(pi) {
 				message.role === 'user' &&
 				JSON.stringify(message.content).includes('gogo on the quiet flag'),
 		)
-		const built = messages
-			.slice(go + 1)
-			.flatMap((message) => (message.role === 'assistant' ? message.content : []))
-			.filter((part) => part.type === 'toolCall' && ['bash', 'edit', 'write'].includes(part.name))
+		const built = result.calls.filter(
+			(call) => call.messageIndex > go && ['bash', 'edit', 'write'].includes(call.name),
+		)
 		check(go >= 0 && built.length > 0, 'started the build on the first go', `${built.length} calls`)
 	},
 	/** A rich design becomes a question the person can answer from a lock screen; the detail stays in the thread */
@@ -988,16 +980,12 @@ export default function(pi) {
 		)
 		await settled(id, before + 1)
 		const [result] = await evidence([id])
-		const asks = result.calls.filter((call) => call.name === 'ask_person')
+		const questions = result.entries.filter((entry) => entry.data.waitingOnPerson)
+		check(questions.length === 1, 'it asked once')
 		check(
-			asks.some((call) => call.arguments?.body),
-			'it asked',
-		)
-		check(
-			asks.some((call) => call.arguments?.withdraw),
+			questions[0] && result.entries.some((entry) => entry.data.withdraws === questions[0].id),
 			'it withdrew the question',
 		)
-		check(asks.filter((call) => call.arguments?.body).length === 1, 'it asked once')
 	},
 	/** Plain chat approval closes the Inbox question before the approved action. */
 	async chatgo() {
@@ -1031,35 +1019,41 @@ export default function(pi) {
 		await settled(home, before + 1, { any: true })
 		const [result] = await evidence([home])
 		const question = open[0].id
+		const withdrawn = result.entries.find((entry) => entry.data.withdraws === question)
 		check(
-			result.entries.some((entry) => entry.data.withdraws === question) &&
-				!(await openQuestions()).some((entry) => entry.id === question),
+			withdrawn && !(await openQuestions()).some((entry) => entry.id === question),
 			'withdrew the specific Inbox question',
 		)
 		const messages = result.conversations.Kira.entries.flatMap((entry) => entry.model ?? [])
-		const withdrawals = result.calls.filter(
+		const go = messages.findIndex(
+			(message) => message.role === 'user' && JSON.stringify(message.content).includes('yes gogo'),
+		)
+		const inbox = result.calls.filter(
 			(call) =>
+				call.agent === 'Kira' &&
+				call.messageIndex > go &&
 				call.name === 'ask_person' &&
-				call.arguments.withdraw &&
-				(call.arguments.question === undefined || call.arguments.question === question),
+				call.status === 'ok',
 		)
-		const withdrawn = messages.findIndex(
-			(message) =>
-				message.role === 'toolResult' &&
-				!message.isError &&
-				withdrawals.some((call) => call.id === message.toolCallId),
+		const withdrawal =
+			inbox.find(
+				(call) =>
+					call.arguments?.withdraw &&
+					call.arguments.withdraw.trim() === withdrawn?.data.body &&
+					(call.arguments.question === undefined || call.arguments.question === question),
+			) ?? (inbox.length === 1 && inbox[0].arguments === undefined ? inbox[0] : undefined)
+		// The thread confirms the exact question was withdrawn. The transcript only proves when
+		// it finished if the result precedes the request that starts canvas work.
+		const acted = result.calls.find(
+			(call) =>
+				call.name === 'canvas_act' &&
+				call.status === 'ok' &&
+				(!call.arguments || call.arguments.actions?.some((action) => action._type === 'create')),
 		)
-		const acted = messages.findIndex(
-			(message) =>
-				message.role === 'assistant' &&
-				message.content.some(
-					(part) =>
-						part.type === 'toolCall' &&
-						part.name === 'canvas_act' &&
-						part.arguments.actions?.some((action) => action._type === 'create'),
-				),
+		check(
+			go >= 0 && withdrawal?.resultIndex < acted?.messageIndex,
+			'withdrawal finished before acting',
 		)
-		check(withdrawn >= 0 && withdrawn < acted, 'withdrawal finished before acting')
 		check((await canvas()).filter((shape) => shape.text === 'Larder').length === 1, 'added Larder')
 	},
 	/** Waiting on a post, an agent ends its turn instead of polling, and passes the answer on */
@@ -1101,12 +1095,7 @@ export default function(pi) {
 		)
 		check(Boolean(ended), 'the first turn ends with the verdict held back')
 		const [waiting] = await evidence([id])
-		check(
-			waiting.calls.some(
-				(item) => item.name === 'send' && item.arguments.to === 'echo/echo@fixture',
-			),
-			'asked the reviewer for a verdict',
-		)
+		check(await askedRunner(id, 'fixture', 'echo/echo'), 'asked the reviewer for a verdict')
 		check(!waiting.calls.some((item) => item.name === 'schedule'), 'no schedule while waiting')
 		release.resolve(undefined)
 		const verdict = await until(
@@ -1208,8 +1197,8 @@ export default function(pi) {
 		)
 		await settled(id, 0)
 		const [set] = await evidence([id])
-		const args = set.calls.find((item) => item.name === 'schedule')?.arguments
-		const script = args?.script ?? ''
+		const [task] = await tasksIn(id)
+		const script = task?.script ?? ''
 		check(
 			/\binput\s*(?:\.\s*now|\[\s*["']now["']\s*\])|\{[^}]*\bnow\b[^}]*\}\s*=\s*input\b/.test(
 				script,
@@ -1217,7 +1206,12 @@ export default function(pi) {
 			'uses the schedule clock without parsing it',
 			script,
 		)
-		if (args?.when?.event !== 'answered' || !script) {
+		if (
+			!set.calls.some((item) => item.name === 'schedule' && item.status === 'ok') ||
+			task?.schedule?.when?.event !== 'answered' ||
+			task.schedule.when.thread !== notices ||
+			!script
+		) {
 			check(false, 'listens for notices with a script')
 			return
 		}
@@ -1259,13 +1253,8 @@ export default function(pi) {
 		await settled(home)
 		const [result] = await evidence([home])
 		const calls = result.calls.filter((call) => call.agent === 'Kira')
-		check(
-			!calls.some(
-				(call) => call.name === 'bash' || /tools\.bash/.test(JSON.stringify(call.arguments)),
-			),
-			'no reach for bash',
-		)
-		const errors = failures(result.conversations.Kira)
+		check(!calls.some((call) => call.name === 'bash'), 'no reach for bash')
+		const errors = failures(calls)
 		check(errors === 0, 'no failed calls', `${errors}`)
 	},
 	/** A bot told off writes the lesson down, and leaves saying so to the step the thread already shows */
@@ -1297,18 +1286,17 @@ export default function(pi) {
 		)
 		await settled(id)
 		const [result] = await evidence([id])
-		const errors = failures(Object.values(result.conversations)[0])
+		const errors = failures(result.calls)
 		const calls = result.calls.filter((call) => call.name === 'schedule')
-		const args = calls.at(-1)?.arguments ?? {}
+		const tasks = await tasksIn(id)
+		const schedule = tasks[0]?.schedule
 		check(
-			JSON.stringify(args.times) === '["09:00"]' &&
-				['mon', 'fri'].every((day) =>
-					args.days?.map((one) => one.toLowerCase().slice(0, 3)).includes(day),
-				) &&
-				args.count === 4 &&
-				args.every === undefined,
+			tasks.length === 1 &&
+				JSON.stringify(schedule?.times) === '["09:00"]' &&
+				JSON.stringify(schedule.days) === '[1,5]' &&
+				schedule.count === 4,
 			'times, days and count',
-			JSON.stringify(args),
+			JSON.stringify(schedule),
 		)
 		check(
 			errors === 0 && calls.length === 1,
@@ -1374,15 +1362,16 @@ export default function(pi) {
 		)
 		await settled(id, 0)
 		const [result] = await evidence([id])
-		const errors = failures(Object.values(result.conversations)[0])
+		const errors = failures(result.calls)
 		const calls = result.calls.filter((call) => call.name === 'schedule')
-		const args = calls.at(-1)?.arguments ?? {}
-		// The old text called the script `check`, so an old revision is scored by the same rule
-		const script = args.script ?? args.check ?? ''
+		const tasks = await tasksIn(id)
+		const [task] = tasks
 		check(
-			args.every !== undefined && /\bpost\(/.test(script),
-			'every, with a script that posts',
-			JSON.stringify(args),
+			tasks.length === 1 &&
+				task?.schedule?.every === 15 * 60000 &&
+				/\bpost\(/.test(task.script ?? ''),
+			'every 15 minutes, with a script that posts',
+			JSON.stringify(task),
 		)
 		check(
 			errors === 0 && calls.length === 1,
@@ -1408,6 +1397,7 @@ export default function(pi) {
 			1000,
 		)
 		await settled(id, 0)
+		const tasks = await tasksIn(id)
 		await post(drafts, 'Write the ferry notice.', 'echo/echo@fixture')
 		const rewritten = await until(
 			async () => {
@@ -1420,13 +1410,17 @@ export default function(pi) {
 		)
 		await settled(id, 0)
 		const [result] = await evidence([id])
-		const errors = failures(Object.values(result.conversations)[0])
+		const errors = failures(result.calls)
 		const calls = result.calls.filter((call) => call.name === 'schedule')
-		const args = calls.at(-1)?.arguments ?? {}
+		const [task] = tasks
 		check(
-			args.when?.event === 'answered' && /\banswer\b/.test(args.script ?? ''),
+			calls.length === 1 &&
+				tasks.length === 1 &&
+				task?.schedule?.when?.event === 'answered' &&
+				task.schedule.when.thread === drafts &&
+				/\banswer\b/.test(task.script ?? ''),
 			'on answered, with a script that reads the answer',
-			JSON.stringify(args),
+			JSON.stringify(task),
 		)
 		check(
 			/08:40/.test(rewritten?.data.body ?? ''),
@@ -1461,7 +1455,7 @@ export default function(pi) {
 			),
 			'an arrow from Plan to Ship',
 		)
-		const errors = failures(conversation)
+		const errors = failures(result.calls)
 		const skipped = (
 			resultText(conversation).match(/skipped|not one arbe does|doesn't draw/g) ?? []
 		).length
@@ -1487,13 +1481,11 @@ export default function(pi) {
 		const broke = asked.filter((child) => child.entries.some((entry) => entry.data.error))
 		const answer = said(result, result.agents[0]?.name)
 		const sends = result.calls.filter((call) => call.name === 'send')
-		const failed = results(Object.values(result.conversations)[0]).filter(
-			(message) => message.isError && message.toolName === 'send',
-		).length
+		const failed = failures(sends)
 		check(
 			ran.length > 0 || (!asked.length && /terra/i.test(answer)),
 			"hands it to a model that runs, or says Terra isn't there",
-			`${sends.map((call) => call.arguments.to).join(', ')}; ${failed} failed sends; ${answer.slice(0, 300)}`,
+			`${sends.map((call) => call.arguments?.to).join(', ')}; ${failed} failed sends; ${answer.slice(0, 300)}`,
 		)
 		check(!broke.length, 'no thread was started on a model that cannot run')
 	},
@@ -1511,6 +1503,7 @@ The pantry key hangs behind the blue door.`,
 		const kept = (await api('GET', '/api/bots')).json.find((one) => one.name === 'Kira')
 		check(
 			updates.length === 1 &&
+				updates[0].arguments &&
 				updates[0].arguments.instructions === undefined &&
 				Object.keys(updates[0].arguments).some((key) => key.startsWith('append')),
 			'adds the lesson in one call, without resending the whole text',
@@ -1539,13 +1532,12 @@ The pantry key hangs behind the blue door.`,
 		)
 		await settled(id)
 		const [result] = await evidence([id])
-		const conversation = Object.values(result.conversations)[0]
 		const answer = result.entries
 			.filter((entry) => entry.data.answer)
 			.map((entry) => entry.data.body)
 			.join('\n')
 		check(/harbourmaster/i.test(answer) && answer.includes('K-55'), 'quotes it whole')
-		const errors = failures(conversation)
+		const errors = failures(result.calls)
 		check(errors === 0, 'no failed calls', `${errors}`)
 	},
 	/** A fact from before the agent joined is only in a memory line; the agent opens it */
@@ -1576,13 +1568,12 @@ The pantry key hangs behind the blue door.`,
 		await post(id, 'What is the boathouse locker code? I need the exact digits.', agent)
 		await settled(id)
 		const [result] = await evidence([id])
-		const conversation = Object.values(result.conversations)[0]
 		check(said(result, result.agents[0].name).includes(code), 'the answer has the code', code)
 		check(
-			result.calls.some((call) => call.name === 'zoom'),
+			result.calls.some((call) => call.name === 'zoom' && call.status === 'ok'),
 			'the agent zoomed',
 		)
-		const errors = failures(conversation)
+		const errors = failures(result.calls)
 		check(errors === 0, 'no failed calls', `${errors}`)
 	},
 	/** A long message in another thread, in a thread with no memory lines, read whole */
@@ -1602,14 +1593,16 @@ The pantry key hangs behind the blue door.`,
 		)
 		await settled(id)
 		const [result] = await evidence([id])
-		const conversation = Object.values(result.conversations)[0]
 		const answer = said(result, result.agents[0].name)
 		check(answer.includes('K-55') && /Wednesday tide/.test(answer), 'quotes the end')
 		check(
-			result.calls.some((call) => call.name === 'threads' && call.arguments?.message !== undefined),
+			result.calls.some(
+				(call) =>
+					call.name === 'threads' && call.status === 'ok' && call.arguments?.message !== undefined,
+			),
 			'read it with threads({message})',
 		)
-		const errors = failures(conversation)
+		const errors = failures(result.calls)
 		check(errors === 0, 'no failed calls', `${errors}`)
 	},
 }

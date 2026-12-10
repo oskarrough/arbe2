@@ -2,7 +2,17 @@
 import { execFileSync } from 'node:child_process'
 import os from 'node:os'
 import path from 'node:path'
-import { api, check as checked, conversationOf, repo, runner, server, until, view } from './lib.js'
+const checkout = process.env.CHECKOUT || path.resolve(import.meta.dirname, '..')
+const {
+	api,
+	check: checked,
+	conversationOf,
+	repo,
+	runner,
+	server,
+	until,
+	view,
+} = await import(path.join(checkout, 'examples/lib.js'))
 
 if (process.env.REAL !== '1') {
 	console.log('skip: REAL=1 runs the real-model bench')
@@ -45,6 +55,54 @@ export async function settled(ms = 120000) {
 	check(Boolean(rows), 'all deliveries finished')
 	return rows || (await api('GET', '/api/threads')).json
 }
+/** A nested call's arguments are only evidence if its whole JSON object fits in Pi's preview. */
+function previewArguments(preview) {
+	try {
+		return JSON.parse(preview)
+	} catch {
+		return undefined
+	}
+}
+
+/** Direct and nested calls, with transcript positions local to one conversation. Nested rows show issue order,
+ * not when each call finished relative to other calls in the same script. */
+function toolCalls(messages) {
+	const direct = new Map()
+	const calls = []
+	for (const [messageIndex, message] of messages.entries()) {
+		if (message.role === 'assistant') {
+			for (const part of message.content || []) {
+				if (part.type !== 'toolCall') continue
+				const call = { ...part, messageIndex }
+				calls.push(call)
+				direct.set(part.id, call)
+			}
+		} else if (message.role === 'toolResult') {
+			const call = direct.get(message.toolCallId)
+			if (call) {
+				call.status = message.isError ? 'error' : 'ok'
+				call.resultIndex = messageIndex
+			}
+			if (!call || call.name !== 'codemode') continue
+			for (const { id, name, args, status } of message.details?.calls ?? []) {
+				calls.push({
+					id,
+					name,
+					arguments: previewArguments(args),
+					status,
+					parentCallId: message.toolCallId,
+					messageIndex: call.messageIndex,
+					resultIndex: messageIndex,
+				})
+			}
+		}
+	}
+	return calls
+}
+
+/** All tool errors, including errors a script caught; a failing wrapper is also a failed call. */
+export const failures = (calls) => calls.filter((call) => call.status === 'error').length
+
 /** Each thread's entries, its agents' conversations and tool calls, logged; every agent read here is scored */
 export async function evidence(ids) {
 	const result = []
@@ -57,20 +115,22 @@ export async function evidence(ids) {
 		for (const { name } of current.agents) {
 			const conversation = await conversationOf(current, name)
 			conversations[name] = conversation
-			const score = { steps: 0, errors: 0, input: 0, output: 0, cacheRead: 0 }
-			for (const entry of conversation.entries)
-				for (const message of entry.model || []) {
-					if (message.role === 'toolResult' && message.isError) score.errors++
-					if (message.role !== 'assistant') continue
-					score.input += message.usage?.input || 0
-					score.output += message.usage?.output || 0
-					score.cacheRead += message.usage?.cacheRead || 0
-					for (const part of message.content || [])
-						if (part.type === 'toolCall') {
-							score.steps++
-							calls.push({ agent: name, ...part })
-						}
-				}
+			const messages = conversation.entries.flatMap((entry) => entry.model ?? [])
+			const observed = toolCalls(messages)
+			const score = {
+				steps: observed.filter((call) => call.parentCallId === undefined).length,
+				errors: failures(observed),
+				input: 0,
+				output: 0,
+				cacheRead: 0,
+			}
+			for (const message of messages) {
+				if (message.role !== 'assistant') continue
+				score.input += message.usage?.input || 0
+				score.output += message.usage?.output || 0
+				score.cacheRead += message.usage?.cacheRead || 0
+			}
+			calls.push(...observed.map((call) => ({ agent: name, ...call })))
 			scored.set(`${id}/${name}`, { name, ...score })
 		}
 		console.log(`calls #${id}: ${JSON.stringify(calls)}`)
@@ -78,7 +138,7 @@ export async function evidence(ids) {
 	}
 	return result
 }
-/** An agent's tool calls in every thread read so far, against the most a good run needs */
+/** An agent's top-level tool calls in every thread read so far, against the most a good run needs */
 export function steps(name, most) {
 	const used = [...scored.values()]
 		.filter((score) => score.name === name)

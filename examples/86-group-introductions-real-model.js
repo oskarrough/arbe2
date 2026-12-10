@@ -36,10 +36,12 @@ check(
 	!after.calls.some(
 		(call) =>
 			call.name === 'send' &&
-			(call.arguments.thread === room ||
-				String(call.arguments.to || '').match(new RegExp(`^${room}(?:/|$)`))),
+			(!call.arguments ||
+				call.arguments.thread === room ||
+				call.arguments.thread === 'introductions' ||
+				String(call.arguments?.to || '').match(new RegExp(`^${room}(?:/|$)`))),
 	),
-	'no post to own thread',
+	'no send to own thread or with unknown destination',
 )
 steps('Kira', 1)
 steps('Vera', 1)

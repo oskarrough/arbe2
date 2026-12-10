@@ -24,7 +24,7 @@ Each run ends with one line to compare:
 score {"case":"88-side-question","model":"gpt-6-luna:low@oskar","revision":"1eaf180a","pass":true,"failed":[],"steps":2,"errors":1,"input":13296,"output":129,"cacheRead":17408,"wall_ms":9431}
 ```
 
-`steps` counts the agents' tool calls and `errors` the calls that failed. The token counts come from each answer's usage in `GET /api/conversations/:id`, added up over every agent the case reads. `revision` is the checkout's commit. A step budget that's exceeded fails the run, like any other check.
+`steps` counts top-level tool calls made by the model: a Code Mode call uses one step. `errors` counts both failed top-level calls and failed nested calls, even if the script caught an error. The token counts come from each answer's usage in `GET /api/conversations/:id`, added up over every agent the case reads. `revision` is the checkout's commit. A step budget that's exceeded fails the run, like any other check.
 
 For an A/B, run every case three times serially, keeping the logs and collecting the score lines. Then make the one change to a prompt or a module and run them again:
 
