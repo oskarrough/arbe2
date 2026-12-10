@@ -4814,17 +4814,25 @@ data="\${XDG_DATA_HOME:-$HOME/.local/share}/arbe"
 mkdir -p "$data"
 if [ -n "$ARBE_KEY" ]; then
   config="\${XDG_CONFIG_HOME:-$HOME/.config}/arbe"
-  name=$("$run" -e "process.stdout.write(require('node:os').hostname())")
+  name=
+  named=
   next_name=
   for arg do
     if [ -n "$next_name" ]; then name=$arg; next_name=; continue; fi
-    case "$arg" in --name) next_name=1 ;; --name=*) name=\${arg#--name=} ;; esac
+    case "$arg" in
+      --name) named=1; next_name=1 ;;
+      --name=*) named=1; name=\${arg#--name=} ;;
+    esac
   done
+  if [ -z "$named" ]; then
+    name=$("$run" -e "process.stdout.write(require('node:os').hostname())")
+    set -- "$@" --name "$name"
+  fi
   case "$name" in ''|*[!a-zA-Z0-9._-]*) echo 'Invalid runner name' >&2; exit 1 ;; esac
   mkdir -p "$config"
   keyfile="$config/key.$name"
   (umask 077 && printf %s "$ARBE_KEY" > "$keyfile")
-  set -- "$@" --name "$name" --key-file "$keyfile"
+  set -- "$@" --key-file "$keyfile"
 fi
 curl -fsSL "${server}/runner/updater.js" -o "$data/runner-updater.mjs"
 printf "Next time, without curl: %s '%s' '%s'" "$run" "$data/runner-updater.mjs" '${server}'
