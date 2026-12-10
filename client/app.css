@@ -4615,7 +4615,7 @@ svg.ring {
 	}
 }
 
-/* Floating panels, an experiment (theme.js, Cmd-K "Floating panels"): the list sits a shade below, threads and side columns float on it as cards. */
+/* Floating panels: the list sits a shade below, threads and side columns float on it as cards. */
 @media (min-width: 701px) {
 	:root[data-panes='float'] {
 		--floor: light-dark(

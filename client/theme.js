@@ -53,16 +53,16 @@ createRoot(() => {
 	})
 })
 
-/** Floating panels, an experiment: the list sits a shade below and threads float on it as cards. Per device, like the theme. */
 const PANES_KEY = 'arbe.panes'
-const [floating, setFloating] = createSignal(localStorage.getItem(PANES_KEY) === 'float')
+const [floating, setFloating] = createSignal(localStorage.getItem(PANES_KEY) !== 'off')
 export { floating }
 
 export const toggleFloating = () => {
-	setFloating(!floating())
+	const next = !floating()
+	setFloating(next)
 	try {
-		if (floating()) localStorage.setItem(PANES_KEY, 'float')
-		else localStorage.removeItem(PANES_KEY)
+		if (next) localStorage.removeItem(PANES_KEY)
+		else localStorage.setItem(PANES_KEY, 'off')
 	} catch {}
 }
 
