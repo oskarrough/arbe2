@@ -1,6 +1,6 @@
 /**
  * Gives each thread a memory: one short line per message, pairs of lines merged going up, so an agent reads the lines
- * instead of every word and zooms back down with `zoom` (experimental).
+ * instead of every word and zooms back down with `zoom`.
  *
  * To benchmark backfill: build the fixture from a backup of the live DB, deleting lines for one small span
  * (about 64 messages plus the merges above them) and checking only that span is gone; never touch the live file.

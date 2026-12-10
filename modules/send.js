@@ -1,5 +1,5 @@
 /**
- * Gives agents `send`, to ask another thread or answer one, and `threads`, to read any thread or any agent's work (experimental).
+ * Gives agents `send`, to ask another thread or answer one, and `threads`, to read any thread or any agent's work.
  * A `send` call does everything in one commit, with a receipt keyed by its task id, so a replay finds it.
  */
 import { num, obj, opt, str, union } from '@earendil-works/pi-schema'
@@ -427,7 +427,7 @@ export function server(core) {
 	}
 
 	const section = {
-		key: 'talk',
+		key: 'send',
 		tag: false,
 		render: () =>
 			[
@@ -473,7 +473,7 @@ export function server(core) {
 
 	return {
 		extension: defineExtension({
-			name: 'arbe.talk',
+			name: 'arbe.send',
 			tools: [send, threads],
 			sections: [section],
 		}),

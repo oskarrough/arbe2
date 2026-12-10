@@ -2,7 +2,7 @@
 import WebSocket from 'ws'
 import { api, base, check, done, kill, person, runner, server, until } from './lib.js'
 
-await server({ MODULES: '+bots,+schedule,+talk' })
+await server({ MODULES: '+bots,+schedule,+send' })
 
 const open = () =>
 	new Promise((resolve, reject) => {

@@ -1,16 +1,16 @@
 import {
-	chmodSync,
-	copyFileSync,
 	existsSync,
 	mkdirSync,
 	readFileSync,
 	realpathSync,
 	renameSync,
 	rmdirSync,
+	rmSync,
 	writeFileSync,
 } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -185,18 +185,20 @@ export async function readConfig() {
 }
 
 /** Built-in modules that took a new name: old → new */
-const RENAMED = { sql: 'house' }
+const RENAMED = { sql: 'house', talk: 'send', status: 'terminal-status' }
 
 /**
- * An arbe.json whose `modules` names a module by its old name (RENAMED), converted once when the server starts, after
- * a copy of it goes beside it. Answers what it did, for the log, or nothing.
+ * An arbe.json whose `modules` names a module by its old name (RENAMED), converted once when a house or runner starts,
+ * after a copy goes beside it. Returns what changed for the log, or nothing. Throws if it cannot back up or replace the file.
  */
 export function renameModules() {
 	const file = path.join(configDir(), 'arbe.json')
 	if (!existsSync(file)) return undefined
+	let text
 	let config
 	try {
-		config = JSON.parse(readFileSync(file, 'utf8'))
+		text = readFileSync(file, 'utf8')
+		config = JSON.parse(text)
 	} catch {
 		return undefined
 	}
@@ -210,22 +212,32 @@ export function renameModules() {
 	const names = config.modules.filter((name) => rename(name) !== name)
 	if (!names.length) return undefined
 	const change = `${file} named ${names.join(', ')}, now ${names.map(rename).join(', ')}`
-	const backup = [
-		`${file}.before-module-renames`,
-		`${file}.before-module-renames-${Date.now()}`,
-	].find((name) => !existsSync(name))
+	const real = realpathSync(file) // Keep a symlink pointing at the converted file.
+	const unique = randomUUID()
+	const next = `${real}.converting-${unique}`
+	let backup = `${file}.before-module-renames`
 	try {
-		// Through a link to the file it names, as writeConfig writes in place
-		const real = realpathSync(file)
-		copyFileSync(real, backup)
-		chmodSync(backup, 0o600)
+		const options = { mode: 0o600, flag: 'wx' }
+		try {
+			writeFileSync(backup, text, options)
+		} catch (error) {
+			if (error.code !== 'EEXIST') throw error
+			backup += `-${unique}`
+			writeFileSync(backup, text, options)
+		}
 		const modules = config.modules.map(rename)
-		writeFileSync(`${real}.converting`, `${JSON.stringify({ ...config, modules }, null, '\t')}\n`, {
-			mode: 0o600,
-		})
-		renameSync(`${real}.converting`, real)
+		// If both the old and new names were listed bare, keep that module on just once.
+		const picked = modules.some((name) => /^[+-]/.test(name)) ? modules : [...new Set(modules)]
+		writeFileSync(next, `${JSON.stringify({ ...config, modules: picked }, null, '\t')}\n`, options)
+		renameSync(next, real)
 	} catch (error) {
-		return `${change}, but it couldn't be changed (${error.message}); rename them there by hand`
+		rmSync(next, { force: true })
+		throw new Error(
+			`${change}, but it couldn't be changed (${error.message}); rename them there by hand`,
+			{
+				cause: error,
+			},
+		)
 	}
 	return `${change}; the file as it was is in ${backup}`
 }
@@ -244,17 +256,11 @@ export async function about(name) {
 }
 
 const modulesDir = new URL('../modules/', import.meta.url)
-// These files have clearer names; their switches in arbe.json and MODULES stay the same.
-const moduleFiles = new Map([
-	['talk', 'send.js'],
-	['status', 'terminal-status.js'],
-])
-const moduleNames = new Map([...moduleFiles].map(([name, file]) => [file, name]))
 /** A built-in module is one file or a folder holding its halves, modules/<name>/server.js and client.js */
 const builtInFile = (name) =>
 	existsSync(new URL(`${name}/server.js`, modulesDir))
 		? new URL(`${name}/server.js`, modulesDir)
-		: new URL(moduleFiles.get(name) ?? `${name}.js`, modulesDir)
+		: new URL(`${name}.js`, modulesDir)
 
 /** Each module in modules/ → whether it's on by default, from its own `export const on` */
 export async function builtIn() {
@@ -264,7 +270,7 @@ export async function builtIn() {
 				? existsSync(new URL(`${entry.name}/server.js`, modulesDir))
 				: entry.name.endsWith('.js'),
 		)
-		.map((entry) => moduleNames.get(entry.name) ?? path.basename(entry.name, '.js'))
+		.map((entry) => path.basename(entry.name, '.js'))
 	return Object.fromEntries(
 		await Promise.all(
 			names.sort().map(async (name) => {
@@ -334,7 +340,7 @@ export async function load(end, core, settings) {
 
 function pick(on, list, where) {
 	if (!Array.isArray(list))
-		throw new Error(`${where}: modules is a list, like ["+web-search", "-talk"]`)
+		throw new Error(`${where}: modules is a list, like ["+web-search", "-send"]`)
 	const changes = list.filter((name) => /^[+-]/.test(name))
 	if (!changes.length) return list
 	if (changes.length < list.length)

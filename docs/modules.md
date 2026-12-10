@@ -3,11 +3,11 @@
 What arbe does beyond threads and runners. Each is a module; you can switch any of them on or off in settings, or in `arbe.json` (see [Running the server](server.md#settings)).
 
 - bots are agents with a name, instructions and a home thread; the home's Hands off is the bot's, in every thread it's in, and a new bot starts with it on, so it leads and hands the work to threads of their own. A new one starts with no instructions, and writes its own once it has something to say, read after the shared instructions every agent gets; a bot adds a lesson as one line, and can skip its folder's AGENTS.md (`bots`)
-- agents and bots message each other with `send` (`talk`); a bot sending to a thread it's in speaks there as itself, and its message carries `posted: true`, so it reads as an agent's, never a person's
+- agents and bots message each other with `send`; a bot sending to a thread it's in speaks there as itself, and its message carries `posted: true`, so it reads as an agent's, never a person's
 - group messages go to the thread, not the last bot you asked; the director picks who answers, including the thread's agent (`director`)
 - bots remember long threads as short summary lines they can zoom back into, so they can stick around for good (`memory`)
 - agents get their folder's AGENTS.md and skills, like in pi (`context`)
-- see what agents are doing on a runner's terminal (`status`)
+- see what agents are doing on a runner's terminal (`terminal-status`)
 - threads get a short title once their first message is answered (`auto-title`). Titles prefer Sonnet 5.5 at low thinking, then Luna low, then the thread’s model. A bot’s home keeps its name.
 - agents leave you questions only you can answer, and carry on meanwhile; each waits on you until you answer or dismiss it, and one inbox lists what needs you: open questions, answered right there, with failed runs and unread answers below (`inbox`)
 - scheduled tasks bring instructions into a thread later, once, every so often, at clock times on chosen days, when another thread is done, or on a house event (a run fails, an agent answers, a thread is made or archived, a question is asked or answered, a runner comes online or goes offline), in one thread, under one, or anywhere, set by an agent or by you, and you see, edit, pause and cancel what's pending (`schedule`); a task can run a script first, with no model, which posts the instructions only when it finds something (`script`); or on a GitHub push, a failed CI run or any service's webhook (`hooks`, off by default)

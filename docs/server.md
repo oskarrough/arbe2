@@ -70,15 +70,17 @@ If you serve several houses on this machine's Tailscale address, people who can 
 
 ## Settings
 
-Settings live in `~/.config/arbe/arbe.json` (or under `$XDG_CONFIG_HOME`), wherever you start. For example, to turn web search on and talk off:
+Settings live in `~/.config/arbe/arbe.json` (or under `$XDG_CONFIG_HOME`), wherever you start. For example, to turn web search on and send off:
 
 ```json
 {
-	"modules": ["+web-search", "-talk"]
+	"modules": ["+web-search", "-send"]
 }
 ```
 
 Use `+` and `-` to change the defaults; a list of bare names replaces them. A name that matches no module in `modules/` gets a warning on start-up and is skipped, not a refusal to boot.
+
+On startup, a house or standalone runner changes `talk` to `send` and `status` to `terminal-status` in `arbe.json`, leaving a backup beside it. Use the new names in `MODULES` too; change them in your shell or `.env` if you set them there.
 
 A house is called after its machine, or after its folder if `arbe house` made it; `"house": "Team A"` gives it another name, which its tab, Settings and invites show. Anyone in the house can rename it in Settings, or by right-clicking the name in the list's foot, and that takes no restart.
 

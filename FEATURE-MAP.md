@@ -64,7 +64,7 @@ server/
   modules.js             builtIn, dataDir, arbe.json, MODULES; loads each module's server and runner half;
                          localServer: CLI and runner check whether the server URL is local before reading the owner key
                          leftovers: an off module's `off(core)` settles the tasks it left; configureModule: a module's own `configure` for its section of POST /api/settings
-                         renameModules: at startup, rewrites an arbe.json `modules` naming a renamed module (RENAMED, `sql` → `house`), after a backup
+                         renameModules: on house and runner startup, rewrites old module names in arbe.json (RENAMED), after a backup
                          selectHouse, houseDir, configDir, housesDir, houseStore, whereHouse, withHouseFolder, houseUrl, serverFor, insteadOfHouse: which house ARBE_HOUSE (bin.js `--house`) means,
                          its folder, and where it listens (ports.json beside the store, which server.js writes as it listens)
 runner/
@@ -272,7 +272,7 @@ Where a feature lives:
 - Models: composer.js pick/choose, model-picker.js, addressing.js whom, server.js reconfigure.
 - Live work: server.js work, conversations.js liveOf and `agents/`, agent.js doing, run.js heardAgents and Turn.
 - Recaps: modules/recap.js (shown: catch-up and links as message addresses), client recap.js, side.js. Dismissing a question calls questionDismissed from modules/inbox.js for both the thread and its parent.
-- Message addresses: client/address.js addressOf; thread-views.js messageAt and GET /api/messages/:id; send.js `threads({message})`; cli.js read; client thread.js showMessage, followMessage, messageHref (timestamp links and Copy link) and the `?message=` link on load. The talk section tells agents how to write links; markdown.js marks `/?thread=N` links so thread.js `MessageMarkdown` opens them in place.
+- Message addresses: client/address.js addressOf; thread-views.js messageAt and GET /api/messages/:id; send.js `threads({message})`; cli.js read; client thread.js showMessage, followMessage, messageHref (timestamp links and Copy link) and the `?message=` link on load. The send section tells agents how to write links; markdown.js marks `/?thread=N` links so thread.js `MessageMarkdown` opens them in place.
 - Canvas: modules/canvas/, http.js upgrade, side.js.
 - Notes: modules/notes/ (the note only floats; float.js floatNote, closeNote), composer.js saveNote (Alt+Enter), house-layout.js `floating` (notes floating over the threads), thread.js and run.js LASTING for its row.
 - Memory and compaction: modules/memory.js (newestSeenBy: the newest message delivered before a cut, including in a fork), commands.js compact, agent-memory.js, thread.js rows, run.js cutOf.

@@ -37,7 +37,7 @@ export function server({ runners, known, threadIds, threadRows, threadMatch }) {
 						? { id, title: thread.title, agents, ...STATES[thread.status] }
 						: { id }
 				})
-				runners.tell(name, { op: 'status', threads })
+				runners.tell(name, { op: 'terminal-status', threads })
 			}
 		}
 	}
