@@ -33,7 +33,7 @@ Agents start in the folder you run arbe from. Add shortcuts with `--dir ~/sites 
 
 ## Who gets in
 
-[SECURITY.md](../SECURITY.md) says who gets in and what they can do. To let in your other devices and friends, point `tailscale serve` at the port the server prints marked `serve`, never the first one, then bring each of your devices in with the owner link and each friend with an invite, from Settings' Sharing or `arbe link` and `arbe invite`. The server prints the owner link as it starts, marked `open`, and until another machine can reach it, the one command that fixes that, marked `reach`. Your name is `owner` in arbe.json, or else your login on the server's machine.
+[SECURITY.md](../SECURITY.md) says who gets in and what they can do. To let in your other devices and friends, point `tailscale serve` at the port the server prints marked `serve`, never the first one, then bring each of your devices in with the owner link and each friend with an invite, from Settings' Sharing or `arbe link` and `arbe invite`. On the server’s own machine, open the first URL it prints. If another device can reach the house, the server prints the owner link for that device under `open`. Otherwise it prints how to make the house reachable under `reach`. Your name is `owner` in arbe.json, or else your login on the server's machine.
 
 ### Give the house a Tailscale Service name
 
