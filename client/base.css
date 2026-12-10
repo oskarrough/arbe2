@@ -860,9 +860,14 @@ button[data-danger]:focus-visible:not(:disabled) {
 	}
 }
 
-/* A runner heading is one line. */
+/* A runner heading is one line: dot, name and status share a baseline and line up with the rows under it. */
 .model-controls li > .who {
-	align-items: center;
+	align-items: baseline;
+	padding-inline: calc(var(--space-2) + 1px);
+
+	> small {
+		line-height: var(--text-small-line);
+	}
 }
 
 .rows > li:has(> .row:only-child) {

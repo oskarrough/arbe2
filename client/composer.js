@@ -349,7 +349,7 @@ export function Composer(props) {
 				const bot = bots.find((bot) => bot.name === text)
 				return (
 					here(props.thread).find((agent) => agent.name === text)?.to ??
-					(bot ? botAgent(bot) : agentTo(text))
+					(bot ? botAgent(bot) : placedTo(text))
 				)
 			})
 		setPick(
@@ -584,6 +584,7 @@ export function Composer(props) {
 					<${ModelPicker}
 						getTo=${(runner) => toFor(runner, props.thread)}
 						selectedRunner=${() => agent(props.thread)?.runner}
+						foot=${() => Boolean(agent(props.thread))}
 						fromRunner=${() => ownAgent(props.thread)?.runner}
 						onChoose=${(to) => {
 							choose(to, true, props.thread)
@@ -730,7 +731,6 @@ function PickerBot(bot, close, thread) {
 				}}
 			>
 				<span style=${() => colorOf(bot.name)}>${() => bot.name}</span>
-				<small>${() => formatAgent(bot.to)}</small>
 				<${Show} when=${selected}><${Icon} name="check" /><//>
 			</button>
 		</li>
@@ -1047,6 +1047,20 @@ const mentionedBots = (thread) => {
 const overruled = (thread) => {
 	const chosen = pick(thread)
 	return Boolean(chosen && !chosen.held && mentionedBots(thread).length)
+}
+/** `model:thinking@runner/folder`, as the picker's label writes it: the folder after a runner's name, `~` its home, relative to its own folder */
+const placedTo = (text) => {
+	const to = agentTo(text)
+	const runner = runners.find(
+		(runner) => to.runner !== runner.name && to.runner.startsWith(`${runner.name}/`),
+	)
+	if (!runner) return to
+	const dir = to.runner.slice(runner.name.length + 1)
+	return {
+		...to,
+		runner: runner.name,
+		...(dir && { dir: dir.replace(/^~(?=\/|$)/, runner.home ?? '~') }),
+	}
 }
 /** Whom the message asks: the bots its opening @s name, and only them, else the pick or the thread's */
 export const recipients = (thread = current()) => {

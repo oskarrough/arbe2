@@ -33,8 +33,8 @@ export function CheckoutChoice(props) {
 		},
 	)
 	return html`<${Show} when=${kind}>
-		<h3>Checkout</h3>
-		<div>
+		<div class="setting" role="group" aria-labelledby="checkout-label">
+			<span id="checkout-label">Checkout</span>
 			<button
 				type="button"
 				class="ghost small"

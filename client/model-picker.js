@@ -11,12 +11,14 @@ import { ConnectRunner } from './runner.js'
 import { LogIn, logins } from './login.js'
 import { CheckoutChoice } from './checkouts.js'
 
-/** Every word of the search is somewhere in the text. */
-export const matches = (search, text) =>
-	search
+/** Every word of the search is somewhere in the text, also with dashes, dots and spaces left out: sonnet55 finds sonnet-5-5. */
+export const matches = (search, text) => {
+	const flat = (words) => words.toLowerCase().replace(/[^a-z0-9]/g, '')
+	return search
 		.toLowerCase()
 		.split(/\s+/)
-		.every((word) => text.toLowerCase().includes(word))
+		.every((word) => text.toLowerCase().includes(word) || flat(text).includes(flat(word)))
+}
 
 /** Only API-key providers charge per token, and not for their free models. */
 export const metered = (runner, model) => {
@@ -40,10 +42,11 @@ export function ModelPicker(props) {
 	const search = () => typed().trim()
 	const [visible, setVisible] = createSignal(false)
 	const online = () => runners.filter((runner) => runner.online)
-	/** Online runners first; an offline one shows greyed, so you see where a thread waits, and can't be picked */
+	/** Online runners first; an offline one shows only its name, greyed, so you see where a thread waits */
 	const listed = () => [...online(), ...runners.filter((runner) => !runner.online && runner.dir)]
 	const askedRunner = () =>
 		runners.find((runner) => runner.name === props.selectedRunner && runner.dir) ?? online()[0]
+	const footRunner = () => (props.foot === false ? undefined : askedRunner())
 	const clear = () => {
 		input.value = ''
 		setTyped('')
@@ -80,7 +83,7 @@ export function ModelPicker(props) {
 					aria-expanded="true"
 					aria-label="Search models"
 					placeholder=${() =>
-						props.onRecipients ? 'Search, or type model:thinking@runner' : 'Search models'}
+						props.onRecipients ? 'Search, or type model:thinking@runner/folder' : 'Search models'}
 					autocomplete="off"
 					autocapitalize="none"
 					autocorrect="off"
@@ -121,7 +124,7 @@ export function ModelPicker(props) {
 				<//>
 				${() => props.after?.(search())}
 			</ul>
-			<${Show} when=${askedRunner}>${() => PickerFoot(askedRunner(), props)}<//>
+			<${Show} when=${footRunner}>${() => PickerFoot(footRunner(), props)}<//>
 		</div>
 	`
 }
@@ -182,7 +185,9 @@ function PickerRunner(runner, props, search, visible, askedRunner) {
 		</button>
 	`
 	return html`
-		<${Show} when=${() => folded() || scopedFound().length || rest().length}>
+		<${Show}
+			when=${() => (runner.online ? folded() || scopedFound().length || rest().length : !search())}
+		>
 			<li class=${() => ({ on: selected(), mute: !runner.online })}>
 				<div class="who">
 					<${Dot}
@@ -190,36 +195,38 @@ function PickerRunner(runner, props, search, visible, askedRunner) {
 					/><span>${() => runner.name}</span>
 					<${Show} when=${() => !runner.online}><small>offline</small><//>
 				</div>
-				<div class="models">
-					<${For} each=${shown}>${choice}<//>
-					<${Show} when=${() => folded() && (hidden() || runner.online)}>
-						<button
-							type="button"
-							role="option"
-							class="ghost model"
-							onClick=${() => {
-								if (!hidden()) setAll(true)
-								setUnfolded(true)
-							}}
+				<${Show} when=${() => runner.online}>
+					<div class="models">
+						<${For} each=${shown}>${choice}<//>
+						<${Show} when=${() => folded() && (hidden() || runner.online)}>
+							<button
+								type="button"
+								role="option"
+								class="ghost model"
+								onClick=${() => {
+									if (!hidden()) setAll(true)
+									setUnfolded(true)
+								}}
+							>
+								<span>${() => (hidden() ? `${hidden()} more` : 'All models')}</span>
+							</button>
+						<//>
+						<${Show} when=${() => !folded() && !search() && !all() && runner.online}>
+							<button type="button" role="option" class="ghost model" onClick=${() => setAll(true)}>
+								<span>All models</span>
+							</button>
+						<//>
+						<${Show} when=${() => rest().length}>
+							<h3>All models</h3>
+							<${For} each=${rest}>${choice}<//>
+						<//>
+						<${Show}
+							when=${() => !search() && runner.online && !runner.readOnly && runner.hasModelLogin === false}
 						>
-							<span>${() => (hidden() ? `${hidden()} more` : 'All models')}</span>
-						</button>
-					<//>
-					<${Show} when=${() => !folded() && !search() && !all() && runner.online}>
-						<button type="button" role="option" class="ghost model" onClick=${() => setAll(true)}>
-							<span>All models</span>
-						</button>
-					<//>
-					<${Show} when=${() => rest().length}>
-						<h3>All models</h3>
-						<${For} each=${rest}>${choice}<//>
-					<//>
-					<${Show}
-						when=${() => !search() && runner.online && !runner.readOnly && runner.hasModelLogin === false}
-					>
-						<p>Only echo answers here. <${LogIn} runner=${() => runner.name} /></p>
-					<//>
-				</div>
+							<p>Only echo answers here. <${LogIn} runner=${() => runner.name} /></p>
+						<//>
+					</div>
+				<//>
 			</li>
 		<//>
 	`
@@ -241,8 +248,7 @@ function PickerFoot(runner, props) {
 						`Moving from ${props.fromRunner} to ${runner.name} starts its folder over in ${runner.dir}, unless you name one below.`}
 				</p>
 			<//>
-			<h3>Thinking</h3>
-			<div>
+			<div role="group" aria-label="Thinking" title="How hard it thinks">
 				<${For} each=${() => levelsOf(runner, to().model)}
 					>${(level) => html`
 						<button
@@ -262,26 +268,29 @@ function PickerFoot(runner, props) {
 				>
 			</div>
 			<${Show} when=${() => props.folders}>
-				<h3>Folder</h3>
-				<input
-					aria-label="Folder"
-					list=${`folders-${runner.name}`}
-					placeholder=${runner.dir}
-					value=${() => to().dir ?? ''}
-					onKeyDown=${(event) => {
-						// Enter takes the folder, not the message
-						if (event.key !== 'Enter') return
-						event.preventDefault()
-						event.currentTarget.blur()
-					}}
-					onChange=${(event) =>
-						props.onConfigure({ ...to(), dir: event.currentTarget.value.trim() || undefined })}
-				/>
-				<datalist id=${`folders-${runner.name}`}>
-					<${For} each=${() => runner.folders ?? []}
-						>${(folder) => html`<option value=${() => folderValue(folder) || folder}></option>`}<//
-					>
-				</datalist>
+				<div class="setting">
+					<label for=${`folder-${runner.name}`}>Folder</label>
+					<input
+						id=${`folder-${runner.name}`}
+						aria-label="Folder"
+						list=${`folders-${runner.name}`}
+						placeholder=${runner.dir}
+						value=${() => to().dir ?? ''}
+						onKeyDown=${(event) => {
+							// Enter takes the folder, not the message
+							if (event.key !== 'Enter') return
+							event.preventDefault()
+							event.currentTarget.blur()
+						}}
+						onChange=${(event) =>
+							props.onConfigure({ ...to(), dir: event.currentTarget.value.trim() || undefined })}
+					/>
+					<datalist id=${`folders-${runner.name}`}>
+						<${For} each=${() => runner.folders ?? []}
+							>${(folder) => html`<option value=${() => folderValue(folder) || folder}></option>`}<//
+						>
+					</datalist>
+				</div>
 				<${Show} when=${() => props.checkout}>
 					<${CheckoutChoice} runner=${runner.name} dir=${() => to().dir} />
 				<//>
