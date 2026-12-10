@@ -87,6 +87,8 @@ import {
 	configureModule,
 } from './modules.js'
 import { addressOf } from '../client/address.js'
+import { agentTo } from '../client/to.js'
+import { messageText } from '../client/message-text.js'
 import { EVENTS } from '../client/events.js'
 import { WebSocketServer } from 'ws'
 import { marked } from 'marked'
@@ -95,7 +97,6 @@ import {
 	writtenTo,
 	storedTo,
 	writtenBy,
-	agentTo,
 	collect,
 	firstIn,
 	firstLine,
@@ -127,7 +128,6 @@ import { createRead } from './read.js'
 import {
 	closest,
 	createRunners,
-	messageText,
 	remoteEnv,
 	runnerBundle,
 	runnerProvider,

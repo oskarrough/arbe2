@@ -1,10 +1,9 @@
 /** Agents' labels and live work, shared by a thread and its runner. */
 import { createStore } from 'solid-js'
 import { runners } from './lists.js'
+import { agentTo, THINKING_LEVELS } from './to.js'
 
 export const [doing, setDoing] = createStore({})
-
-export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 
 /** The levels a model can think at on a runner, as the runner reports them; every level for one it hasn't */
 export const levelsOf = (runner, model = '') => {
@@ -29,38 +28,20 @@ export const clampLevel = (runner, model, level) => {
 
 export const thinkingWord = (level) => ({ minimal: 'min', medium: 'med' })[level] ?? level
 
-/** `model:thinking@runner`, as pi names a model, or `ada=model@runner` for a bot: util.js's agentTo, with the thinking split off */
-export function agentTo(text) {
-	const eq = text.indexOf('='),
-		rest = text.slice(eq + 1)
-	const at = rest.lastIndexOf('@')
-	let model = at < 0 ? rest : rest.slice(0, at),
-		thinking
-	const colon = model.lastIndexOf(':')
-	if (colon >= 0 && THINKING_LEVELS.includes(model.slice(colon + 1)))
-		[model, thinking] = [model.slice(0, colon), model.slice(colon + 1)]
-	return {
-		runner: at < 0 ? '' : rest.slice(at + 1),
-		...(model && { model }),
-		...(thinking && { thinking }),
-		...(eq > 0 && { name: text.slice(0, eq) }),
-	}
-}
-
 /** A model by its own name, or with its provider when more than one provider on its runner offers that name */
 export const modelWord = (runner, model = '') => {
 	const id = model.split('/').pop()
 	return runners.find((each) => each.name === runner)?.shared?.includes(id) ? model : id
 }
 
-/** How a `to` is written, shown and typed alike, as util.js does: a bot's name, or the thread's agent as
- * `model:thinking@runner`, the model by its own name unless another provider there offers that name too */
-export const writtenTo = (to) =>
+/** A `to` as this page shows it: util.js's writtenTo, a bot's name or `model:thinking@runner`, but with the model's
+ * provider when another provider on that runner offers the same name, which only the page knows */
+export const shownTo = (to) =>
 	to.name ?? `${modelWord(to.runner, to.model)}${to.thinking ? `:${to.thinking}` : ''}@${to.runner}`
 
 /** What you type to ask it: the agent written out, and for a bot `ada=` before it */
 export const formatAgent = (to) =>
-	`${to.name ? `${to.name}=` : ''}${writtenTo({ ...to, name: undefined })}`
+	`${to.name ? `${to.name}=` : ''}${shownTo({ ...to, name: undefined })}`
 
 /** A person's name without the `~` the server marks people with, nor the `+github` after their login; any other
  * author as it is */
@@ -69,7 +50,7 @@ export const unmarked = (author) =>
 
 /** An author as a message shows it: a person's or bot's name, or an agent written out, older `provider/id` ones too */
 export const authorLabel = (author) =>
-	author?.includes('@') && !author.startsWith('@') ? writtenTo(agentTo(author)) : unmarked(author)
+	author?.includes('@') && !author.startsWith('@') ? shownTo(agentTo(author)) : unmarked(author)
 
 /** An author in a few words, as an ask's line says it: a bot's or person's name, or an agent's model alone */
 export const shortLabel = (author) => {
@@ -80,12 +61,6 @@ export const shortLabel = (author) => {
 
 /** A runner's row for a model, whatever its thinking: a bot's name, or `provider/id@runner`, as /api/runners keys its agents */
 export const rowOf = (to) => to.name ?? `${to.model}@${to.runner}`
-
-export const messageText = (message) =>
-	(message?.content ?? [])
-		.filter((block) => block.type === 'text')
-		.map((block) => block.text)
-		.join('')
 
 /** The tool call the first of these agents still running is on, as a line: `bash ls` */
 export const lastToolCall = (agents) =>

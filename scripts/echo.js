@@ -6,7 +6,7 @@ import {
 	fauxText,
 } from '@earendil-works/pi-ai/providers/faux'
 import { setTimeout as wait } from 'node:timers/promises'
-import { messageText as text } from '../runner/protocol.js'
+import { messageText as text } from '../client/message-text.js'
 const say = (text) => fauxAssistantMessage([fauxText(text)])
 const call = (name, args) =>
 	fauxAssistantMessage([fauxToolCall(name, args)], { stopReason: 'toolUse' })

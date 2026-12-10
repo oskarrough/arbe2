@@ -17,7 +17,8 @@ import { excerpt } from './markdown.js'
 import { homeOf, threadOf, titleOf } from './lists.js'
 import { entries } from './messages.js'
 import { Body, Images, MessageMarkdown, Name, ThreadLink } from './thread.js'
-import { doing, messageText, setDoing, shortLabel, touched } from './agent.js'
+import { doing, setDoing, shortLabel, touched } from './agent.js'
+import { messageText } from './message-text.js'
 import { Icon } from './icons.js'
 import { CanvasRow } from '../modules/canvas/client.js'
 import { argsOf, askWhole, resultText, thoughtText, wholeOf } from './result.js'
@@ -568,7 +569,7 @@ export function turnsOf(conversation) {
 					{
 						key: `${entry.id}:handed`,
 						label: 'handed',
-						text: typeof message?.content === 'string' ? message.content : messageText(message),
+						text: messageText(message),
 						held,
 					},
 				],

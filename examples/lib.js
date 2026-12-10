@@ -18,7 +18,8 @@ import {
 	fauxText,
 	fauxToolCall,
 } from '@earendil-works/pi-ai/providers/faux'
-import { messageText as text, serveRunner } from '../runner/protocol.js'
+import { serveRunner } from '../runner/protocol.js'
+import { messageText as text } from '../client/message-text.js'
 
 /** The shell's arbe settings stay out of every server and runner an example starts: a dev shell's MODULES=+director routes posts with no `to` to nobody, and its TYPESAFE_API_KEY would send every pick to Jev. `shellEnv` keeps what was there, so a script like try.js can still layer its own MODULES on top. */
 export const shellEnv = {}

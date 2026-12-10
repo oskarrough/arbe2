@@ -29,15 +29,8 @@ import { botAgent, bots, homeBot, runners, saveBot, threadOf, threadRows } from 
 import { entries, loadEarlier, people, sendMessage } from './messages.js'
 import { createThread, current, openThread } from './router.js'
 import { me, server } from './server.js'
-import {
-	agentTo,
-	clampLevel,
-	formatAgent,
-	levelsOf,
-	modelWord,
-	shortLabel,
-	THINKING_LEVELS,
-} from './agent.js'
+import { agentTo, THINKING_LEVELS } from './to.js'
+import { clampLevel, formatAgent, levelsOf, modelWord, shortLabel } from './agent.js'
 import { placePopover, Popover } from './popover.js'
 import { matches, metered, Metered, ModelPicker } from './model-picker.js'
 import { listKeys } from './list-keys.js'

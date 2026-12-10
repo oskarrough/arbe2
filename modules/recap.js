@@ -5,7 +5,7 @@
  */
 import { num, obj, opt } from '@earendil-works/pi-schema'
 import { defineDoc, defineExtension, defineTask, defineTool } from '@earendil-works/pi-durable'
-import { messageText } from '../runner/protocol.js'
+import { messageText } from '../client/message-text.js'
 import { indexOf, memory, messagesAt, rendered } from './memory.js'
 import {
 	complete,

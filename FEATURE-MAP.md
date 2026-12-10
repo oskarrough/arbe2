@@ -104,7 +104,7 @@ cli/
   house.js               `arbe house create|ls|remove`: the houses on this machine, each a folder under houses/; `arbe start -d` and `arbe stop`
   cli.js                 the API from a terminal (bin.js hands it every command but start, stop, house and runner); `parse` the flags, `api` and `withExit` the exit codes (3 missing, 4 unreachable or refused, 124 `wait --for`), `subscribe` a feed view; `send` JSON receipts, `show` for `read` and `wait` JSON lines, `waitThread` for the feed; `thread` (start), a thread working in this shell's folder on a runner on this machine, its link printed; `link`, the owner's browser link (POST /api/link), --qr as a QR code (qr); `update` (POST /api/update); `runners`
 lib/
-  util.js                shared helpers: serveLine (a named house's Serve line takes its own https port), errorLine, plainError, personName, agentTo, writtenTo, mentioned, summoned, keyOf, authorLine, said,
+  util.js                shared helpers: serveLine (a named house's Serve line takes its own https port), errorLine, plainError, personName, writtenTo, mentioned, summoned, keyOf, authorLine, said,
                          written, byAgent, copyDoc (detach live document data), finished, background, collect, firstIn, stepText
     side work's model    memory, recap, the director and auto-title: smallModel/smallModels (the fallback model, on any online
                          runner when the agent's is offline), configuredModel (a model set in arbe.json), addressOnline, complete
@@ -223,7 +223,9 @@ client/                  the web client, Solid 2, no build (README.md there)
     piKey                pi's keys: Shift+Tab cycleThinking, Ctrl/Cmd+P cycleModel (shortList), Ctrl/Cmd+L opens the picker
     PickerBot            bots in the picker
   folder.js              homeShort shows the runner’s home as ~ in paths
-  agent.js               agent labels and live work: doing, agentTo, formatAgent, modelWord, lastToolCall, liveOf, modelsOf
+  to.js                  agentTo: reads a typed agent (a word alone is a runner), for the house, CLI and page alike
+  message-text.js        messageText: a pi message's text ('' for Claude Code's `(no content)`), for the runner, house and page alike
+  agent.js               agent labels and live work: doing, shownTo, formatAgent, modelWord, lastToolCall, liveOf, modelsOf
   login.js               LogIn: a runner's Log in to a model dialog, providers then one login's steps (sign-in link, device code, prompts); `logins` makes pickers ask again
   model-picker.js        model search, thinking and folder: ModelPicker, matches, fromRunner, metered, Metered; LogIn under a runner with no model login
   runner.js              Runners (Settings' page: what a runner is for, each runner, revoke), ConnectRunner (the commands carry the house's reachable address, or say how to get one; Commands, under the new runner's row, and the In a Docker box tick that adds --docker); Stranded, runnersWith

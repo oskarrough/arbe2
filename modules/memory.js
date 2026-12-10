@@ -20,7 +20,7 @@ import {
 	defineTool,
 	hook,
 } from '@earendil-works/pi-durable'
-import { messageText } from '../runner/protocol.js'
+import { messageText } from '../client/message-text.js'
 import {
 	complete,
 	AGENT,

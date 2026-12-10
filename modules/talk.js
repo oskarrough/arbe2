@@ -4,7 +4,7 @@
  */
 import { num, obj, opt, str, union } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
-import { messageText } from '../runner/protocol.js'
+import { messageText } from '../client/message-text.js'
 import { AGENT, exactTo, writtenTo, said, mentioned } from '../lib/util.js'
 import { defaultTitle } from '../client/title.js'
 import { TITLE_RULES } from './auto-title.js'

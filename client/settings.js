@@ -7,7 +7,8 @@ import { isOwner, server } from './server.js'
 import { forgetLinks, houseAddress, loadInvites, otherInvites, Sharing } from './people.js'
 import { ModelPicker } from './model-picker.js'
 import { Sections } from './sections.js'
-import { agentTo, formatAgent, writtenTo } from './agent.js'
+import { formatAgent, shownTo } from './agent.js'
+import { agentTo } from './to.js'
 import { busy, Busy } from './busy.js'
 import { report } from './notice.js'
 import { Popover } from './popover.js'
@@ -191,7 +192,7 @@ export function Settings() {
 	})
 	const modelPickerPage = (section) => () => {
 		const director = section === 'director'
-		const chosenModel = () => agentTo(setting(section, 'model'))
+		const chosenModel = () => modelTo(setting(section, 'model'))
 		const chooseModel = (to) => setDraftField(section, 'model', to.model ? formatAgent(to) : '')
 		return html`<div class="model-for">
 				<${Show}
@@ -862,9 +863,12 @@ export function Settings() {
 	`
 }
 
+/** A model set for side work, as the server's configuredModel reads it: one with no `@` is a model, its runner left blank */
+const modelTo = (text) => agentTo(text.includes('@') ? text : `${text}@`)
+
 const modelLabel = (text) => {
-	const to = agentTo(text)
-	const label = writtenTo(to)
+	const to = modelTo(text)
+	const label = shownTo(to)
 	return to.runner ? label : label.slice(0, -1)
 }
 

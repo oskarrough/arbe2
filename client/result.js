@@ -4,7 +4,7 @@
  */
 import { createStore } from 'solid-js'
 import { api } from './feed.js'
-import { messageText } from './agent.js'
+import { messageText } from './message-text.js'
 import { report } from './notice.js'
 
 /** Each entry fetched whole, its model message by `<agent>/<entry>`; kept for the page's life */

@@ -32,7 +32,7 @@ import {
 } from './router.js'
 import { server } from './server.js'
 import { Dot } from './dot.js'
-import { doing, shortLabel, formatAgent, writtenTo } from './agent.js'
+import { doing, shortLabel, formatAgent, shownTo } from './agent.js'
 import { agoNow, lasted } from './time.js'
 import { report } from './notice.js'
 import { EditInPlace } from './edit-in-place.js'
@@ -447,7 +447,7 @@ function ThreadCard(props) {
 							...to,
 							thinking: to.thinking === 'off' ? undefined : to.thinking,
 						})
-					: writtenTo(to),
+					: shownTo(to),
 			),
 		),
 	]

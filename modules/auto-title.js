@@ -2,7 +2,7 @@
  * a thread an agent starts is titled at once, its own title kept when it keeps the rules.
  */
 import { defineDoc, defineExtension, defineTask } from '@earendil-works/pi-durable'
-import { messageText } from '../runner/protocol.js'
+import { messageText } from '../client/message-text.js'
 import {
 	complete,
 	AGENT,

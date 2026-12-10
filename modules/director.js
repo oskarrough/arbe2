@@ -23,7 +23,7 @@
  */
 import { defineExtension, defineSignal, defineTask } from '@earendil-works/pi-durable'
 import { obj } from '@earendil-works/pi-schema'
-import { messageText } from '../runner/protocol.js'
+import { messageText } from '../client/message-text.js'
 import {
 	complete,
 	AGENT,

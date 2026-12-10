@@ -12,6 +12,7 @@ import { BACKGROUND_CONTEXT, withCancel } from '@earendil-works/chord/context'
 import { ExecutionError, FileError } from '@earendil-works/pi-durable/env'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { tryEcho } from '../scripts/echo.js'
+import { messageText, saidNothing } from '../client/message-text.js'
 
 /** The three model refs, `provider/id` with or without `@runner`, whose ids look most like `asked`, best first,
  * none that share nothing: a shared run of letters counts, so `terra` finds `gpt-6.1-terra` and `sonet-5` finds
@@ -46,6 +47,7 @@ const RUNNER_FILES = [
 	'runner/login.js',
 	'runner/protocol.js',
 	'scripts/echo.js',
+	'client/message-text.js',
 	'server/modules.js',
 	'modules/status.js',
 	'modules/context.js',
@@ -719,25 +721,6 @@ export function serveRunner(config) {
 	}
 }
 
-const text = (message) =>
-	typeof message?.content === 'string'
-		? message.content
-		: (message?.content ?? [])
-				.filter((part) => part.type === 'text')
-				.map((part) => part.text)
-				.join('')
-
-/**
- * Claude Code writes `(no content)` for a reply with no text, then drops that reply when the history comes back,
- * so pi-claude-code finds one user message fewer than pi has and refuses every later turn
- * after that empty reply. It means the agent said nothing.
- */
-const saidNothing = (message) =>
-	message?.role === 'assistant' &&
-	Array.isArray(message.content) &&
-	message.content.every((part) => part.type === 'text') &&
-	text(message) === '(no content)'
-
 /**
  * Claude Code drops an empty text block, as beside an image sent alone, so pi-claude-code can't line its request up
  * with pi's history and refuses every later turn. An empty block says nothing to any model.
@@ -748,8 +731,6 @@ const withoutEmptyText = (message) =>
 	message.content.some((part) => part.type === 'text' && !part.text)
 		? { ...message, content: message.content.filter((part) => part.type !== 'text' || part.text) }
 		: message
-
-export const messageText = (message) => (saidNothing(message) ? '' : text(message))
 
 /**
  * A reply with no text and no tool call. A warm Claude Code process folds the next message into the one before such

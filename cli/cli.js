@@ -1,5 +1,6 @@
 /** The API from a terminal */
-import { agentTo, errorLine, unreachable } from '../lib/util.js'
+import { errorLine, unreachable } from '../lib/util.js'
+import { agentTo } from '../client/to.js'
 import { duration } from '../client/clock.js'
 import { defaultTitle } from '../client/title.js'
 import { addressOf } from '../client/address.js'
