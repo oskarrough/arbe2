@@ -60,13 +60,11 @@ server/
     agents/, agentRows, agentRow, liveOf, followLive, cutOf, covers   `agents/<id>` feed view: a thread's agents' turns, cuts and live work
     Makers, upgrade                   who made a guest's runner, and sockets; a module's `connect` socket
     promptOf                          the instructions and tools an agent's last request ran on, from its context at that answer: GET /api/conversations/:id/prompt
-    houseName, saveHouse                 the house's name: arbe.json `house`, else ARBE_HOUSE, else the hostname; POST /api/settings {house} alone takes no restart
-    saveSettings, restartSoon, restart   settings and POST /api/restart; ARBE_RESTART_FROM lets a replacement wait for the old process when execve isn't available
-    backup                            POST /api/backup, `arbe backup <folder>`: VACUUM INTO in a worker, then arbe.json
   convert.js             convertStore: startup Pi schema check (PI_SCHEMA_CONVERTED) and one-time SQLite conversions (convertEventScripts, convertMentionsOnly, convertThinking) before the store opens
   auth.js                createAuth, sha256, origin, loopback, loopbackHost: owner.key, cookies and bearer keys, invite key index (indexInviteKeys), whoSent, senderForKey, answersTo, fromAgent/agentPeer, ownerOnly and newKey
   invites.js             createInvites: GET/POST/DELETE /api/invites (listInvites, invite, uninvite), inviteMessage/inviteSharing/saveShare/tailscaleMachine, Tailscale Serve reachability (reachableAt, servedAt, serveFix, ownerLink, houseAddress)
   runners.js             createHouseRunners, runnerScript: runner keys (mintKey, revoke), renameRunner (POST /api/runners/:name/rename), runnerList, /connect-runner shell installer, and connectSelf (the house's own runner)
+  settings.js            createHouseSettings: houseName, inConfigTurn, saveSettings (POST /api/settings), backup (POST /api/backup, VACUUM INTO in a worker), restartSoon and restart (POST /api/restart)
   sql-tables.js          the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild

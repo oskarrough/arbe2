@@ -1,30 +1,10 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import {
-	appendFileSync,
-	chmodSync,
-	existsSync,
-	readdirSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from 'node:fs'
-import {
-	chmod,
-	lstat,
-	mkdir,
-	mkdtemp,
-	open,
-	readFile,
-	rename,
-	stat,
-	writeFile,
-} from 'node:fs/promises'
-import { Worker } from 'node:worker_threads'
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { pipeline } from 'node:stream/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
@@ -75,7 +55,6 @@ import {
 	whereHouse,
 	withHouseFolder,
 	dockerBridge,
-	configureModule,
 } from './modules.js'
 import { addressOf } from '../client/address.js'
 import { agentTo } from '../client/to.js'
@@ -98,7 +77,6 @@ import {
 	summoned,
 	ownerName,
 	finished,
-	directorTimes,
 	MENTIONS_ONLY,
 	stepText,
 	eventText,
@@ -112,7 +90,6 @@ import {
 import { addressed, serveImage } from './images.js'
 import { openImageStorage } from './image-store.js'
 import { watchVersion } from './version.js'
-import { installed } from './install.js'
 import { createUpdate, gitHead } from './update.js'
 import { createFeed } from './feed.js'
 import { createSqlTables } from './sql-tables.js'
@@ -120,6 +97,7 @@ import { convertSharedInstructions, convertStore } from './convert.js'
 import { agentRefused, createAuth, origin, sha256 } from './auth.js'
 import { createInvites } from './invites.js'
 import { createHouseRunners, runnerScript } from './runners.js'
+import { createHouseSettings } from './settings.js'
 import {
 	closest,
 	createRunners,
@@ -3464,11 +3442,6 @@ const [defaults, settings, storedInvites] = await Promise.all([
 	harness.snapshot(Invites, context),
 ])
 /** arbe.json, as it started; the page changes it, and a restart takes it up */
-/** Only its owner reads it, since a module's settings can hold a sign-in, like the Matrix bot's token */
-const writeConfig = (config) => {
-	if (existsSync(settings.file)) chmodSync(settings.file, 0o600)
-	writeFileSync(settings.file, `${JSON.stringify(config, null, '\t')}\n`, { mode: 0o600 })
-}
 convertSharedInstructions(settings)
 core.config = settings.config
 const sharedInstructions = {
@@ -3521,6 +3494,22 @@ for (const module of modules.toSorted((a, b) => (a.volatility ?? 0) - (b.volatil
 const customModules = (settings.config.modules ?? [])
 	.map((entry) => entry.replace(/^[+-]/, ''))
 	.filter((entry) => entry.includes('/'))
+const houseSettings = createHouseSettings({
+	root,
+	file,
+	settings,
+	defaults,
+	customModules,
+	feed,
+	serverSources,
+	close,
+	getStopping: () => stopping,
+	setStopping: (value) => (stopping = value),
+	getUpdate: () => update,
+	getHouseRunners: () => houseRunners,
+	getPorts: () => ({ port, servePort, hookPort }),
+})
+const { writeConfig, inConfigTurn, houseName, saveSettings, backup, restartSoon } = houseSettings
 const [leftoverExtensions, aboutEntries] = await Promise.all([
 	leftovers(core),
 	Promise.all(
@@ -4741,24 +4730,6 @@ const houseRunners = createHouseRunners({
 
 // ── Invites ───────────────────────────────────────────────────────────────
 
-/** The house's name as set in Settings, empty for the default */
-const houseSetting = feed.source(settings.config.house ?? '')
-serverSources.push(houseSetting)
-const houseName = () => houseSetting.value || process.env.ARBE_HOUSE || os.hostname()
-/** A house name as kept: spaces tidied, at most 60 characters; empty for the default */
-function houseNamed(given) {
-	if (typeof given !== 'string') throw new Error('a house name is text')
-	const house = given.replace(/\s+/g, ' ').trim()
-	if ([...house].length > 60) throw new Error('a house name fits in 60 characters')
-	return house
-}
-let configTurn = Promise.resolve()
-/** One arbe.json change at a time, so two saves never write over each other */
-const inConfigTurn = (change) => {
-	const turn = configTurn.then(change)
-	configTurn = turn.catch(() => {})
-	return turn
-}
 const invites = createInvites({
 	getServePort: () => servePort,
 	serveAt,
@@ -4939,243 +4910,7 @@ async function upgrade(req, raw, head, serve = false) {
 	)
 }
 
-// ── Settings and lifecycle ─────────────────────────────────────────────
-
-/**
- * Merge onto the current arbe.json, not the startup copy. Leave out defaults: memory uses each thread's agent,
- * and the director picks a small model on its runner unless Jev is on.
- */
-async function saveSettings({ house, ...others }) {
-	const {
-		modules: wanted = {},
-		usage,
-		memory,
-		director,
-		sharedInstructions: shared,
-		owner: name,
-	} = others
-	// A new name alone is taken up at once; anything else waits for a restart
-	const restarts = house === undefined || Object.keys(others).length > 0
-	const named = house === undefined ? undefined : houseNamed(house)
-	const known = [
-		...Object.keys(defaults),
-		...customModules.map((entry) => path.basename(entry, '.js')),
-	]
-	for (const name of Object.keys(wanted))
-		if (!known.includes(name)) throw new Error(`No module named ${name}`)
-	const { config: onDisk } = await readConfig()
-	const next = { ...onDisk }
-	// The rest are modules' own settings, which each module checks and completes, the Matrix bot signing in
-	const handled = ['modules', 'usage', 'memory', 'director', 'sharedInstructions', 'owner']
-	for (const [name, given] of Object.entries(others)) {
-		if (handled.includes(name) || !Object.hasOwn(defaults, name)) continue
-		next[name] = await configureModule(name, given, onDisk[name])
-		if (!Object.keys(next[name]).length) delete next[name]
-	}
-	if (Object.keys(wanted).length) {
-		const customPath = Object.fromEntries(
-			customModules.map((entry) => [path.basename(entry, '.js'), entry]),
-		)
-		const nameOf = (entry) => {
-			const bare = entry.replace(/^[+-]/, '')
-			return bare.includes('/') ? path.basename(bare, '.js') : bare
-		}
-		// An explicit list replaces the defaults, even when the last switch leaves it empty.
-		const current = onDisk.modules ?? []
-		const replacesDefaults = onDisk.modules != null && !current.some((entry) => /^[+-]/.test(entry))
-		const list = current.filter((entry) => {
-			const name = nameOf(entry)
-			return !Object.hasOwn(wanted, name) || (replacesDefaults && wanted[name])
-		})
-		for (const [name, on] of Object.entries(wanted)) {
-			const builtIn = Object.hasOwn(defaults, name)
-			if (replacesDefaults) {
-				if (on && !list.some((entry) => nameOf(entry) === name))
-					list.push(builtIn ? name : customPath[name])
-			} else if (builtIn) {
-				if (on !== defaults[name]) list.push(`${on ? '+' : '-'}${name}`)
-			} else if (on) list.push(`+${customPath[name]}`)
-		}
-		if (replacesDefaults || list.length) next.modules = list
-		else delete next.modules
-	}
-	/** Sets one setting in a section of arbe.json, or with `unset`, leaves it out, and the section once it's empty */
-	const put = (section, key, value, unset) => {
-		if (unset) delete next[section]?.[key]
-		else next[section] = { ...next[section], [key]: value }
-		if (next[section] && !Object.keys(next[section]).length) delete next[section]
-	}
-	const trimmed = (value) => (typeof value === 'string' ? value.trim() : '')
-	if (usage?.limits !== undefined) {
-		if (typeof usage.limits !== 'boolean') throw new Error('usage.limits must be true or false')
-		put('usage', 'limits', true, !usage.limits)
-	}
-	if (memory?.model !== undefined) {
-		const model = trimmed(memory.model)
-		put('memory', 'model', model, !model)
-	}
-	if (memory?.compactAt !== undefined) {
-		const tokens = Number(memory.compactAt)
-		if (!Number.isInteger(tokens) || tokens < 10000)
-			throw new Error('memory compacts past at least 10000 tokens')
-		put('memory', 'compactAt', tokens, tokens === 100000)
-	}
-	if (director?.jev !== undefined) put('director', 'jev', false, director.jev !== false)
-	if (director?.model !== undefined) {
-		const model = trimmed(director.model)
-		put('director', 'model', model, !model)
-	}
-	/** Each number as given, checked as the director reads it; a default is left out of arbe.json */
-	for (const [field, fallback] of Object.entries({ context: 20, timeout: 60, burst: 1.5 })) {
-		if (director?.[field] === undefined) continue
-		const value = Number(director[field])
-		directorTimes({ [field]: value })
-		put('director', field, value, value === fallback)
-	}
-	if (name !== undefined) {
-		if (name === '') delete next.owner
-		else next.owner = ownerName(name)
-	}
-	if (shared !== undefined) {
-		if (!shared || typeof shared !== 'object' || Array.isArray(shared))
-			throw new Error('sharedInstructions must be an object')
-		if (shared.useDefault !== undefined) {
-			if (typeof shared.useDefault !== 'boolean')
-				throw new Error('sharedInstructions.useDefault must be true or false')
-			put('sharedInstructions', 'useDefault', false, shared.useDefault)
-		}
-		if (shared.own !== undefined) {
-			if (typeof shared.own !== 'string') throw new Error('sharedInstructions.own is text')
-			put('sharedInstructions', 'own', shared.own, shared.own === '')
-		}
-	}
-	if (named) next.house = named
-	else if (named === '') delete next.house
-	writeConfig(next)
-	if (named !== undefined) houseSetting.value = named
-	if (!restarts) return { saved: settings.file, house: houseName(), restarts: false }
-	return { saved: settings.file, ...restartSoon('settings saved') }
-}
-/**
- * `arbe backup <folder>`: the store as one consistent file, copied while the house runs, and arbe.json, into a new
- * folder on this machine. No owner key, runner keys, .env, old backups or checkouts; it still holds every message and
- * hook secret, so only its owner can read it. SQLite's `VACUUM INTO` reads one snapshot, in a worker so the house
- * keeps answering. Both files go into a staging folder of this request's own beside it, synced, and that folder is
- * renamed into place last: a backup cut short never looks whole, and one already there is never replaced.
- */
-async function backup(folder) {
-	if (!path.isAbsolute(folder)) throw new Error('folder must be an absolute path')
-	folder = path.resolve(folder)
-	const taken = () =>
-		Object.assign(new Error(`${folder} already holds something; pick a new folder`), {
-			status: 409,
-		})
-	const there = await lstat(folder).catch(() => null)
-	if (there && !(there.isDirectory() && !readdirSync(folder).length)) throw taken()
-	await mkdir(path.dirname(folder), { recursive: true })
-	const staging = await mkdtemp(
-		path.join(path.dirname(folder), `.${path.basename(folder)}.partial-`),
-	)
-	const started = Date.now()
-	try {
-		await chmod(staging, 0o700)
-		const store = path.join(staging, 'arbe.sqlite')
-		await new Promise((resolve, reject) => {
-			const worker = new Worker(
-				`const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
-				const { workerData } = process.getBuiltinModule('node:worker_threads')
-				const db = new DatabaseSync(workerData.file, { readOnly: true })
-				try { db.prepare('vacuum into ?').run(workerData.store) } finally { db.close() }`,
-				{ eval: true, workerData: { file, store } },
-			)
-			worker.once('error', reject)
-			worker.once('exit', (code) =>
-				code === 0 ? resolve(undefined) : reject(new Error(`backup stopped: ${code}`)),
-			)
-		})
-		const config = (await readConfig()).file
-		const settings = await readFile(config).catch((error) => {
-			if (error.code === 'ENOENT') return Buffer.from('{}\n')
-			throw error
-		})
-		await writeFile(path.join(staging, 'arbe.json'), settings, { mode: 0o600, flag: 'wx' })
-		for (const one of [store, path.join(staging, 'arbe.json')]) {
-			await chmod(one, 0o600)
-			const handle = await open(one, 'r')
-			await handle.sync()
-			await handle.close()
-		}
-		// Onto nothing or an empty folder only: one that filled meanwhile, another backup's, makes this fail
-		await rename(staging, folder).catch((error) => {
-			throw ['ENOTEMPTY', 'EEXIST', 'ENOTDIR', 'EISDIR'].includes(error.code) ? taken() : error
-		})
-		const parent = await open(path.dirname(folder), 'r')
-		await parent.sync().finally(() => parent.close())
-	} catch (error) {
-		rmSync(staging, { recursive: true, force: true })
-		throw error
-	}
-	return {
-		folder,
-		files: await Promise.all(
-			['arbe.sqlite', 'arbe.json'].map(async (name) => ({
-				file: path.join(folder, name),
-				bytes: (await stat(path.join(folder, name))).size,
-			})),
-		),
-		ms: Date.now() - started,
-	}
-}
-
-/** Restarts after the request is answered. */
-function restartSoon(why) {
-	setTimeout(() => restart(why).catch((error) => (console.error(error), process.exit(1))), 100)
-	return { restarts: true }
-}
-/** Close the store before starting again. Keep the process where possible so the desktop still owns it. */
-async function restart(why) {
-	if (!update.release && !update.install) {
-		// A failed install leaves this server as it is, since the new code would stop on a missing package
-		const failed = await installed(root, 'restart')
-		if (failed) return console.error(`restart: this server keeps running, since ${failed}`)
-	}
-	if (stopping) return
-	console.log(`restart: ${why}; restarting`)
-	// Waits for its runner, so the process after the restart isn't left a zombie it can't reap
-	const runnerExit = houseRunners.watchSelfExit()
-	stopping = close()
-	houseRunners.killSelf()
-	await Promise.all([stopping, runnerExit])
-	try {
-		update.takeStaged()
-	} catch (error) {
-		console.error(
-			`restart: couldn't take up ${update.staged.value?.tag}; the same release starts again`,
-			error,
-		)
-	}
-	const env = {
-		...process.env,
-		PORT: String(port),
-		SERVE_PORT: String(servePort),
-		...(hookPort ? { HOOK_PORT: String(hookPort) } : {}),
-	}
-	try {
-		process.execve?.(process.execPath, process.argv, env)
-	} catch (error) {
-		// Native Windows Node has the function but cannot replace the process.
-		if (error.code !== 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM') throw error
-	}
-	await new Promise((resolve, reject) => {
-		const next = spawn(process.execPath, process.argv.slice(1), {
-			env: { ...env, ARBE_RESTART_FROM: String(process.pid) },
-			stdio: 'inherit',
-		})
-		next.once('spawn', resolve)
-		next.once('error', reject)
-	})
-	process.exit(0)
-}
+// ── Listeners and start-up banner ─────────────────────────────────────────
 
 const wrap = (items, width = 60) => {
 	const lines = []
