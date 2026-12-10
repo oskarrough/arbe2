@@ -45,7 +45,7 @@ import { cards, HoverCard, HoverFrame } from './hover-card.js'
 import { FootUpdate } from './version.js'
 import { addressOf } from './address.js'
 import { followMessage, messageHref } from './thread.js'
-import { questionName } from './markdown.js'
+import { excerpt, questionName } from './markdown.js'
 
 /** Whether New bot's name field shows at the top of the bots; jump.js opens it too */
 const [creatingBot, setCreatingBot] = createSignal(false)
@@ -420,12 +420,6 @@ const workingIn = (to) => {
 	if (!dir) return
 	return homeShort(/^([/\\]|[A-Za-z]:)/.test(dir) || !root ? dir : `${root}/${dir}`, runner?.home)
 }
-
-const excerpt = (body = '') =>
-	(body.split(/^\s*(?:```|~~~)/m)[0].trim() || body)
-		.replace(/`|\*\*|^\s*(?:#+|>|[-*]|\d+\.)\s/gm, '')
-		.replace(/\s+/g, ' ')
-		.trim()
 
 function ThreadCard(props) {
 	const agents = () => props.thread.agents.map((agent) => agent.to).filter(Boolean)

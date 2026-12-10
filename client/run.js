@@ -13,6 +13,7 @@ import {
 	Match,
 } from 'solid-js'
 import { tintOf } from './hues.js'
+import { excerpt } from './markdown.js'
 import { homeOf, threadOf, titleOf } from './lists.js'
 import { entries } from './messages.js'
 import { Body, Images, MessageMarkdown, Name, ThreadLink } from './thread.js'
@@ -308,9 +309,7 @@ export function Exchange(props) {
 						>
 					<//>
 				</span>
-				<span class="last"
-					>${() => ((answer() ?? questions().at(-1)).body ?? '').replace(/\s+/g, ' ')}</span
-				>
+				<span class="last">${() => excerpt((answer() ?? questions().at(-1)).body ?? '')}</span>
 			</summary>
 			<div class="talk">
 				<${For} each=${exchangeMessages}

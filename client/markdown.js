@@ -127,6 +127,13 @@ export const nameAt = (body) => {
 			.trim(),
 	}
 }
+/** A message as one line of plain words for a preview: up to its first code fence, without the markdown around them */
+export const excerpt = (body = '') =>
+	(body.split(/^\s*(?:```|~~~)/m)[0].trim() || body)
+		.replace(/`|\*\*|^\s*(?:#+|>|[-*]|\d+\.)\s/gm, '')
+		.replace(/\s+/g, ' ')
+		.trim()
+
 /** A question's name, its first line of words, as plain words without the markdown around them */
 export function questionName(body) {
 	const line = nameAt(body)
