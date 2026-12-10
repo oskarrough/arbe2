@@ -31,6 +31,7 @@ import {
 	homeBot,
 	homeOf,
 	inboxQuestions,
+	sidebarReady,
 	threadOf,
 	threadRows,
 	titleOf,
@@ -294,8 +295,10 @@ export function Thread(props) {
 		[],
 		{ key: 'key' },
 	)
-	/** The list waits for its messages and each agent's conversation, so it shows folded at once instead of shifting */
+	/** The list waits for its messages, each agent's conversation, and the views that say who's who (you, the owner,
+	 * the bots), so it shows folded and with your messages on your side at once instead of shifting */
 	const ready = () =>
+		sidebarReady() &&
 		!!entries[props.id] &&
 		!!thread() &&
 		thread().agents.every((agent) => conversations[agent.conversation])
