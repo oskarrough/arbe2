@@ -95,20 +95,24 @@ export function off(core) {
 }
 
 export function server(core) {
-	const own = core.config?.director ?? {}
-	const name = process.env.DIRECTOR_MODEL || own.model
-	const picks = own.picks !== false || Boolean(process.env.DIRECTOR_MODEL)
 	const typesafe = Boolean(process.env.TYPESAFE_API_KEY)
-	/** Jev picks when the server has its key and arbe.json doesn't turn it off */
-	const jev = typesafe && own.jev !== false
-	const { context, timeoutMs, burstMs } = directorTimes(own)
+	const picks = core.config?.director?.picks !== false || Boolean(process.env.DIRECTOR_MODEL)
+	directorTimes(core.config?.director)
+	const settings = () => {
+		const own = core.config?.director ?? {}
+		return {
+			jev: own.jev !== false,
+			model: process.env.DIRECTOR_MODEL || own.model,
+			...directorTimes(own),
+		}
+	}
 
 	/**
 	 * The one judgment: given the recent messages, the new ones and who could answer, `{choice, confidence, reason}`,
 	 * `choice` a candidate's name or undefined for nobody. TypeSafe's Jev chooses when the server has
 	 * TYPESAFE_API_KEY, else the chooser model fills the same choice. Throws when it can't choose.
 	 */
-	async function decide({ thread, said, fresh, candidates }, to, signal) {
+	async function decide({ thread, said, fresh, candidates }, to, signal, jev) {
 		const choices = [...candidates.map((candidate) => candidate.name), 'all', 'nobody']
 		const typed = (choice, confidence, reason) => {
 			const name =
@@ -224,6 +228,8 @@ export function server(core) {
 	 * so the task decides again or ends.
 	 */
 	async function pick(threadId, author, ids, stopped, since, held) {
+		const { context, timeoutMs, model: name, jev: useJev } = settings()
+		const jev = typesafe && useJev
 		const first = Math.min(...ids)
 		const latest = await core.messages(threadId, { after: first - 1 })
 		const fresh = ids
@@ -290,6 +296,7 @@ export function server(core) {
 				{ thread: threadId, said, fresh, candidates },
 				jev ? undefined : await addressOnline(core, chooser, signal),
 				signal,
+				jev,
 			)
 		} catch (error) {
 			if (stopped.aborted) throw error
@@ -463,7 +470,7 @@ export function server(core) {
 						}),
 						ctx,
 					)
-				const burstUntil = checkpoint.burstUntil ?? now + burstMs
+				const burstUntil = checkpoint.burstUntil ?? now + settings().burstMs
 				const mine = (await core.thread(threadId)).picks?.[input.author] === id
 				if (mine && now < burstUntil) return sleep(burstUntil)
 				const holdUntil = checkpoint.holdUntil ?? now + HOLD
@@ -556,14 +563,17 @@ export function server(core) {
 		/** Agents asked by one message answer in turn, each after the one before */
 		turns: true,
 		/** The model it picks with as written (DIRECTOR_MODEL's when set), empty for Haiku or Luna on each thread's runner; `jev` false when arbe.json turns Jev off, `typesafe` whether the server has its key, never the key itself */
-		settings: {
-			picks,
-			jev: own.jev !== false,
-			typesafe,
-			model: name ?? '',
-			context,
-			timeout: timeoutMs / 1000,
-			burst: burstMs / 1000,
+		settings() {
+			const { jev, model, context, timeoutMs, burstMs } = settings()
+			return {
+				picks,
+				jev,
+				typesafe,
+				model: model ?? '',
+				context,
+				timeout: timeoutMs / 1000,
+				burst: burstMs / 1000,
+			}
 		},
 		extension: defineExtension({ name: 'arbe.director', sections: [section], tasks: [Pick] }),
 	}

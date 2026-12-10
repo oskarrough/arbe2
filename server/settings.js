@@ -14,9 +14,12 @@ import {
 import os from 'node:os'
 import path from 'node:path'
 import { Worker } from 'node:worker_threads'
+import { isDeepStrictEqual } from 'node:util'
 import { directorTimes, ownerName } from '../lib/util.js'
 import { installed } from './install.js'
 import { configureModule, readConfig } from './modules.js'
+
+export const LIVE_SETTINGS = ['house', 'sharedInstructions', 'memory', 'director']
 
 /** A house name as kept: spaces tidied, at most 60 characters; empty for the default */
 function houseNamed(given) {
@@ -41,6 +44,7 @@ export function createHouseSettings({
 	getUpdate,
 	getHouseRunners,
 	getPorts,
+	memoryThresholdChanged,
 }) {
 	/** Only its owner reads it, since a module's settings can hold a sign-in, like the Matrix bot's token */
 	const writeConfig = (config) => {
@@ -48,10 +52,9 @@ export function createHouseSettings({
 		writeFileSync(settings.file, `${JSON.stringify(config, null, '\t')}\n`, { mode: 0o600 })
 	}
 
-	/** The house's name as set in Settings, empty for the default */
-	const houseSetting = feed.source(settings.config.house ?? '')
-	serverSources.push(houseSetting)
-	const houseName = () => houseSetting.value || process.env.ARBE_HOUSE || os.hostname()
+	const settingsSaved = feed.source(0)
+	serverSources.push(settingsSaved)
+	const houseName = () => settings.config.house || process.env.ARBE_HOUSE || os.hostname()
 
 	let configTurn = Promise.resolve()
 	/** One arbe.json change at a time, so two saves never write over each other */
@@ -74,8 +77,6 @@ export function createHouseSettings({
 			sharedInstructions: shared,
 			owner: name,
 		} = others
-		// A new name alone is taken up at once; anything else waits for a restart
-		const restarts = house === undefined || Object.keys(others).length > 0
 		const named = house === undefined ? undefined : houseNamed(house)
 		const known = [
 			...Object.keys(defaults),
@@ -85,14 +86,18 @@ export function createHouseSettings({
 			if (!known.includes(name)) throw new Error(`No module named ${name}`)
 		const { config: onDisk } = await readConfig()
 		const next = { ...onDisk }
+		const live = { ...settings.config }
+		const needsRestart = []
 		// The rest are modules' own settings, which each module checks and completes, the Matrix bot signing in
 		const handled = ['modules', 'usage', 'memory', 'director', 'sharedInstructions', 'owner']
 		for (const [name, given] of Object.entries(others)) {
 			if (handled.includes(name) || !Object.hasOwn(defaults, name)) continue
 			next[name] = await configureModule(name, given, onDisk[name])
 			if (!Object.keys(next[name]).length) delete next[name]
+			needsRestart.push(name)
 		}
 		if (Object.keys(wanted).length) {
+			needsRestart.push('modules')
 			const customPath = Object.fromEntries(
 				customModules.map((entry) => [path.basename(entry, '.js'), entry]),
 			)
@@ -122,9 +127,15 @@ export function createHouseSettings({
 		}
 		/** Sets one setting in a section of arbe.json, or with `unset`, leaves it out, and the section once it's empty */
 		const put = (section, key, value, unset) => {
-			if (unset) delete next[section]?.[key]
-			else next[section] = { ...next[section], [key]: value }
-			if (next[section] && !Object.keys(next[section]).length) delete next[section]
+			const now = LIVE_SETTINGS.includes(section)
+			for (const config of now ? [next, live] : [next]) {
+				const fields = { ...config[section] }
+				if (unset) delete fields[key]
+				else fields[key] = value
+				if (Object.keys(fields).length) config[section] = fields
+				else delete config[section]
+			}
+			if (!now) needsRestart.push(section)
 		}
 		const trimmed = (value) => (typeof value === 'string' ? value.trim() : '')
 		if (usage?.limits !== undefined) {
@@ -154,6 +165,7 @@ export function createHouseSettings({
 			put('director', field, value, value === fallback)
 		}
 		if (name !== undefined) {
+			needsRestart.push('owner')
 			if (name === '') delete next.owner
 			else next.owner = ownerName(name)
 		}
@@ -170,11 +182,23 @@ export function createHouseSettings({
 				put('sharedInstructions', 'own', shared.own, shared.own === '')
 			}
 		}
-		if (named) next.house = named
-		else if (named === '') delete next.house
+		if (named) next.house = live.house = named
+		else if (named === '') {
+			delete next.house
+			delete live.house
+		}
 		writeConfig(next)
-		if (named !== undefined) houseSetting.value = named
-		if (!restarts) return { saved: settings.file, house: houseName(), restarts: false }
+		const thresholdChanged = live.memory?.compactAt !== settings.config.memory?.compactAt
+		for (const section of LIVE_SETTINGS) {
+			if (Object.hasOwn(live, section)) settings.config[section] = live[section]
+			else delete settings.config[section]
+		}
+		if (thresholdChanged) memoryThresholdChanged()
+		settingsSaved.value++
+		if (
+			!needsRestart.some((section) => !isDeepStrictEqual(next[section], settings.config[section]))
+		)
+			return { saved: settings.file, house: houseName(), restarts: false }
 		return { saved: settings.file, ...restartSoon('settings saved') }
 	}
 

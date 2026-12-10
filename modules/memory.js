@@ -161,15 +161,14 @@ async function newestSeenBy(api, cut, context) {
 }
 
 export function server(core) {
-	/** `model:thinking@runner`, on the thread agent's runner when it names none */
-	const name = process.env.MEMORY_MODEL || core.config?.memory?.model
-	const compactAt = Number(core.config?.memory?.compactAt) || 100000
+	const compactAt = () => Number(core.config?.memory?.compactAt) || 100000
 
 	const remembers = (row, to = []) =>
 		row.memory ??
 		[...Object.keys(row.agents), ...to].some((name) => !name.includes('@') && name !== AGENT)
 
 	async function writerOf(threadId, signal) {
+		const name = process.env.MEMORY_MODEL || core.config?.memory?.model
 		const { agents } = await core.thread(threadId)
 		const [slot, recipient] = agents[AGENT]
 			? [AGENT, agents[AGENT]]
@@ -515,7 +514,7 @@ export function server(core) {
 		const tokens =
 			usage &&
 			(usage.totalTokens || usage.input + usage.output + usage.cacheRead + usage.cacheWrite)
-		if (!(tokens >= EARLY * compactAt)) return
+		if (!(tokens >= EARLY * compactAt())) return
 		const home = await core.home(api.conversationId)
 		if (!home?.thread || !remembers(await core.thread(home.thread))) return
 		const seen = await firstIn(
@@ -532,7 +531,7 @@ export function server(core) {
 		// Lines in the thread, for agents that hold some from a compaction before zoom was deferred
 		if ((await indexOf(core, threadId)).have.size) await offerZoom(agent)
 		// In bytes, so the messages given word for word stay well under the tokens that compact
-		const most = Math.min(await budget(agent), compactAt)
+		const most = Math.min(await budget(agent), compactAt())
 		let first = held.length - 1,
 			size = bytes(told(held[first]))
 		while (first > 0 && size + bytes(told(held[first - 1])) + 2 <= most)

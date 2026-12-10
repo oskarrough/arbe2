@@ -65,10 +65,16 @@ export { connected }
  * it's back; 'stopped' where the server can't restart itself */
 const [restarting, setRestarting] = createSignal('')
 export { restarting }
-/** Restarts the server, saving Settings' changes first when there are any, and reloads the page once it's back */
-export const restart = async (settings) => {
-	const { restarts } = await api(settings ? '/api/settings' : '/api/restart', settings ?? {})
+/** Restarts the server and reloads the page once it's back */
+export const restart = async () => {
+	const { restarts } = await api('/api/restart', {})
 	setRestarting(restarts ? 'asked' : 'stopped')
+}
+export const saveSettings = async (settings) => {
+	const { restarts, seq, boot } = await api('/api/settings', settings)
+	if (restarts) setRestarting('asked')
+	else await caughtUp('server', seq, boot)
+	return restarts
 }
 /** Updates the house and reloads the page once it's back. */
 export const update = async () => {

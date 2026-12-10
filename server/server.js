@@ -96,7 +96,7 @@ import { convertSharedInstructions, convertStore } from './convert.js'
 import { createAuth, origin, sha256 } from './auth.js'
 import { createInvites } from './invites.js'
 import { createHouseRunners, runnerScript } from './runners.js'
-import { createHouseSettings } from './settings.js'
+import { createHouseSettings, LIVE_SETTINGS } from './settings.js'
 import { createHttp, IMAGE_BYTES, readJson, startHookListener } from './http.js'
 import {
 	closest,
@@ -585,7 +585,7 @@ const serverSources = [version]
 const models = createModels()
 /** Tokens past which a module compacts each agent early; Pi reads it from the start, before the modules load */
 // oxlint-disable-next-line prefer-const -- settings reads this before modules load
-let compactAt
+let memoryCompactAt
 const registry = createRegistry()
 // The coding tools, whose bash tells a command who runs it, whatever the model: cli.js posts as that agent
 registry.install(
@@ -747,8 +747,10 @@ function anyRunner(bash) {
  * every document it reads, and going through every model for compactingAt each time was most of what a list cost
  */
 let harnessed
-const harnessSettings = () =>
-	(harnessed ??= {
+const harnessSettings = () => {
+	if (harnessed) return harnessed
+	const compactAt = memoryCompactAt?.()
+	return (harnessed = {
 		afterFailedRun: /** @type {const} */ ('continue'),
 		/** RESTART_LIMIT=n: how many crashes in a row end a task; Pi's own limit unless set */
 		...(Number(process.env.RESTART_LIMIT) >= 1 && {
@@ -756,6 +758,7 @@ const harnessSettings = () =>
 		}),
 		...(compactAt && { compaction: compactingAt(compactAt) }),
 	})
+}
 const provide = (name, runnerModels) => {
 	models.setProvider(runnerProvider(runners, name, runnerModels))
 	harnessed = undefined
@@ -3428,24 +3431,26 @@ const [defaults, settings, storedInvites] = await Promise.all([
 	readConfig(),
 	harness.snapshot(Invites, context),
 ])
-/** arbe.json, as it started; the page changes it, and a restart takes it up */
 convertSharedInstructions(settings)
 core.config = settings.config
-const sharedInstructions = {
+const sharedInstructions = () => ({
 	default: DEFAULT_SHARED_INSTRUCTIONS,
 	useDefault: settings.config.sharedInstructions?.useDefault ?? true,
 	own: settings.config.sharedInstructions?.own ?? '',
-}
-const sharedInstructionsText = [
-	sharedInstructions.useDefault ? sharedInstructions.default : '',
-	sharedInstructions.own,
-]
-	.filter(Boolean)
-	.join('\n\n')
+})
 registry.install(
 	defineExtension({
 		name: `arbe.${SHARED_INSTRUCTIONS_SECTION}`,
-		sections: [section(SHARED_INSTRUCTIONS_SECTION, () => sharedInstructionsText, { tag: false })],
+		sections: [
+			section(
+				SHARED_INSTRUCTIONS_SECTION,
+				() => {
+					const shared = sharedInstructions()
+					return [shared.useDefault ? shared.default : '', shared.own].filter(Boolean).join('\n\n')
+				},
+				{ tag: false },
+			),
+		],
 	}),
 )
 /** The owner's name, as their messages are signed: `owner` in arbe.json, else their login on this machine. Set it to
@@ -3495,6 +3500,9 @@ const houseSettings = createHouseSettings({
 	getUpdate: () => update,
 	getHouseRunners: () => houseRunners,
 	getPorts: () => ({ port, servePort, hookPort }),
+	memoryThresholdChanged: () => {
+		harnessed = undefined
+	},
 })
 const { writeConfig, inConfigTurn, houseName, saveSettings, backup, restartSoon } = houseSettings
 const [leftoverExtensions, aboutEntries] = await Promise.all([
@@ -3545,7 +3553,7 @@ core.questionDismissed = hook('questionDismissed')
 /** Each thread with a question no person answered, from the read model's tables: `all(sql, ...params)` answers rows */
 const unanswered = hook('unanswered')
 const spentHooks = modules.flatMap((module) => module.spent ?? [])
-compactAt = hook('compactAt')
+memoryCompactAt = hook('compactAt')
 /** An outside service's POST to /hooks/:id, on a listener of its own; none without a module that takes it */
 const webhook = hook('webhook')
 harnessed = undefined
@@ -3698,13 +3706,19 @@ async function serverInfo(viewer) {
 		work: await harness.inspect(context),
 		settings: {
 			owner,
-			sharedInstructions,
+			sharedInstructions: sharedInstructions(),
+			live: LIVE_SETTINGS,
 			memory: {
-				model: settings.config.memory?.model ?? '',
-				compactAt: compactAt ?? null,
+				model: process.env.MEMORY_MODEL || settings.config.memory?.model || '',
+				compactAt: memoryCompactAt?.() ?? null,
 			},
 			...Object.fromEntries(
-				modules.filter((module) => module.settings).map((module) => [module.name, module.settings]),
+				modules
+					.filter((module) => module.settings)
+					.map(({ name, settings }) => [
+						name,
+						typeof settings === 'function' ? settings() : settings,
+					]),
 			),
 			/** Set in the environment, these win over arbe.json */
 			overrides: ['MODULES', 'MEMORY_MODEL', 'DIRECTOR_MODEL'].filter((name) => process.env[name]),

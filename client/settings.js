@@ -1,6 +1,6 @@
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, createStore, For, onSettled, Show } from 'solid-js'
-import { api, restart, restarting } from './feed.js'
+import { api, restarting, saveSettings } from './feed.js'
 import { bots, runners, threadOf } from './lists.js'
 import { followThread, hrefOf, openUsage } from './router.js'
 import { isOwner, server } from './server.js'
@@ -184,12 +184,17 @@ export function Settings() {
 	const changes = () => pending().count
 	/** Matrix's Homeserver field shows once Save couldn't find it from the bot's account */
 	const [homeserverNotFound, setHomeserverNotFound] = createSignal(false)
-	const save = busy(() => restart(pending().settings), {
-		onError: (error) => {
-			if (/homeserver/i.test(error.message)) setHomeserverNotFound(true)
-			report(error)
+	const save = busy(
+		async () => {
+			if (!(await saveSettings(pending().settings))) discard()
 		},
-	})
+		{
+			onError: (error) => {
+				if (/homeserver/i.test(error.message)) setHomeserverNotFound(true)
+				report(error)
+			},
+		},
+	)
 	const modelPickerPage = (section) => () => {
 		const director = section === 'director'
 		const chosenModel = () => modelTo(setting(section, 'model'))
@@ -864,12 +869,14 @@ export function Settings() {
 					<button
 						type="button"
 						class="small save"
-						data-fuzz-skip
+						data-fuzz-skip=${() => (pending().restarts ? '' : undefined)}
 						disabled=${() => !editable()}
 						aria-busy=${() => !editable()}
 						onClick=${(_event) => save()}
 					>
-						<${Busy} state=${() => (restarting() ? 'busy' : save.state())}>Save and restart<//>
+						<${Busy} state=${() => (restarting() ? 'busy' : save.state())}
+							>${() => (pending().restarts ? 'Save and restart' : 'Save')}<//
+						>
 					</button>
 				</footer>
 			<//>
@@ -920,8 +927,12 @@ const running = (section, field) =>
 const setting = (section, field) => draft[section][field] ?? running(section, field)
 
 const pendingSettings = () => {
-	const settings = { modules: { ...draft.modules } }
-	let count = Object.keys(settings.modules).length
+	const settings = {}
+	const modules = Object.entries(draft.modules).filter(
+		([name, on]) => on !== server().modules.includes(name),
+	)
+	if (modules.length) settings.modules = Object.fromEntries(modules)
+	let count = modules.length
 	for (const section of EDITABLE_SECTIONS) {
 		const fields = Object.entries(draft[section]).filter(
 			([field, value]) => value !== running(section, field),
@@ -930,7 +941,12 @@ const pendingSettings = () => {
 		settings[section] = Object.fromEntries(fields)
 		count += fields.length
 	}
-	return { settings, count }
+	const live = server().settings?.live ?? []
+	return {
+		settings,
+		count,
+		restarts: Object.keys(settings).some((section) => !live.includes(section)),
+	}
 }
 
 export function RunnersButton() {

@@ -117,8 +117,18 @@ check(
 	'mentions-only: a message naming no one gets no pick, an @mention still answers',
 )
 await api('POST', `/api/threads/${id}/mentions-only`, { mentionsOnly: false })
+const configured = await api('POST', '/api/settings', { director: { context: 1 } })
+check(configured.json.restarts === false, 'the director’s context can change without restarting')
 const back = await post(id, 'back again?')
 await routed(id, back.json.entry)
+const pickedBack = (
+	await api('GET', `/api/threads/${id}/trail?entry=${back.json.entry}`)
+).json.find((step) => step.kind === 'picked')
+check(
+	pickedBack?.chose?.read?.length === 1,
+	'the next pick reads just one previous message',
+	JSON.stringify(pickedBack),
+)
 check(
 	picked.length === quiet + 1 && picked.at(-1) === 'back again?',
 	'answering without mentions again: the next message gets a pick, and nothing from before is picked again',
