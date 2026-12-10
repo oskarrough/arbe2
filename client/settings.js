@@ -27,6 +27,16 @@ import { copyText } from './copy-text.js'
 let openPage
 export const openSettings = (page = '') => openPage?.(page)
 
+const [settingsSections, setSettingsSections] = createSignal([])
+export const shownSettingsSections = () => {
+	const sections = settingsSections()
+	const modules = server().modules
+	return sections.filter((section) => {
+		const module = section.module ?? sections.find((parent) => parent.id === section.parent)?.module
+		return !module || modules.includes(module)
+	})
+}
+
 const renameHouse = async (house) => (await api('/api/settings', { house })).house
 
 function HouseName(props) {
@@ -386,6 +396,7 @@ export function Settings() {
 		{
 			id: 'house',
 			label: 'House',
+			also: 'name server address version',
 			find: () => [
 				{ id: 'identity', label: server().house, text: 'name rename copy address server' },
 				{ id: 'version', label: 'Version', text: 'update about arbe app desktop' },
@@ -464,6 +475,7 @@ export function Settings() {
 		{
 			id: 'sharing',
 			label: 'Sharing',
+			also: 'share invite guest people device',
 			find: () => [
 				{
 					id: 'person-owner',
@@ -483,6 +495,7 @@ export function Settings() {
 		{
 			id: 'runners',
 			label: 'Runners',
+			also: 'machines connect runner key',
 			find: () => [
 				{ id: 'add-runner', label: 'Add a runner', text: 'key command machine lend connect' },
 				...runners.map((runner) => ({
@@ -496,6 +509,7 @@ export function Settings() {
 		{
 			id: 'shared-instructions',
 			label: 'Shared instructions',
+			also: 'prompt agents',
 			find: () => [
 				{
 					id: 'shared-instructions',
@@ -522,12 +536,16 @@ export function Settings() {
 		{
 			id: 'bots',
 			label: 'Bots',
+			module: 'bots',
+			also: 'named agents',
 			find: () => [{ id: 'bots', label: 'Bots', text: MODULE_ABOUT.bots }],
 			page: rowsPage(() => moduleRow('bots', 'Bots', MODULE_ABOUT.bots)),
 		},
 		{
 			id: 'memory',
 			label: 'Memory',
+			module: 'memory',
+			also: 'compaction context',
 			find: moduleFinds('memory', 'Memory', () => [
 				{
 					id: 'memory-model',
@@ -562,12 +580,15 @@ export function Settings() {
 		{
 			id: 'memory-model',
 			label: 'Memory’s model',
+			also: 'writer model',
 			parent: 'memory',
 			page: modelPickerPage('memory'),
 		},
 		{
 			id: 'director',
 			label: 'Director',
+			module: 'director',
+			also: 'group replies jev',
 			find: moduleFinds('director', 'Director', () => [
 				{ id: 'director-jev', label: 'Jev', text: 'typesafe jev chooser key switch' },
 				{ id: 'director-model', label: 'Model', text: 'director picks with' },
@@ -619,12 +640,15 @@ export function Settings() {
 		{
 			id: 'director-model',
 			label: 'The director’s model',
+			also: 'reply picker model',
 			parent: 'director',
 			page: modelPickerPage('director'),
 		},
 		{
 			id: 'matrix',
 			label: 'Matrix',
+			module: 'matrix',
+			also: 'rooms bridge sign in',
 			find: moduleFinds('matrix', 'Matrix', () => [
 				{ id: 'matrix-user', label: 'Bot account', text: 'matrix bot user account' },
 				...(matrixPasswordShown()
@@ -639,6 +663,8 @@ export function Settings() {
 		{
 			id: 'sentry',
 			label: 'Sentry',
+			module: 'sentry',
+			also: 'errors crashes dsn',
 			find: moduleFinds('sentry', 'Sentry', () => [
 				{ id: 'sentry-dsn', label: 'DSN', text: 'sentry dsn client key keys errors crash reports' },
 			]),
@@ -647,18 +673,21 @@ export function Settings() {
 		{
 			id: 'thread-view',
 			label: 'Thread view',
+			also: 'transcript display',
 			find: viewFinds,
 			page: () => html`<${ThreadView} />`,
 		},
 		{
 			id: 'keys',
 			label: 'Keybindings',
+			also: 'keyboard shortcuts keys hotkeys',
 			find: keyFinds,
 			page: () => html`<${Keybindings} />`,
 		},
 		{
 			id: 'modules',
 			label: 'Modules',
+			also: 'enable disable extensions',
 			find: () =>
 				listedModules().map((module) => ({
 					id: `module-${module.name}`,
@@ -705,6 +734,7 @@ export function Settings() {
 		{
 			id: 'usage',
 			label: 'Usage',
+			also: 'tokens cost spend limits',
 			module: 'usage',
 			find: () => [
 				{ id: 'usage', label: 'Open usage', text: 'tokens cost spend subscription limits' },
@@ -743,19 +773,23 @@ export function Settings() {
 		{
 			id: 'changes',
 			label: 'What changed',
+			also: 'changelog version update news',
 			parent: 'house',
 			page: () => html`<${WhatChanged} checkout=${checkoutCheck} />`,
 		},
 		{
 			id: 'feedback',
 			label: 'Send feedback',
+			also: 'bug report idea',
 			foot: true,
 			find: () => [{ id: 'feedback', label: 'Send feedback', text: 'bug idea report' }],
 			page: () => html`<${Feedback} />`,
 		},
 	]
-	const shownSections = () =>
-		sections.filter((section) => !section.module || moduleRunning(section.module))
+	onSettled(() => {
+		setSettingsSections(sections)
+		return () => void setSettingsSections([])
+	})
 	return html`
 		<${Popover}
 			class="settings"
@@ -785,7 +819,7 @@ export function Settings() {
 		>
 			<${Sections}
 				title="Settings"
-				sections=${shownSections}
+				sections=${shownSettingsSections}
 				start="house"
 				open=${open}
 				onOpen=${setOpen}

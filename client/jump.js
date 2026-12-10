@@ -43,7 +43,7 @@ import {
 	THEMES,
 	toggleFloating,
 } from './theme.js'
-import { openSettings } from './settings.js'
+import { openSettings, shownSettingsSections } from './settings.js'
 import { listLabel, toggleList } from './panel-toggle.js'
 import { sideOf, toggleShown } from './side.js'
 import { keyHint, onKey } from './keys.js'
@@ -84,11 +84,8 @@ const ALSO = {
 	'Schedule a task': 'new task timer cron remind later',
 	'Choose theme': 'dark light mode appearance colors',
 	'Search messages': 'find',
-	Keybindings: 'keyboard shortcuts keys hotkeys',
 	'Show the side panel': 'details right column',
 	'Hide the side panel': 'details right column',
-	'What changed': 'changelog version update news',
-	'Send feedback': 'bug report idea',
 	Rename: 'title name',
 	'Regenerate title': 'rename name new title auto',
 	Fork: 'branch copy split',
@@ -108,15 +105,18 @@ const ALSO = {
 /** Update and restart, the same as the sidebar foot's Update */
 const updateNow = restartUpdate()
 /** The words an action also answers to; a label's trailing … (Rename…) doesn't count */
-const alsoOf = (label) => ALSO[label.replace(/…$/, '')]
-/** How well an action fits: by its name, or behind any match by name, by the words it also answers to */
-const fitAction = (text, label) =>
-	Math.min(fit(text, label), alsoOf(label) ? fit(text, alsoOf(label)) + 2.5 : 4)
+const alsoOf = ({ label, also }) => also ?? ALSO[label.replace(/…$/, '')] ?? ''
+/** An exact name or first alias beats a partial name ("share" should find Sharing before Shared instructions). */
+const fitAction = (text, action) => {
+	const also = alsoOf(action)
+	if (text.toLowerCase() === also.split(' ', 1)[0]) return 0.5
+	return matches(text, action.label) ? fit(text, action.label) : 3 + fit(text, also) / 4
+}
 /** The actions that answer to what's typed, best first */
 const fittingActions = (text, actions) =>
 	actions
-		.filter((action) => matches(text, `${action.label} ${alsoOf(action.label) ?? ''}`))
-		.map((action) => ({ ...action, fit: fitAction(text, action.label) }))
+		.filter((action) => matches(text, `${action.label} ${alsoOf(action)}`))
+		.map((action) => ({ ...action, fit: fitAction(text, action) }))
 		.sort((a, b) => a.fit - b.fit)
 /** Opens a thread, or with Ctrl or Cmd held, opens it beside */
 const opens = (id) => (event) => (besideKey(event) ? openBeside : openThread)(id)
@@ -191,8 +191,13 @@ export function Jump() {
 					run: () => toggleShown(current()),
 				},
 			{ label: 'Settings', run: inList(openSettings) },
-			{ label: 'Runners', run: () => openSettings('runners') },
-			{ label: 'Keybindings', run: () => openSettings('keys') },
+			...shownSettingsSections().map(({ id, label, also }) => ({
+				key: `settings ${id}`,
+				label,
+				also,
+				note: 'Settings',
+				run: inList(() => openSettings(id)),
+			})),
 			on('schedule') && {
 				label: 'Scheduled tasks',
 				run: inList(openScheduled),
@@ -211,8 +216,6 @@ export function Jump() {
 				run: () => toStep('theme'),
 			},
 			{ label: 'Floating panels', note: floating() ? 'on' : 'off', run: toggleFloating },
-			{ label: 'What changed', run: () => openSettings('changes') },
-			{ label: 'Send feedback', run: () => openSettings('feedback') },
 			updateShown() && { label: 'Update and restart', run: updateNow },
 			{ label: 'Restart', run: () => restart().catch(report) },
 			isOwner() && house()?.ours && { label: 'Stop the house', run: houseControls.stop },
@@ -224,10 +227,10 @@ export function Jump() {
 			house() && { label: 'Open house log', run: houseControls.openLog },
 			joinHouse && { label: 'Join another house…', run: joinHouse },
 			houseControls && { label: 'Quit Arbe', run: houseControls.quit },
-			on('usage') && { label: 'Usage', run: openUsage },
+			on('usage') && { label: 'Open usage', run: openUsage },
 		]
 			.filter(Boolean)
-			.map((action) => ({ ...action, key: `action ${action.label}` }))
+			.map((action) => ({ key: `action ${action.label}`, ...action }))
 
 	/** The thread in view's own menu, the one its right-click opens */
 	const threadActions = () => {
