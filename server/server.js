@@ -71,7 +71,8 @@ import { createUpdate, gitHead } from './update.js'
 import { createFeed } from './feed.js'
 import { createSqlTables } from './sql-tables.js'
 import { convertSharedInstructions, convertStore } from './convert.js'
-import { createAuth, createInvites, origin } from './auth.js'
+import { createAuth, origin } from './auth.js'
+import { createInvites } from './invites.js'
 import { createHouseRunners, runnerScript } from './runners.js'
 import { createHouseSettings, LIVE_SETTINGS } from './settings.js'
 import { createHttp, createSockets, readJson, startHookListener } from './http.js'
@@ -2828,6 +2829,12 @@ const houseRunners = createHouseRunners({
 	work,
 	busiest,
 	provide,
+	models,
+	setOffers,
+	houseName,
+	tellRunner,
+	getStopping: () => stopping,
+	tilde,
 	botAgent,
 	renamedHooks,
 	Runners,
@@ -2869,19 +2876,7 @@ const sockets = createSockets({
 	auth,
 	modules,
 	feed,
-	runners,
-	keys,
-	known,
-	commit,
-	Runners,
-	models,
-	provide,
-	setOffers,
-	bundle,
-	houseName,
-	tellRunner,
-	getStopping: () => stopping,
-	tilde,
+	connectRunner: houseRunners.connectRunner,
 })
 
 // ── Listeners and start-up banner ─────────────────────────────────────────

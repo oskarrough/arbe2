@@ -5,7 +5,7 @@ import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { WebSocketServer } from 'ws'
 import { errorLine } from '../lib/util.js'
-import { agentRefused, origin, sha256 } from './auth.js'
+import { agentRefused, origin } from './auth.js'
 
 /** Pi's own cap on an image, in base64 */
 export const IMAGE_BYTES = 4.5 * 1024 * 1024
@@ -279,26 +279,7 @@ export async function startHookListener({ webhook, free, servePort }) {
 	return hookPort
 }
 
-const RUNNER_PING = 15_000
-
-export function createSockets({
-	auth,
-	modules,
-	feed,
-	runners,
-	keys,
-	known,
-	commit,
-	Runners,
-	models,
-	provide,
-	setOffers,
-	bundle,
-	houseName,
-	tellRunner,
-	getStopping,
-	tilde,
-}) {
+export function createSockets({ auth, modules, feed, connectRunner }) {
 	const wss = new WebSocketServer({ noServer: true, perMessageDeflate: true })
 	const socketViewers = new WeakMap()
 
@@ -347,106 +328,20 @@ export function createSockets({
 					console.error(`dropped a frame from ${name ?? 'a browser'}: ${error.message}`)
 				}
 			})
-		if (!name) {
-			const disconnect = () => feed.disconnect(socket)
-			socket.on('close', disconnect)
-			socket.on('error', disconnect)
-			socket.viewer = sender
-			socket.subs = new Map()
-			socket.sentSeq = new Map()
-			onMessage((text) => {
-				const message = JSON.parse(text)
-				if ('sub' in message) feed.subscribe(socket, message.sub, message.after, message.boot)
-				else if ('unsub' in message) feed.unsubscribe(socket, message.unsub)
-				else if ('sync' in message) feed.sync(socket, message.sync, message.seq)
-			})
-			return
-		}
+		if (name) return connectRunner(name, socket, url.searchParams, auth.bearerKey(req), onMessage)
 
-		const connection = runners.connection(
-			name,
-			(code, reason) => (code ? socket.close(code, reason) : socket.terminate()),
-			{
-				instance: url.searchParams.get('instance') ?? '',
-				updates: url.searchParams.has('updates'),
-			},
-		)
-		// A sleeping runner may miss a ping without ever closing its socket.
-		let answered = true
-		const pinging = setInterval(() => {
-			if (!answered) return socket.terminate()
-			answered = false
-			socket.ping()
-		}, RUNNER_PING)
-		socket.on('pong', () => (answered = true))
-		const close = () => {
-			clearInterval(pinging)
-			// Under the name it has now, which a rename while connected moves
-			if (runners.disconnect(connection)) {
-				console.log(`runner ${connection.name} offline`)
-				tellRunner(connection.name, false)
-			}
-		}
-		socket.on('close', close)
-		socket.on('error', close)
-		const given = auth.bearerKey(req)
-		const held = (await keys())[name]
-		if (connection.phase === 'closed') return
-		if (!given || held !== sha256(given)) {
-			console.log(`runner ${name} turned away: ${given ? 'wrong or revoked key' : 'no key'}`)
-			return socket.close(
-				4001,
-				given ? `${name}'s key is wrong or was revoked` : `${name} needs a key`,
-			)
-		}
-		if (!runners.register(connection)) return
-		const query = (param) => url.searchParams.get(param) || ''
-		const resolved = (await known())[name]?.models ?? {}
-		if (connection.phase === 'closed') return
-		const dir = query('dir') || '/'
-		const folders = url.searchParams.getAll('folder')
-		const runner = {
-			host: query('host'),
-			home: query('home'),
-			dir,
-			folders: folders.length ? folders : [dir],
-			readOnly: query('readOnly') === '1',
-			box: query('box') === '1',
-			version: query('version'),
-			model: query('model'),
-			...(query('thinking') && { thinking: query('thinking') }),
-			modelError: query('modelError'),
-			models: resolved,
-		}
-		await commit(async (tx) => {
-			const all = await tx.doc(Runners)
-			if (connection.phase !== 'closed') all[name] = runner
+		const disconnect = () => feed.disconnect(socket)
+		socket.on('close', disconnect)
+		socket.on('error', disconnect)
+		socket.viewer = sender
+		socket.subs = new Map()
+		socket.sentSeq = new Map()
+		onMessage((text) => {
+			const message = JSON.parse(text)
+			if ('sub' in message) feed.subscribe(socket, message.sub, message.after, message.boot)
+			else if ('unsub' in message) feed.unsubscribe(socket, message.unsub)
+			else if ('sync' in message) feed.sync(socket, message.sync, message.seq)
 		})
-		if (connection.phase === 'closed') return
-		if (!models.getProvider(`runner:${name}`)) provide(name, resolved)
-		onMessage((text) => runners.receive(connection, text))
-		runners.connect(connection, (text) => socket.send(text))
-		// Its models come as a message, not in the URL, which a catalog of hundreds would overflow
-		const offered = await runners
-			.call(name, { op: 'models' }, { signal: AbortSignal.timeout(10_000) })
-			.catch(() => null)
-		// A house stopping meanwhile has closed its store
-		if (offered && !getStopping())
-			await commit(async (tx) => {
-				const all = await tx.doc(Runners)
-				if (connection.phase !== 'closed' && all[name]) setOffers(all[name], offered)
-			})
-		if (connection.phase === 'closed') return
-		tellRunner(name, true)
-		socket.send(JSON.stringify({ op: 'ready', house: houseName() }))
-		if (runner.version && runner.version !== bundle.version) runners.outdated(connection)
-		console.log(
-			[
-				`runner ${name} online`,
-				tilde(runner.dir) + (runner.readOnly ? ' (read-only)' : ''),
-				runner.model || `no default model: ${runner.modelError || 'none set'}`,
-			].join(' · '),
-		)
 	}
 
 	return { upgrade, closeGuestSockets }

@@ -51,12 +51,13 @@ printf '\\n'
 exec "$run" "$data/runner-updater.mjs" "${server}" "$@"
 `
 
+const RUNNER_PING = 15_000
+
 function checkRunnerName(name) {
 	if (!/^[\w.-]+$/.test(name))
 		throw new Error('name the runner: letters, digits, dot, dash or underscore')
 }
 
-/** Runner keys, renaming, status list, and the house's own spawned runner. */
 export function createHouseRunners({
 	flags,
 	owner,
@@ -74,6 +75,12 @@ export function createHouseRunners({
 	work,
 	busiest,
 	provide,
+	models,
+	setOffers,
+	houseName,
+	tellRunner,
+	getStopping,
+	tilde,
 	botAgent,
 	renamedHooks,
 	Runners,
@@ -252,6 +259,92 @@ export function createHouseRunners({
 		return { name: to, from }
 	}
 
+	async function connectRunner(name, socket, params, given, onMessage) {
+		const connection = runners.connection(
+			name,
+			(code, reason) => (code ? socket.close(code, reason) : socket.terminate()),
+			{
+				instance: params.get('instance') ?? '',
+				updates: params.has('updates'),
+			},
+		)
+		// A sleeping runner may miss a ping without ever closing its socket.
+		let answered = true
+		const pinging = setInterval(() => {
+			if (!answered) return socket.terminate()
+			answered = false
+			socket.ping()
+		}, RUNNER_PING)
+		socket.on('pong', () => (answered = true))
+		const close = () => {
+			clearInterval(pinging)
+			// Under the name it has now, which a rename while connected moves
+			if (runners.disconnect(connection)) {
+				console.log(`runner ${connection.name} offline`)
+				tellRunner(connection.name, false)
+			}
+		}
+		socket.on('close', close)
+		socket.on('error', close)
+		const held = (await keys())[name]
+		if (connection.phase === 'closed') return
+		if (!given || held !== sha256(given)) {
+			console.log(`runner ${name} turned away: ${given ? 'wrong or revoked key' : 'no key'}`)
+			return socket.close(
+				4001,
+				given ? `${name}'s key is wrong or was revoked` : `${name} needs a key`,
+			)
+		}
+		if (!runners.register(connection)) return
+		const query = (param) => params.get(param) || ''
+		const resolved = (await known())[name]?.models ?? {}
+		if (connection.phase === 'closed') return
+		const dir = query('dir') || '/'
+		const folders = params.getAll('folder')
+		const runner = {
+			host: query('host'),
+			home: query('home'),
+			dir,
+			folders: folders.length ? folders : [dir],
+			readOnly: query('readOnly') === '1',
+			box: query('box') === '1',
+			version: query('version'),
+			model: query('model'),
+			...(query('thinking') && { thinking: query('thinking') }),
+			modelError: query('modelError'),
+			models: resolved,
+		}
+		await commit(async (tx) => {
+			const all = await tx.doc(Runners)
+			if (connection.phase !== 'closed') all[name] = runner
+		})
+		if (connection.phase === 'closed') return
+		if (!models.getProvider(`runner:${name}`)) provide(name, resolved)
+		onMessage((text) => runners.receive(connection, text))
+		runners.connect(connection, (text) => socket.send(text))
+		// Its models come as a message, not in the URL, which a catalog of hundreds would overflow
+		const offered = await runners
+			.call(name, { op: 'models' }, { signal: AbortSignal.timeout(10_000) })
+			.catch(() => null)
+		// A house stopping meanwhile has closed its store
+		if (offered && !getStopping())
+			await commit(async (tx) => {
+				const all = await tx.doc(Runners)
+				if (connection.phase !== 'closed' && all[name]) setOffers(all[name], offered)
+			})
+		if (connection.phase === 'closed') return
+		tellRunner(name, true)
+		socket.send(JSON.stringify({ op: 'ready', house: houseName() }))
+		if (runner.version && runner.version !== bundle.version) runners.outdated(connection)
+		console.log(
+			[
+				`runner ${name} online`,
+				tilde(runner.dir) + (runner.readOnly ? ' (read-only)' : ''),
+				runner.model || `no default model: ${runner.modelError || 'none set'}`,
+			].join(' · '),
+		)
+	}
+
 	async function connectSelf(url) {
 		if (flags['no-runner'] || lent) return
 		lent = true
@@ -298,6 +391,7 @@ export function createHouseRunners({
 		mintKey,
 		revoke,
 		renameRunner,
+		connectRunner,
 		connectSelf,
 		watchSelfExit,
 		killSelf,
