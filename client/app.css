@@ -156,13 +156,26 @@ button.list-toggle {
 	flex: none;
 	display: flex;
 	align-items: center;
+	/* A narrow list keeps the top row on one line: Thread and Bot drop to their icons and Search can shrink to its own. */
+	container-type: inline-size;
 
 	> li {
 		flex: none;
 	}
 
+	> li > button.row > span:not(.plus) {
+		@container (width < 17rem) {
+			display: none;
+		}
+	}
+
 	> li:has([role='search']) {
 		flex: 1;
+		min-width: 0;
+
+		input {
+			min-width: 0;
+		}
 
 		.plus {
 			color: var(--mute);
