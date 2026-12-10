@@ -4,7 +4,6 @@
  * Picking another model for the thread's agent switches it. Opening @mentions ask only the named
  * bots, even on a new thread where the picked model becomes its agent without being asked.
  * In a group a pick is for one message; without one, Send omits `to` and the director decides.
- * The inbox mounts a composer per question. There and in the thread, an answer goes to its asker.
  */
 import { requestKey } from './request-key.js'
 import { defaultTitle } from './title.js'
@@ -108,8 +107,8 @@ export function Composer(props) {
 				placePopover(mentionList, box, false)
 			})
 	})
-	/** The bots the text @mentions, which it asks as the server will; the inbox's answer goes as the thread's own would */
-	const named = () => (props.inbox || props.re ? [] : mentionedBots(props.thread))
+	/** The bots the text @mentions, which it asks as the server will */
+	const named = () => mentionedBots(props.thread)
 	const asking = () =>
 		members().group && !pick(props.thread) && !named().length
 			? ''
@@ -121,16 +120,9 @@ export function Composer(props) {
 	const changeDraft = (change, key = props.thread ?? 'new', fields = ['text']) =>
 		changeDraftFor(key, change, fields)
 	const touch = () => matchMedia('(pointer: coarse)').matches
-	/** The open thread's composer; one in the inbox is live too, but answering there never opens the thread */
-	const open = () => !props.inbox && current() === props.thread
-	const active = () => props.inbox || open()
-	const enter = () => props.inbox || openThread(props.thread)
-	/** An inbox answer's refusal shows above its own box, which may be far below the inbox's top */
-	const from = props.inbox ? Symbol('inbox answer') : undefined
-	const say = (error) => report(error, from)
-	/** Whom it asks: answering, the agent that asked, and no one until the thread's list knows it; never a guess from history */
-	const whom = () =>
-		props.inbox || props.re ? [props.asks].filter(Boolean) : recipients(props.thread)
+	const active = () => current() === props.thread
+	const enter = () => openThread(props.thread)
+	const whom = () => recipients(props.thread)
 	/**
 	 * Who's in the thread, as the placeholder names them: its agents and bots, or whom it asks before any is here, then the
 	 * other people who wrote or read. A group is more than one agent, or anyone besides you.
@@ -149,27 +141,24 @@ export function Composer(props) {
 					...others,
 				]),
 			],
-			group: !props.inbox && !homeBot(props.thread) && (agents.length > 1 || others.length > 0),
+			group: !homeBot(props.thread) && (agents.length > 1 || others.length > 0),
 		}
 	})
 	/** The thread it goes to, when its title isn't just whom it's to, so two threads with one agent read apart: " in Skipper site…" */
 	const inTitle = createMemo(() => {
-		const title = !props.inbox && threadOf(props.thread)?.title
+		const title = threadOf(props.thread)?.title
 		if (!title || members().names.includes(title)) return ''
 		return ` in ${clipped(title)}`
 	})
 	// A memo, so a keystroke that leaves the words as they were doesn't rerun the textarea's other bindings
 	const placeholder = createMemo(() =>
-		props.re
-			? `Answer ${props.question ?? 'the question'}`
-			: homeBot(props.thread)
-				? `Write to ${homeBot(props.thread).name}`
-				: members().names.length
-					? `Write to ${listed(members().names)}${inTitle()}`
-					: 'Pick a model below, then write',
+		homeBot(props.thread)
+			? `Write to ${homeBot(props.thread).name}`
+			: members().names.length
+				? `Write to ${listed(members().names)}${inTitle()}`
+				: 'Pick a model below, then write',
 	)
-	const free = () =>
-		!props.inbox && directing(props.thread) && !pick(props.thread) && !named().length
+	const free = () => directing(props.thread) && !pick(props.thread) && !named().length
 	// Coming to a thread takes up its draft as saved, which another device may have changed meanwhile, then each change
 	createEffect(
 		() => active() && (props.thread ?? 'new'),
@@ -187,7 +176,7 @@ export function Composer(props) {
 			if (input.value !== text) input.value = text
 		},
 	)
-	createEffect(open, (on) => {
+	createEffect(active, (on) => {
 		if (!on) return
 		input.focus()
 		openComposerPicker = (from) => {
@@ -210,7 +199,7 @@ export function Composer(props) {
 					['images'],
 				)
 			} catch (error) {
-				say(error)
+				report(error)
 			}
 		input.focus()
 	}
@@ -222,7 +211,7 @@ export function Composer(props) {
 	// Alt+Enter saves notes without asking anyone.
 	const saveNote = (event) => {
 		const id = props.thread
-		if (!id || props.inbox || props.re || !server().modules.includes('notes')) return
+		if (!id || !server().modules.includes('notes')) return
 		event.preventDefault()
 		const body = draft().text
 		if (!body.trim() || draft().sending) return
@@ -234,15 +223,13 @@ export function Composer(props) {
 					}, id)
 				if (!isOut(id) && !touch()) floatNote(id)
 			})
-			.catch(say)
+			.catch(report)
 	}
 	const submit = async (event) => {
 		event.preventDefault()
 		// A thread you didn't choose for asks whom the server decides, so its rules (one agent, Answer only when mentioned) hold
 		const toDirector = Boolean(
 			props.thread &&
-			!props.inbox &&
-			!props.re &&
 			!homeBot(props.thread) &&
 			!named().length &&
 			(!pick(props.thread) || pick(props.thread).held) &&
@@ -263,7 +250,6 @@ export function Composer(props) {
 			...message,
 			steer: true,
 			...(toDirector ? {} : { to }),
-			...(props.re ? { re: [props.re] } : {}),
 		}
 		let id = props.thread
 		const key = id ?? 'new'
@@ -300,7 +286,7 @@ export function Composer(props) {
 				})
 				delete store.drafts[key].restored
 				// A choice holds for one message, including the invitation that turns a solo thread into a group
-				if (props.thread && !props.inbox) delete store.picks[key]
+				if (props.thread) delete store.picks[key]
 			})
 			// A new thread's model stays for the next one, its bots don't
 			const kept = !props.thread && snapshot(pick(null))
@@ -309,7 +295,7 @@ export function Composer(props) {
 			spent.delete(sent)
 			// Still in the box under its own key: if it landed after all, saving it says so and Send finds the first
 			changeDraft((draft) => void (draft.restored = body), key, waiting)
-			say(error)
+			report(error)
 		} finally {
 			sendingNow.delete(going)
 			changeDraft((draft) => void (draft.sending = false), key, [])
@@ -353,7 +339,7 @@ export function Composer(props) {
 	}
 	return html`
 		<form
-			class=${() => ({ compose: !props.inbox, elsewhere: !active() })}
+			class=${() => ({ compose: true, elsewhere: !active() })}
 			onSubmit=${submit}
 			onDragOver=${(event) => {
 				if ([...event.dataTransfer.types].includes('Files')) event.preventDefault()
@@ -370,7 +356,7 @@ export function Composer(props) {
 				${(thread) => html`<${Stranded} thread=${thread} />`}
 			<//>
 			${() => props.children}
-			<${Show} when=${active}><${Notice} from=${from} /><//>
+			<${Show} when=${active}><${Notice} /><//>
 			<${Show} when=${() => draft().images.length}>
 				<ul class="images" aria-label="Images to send">
 					<${For} each=${() => draft().images}
@@ -504,7 +490,7 @@ export function Composer(props) {
 						event.currentTarget.value = ''
 					}}
 				/>
-				<${Show} when=${() => open() && threadOf(props.thread)?.busy}>
+				<${Show} when=${() => active() && threadOf(props.thread)?.busy}>
 					<button
 						type="button"
 						class="ghost small stop"

@@ -43,6 +43,7 @@ import {
 	pagers,
 	people,
 	prependOlder,
+	sendMessage,
 	watchThread,
 } from './messages.js'
 import {
@@ -82,10 +83,11 @@ import { MoreButton, withMenu } from './menu.js'
 import { threadMenu } from './thread-list.js'
 import { Dot } from './dot.js'
 import { ImportPiSession } from './pi-sessions.js'
-import { report } from './notice.js'
+import { Notice, report } from './notice.js'
+import { requestKey } from './request-key.js'
 import { Busy, busy } from './busy.js'
 import { imageKey, imageUrl, lightboxes } from './images.js'
-import { markdown, questionName } from './markdown.js'
+import { markdown, nameAt, questionName } from './markdown.js'
 import { messageDiagrams } from './mermaid.js'
 import { SideToggle, openSide, sideOf, toggleSide } from './side.js'
 import { NotesRow, noteToggle } from '../modules/notes/client.js'
@@ -436,9 +438,6 @@ export function Thread(props) {
 				)
 		},
 	)
-	/** The question the composer answers, while it's still open */
-	const [answering, setAnswering] = createSignal(null)
-	const answer = () => asking().find((item) => item.question.id === answering())
 	/** Scrolls to a message's row, bringing it on screen first if it's above the rows shown; `instant` in a thread just
 	 * opened, still laying out, where a smooth scroll would be cut short */
 	const showRow = (entry, behavior = /** @type {ScrollBehavior} */ ('smooth')) => {
@@ -810,8 +809,6 @@ export function Thread(props) {
 					at=${() => (earlier[props.id] ? undefined : positions().get(row().entry.id))}
 					row=${row}
 					asking=${() => asking().find((item) => item.question.id === row().entry.id)}
-					answering=${() => answering() === row().entry.id}
-					onAnswer=${(id) => setAnswering((was) => (was === id ? null : id))}
 				/>
 			`}
 		>
@@ -990,15 +987,7 @@ export function Thread(props) {
 					<li class="room" aria-hidden="true" ref=${(el) => (room = el)}></li>
 				</ul>
 			<//>
-			<${Show}
-				when=${taskThread}
-				fallback=${html`<${Composer}
-					thread=${() => props.id}
-					re=${() => answer()?.question.id}
-					question=${() => answer() && questionName(answer().question.data.body)}
-					asks=${() => answer() && askerOf(answer())}
-				/>`}
-			>
+			<${Show} when=${taskThread} fallback=${html`<${Composer} thread=${() => props.id} />`}>
 				<footer class="task-foot"><${ThreadTasks} thread=${() => props.id} /></footer>
 			<//>
 			<${Lightbox}
@@ -1089,42 +1078,18 @@ function Message(props) {
 							<//>
 						`}
 					>
-						<div class="asks-line">
-							<small class="meta" title=${() => data().author}
-								><span style=${() => tintOf(homeOf(data()))}
-									>${() => authorLabel(data().author)}</span
-								>${() => (row().asks === 'open' ? ' asks you' : ' asked you')}<${Show}
-									when=${() => row().answeredBy}
-									>${', answered by '}<span
-										style=${() => (isPerson(row().answeredBy) ? colorOf(row().answeredBy) : '')}
-										>${() => authorLabel(row().answeredBy)}</span
-									><//
-								><${Show} when=${() => row().asks === 'withdrawn'}
-									>${() => `, withdrawn: ${row().withdrawnFor}`}<//
-								></small
-							>
-							<${Show} when=${() => props.asking}>
-								<span class="asks-actions">
-									<button
-										type="button"
-										class="ghost small"
-										title="Your next message answers this question"
-										aria-pressed=${() => String(!!props.answering)}
-										onClick=${(_e) => props.onAnswer(entry().id)}
-									>
-										${() => (props.answering ? 'Answering' : 'Answer')}
-									</button>
-									<button
-										type="button"
-										class="ghost small"
-										title="Close it without an answer"
-										onClick=${(_e) => dismissQuestion(props.asking).catch(report)}
-									>
-										Dismiss
-									</button>
-								</span>
-							<//>
-						</div>
+						<small class="meta" title=${() => data().author}
+							><span style=${() => tintOf(homeOf(data()))}>${() => authorLabel(data().author)}</span
+							>${() => (row().asks === 'open' ? ' asks you' : ' asked you')}<${Show}
+								when=${() => row().answeredBy}
+								>${', answered by '}<span
+									style=${() => (isPerson(row().answeredBy) ? colorOf(row().answeredBy) : '')}
+									>${() => authorLabel(row().answeredBy)}</span
+								><//
+							><${Show} when=${() => row().asks === 'withdrawn'}
+								>${() => `, withdrawn: ${row().withdrawnFor}`}<//
+							></small
+						>
 					<//>
 					<${Show} when=${() => row().clamp} fallback=${html`<${Body} data=${() => data()} />`}>
 						<${Clamp}><${Body} data=${() => data()} /><//>
@@ -1142,6 +1107,9 @@ function Message(props) {
 			>
 				<${Match} when=${crossed}>
 					<${Exchange} thread=${() => props.thread} row=${row} />
+				<//>
+				<${Match} when=${() => props.asking}>
+					<${QuestionAnswer} item=${() => props.asking} heading />
 				<//>
 				<${Match} when=${() => row().voice === 'stopped'}>
 					<div class="links mute">${() => `stopped by ${shortLabel(data().author)}`}</div>
@@ -1325,6 +1293,108 @@ const linked = () => {
 }
 linked()
 addEventListener('popstate', linked)
+
+/** An ask's opening labels are choices only when at least two lines follow the option format. */
+function questionOptions(rest) {
+	const lines = rest.split('\n')
+	const options = []
+	let at = 0
+	for (; at < lines.length; at++) {
+		const line = lines[at].trim()
+		if (!line) continue
+		const option = /^(?:[-*+] |\d+[.)] )?([^:\n]{1,48}): +(.*)$/.exec(line)
+		if (
+			!option ||
+			/^(?:i[’']d|i would|my (?:pick|recommendation)|recommendation|context|note)\b/i.test(
+				option[1],
+			)
+		)
+			break
+		options.push({ label: option[1], detail: option[2] })
+	}
+	return options.length >= 2 ? { options, rest: lines.slice(at).join('\n') } : { options: [], rest }
+}
+
+/** The same answer controls, whether the question is open in the Inbox or in its thread. */
+export function QuestionAnswer(props) {
+	const data = () => props.item.question.data
+	const name = createMemo(() => questionName(data().body) || 'A question')
+	const question = createMemo(() => questionOptions(nameAt(data().body).rest))
+	const [text, setText] = createSignal('')
+	const from = Symbol('question answer')
+	let last
+	const respond = busy(
+		async (body) => {
+			if (body === undefined) return dismissQuestion(props.item).catch(report)
+			const { thread, question } = props.item
+			const to = askerOf(props.item)
+			if (!to || !body.trim()) return
+			if (last?.body !== body) last = { body, key: requestKey() }
+			await sendMessage(thread, last, { ...last, to: [to], re: [question.id], steer: true })
+		},
+		{ onError: (error) => report(error, from) },
+	)
+	const waiting = () => respond.state() !== ''
+	const unavailable = () => waiting() || !askerOf(props.item)
+	return html`
+		<div class="question-detail">
+			<div class="question-body">
+				<small class="meta" title=${() => data().author}>
+					<span
+						style=${() => tintOf(homeOf(data())) || (isPerson(data().author) ? colorOf(data().author) : '')}
+					>
+						${() => authorLabel(data().author)}
+					</span>
+					asks you
+				</small>
+				<${Show} when=${() => props.heading}><h3>${name}</h3><//>
+				${() => props.children}
+				<${For} each=${() => question().options}>
+					${(option) => html`
+						<div class="question-option">
+							<button type="button" disabled=${unavailable} onClick=${() => respond(option.label)}>
+								${option.label}
+							</button>
+							<${Body} data=${() => ({ ...data(), body: option.detail })} />
+						</div>
+					`}
+				<//>
+				<${Show} when=${() => question().rest}>
+					<${Body} data=${() => ({ ...data(), body: question().rest })} />
+				<//>
+				<${Images} images=${() => data().images} />
+			</div>
+			<${Notice} from=${from} />
+			<form
+				class="question-answer"
+				onSubmit=${(event) => {
+					event.preventDefault()
+					if (!unavailable() && text().trim()) void respond(text())
+				}}
+			>
+				<input
+					type="text"
+					placeholder="Write an answer"
+					aria-label=${() => `Answer: ${name()}`}
+					value=${text}
+					onInput=${(event) => setText(event.currentTarget.value)}
+					readonly=${waiting}
+				/>
+				<button type="submit" class="primary" disabled=${() => unavailable() || !text().trim()}>
+					Send
+				</button>
+				<button
+					type="button"
+					disabled=${waiting}
+					title="Close this question without answering it"
+					onClick=${() => respond()}
+				>
+					Dismiss
+				</button>
+			</form>
+		</div>
+	`
+}
 
 /** What a message says: markdown, except an error, which stays as written. A thread it mentions opens here. */
 export const Body = (props) => html`

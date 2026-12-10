@@ -765,23 +765,6 @@ button.note-toggle {
 				outline-offset: -1px;
 			}
 
-			> .asks-line {
-				display: flex;
-				align-items: center;
-				gap: var(--space-2);
-				margin-bottom: var(--space-2);
-
-				> small {
-					margin: 0;
-				}
-
-				> .asks-actions {
-					display: flex;
-					flex: none;
-					gap: var(--space-1);
-				}
-			}
-
 			&.failed {
 				color: var(--danger);
 			}
@@ -4103,22 +4086,63 @@ svg.ring {
 			overflow-y: auto;
 		}
 
-		small.meta {
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			gap: var(--space-2);
-		}
-
 		.recap-line {
 			margin: 0 0 var(--space-2);
 			font-size: var(--text-small);
 			line-height: var(--text-small-line);
 		}
+	}
+}
 
-		form {
-			width: auto;
-			margin: var(--space-3) var(--space-2) 0;
+.thread .question-detail {
+	white-space: normal;
+	--question-control: 36px;
+
+	@media (pointer: coarse) {
+		--question-control: 44px;
+	}
+
+	h3 {
+		margin: 0 0 var(--space-2);
+		font-size: inherit;
+	}
+
+	.question-option {
+		display: grid;
+		grid-template-columns: subgrid;
+		grid-column: 1 / -1;
+		align-items: center;
+		margin-bottom: var(--space-1);
+
+		button {
+			width: 100%;
+			min-height: var(--question-control);
+			font-weight: 600;
+		}
+	}
+
+	.question-body {
+		display: grid;
+		grid-template-columns: fit-content(40%) minmax(0, 1fr);
+		column-gap: var(--space-2);
+
+		> * {
+			grid-column: 1 / -1;
+		}
+	}
+
+	form.question-answer {
+		display: flex;
+		gap: var(--space-1);
+		width: auto;
+		margin: var(--space-3) 0 0;
+
+		input {
+			flex: 1;
+		}
+
+		:is(input, button) {
+			min-height: var(--question-control);
 		}
 	}
 }

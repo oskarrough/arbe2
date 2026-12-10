@@ -2,11 +2,7 @@
 import html from '@solidjs/html'
 import { createEffect, createSignal, For, Show, untrack } from 'solid-js'
 import { feedItem } from './feed.js'
-import { colorOf, tintOf } from './hues.js'
 import {
-	askerOf,
-	dismissQuestion,
-	homeOf,
 	inboxQuestionKey,
 	inboxQuestions,
 	inboxTitle,
@@ -17,13 +13,11 @@ import {
 	titleOf,
 } from './lists.js'
 import { current, openThread } from './router.js'
-import { isPerson, server } from './server.js'
-import { Body, followMessage, Images, Lightbox, links, messageHref } from './thread.js'
+import { server } from './server.js'
+import { followMessage, Lightbox, links, messageHref, QuestionAnswer } from './thread.js'
 import { lightboxes } from './images.js'
-import { authorLabel } from './agent.js'
-import { Composer } from './composer.js'
 import { topicsOf } from './recap.js'
-import { inline, nameAt, questionName } from './markdown.js'
+import { inline, questionName } from './markdown.js'
 import { Notice, report } from './notice.js'
 import { Stamp } from './time.js'
 import { Icon } from './icons.js'
@@ -232,40 +226,11 @@ function InboxQuestion(props) {
 				</button>
 			<//>
 			<${Show} when=${open}>
-				<div class="question-detail">
-					<div class="question-body">
-						<small class="meta">
-							<span
-								title=${() => data().author}
-								style=${() => tintOf(homeOf(data())) || (isPerson(data().author) ? colorOf(data().author) : '')}
-							>
-								${() => authorLabel(data().author)} asks
-							</span>
-							<button
-								type="button"
-								class="ghost small"
-								title="Close this question without answering it"
-								onClick=${() => dismissQuestion(props.item).catch(report)}
-							>
-								Dismiss
-							</button>
-						</small>
-						<${Show} when=${() => server().modules.includes('recap')}>
-							<${RecapLine} thread=${thread} />
-						<//>
-						<${Show} when=${() => nameAt(data().body).rest}>
-							<${Body} data=${() => ({ ...data(), body: nameAt(data().body).rest })} />
-						<//>
-						<${Images} images=${() => data().images} />
-					</div>
-					<${Composer}
-						thread=${thread}
-						inbox
-						re=${id}
-						question=${name}
-						asks=${() => askerOf(props.item)}
-					/>
-				</div>
+				<${QuestionAnswer} item=${() => props.item}>
+					<${Show} when=${() => server().modules.includes('recap')}>
+						<${RecapLine} thread=${thread} />
+					<//>
+				<//>
 			<//>
 		</li>
 	`
