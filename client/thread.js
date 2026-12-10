@@ -124,6 +124,8 @@ const entryOf = (row) =>
 
 /** Each asked thread's first message, the question, and its answer if it had one yet, for the home of the bot it asks; `null` when it isn't one */
 const [questions, setQuestions] = createStore({}, { shallow: true })
+/** Each thread's runs of a task that starts a new thread each run, as `?ran` last read them, newest 50 */
+const [runs, setRuns] = createStore({}, { shallow: true })
 /** Each asked thread's latest look, with its status then; an unanswered one is looked at again when that moves */
 const fetched = new Map()
 /** Rows a thread opens on; as many more come each time you scroll near the top */
@@ -189,6 +191,45 @@ export function Thread(props) {
 							all[id] = question.data.from ? { question, answer: answer ?? undefined } : null
 						})
 					}
+				})
+				.catch(report)
+		},
+	)
+	/** The threads under this one, where a task that starts a new thread each run has its runs */
+	const under = createMemo(
+		() =>
+			homeBot(props.id) || !server().modules.includes('schedule')
+				? []
+				: threadRows().open.filter((other) => other.parent === props.id),
+		{ equals: sameItems },
+	)
+	/** The threads under it that a read already found not to be runs, or past the newest 50 */
+	const notRuns = new Set()
+	/** The latest read, so an older one that answers late can't put back what a newer one dropped */
+	let reading = 0
+	// Read once there's a thread under it, and again each time one comes or goes or a run not yet answered moves
+	createEffect(
+		() => {
+			const answered = new Set(
+				(runs[props.id] ?? []).filter((run) => run.answer).map((run) => run.thread),
+			)
+			// How many there are, too: one archived makes room for an older run among the newest 50
+			const moving = under()
+				.filter((other) => !answered.has(other.id) && !notRuns.has(other.id))
+				.map((other) => `${other.id} ${other.status}`)
+			return under().length ? `${under().length} ${moving.join()}` : ''
+		},
+		(seen) => {
+			if (!seen) return
+			const id = props.id
+			const asked = untrack(under).map((other) => other.id)
+			const read = ++reading
+			api(`/api/threads/${id}/schedule?ran`)
+				.then((found) => {
+					if (read !== reading) return
+					const ran = new Set(found.map((run) => run.thread))
+					for (const other of asked) notRuns[ran.has(other) ? 'delete' : 'add'](other)
+					setRuns((all) => void (all[id] = found))
 				})
 				.catch(report)
 		},
@@ -264,6 +305,8 @@ export function Thread(props) {
 				forks: forks(),
 				answerOf: answersIn(all),
 				askedHere: askedHere(),
+				// An archived run leaves the thread list, and its row with it
+				runs: (runs[props.id] ?? []).filter((run) => threadOf(run.thread)),
 				questions,
 				dismissed: thread()?.dismissed ?? [],
 				cut: newest,
@@ -323,7 +366,8 @@ export function Thread(props) {
 	 */
 	const initialFrom = createMemo((prev) => {
 		if (prev !== undefined || !ready()) return prev
-		if (rows.length) return (rows.at(-SHOWN) ?? rows[0]).at
+		// A thread shorter than that shows all it has, and a row that comes in later above, like a task's run, too
+		if (rows.length) return rows.length > SHOWN ? rows.at(-SHOWN).at : -Infinity
 		return messages().length ? undefined : -Infinity
 	})
 	const effectiveFrom = () => shownFrom() ?? initialFrom() ?? -Infinity

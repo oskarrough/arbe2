@@ -195,6 +195,22 @@ export function Activity(props) {
 
 /** One exchange row's two sides: who asked, who answered, and what each said */
 function sidesOf(row, thread) {
+	if (row.ran) {
+		const local = [row.question.data.author, tintOf(homeOf(row.question.data))]
+		const remote = [row.otherAuthor, tintOf(row.otherHome)]
+		const answer = row.answer?.data
+		return {
+			sent: true,
+			reply: false,
+			answer,
+			questions: [row.question.data],
+			local,
+			remote,
+			asker: local,
+			answerer: remote,
+			lastLocal: !answer,
+		}
+	}
 	const sent = !!row.ask
 	const reply = !!(row.entry && row.voice === 'sent')
 	const answer = reply ? row.entry.data : row.answer?.data
@@ -234,7 +250,7 @@ export function Exchange(props) {
 	const working = () => !answer() && ['working', 'waiting', 'offline'].includes(status())
 	const failed = () => row().failed || (!answer() && status() === 'error')
 	const took = () => {
-		const start = side().sent ? row().ask.result?.time : Date.parse(questions()[0]?.createdAt)
+		const start = row().ask ? row().ask.result?.time : Date.parse(questions()[0]?.createdAt)
 		const end = answer() && Date.parse(answer().createdAt)
 		return start && end && end - start >= 1000 ? seconds(end - start) : ''
 	}

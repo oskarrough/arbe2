@@ -222,33 +222,51 @@ const replies = {
 	},
 }
 
-/** In a bot's home, a question another thread asked it and its answer, one row: where the question came in, then where the answer went out */
+/**
+ * In a bot's home, a question another thread asked it and its answer, one row: where the question came in, then where
+ * the answer went out. In a task's thread, each run's instructions and their answer, in the thread the run started.
+ */
 const askedHere = {
 	name: 'asked',
 	label: 'Questions from other threads',
 	about:
-		'In a bot’s home, each thread that sent the bot something shows as one row: the message and the bot’s answer.',
+		'In a bot’s home, each thread that sent the bot something shows as one row: the message and the bot’s answer. A scheduled task’s thread shows each run that way.',
 	on: true,
 	run(rows, ctx) {
-		const added = ctx.askedHere
-			.filter((other) => ctx.questions[other.id])
-			.map((other) => {
-				const { question, answer } = ctx.questions[other.id]
-				return {
-					key: `asked:${other.id}`,
-					asked: other.id,
-					question,
-					answer,
-					at: answer?.id ?? question.id,
-					time: ctx.timeOf(question),
-					voice: 'received',
-					otherAuthor: question.data.author,
-					otherHome: homeOf(question.data),
-					otherThread: other.id,
-					otherLabel: other.title,
-				}
-			})
-			.filter(ctx.inPage)
+		const added = [
+			...ctx.askedHere
+				.filter((other) => ctx.questions[other.id])
+				.map((other) => {
+					const { question, answer } = ctx.questions[other.id]
+					return {
+						key: `asked:${other.id}`,
+						asked: other.id,
+						question,
+						answer,
+						at: answer?.id ?? question.id,
+						time: ctx.timeOf(question),
+						voice: 'received',
+						otherAuthor: question.data.author,
+						otherHome: homeOf(question.data),
+						otherThread: other.id,
+						otherLabel: other.title,
+					}
+				}),
+			...ctx.runs.map(({ thread, question, answer }) => ({
+				key: `ran:${thread}`,
+				asked: thread,
+				ran: true,
+				question,
+				answer: answer ?? undefined,
+				at: answer?.id ?? question.id,
+				time: ctx.timeOf(question),
+				voice: 'received',
+				otherAuthor: answer?.data.author ?? threadOf(thread)?.agents[0]?.name,
+				otherHome: homeOf(answer?.data),
+				otherThread: thread,
+				otherLabel: titleOf(thread),
+			})),
+		].filter(ctx.inPage)
 		return added.length ? [...rows, ...added].sort(byAt) : rows
 	},
 }
