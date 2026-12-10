@@ -57,6 +57,8 @@ export function startSentry(/** @type {{dsn?: string, release?: string} | undefi
 			tracesSampleRate: 1,
 			integrations: [Sentry.browserTracingIntegration({ instrumentNavigation: false })],
 			initialScope: { tags: { where: 'page' } },
+			// Every file the page fetches would be its own span; the page load's span already has the total
+			ignoreSpans: [{ op: /^resource\./ }],
 			// As the server's, but the browser's name stays; the page's link can carry a sign-in key
 			beforeSend(event) {
 				event.request = { headers: { 'User-Agent': navigator.userAgent } }
