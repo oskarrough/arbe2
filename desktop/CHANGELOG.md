@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.26
+
+- A successful house update or restart no longer shows an error.
+- On Linux without WebKitGTK, Arbe prints what to install in the terminal and quits instead of crashing.
+
 ## 0.1.25
 
 - One Update brings both the app and your house, so the new window opens on a house that's ready.
