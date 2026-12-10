@@ -25,7 +25,7 @@ check_conflicts() {
   local conflicts
   conflicts=$(commits '@ & conflicts()')
   if [[ -n "$conflicts" ]]; then
-    echo "Stopped: conflicts in $checkout. Both sides are kept." >&2
+    echo "Stopped: conflicts in $checkout. Both versions are kept.${1:-}" >&2
     checkout_jj --ignore-working-copy resolve --list >&2
     exit 1
   fi
@@ -42,7 +42,7 @@ if ! status_error=$(checkout_jj status 2>&1 >/dev/null); then
   if [[ -n "$recovered" ]]; then
     recovered=$(commits "exactly($siblings, 1)")
     checkout_jj squash --from "$recovered" --into @ -u
-    check_conflicts
+    check_conflicts " In the conflict markers, your later edit is under 'squashed revision'."
   fi
 fi
 checkout_jj git fetch --remote origin --branch main
