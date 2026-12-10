@@ -1841,7 +1841,7 @@ button.note-toggle {
 	}
 
 	/* A thread's usage: its cost on the closed line, then the split, its models by cost and a muted foot, all at
-	   the pane's own size. A model is one line, its share of the cost a bar behind it. */
+	   the pane's own size. A model is one line, its share of the cost a faint bar under it. */
 	details.thread-usage {
 		font-size: var(--text-ui);
 		line-height: var(--text-ui-line);
@@ -1891,7 +1891,7 @@ button.note-toggle {
 				grid-column: 1 / -1;
 				grid-template-columns: subgrid;
 				align-items: baseline;
-				padding: 2px var(--space-2);
+				padding: 2px var(--space-2) 5px;
 
 				> span {
 					grid-column: 1;
@@ -1913,23 +1913,21 @@ button.note-toggle {
 					text-align: end;
 				}
 
-				> :is(span, small, b) {
-					position: relative;
-				}
-
 				> i {
 					position: absolute;
-					inset-block: 1px;
-					inset-inline-start: 0;
-					width: calc(var(--share) * 100%);
-					border-radius: var(--radius-small);
-					background: color-mix(in srgb, var(--edge) 35%, transparent);
+					bottom: 2px;
+					inset-inline-start: var(--space-2);
+					width: calc(var(--share) * (100% - 2 * var(--space-2)));
+					height: 2px;
+					border-radius: 1px;
+					background: var(--line);
 				}
 
 				> button {
 					grid-column: 1 / -1;
 					justify-self: start;
 					padding-inline: 0;
+					border: 0;
 					color: var(--mute);
 					font-size: var(--text-ui);
 				}

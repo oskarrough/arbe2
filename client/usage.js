@@ -348,7 +348,7 @@ export function ThreadUsage(props) {
 								<//>
 							</dl>
 						<//>
-						<${Show} when=${() => models().length}>
+						<${Show} when=${() => models().length > 1}>
 							<${Show} when=${() => found().withChildren}><h3>This thread's models</h3><//>
 							<ul class="usage-models">
 								<${For} each=${shown}
@@ -359,14 +359,12 @@ export function ThreadUsage(props) {
 											<span
 												>${() => (agents() ? `${row.model}, ${byName(row.agent)}` : row.model)}</span
 											>
-											<${Show} when=${() => models().length > 1}>
-												<small>${() => percent(row.cost, found().total.cost)}</small>
-												<i
-													style=${() => ({
-														'--share': found().total.cost ? row.cost / found().total.cost : 0,
-													})}
-												></i>
-											<//>
+											<small>${() => percent(row.cost, found().total.cost)}</small>
+											<i
+												style=${() => ({
+													'--share': found().total.cost ? row.cost / found().total.cost : 0,
+												})}
+											></i>
 											<b>${() => dollars(row.cost)}</b>
 										</li>
 									`}<//
@@ -387,7 +385,14 @@ export function ThreadUsage(props) {
 						<//>
 						<${Show} when=${() => found().total.calls}>
 							<small class="foot"
-								>${() => `${calls(found().total)}, ${cachedOf(found().total)}% from cache`}</small
+								>${() =>
+									[
+										calls(found().total),
+										models().length === 1 && models()[0].model,
+										`${cachedOf(found().total)}% from cache`,
+									]
+										.filter(Boolean)
+										.join(', ')}</small
 							>
 						<//>
 					<//>
