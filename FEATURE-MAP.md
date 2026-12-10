@@ -16,16 +16,15 @@ server/
     seat                              marks those visitors, and makes a bot named in `to` a member
     send, append, sendEntry           write a message and hand it to each agent it asks; setMentionsOnly
     ask, route, ROUTE, routed, fresh  whom a message asks; the director's saved pick
-    TRAIL, trailed, trail, nameIn, ranAs   a thread's trail, in a conversation of its own: each step written in its commit, GET /api/threads/:id/trail, `trail/<id>`
-    messages, authors   a thread's messages, or only the newest, the ones since one or a time, or those that match, read back from its end; when each person first wrote
-    newest, routed, noteRoute, withRoute   reading messages back from a thread's end, each as its director's pick or withdrawal leaves it
-    windowOf, threadView, threadPage, messageAt   the page of messages GET /api/threads/:id, `thread/<id>` and GET /api/messages/:id answer, shaped for the reader
+    TRAIL, trailed, nameIn, ranAs     a thread's trail, in a conversation of its own: each step written in its commit, `trail/<id>`
+    messages                          a thread's messages, or only the newest, the ones since one or a time, or those that match, read back from its end
+    routed, noteRoute, withRoute      reading messages as their director's pick or withdrawal leaves them
     Draft, saveDraft, draftIn, NEW, spentUnder   a person's unsent draft per thread, and for a new one; `draft/<id>` feed view
     createThread, written, mayAsk     a thread and its first message in one commit; checkoutOf, its agent's own checkout
     withdraw, WITHDRAWAL              a message taken back before any agent read it
     afterCommit                       best-effort work after a commit
     isWork, busy, workIn              whether a thread has work
-    shapeMessages, families, familyField   per-viewer message shaping (`showName`, `voice`, `to`, `other*`) and open families; opening, a thread's first message and its answer
+    families, familyField             open families of threads
     core.*                            what modules call: trailed, conversations, feed, presence and serverSources, snapshot, spent, task, tasks, signal, threadRows, threadMatch, houseAddress
     entryStored, documentStored, endedHooks, runnerHooks, withdrawn   modules' hooks of the same names (`ended` for endedHooks, `runner` for runnerHooks, `uninvited` for uninvitedHooks)
     committed                         modules' hook of that name: each commit Pi stored, whole, with its seq
@@ -37,10 +36,8 @@ server/
     shown, picturePaths               images an answer, `send` or `ask_person` shows as `![](path)`, read through its runner and attached
     reachable                         a message waits for its agent's runner
     moveAgent, askAgain               move an agent to another runner (POST /api/threads/:id/move); a turn stuck on the offline one starts again there, unless it had called a tool
-    work, status, busiest, agentsIn   working / offline / idle for agents, threads, runners; a thread waiting on a question
-    threadIds, threadList, threadRows, threadRow, unreadOf, threadPage, threadView, newest   GET /api/threads and a thread's view, which `thread/<id>` shares; a row's `unread` answer or failure, which the inbox lists
-    listFacts, placedTo               what a whole list reads of messages and agents, from the `arbe_` tables, inherited messages included
-    factsOf                           listFacts for one thread, read together on startup and refreshed for just the threads that changed
+    work, busiest, agentsIn           working / offline / idle for agents, threads, runners
+    threadIds                         newest-first thread ids
     loadEntries                       the shared entry cache
     recent, older, back, conversationRecord   each thread's newest entries, older ones on demand
     anyRunner                         `bash` with a `runner`, and the `runners` tool (modelLines, each online runner's `offered` models by provider)
@@ -60,6 +57,7 @@ server/
   http.js                createHttp, startHookListener, readJson, respond, IMAGE_BYTES: static client files, /packages/*, ETag sendFile, handleRequest, POST /api/me, owner/Serve HTTP listeners and the separate POST /hooks/:id webhook listener
   sockets.js             createSockets: WebSocket upgrades (upgrade) for /ws browser feeds, runner connections and module `connect` sockets, plus closeGuestSockets
   conversations.js       createConversations: `agents/<id>` feed (agentRows, agentRow, liveOf, followLive, cutOf, cutRow, covers, shortened, visible), wholeEntry (GET /api/conversations/:id?entry=), conversationView and promptOf (GET /api/conversations/:id/prompt)
+  thread-views.js        createThreadViews, answerStatus: threadList, threadRows, threadRow, unreadOf, listFacts/factsOf, status, threadStates, latestRun, authors, opening, shapeMessages, windowOf, threadPage, threadView, messageAt, trail and newest
   sql-tables.js          the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild
