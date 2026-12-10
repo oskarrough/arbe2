@@ -104,7 +104,7 @@ body.resizing {
 	flex-direction: column;
 	align-self: stretch;
 	min-height: 0;
-	padding: 0 var(--space-2) var(--space-2);
+	padding: 0 var(--pane-gap) var(--pane-gap);
 	border-inline-end: 1px solid var(--line);
 	overflow-y: auto;
 }
@@ -113,7 +113,7 @@ body.resizing {
 button.list-toggle {
 	position: absolute;
 	top: calc((max(var(--header-height), var(--mygo-titlebar-height, 0px)) - var(--control)) / 2);
-	left: calc(var(--space-2) + var(--mygo-titlebar-inset-left, 0px));
+	left: calc(var(--pane-gap) + var(--mygo-titlebar-inset-left, 0px));
 	z-index: 4;
 }
 
@@ -182,7 +182,7 @@ button.list-toggle {
 		}
 
 		> form.row {
-			padding: var(--space-2);
+			padding-inline: var(--space-2);
 		}
 
 		@media (min-width: 701px) {
@@ -199,6 +199,11 @@ button.list-toggle {
 			width: auto;
 		}
 	}
+
+	/* Control height, like the sidebar toggle beside them, so all three sit a pane gap from the top and from the row below */
+	> li > .row {
+		padding-block: calc((var(--control) - var(--text-ui-line)) / 2);
+	}
 }
 
 /* Bots' heading carries New bot's + at its end, quiet like the heading */
@@ -210,11 +215,12 @@ button.list-toggle {
 
 	> button {
 		color: var(--mute);
+		/* Its + ends where the rows' text does, under New and beside a row's count */
+		margin-inline-end: calc(-1 * var(--space-2));
 	}
 }
 
 .thread-list > menu + menu {
-	margin-top: var(--space-2);
 	flex: none;
 
 	> li {
@@ -2201,10 +2207,10 @@ svg.ring {
 
 	/* In a popover the list reaches its edges, so the lines between runners do too; the rows keep their inset */
 	.popover & > ul {
-		margin-inline: calc(-1 * var(--space-2));
+		margin-inline: calc(-1 * var(--popover-padding));
 
 		> li {
-			padding-inline: var(--space-2);
+			padding-inline: var(--popover-padding);
 		}
 	}
 
@@ -2353,11 +2359,16 @@ svg.ring {
 		max-height: min(40dvh, 20rem);
 	}
 
+	/* A row's corner nests in the popover's: its radius less the padding between them */
+	[role='listbox'] .model {
+		border-radius: max(0px, calc(var(--radius-large) - var(--popover-padding)));
+	}
+
 	&.menu {
 		width: max-content;
 		min-width: 12rem;
 		max-width: min(20rem, var(--popover-available-width));
-		padding: var(--space-1);
+		--popover-padding: var(--space-1);
 
 		@media (max-width: 700px) {
 			width: auto;
@@ -4623,7 +4634,6 @@ svg.ring {
 			color-mix(in srgb, black 40%, Canvas)
 		);
 		--card-edge: color-mix(in srgb, CanvasText 8%, Canvas);
-		--pane-gap: var(--space-2);
 
 		.server {
 			background: var(--floor);
@@ -4649,6 +4659,11 @@ svg.ring {
 
 		body.list-shut .threads {
 			padding-left: var(--pane-gap);
+		}
+
+		/* With the list shut the toggle sits in the first card's corner, so that corner is the card's */
+		body.list-shut button.list-toggle {
+			border-top-left-radius: var(--radius-large);
 		}
 
 		:is(.thread, .side) {

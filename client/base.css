@@ -73,7 +73,9 @@
 	--chat-width: 50rem;
 	--column-width: 26rem;
 	--sidebar-width: 15rem;
-	--header-height: 3rem;
+	/* The gap between floating panels, and the sidebar's inset from the window's edge: a header is a control with this gap above and below. */
+	--pane-gap: var(--space-2);
+	--header-height: calc(var(--control) + 2 * var(--pane-gap));
 	--window-inset-top: env(safe-area-inset-top);
 	--window-inset-bottom: env(safe-area-inset-bottom);
 	color-scheme: light dark;
@@ -108,7 +110,7 @@
 	--space-6: 2rem;
 	--space-7: 3rem;
 	--space-8: 4rem;
-	/* Three corners: a control or row, a box or picture, a bubble or popover. A dot or pill stays round. */
+	/* Three corners: a control or row, a box or picture, a bubble or popover. A dot or pill stays round. A corner inside another is the outer one less the padding between them, so the two curves share a centre. */
 	--radius-small: 6px;
 	--radius: 10px;
 	--radius-large: 14px;
@@ -754,7 +756,8 @@ button[data-danger]:focus-visible:not(:disabled) {
 	max-height: min(70dvh, 32rem);
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	padding: var(--space-2);
+	--popover-padding: var(--space-2);
+	padding: var(--popover-padding);
 	border: 1px solid var(--line);
 	border-radius: var(--radius-large);
 	background: Canvas;
