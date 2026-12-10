@@ -1,6 +1,10 @@
 # Running the server
 
-Connecting runners, models, who gets in, settings, where things live, the house as SQL, and known gaps.
+1. Get [Node 24 or newer](https://nodejs.org/en/download) (`node -v` to check).
+2. Install arbe: `npm i -g --engine-strict --allow-git=all 'github:oskarrough/arbe2#semver:*'`.
+3. Run `arbe start`.
+
+You can also install with `pnpm add -g 'github:oskarrough/arbe2#semver:*'`. npm and pnpm take the newest release. Bun doesn't resolve `#semver:*` to a tag, so `bun add -g oskarrough/arbe2#main` follows main, including commits between releases. Or fork or clone the repo and `npm link` (or `pnpm link`) it.
 
 ## Connect a runner
 
@@ -26,8 +30,6 @@ Nothing moves to another runner on its own. When work waits for a runner that's 
 An agent works on its own runner, but can run a command on any runner in the house: `runners` lists the house's runners, and `bash` takes a `runner` to run it there, in that runner's folder. Its conversation stays put; a command whose runner drops mid-call reports it may have run.
 
 Agents start in the folder you run arbe from. Add shortcuts with `--dir ~/sites --dir ~/notes`; threads start in the first, and the folder picker suggests them all. A thread can start in any folder on the machine, though: type its path in the picker. Arbe has no sandbox of its own: doing one properly is hard, and a half-baked one would only make you feel safe. To keep a runner's agents out of your files, run it in a Docker box with `--docker` ([sandboxes.md](sandboxes.md)).
-
-On a server, install arbe as a command, `npm i -g --allow-git=all 'github:oskarrough/arbe2#semver:*'` or `pnpm add -g 'github:oskarrough/arbe2#semver:*'`; either takes the newest release, not main. Since npm 12, npm and npx refuse packages from GitHub without `--allow-git=all`; pnpm doesn't need it. Bun doesn't resolve `#semver:*` to a tag, so `bun add -g oskarrough/arbe2#main` follows main, including commits between releases. Or fork/clone the repo and `npm link` (or `pnpm link`) it.
 
 ## Who gets in
 
