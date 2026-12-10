@@ -18,7 +18,7 @@ import {
 	Match,
 	untrack,
 } from 'solid-js'
-import { api, caughtUp, subscribeView } from './feed.js'
+import { api, caughtUp, feedView, subscribeView } from './feed.js'
 import { colorOf, tintOf } from './hues.js'
 import {
 	archivedThreads,
@@ -89,7 +89,7 @@ import { markdown, questionName } from './markdown.js'
 import { messageDiagrams } from './mermaid.js'
 import { SideToggle, openSide, sideOf, toggleSide } from './side.js'
 import { NotesRow, noteToggle } from '../modules/notes/client.js'
-import { ScheduledRun, ScheduledTaskSet } from './schedule.js'
+import { ScheduledRun, ScheduledTaskSet, ThreadTasks } from './schedule.js'
 import { PIPELINE, stageOn } from './thread-view.js'
 import { runStages, storedRows } from './rows.js'
 import { askEntry } from './result.js'
@@ -203,6 +203,23 @@ export function Thread(props) {
 				: threadRows().open.filter((other) => other.parent === props.id),
 		{ equals: sameItems },
 	)
+	/** Its tasks, while it has no agent of its own to write to, as a task's thread that starts a new thread each run doesn't */
+	const tasksHere = feedView(() =>
+		props.id &&
+		!homeBot(props.id) &&
+		server().modules.includes('schedule') &&
+		thread()?.agents.length === 0
+			? `schedule/${props.id}`
+			: null,
+	)
+	/**
+	 * A task's thread, where each run starts a thread of its own: there's no one here to write to, so its foot is the
+	 * task, to edit or run now, and a follow-up goes in a run's thread, whose agent did the work
+	 */
+	const taskThread = () =>
+		thread()?.agents.length === 0 &&
+		!homeBot(props.id) &&
+		((runs[props.id]?.length ?? 0) > 0 || (tasksHere() ?? []).some((task) => task.to))
 	/** The threads under it that a read already found not to be runs, or past the newest 50 */
 	const notRuns = new Set()
 	/** The latest read, so an older one that answers late can't put back what a newer one dropped */
@@ -756,7 +773,9 @@ export function Thread(props) {
 		sizes = new ResizeObserver((resized) => {
 			const column = list.parentElement
 			const header = column.querySelector(':scope > header')
-			const compose = column.querySelector(':scope > form.compose')
+			// The composer and a task's thread's foot take turns under the rows
+			changes.observe(column, { childList: true })
+			const compose = column.querySelector(':scope > :is(form.compose, footer.task-foot)')
 			const height = (element) => {
 				if (!element) return 0
 				sizes.observe(element)
@@ -971,12 +990,17 @@ export function Thread(props) {
 					<li class="room" aria-hidden="true" ref=${(el) => (room = el)}></li>
 				</ul>
 			<//>
-			<${Composer}
-				thread=${() => props.id}
-				re=${() => answer()?.question.id}
-				question=${() => answer() && questionName(answer().question.data.body)}
-				asks=${() => answer() && askerOf(answer())}
-			/>
+			<${Show}
+				when=${taskThread}
+				fallback=${html`<${Composer}
+					thread=${() => props.id}
+					re=${() => answer()?.question.id}
+					question=${() => answer() && questionName(answer().question.data.body)}
+					asks=${() => answer() && askerOf(answer())}
+				/>`}
+			>
+				<footer class="task-foot"><${ThreadTasks} thread=${() => props.id} /></footer>
+			<//>
 			<${Lightbox}
 				images=${images}
 				image=${viewing}
