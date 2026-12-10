@@ -52,10 +52,7 @@ server/
     receipt, once                     a retried request does its work once
     Invites, closeGuestSockets        Invites doc and closing a revoked guest's sockets
     httpRoutes, moduleHttpRoutes      the HTTP route table and the house-wide and per-thread routes each module's `serve` adds
-    handleRequest, readJson, respond  HTTP request checks, POST /api/me (keeps the key in a cookie), static files, API dispatch and JSON replies
     wholeEntry                        GET /api/conversations/:id?entry=, one entry whole; agentEntry/shortened/cutRow cut long output, thoughts, arguments and an out-of-page summary in `agents/<id>`
-    sendFile                          a static file with its ETag, a 304 when the page has it; fonts cached a week
-    listener, HOOK, webhook           owner and Serve listeners; the separate POST /hooks/:id listener for scheduled tasks
     threadMatch, place, movedFamilies   which rows a commit updates on the `threads`, `archived` and `thread/<id>` feeds, including open families split or joined by archiving
     agents/, agentRows, agentRow, liveOf, followLive, cutOf, covers   `agents/<id>` feed view: a thread's agents' turns, cuts and live work
     Makers, upgrade                   who made a guest's runner, and sockets; a module's `connect` socket
@@ -65,6 +62,7 @@ server/
   invites.js             createInvites: GET/POST/DELETE /api/invites (listInvites, invite, uninvite), inviteMessage/inviteSharing/saveShare/tailscaleMachine, Tailscale Serve reachability (reachableAt, servedAt, serveFix, ownerLink, houseAddress)
   runners.js             createHouseRunners, runnerScript: runner keys (mintKey, revoke), renameRunner (POST /api/runners/:name/rename), runnerList, /connect-runner shell installer, and connectSelf (the house's own runner)
   settings.js            createHouseSettings: houseName, inConfigTurn, saveSettings (POST /api/settings), backup (POST /api/backup, VACUUM INTO in a worker), restartSoon and restart (POST /api/restart)
+  http.js                createHttp, startHookListener, readJson, respond, IMAGE_BYTES: static client files, /packages/*, ETag sendFile, handleRequest, POST /api/me, owner/Serve HTTP listeners and the separate POST /hooks/:id webhook listener
   sql-tables.js          the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild

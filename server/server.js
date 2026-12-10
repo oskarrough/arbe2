@@ -1,11 +1,10 @@
 #!/usr/bin/env node
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { pipeline } from 'node:stream/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
@@ -94,10 +93,11 @@ import { createUpdate, gitHead } from './update.js'
 import { createFeed } from './feed.js'
 import { createSqlTables } from './sql-tables.js'
 import { convertSharedInstructions, convertStore } from './convert.js'
-import { agentRefused, createAuth, origin, sha256 } from './auth.js'
+import { createAuth, origin, sha256 } from './auth.js'
 import { createInvites } from './invites.js'
 import { createHouseRunners, runnerScript } from './runners.js'
 import { createHouseSettings } from './settings.js'
+import { createHttp, IMAGE_BYTES, readJson, startHookListener } from './http.js'
 import {
 	closest,
 	createRunners,
@@ -239,22 +239,7 @@ const serveAt = () => serveLine(servePort, process.env.ARBE_HOUSE)
 
 // ── Who's asking ──────────────────────────────────────────────────────────
 
-const {
-	ownerKey,
-	keyCookie,
-	answersTo,
-	bearerKey,
-	keyIn,
-	senderForKey,
-	whoSent,
-	fromAgent,
-	nobody,
-	user,
-	setUser,
-	ownerOnly,
-	indexInviteKeys,
-	newKey,
-} = createAuth({
+const auth = createAuth({
 	file,
 	bridge,
 	getPort: () => port,
@@ -262,6 +247,8 @@ const {
 	getOwner: () => owner,
 	scopedKey,
 })
+const { ownerKey, answersTo, keyIn, whoSent, fromAgent, user, ownerOnly, indexInviteKeys, newKey } =
+	auth
 // ── Docs and tasks ────────────────────────────────────────────────────────
 
 const KIND = 'arbe.message'
@@ -3570,24 +3557,7 @@ core.ownCheckout = ownCheckout
 core.agentTitled = hook('agentTitled')
 const beforeRun = hook('beforeRun')
 
-// ── HTTP: input, routes, static files, runner script ──────────────────────
-
-/** Pi's own cap on an image, in base64 */
-const IMAGE_BYTES = 4.5 * 1024 * 1024
-async function readJson(req) {
-	req.setEncoding('utf8')
-	let body = ''
-	for await (const chunk of req) {
-		body += chunk
-		if (body.length > 8 * IMAGE_BYTES + 200000) throw new Error('Request too large')
-	}
-	try {
-		return JSON.parse(body || '{}')
-	} catch {
-		// Not its cause: a parse error quotes the body, which can hold a key
-		throw new Error('The request body is not valid JSON.')
-	}
-}
+// ── HTTP: input and routes ────────────────────────────────────────────────
 
 /** Archives a thread inside the commit `tx`, ending what modules keep running in it; one may refuse by throwing */
 async function archiveIn(tx, id) {
@@ -3985,165 +3955,16 @@ const update = await createUpdate({
 	restartSoon,
 })
 
-/** The client: client/client.html at /, client/welcome.html at /welcome, and every module and stylesheet beside it */
-const types = {
-	'.js': 'text/javascript; charset=utf-8',
-	'.css': 'text/css; charset=utf-8',
-	'.woff2': 'font/woff2',
-	'.png': 'image/png',
-	'.jpg': 'image/jpeg',
-	'.webmanifest': 'application/manifest+json',
-}
-async function clientFile(pathname) {
-	if (!/^\/(?:[\w-]+\/)*[\w.-]+$/.test(pathname)) return null
-	const type = types[path.extname(pathname)]
-	if (!type) return null
-	// A module's client half is served beside it, at /modules/<name>/; its server half isn't
-	const inModule = /^\/modules\/[\w-]+\//.test(pathname)
-	if (inModule && pathname.endsWith('/server.js')) return null
-	const body = await readFile(path.join(root, inModule ? '' : 'client', pathname)).catch(() => null)
-	return body ? { type, body } : null
-}
-/** Browser packages resolve through Node, so npm's hoisted installs work too. */
-const browserPackages = new Map([
-	['solid-js', new URL('./', import.meta.resolve('solid-js'))],
-	['@solidjs/web', new URL('./', import.meta.resolve('@solidjs/web'))],
-	['@solidjs/html', new URL('./', import.meta.resolve('@solidjs/html'))],
-	['@solidjs/signals', new URL('./dist/', import.meta.resolve('@solidjs/signals/package.json'))],
-	['pele', new URL('./', import.meta.resolve('pele'))],
-	['marked', new URL('./', import.meta.resolve('marked'))],
-	['diff', new URL('./libesm/', import.meta.resolve('diff/package.json'))],
-	['uqr', new URL('./', import.meta.resolve('uqr'))],
-])
-async function servePackage(req, res, pathname, head) {
-	for (const [name, root] of browserPackages) {
-		const prefix = `/packages/${name}/`
-		if (!pathname.startsWith(prefix)) continue
-		const file = new URL(`./${pathname.slice(prefix.length)}`, root)
-		const body =
-			file.href.startsWith(root.href) &&
-			/\.m?js$/.test(file.pathname) &&
-			(await readFile(file).catch(() => null))
-		if (!body) break
-		res.setHeader('Cache-Control', 'no-cache')
-		return sendFile(req, res, types['.js'], body, head)
-	}
-	return respond(res, 404, { error: 'Not found' })
-}
-
-/** A file with its hash as its ETag: a page that already holds it gets a 304, so checking costs a round trip, not the file */
-function sendFile(req, res, type, body, head) {
-	const tag = `"${createHash('sha1').update(body).digest('base64url')}"`
-	const held = (req.headers['if-none-match'] ?? '')
-		.split(',')
-		.map((one) => one.trim().replace(/^W\//, ''))
-	if (held.includes(tag) || held.includes('*')) {
-		res.writeHead(304, { ETag: tag })
-		return res.end()
-	}
-	res.writeHead(200, { 'Content-Type': type, ETag: tag })
-	res.end(head ? undefined : body)
-}
-
-function respond(res, status, value) {
-	res.writeHead(status, { 'Content-Type': 'application/json' })
-	res.end(JSON.stringify(value))
-}
-
-async function handleRequest(req, res, serve) {
-	const url = new URL(req.url, 'http://localhost')
-	if (!answersTo(req, serve))
-		return respond(res, 421, { error: `This server doesn't answer to ${req.headers.host}` })
-	const head = req.method === 'HEAD'
-	const readOnly = req.method === 'GET' || head
-	if (!readOnly && req.headers.origin && req.headers.origin !== origin(req))
-		return respond(res, 403, {
-			error: 'Cross-origin writes are refused; use the server’s own page',
-		})
-	if (url.pathname.startsWith('/api/')) {
-		const sender = whoSent(req, serve)
-		if (!sender) return respond(res, 401, { error: nobody(req) })
-		setUser(req, sender)
-	}
-	if (!readOnly && fromAgent(req)) return respond(res, 403, { error: agentRefused })
-	if (req.method === 'POST' && url.pathname === '/api/me') {
-		const given = bearerKey(req)
-		const me = senderForKey(given)
-		if (!me) return respond(res, 403, { error: 'That key opens nothing here' })
-		const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''
-		res.setHeader(
-			'Set-Cookie',
-			`${keyCookie()}=${given}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${secure}`,
-		)
-		return respond(res, 201, { me })
-	}
-	if (req.method === 'OPTIONS') {
-		res.writeHead(204)
-		return res.end()
-	}
-	if (readOnly) {
-		const answer = (type, body) => sendFile(req, res, type, body, head)
-		if (
-			url.pathname === '/' ||
-			url.pathname === '/welcome' ||
-			(/\.(js|css)$/.test(url.pathname) && url.pathname !== '/runner/updater.js')
-		)
-			res.setHeader('Cache-Control', 'no-cache')
-		// Fonts never change under their name, so a page reloading doesn't fetch them again
-		if (url.pathname.startsWith('/fonts/')) res.setHeader('Cache-Control', 'max-age=604800')
-		if (url.pathname === '/')
-			return answer(
-				'text/html; charset=utf-8',
-				await readFile(new URL('../client/client.html', import.meta.url)),
-			)
-		if (url.pathname === '/welcome')
-			return answer(
-				'text/html; charset=utf-8',
-				// On a public site the page stands alone; here it links back to the house
-				(await readFile(new URL('../client/welcome.html', import.meta.url), 'utf8')).replace(
-					' hidden data-house',
-					'',
-				),
-			)
-		if (url.pathname.startsWith('/packages/')) return servePackage(req, res, url.pathname, head)
-		const file = await clientFile(url.pathname)
-		if (file) return answer(file.type, file.body)
-		if (url.pathname === '/runner/updater.js') return answer(types['.js'], updater)
-		if (url.pathname === '/connect-runner')
-			return answer('text/plain; charset=utf-8', runnerScript(origin(req)))
-	}
-	const key = `${req.method} ${url.pathname}`
-	for (const [pattern, handle] of httpRoutes) {
-		const match = pattern.exec(key)
-		if (!match) continue
-		try {
-			const { id, name } = match.groups ?? {}
-			const param = id !== undefined ? Number(id) : name && decodeURIComponent(name)
-			const result = await handle(req, param, url, res)
-			if (res.headersSent) return
-			// A body too big to hold comes as pieces, sent as they're made
-			if (result?.[Symbol.asyncIterator]) {
-				res.writeHead(200, { 'Content-Type': 'application/json' })
-				return await pipeline(result, res).catch((error) =>
-					console.error(`${key}: ${error.message}`),
-				)
-			}
-			respond(
-				res,
-				req.method === 'POST' ? 201 : 200,
-				req.method !== 'GET' && result && typeof result === 'object' && !Array.isArray(result)
-					? { ...result, seq: feed.seq(), boot: feed.boot() }
-					: result,
-			)
-		} catch (error) {
-			console.error(key, error)
-			for (const module of modules) module.error?.(error, error.status ?? 400)
-			respond(res, error.status ?? 400, { error: errorLine(error) })
-		}
-		return
-	}
-	respond(res, 404, { error: 'Not found' })
-}
+const { listener } = createHttp({
+	root,
+	updater,
+	runnerScript,
+	auth,
+	httpRoutes,
+	feed,
+	modules,
+	upgrade: (req, socket, head, serve) => upgrade(req, socket, head, serve),
+})
 
 // ── Feed views ────────────────────────────────────────────────────────────
 
@@ -4926,25 +4747,6 @@ const off = (on) =>
 	Object.keys(defaults).filter(
 		(name) => defaults[name] === on && !modules.some((module) => module.name === name),
 	)
-/** A listener: the main one on HOST, or, `serve`, the one only `tailscale serve` should reach, on this machine alone */
-function listener(serve) {
-	const server = http.createServer((req, res) =>
-		handleRequest(req, res, serve).catch((error) => {
-			// A request that breaks answers 500 instead of hanging, like the page when its file is gone
-			console.error(`${req.method} ${req.url}:`, error)
-			for (const module of modules) module.error?.(error, 500)
-			if (res.headersSent) res.destroy()
-			else respond(res, 500, { error: error.message })
-		}),
-	)
-	server.on('upgrade', (req, socket, head) =>
-		upgrade(req, socket, head, serve).catch((error) => {
-			console.error(error)
-			socket.destroy()
-		}),
-	)
-	return server
-}
 const serving = listener(true)
 /** A Serve port chosen here, not by SERVE_PORT, that something took since it was found free: the next one */
 const chosen = !assigned && !process.env.SERVE_PORT
@@ -4962,63 +4764,7 @@ if (bridge)
 		.on('error', (error) => console.error(`Serve on Docker's bridge ${bridge}:`, error.message))
 		.listen(servePort, bridge)
 
-/**
- * The one listener meant for the internet, when a module takes hooks: POST /hooks/:id and nothing else, no page, no
- * socket, no owner key or login. HOOK_PORT, or the first free port after Serve's. A few requests at a time, each with a
- * deadline, and a size cap checked before the body is read; the module checks the hook before it reads the body.
- */
-const HOOK = { inFlight: 8, deadline: 10_000, bytes: 1_000_000 }
-let hookPort = Number(process.env.HOOK_PORT || 0)
-if (webhook) {
-	if (!hookPort) for (hookPort = servePort + 1; !(await free(hookPort));) hookPort++
-	let inFlight = 0
-	const refuse = (res, status, error) => {
-		res.setHeader('Connection', 'close')
-		respond(res, status, { error })
-	}
-	const hooking = http.createServer(
-		{ requestTimeout: HOOK.deadline, headersTimeout: HOOK.deadline },
-		async (req, res) => {
-			// Counted before anything else, so no request, even a malformed one, runs outside the cap
-			if (inFlight >= HOOK.inFlight) return refuse(res, 503, 'Busy; try again')
-			inFlight++
-			const late = setTimeout(() => req.destroy(), HOOK.deadline)
-			const body = async () => {
-				const chunks = []
-				let size = 0
-				for await (const chunk of req) {
-					size += chunk.length
-					if (size > HOOK.bytes)
-						throw Object.assign(new Error('Request too large'), { status: 413 })
-					chunks.push(chunk)
-				}
-				return Buffer.concat(chunks)
-			}
-			try {
-				const id =
-					req.method === 'POST' && /^\/hooks\/(\d{1,15})$/.exec(String(req.url).split('?')[0])?.[1]
-				if (!id) throw Object.assign(new Error('Not found'), { status: 404 })
-				if (Number(req.headers['content-length'] ?? 0) > HOOK.bytes) {
-					// Drain what the sender is still writing before refusing, so its request doesn't see the
-					// connection close mid-upload (a write past a closed socket is a broken pipe, not a 413)
-					for await (const _ of req) {
-						/* discard */
-					}
-					throw Object.assign(new Error('Request too large'), { status: 413 })
-				}
-				respond(res, 200, await webhook(Number(id), { headers: req.headers, body }))
-			} catch (error) {
-				console.error('hook request:', error)
-				refuse(res, error.status ?? 400, errorLine(error))
-			} finally {
-				inFlight--
-				clearTimeout(late)
-			}
-		},
-	)
-	hooking.on('upgrade', (req, socket) => socket.destroy())
-	await new Promise((resolve) => hooking.listen(hookPort, '127.0.0.1', () => resolve(undefined)))
-}
+const hookPort = await startHookListener({ webhook, free, servePort })
 for (const host of process.env.HOST ? [process.env.HOST] : ['127.0.0.1', '::1']) {
 	const server = listener(false)
 	server.on('error', (error) => {
