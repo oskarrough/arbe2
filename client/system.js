@@ -1,12 +1,10 @@
 /** The server's box: the thread list, and the threads and pages side by side. */
 import html from '@solidjs/html'
 import { createMemo, For, onSettled, Show } from 'solid-js'
-import { connected, url } from './feed.js'
 import { columns, current, page } from './router.js'
 import { server } from './server.js'
 import { Inbox } from './inbox.js'
 import { Search } from '../modules/search/client.js'
-import { Dot } from './dot.js'
 import { Thread } from './thread.js'
 import { Canvas } from '../modules/canvas/client.js'
 import { Notes } from '../modules/notes/client.js'
@@ -42,9 +40,7 @@ export function System() {
 	return html`
 		<div class="system">
 			<${QuoteButton} />
-			<div class=${() => ['node', 'server', { off: !connected() }]}>
-				<b><${Dot} state=${() => (connected() ? 'on' : '')} />Server</b>
-				<small><code>${() => url}</code></small>
+			<div class="server">
 				<div class="body">
 					<${ListToggle} />
 					<${ThreadList} />

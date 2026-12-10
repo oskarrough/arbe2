@@ -29,10 +29,6 @@ main.page {
 	min-height: 0;
 	background: Canvas;
 
-	> :is(b, small) {
-		display: none;
-	}
-
 	> .body {
 		display: grid;
 		--list-track: max(var(--list-width, var(--sidebar-width)), var(--list-least, 0px));
