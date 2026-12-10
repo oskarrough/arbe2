@@ -15,6 +15,7 @@ import { openSide, PageTabs, SideToggle } from '#client/side.js'
 import { api, url } from '#client/feed.js'
 import { colorOf } from '#client/hues.js'
 import { me } from '#client/server.js'
+import { askWhole, resultText } from '#client/result.js'
 
 /** The versions tldraw.js loads; the server's @tldraw/sync-core must be the same */
 const TLDRAW = '5.6.1'
@@ -230,7 +231,7 @@ export function Canvas(props) {
 
 /** A canvas_act call's answer: its first line says what it did, the rest is what it touched */
 function answerOf(step) {
-	const [line, ...rest] = (step.result?.text ?? '').split('\n')
+	const [line, ...rest] = (resultText(step) ?? '').split('\n')
 	try {
 		return { line, ...JSON.parse(rest.join('\n')) }
 	} catch {
@@ -269,6 +270,7 @@ export function CanvasRow(props) {
 				<li class="call changed">
 					<details>
 						<summary
+							onPointerDown=${() => askWhole(props.step)}
 							title="Show it on the canvas"
 							onClick=${() => showOnCanvas(props.thread, areaOf(answer().shapes))}
 						>

@@ -19,6 +19,7 @@ import { Body, Images, MessageMarkdown, Name, ThreadLink } from './thread.js'
 import { doing, messageText, setDoing, shortLabel, touched } from './agent.js'
 import { Icon } from './icons.js'
 import { CanvasRow } from '../modules/canvas/client.js'
+import { askWhole, resultText } from './result.js'
 
 /**
  * A turn's line. While its agent works, the step it's in now, and below it the last few steps and the words coming in;
@@ -331,7 +332,7 @@ function Call(props) {
 					: `call told ${props.step.label}`}
 		>
 			<details onToggle=${(event) => toggle(event.currentTarget.open)}>
-				<summary>
+				<summary onPointerDown=${() => askWhole(props.step)}>
 					<span class="tool">${() => props.step.name ?? props.step.label}</span>
 					<span class="in"
 						>${() => (props.step.name ? JSON.stringify(props.step.args) : (props.step.in ?? props.step.text ?? ''))}</span
@@ -351,7 +352,9 @@ const StepDetails = (props) => html`
 			fallback=${html`<p>${() => props.step.text ?? props.step.said}</p>`}
 		>
 			<pre>${() => JSON.stringify(props.step.args, null, 2)}</pre>
-			<${Show} when=${() => props.step.result?.text}><pre>${() => props.step.result.text}</pre><//>
+			<${Show} when=${() => props.step.result?.text}>
+				<pre>${() => (askWhole(props.step), resultText(props.step))}</pre>
+			<//>
 		<//>
 	</div>
 `
@@ -453,6 +456,7 @@ const tick = () => {
 const [conversations, setConversations] = createStore({}, { shallow: true })
 
 export { conversations }
+
 /** Each agent's newest compaction cut, as the socket sends it with the first batch and after each compaction: `null` for none */
 const [compactions, setCompactions] = createStore({}, { shallow: true })
 
@@ -574,8 +578,10 @@ export function turnsOf(conversation) {
 			if (step)
 				step.result = {
 					at: entry.id,
+					agent: conversation,
 					time: message.timestamp,
 					text: messageText(message),
+					length: message.length,
 					error: message.isError,
 					details: message.details,
 				}

@@ -4051,6 +4051,19 @@ async function conversationView(id) {
 	return { ...view, entries: await entries(id) }
 }
 
+/** One entry of an agent's conversation, whole, as `agents/<id>` rows are shaped: a step's output it sent cut */
+async function wholeEntry(agent, id) {
+	if (!Number.isSafeInteger(id))
+		throw Object.assign(new Error('?entry= takes an entry id'), { status: 400 })
+	const handle = await harness.conversation(agent, context)
+	const [entry] = handle
+		? (await handle.entries({ minEntryId: id, order: 'ascending' }, 1, undefined, context)).items
+		: []
+	if (entry?.id !== id || entry.kind === 'pi.system')
+		throw Object.assign(new Error('Entry not found'), { status: 404 })
+	return agentEntry(agent, entry)
+}
+
 /**
  * The instructions and tools an agent's last request ran on, as Pi handed them to its provider: its system prompt's
  * sections in order, each with who adds it and, for one changed mid-thread, when; read from the context as it stood at
@@ -4320,7 +4333,10 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 			return { stopped: id }
 		},
 		'POST /api/threads/:id/compact': async (_req, id) => ({ compacted: await compact(id) }),
-		'GET /api/conversations/:id': (_req, id) => conversationView(id),
+		'GET /api/conversations/:id': (_req, id, url) =>
+			url.searchParams.has('entry')
+				? wholeEntry(id, Number(url.searchParams.get('entry')))
+				: conversationView(id),
 		'GET /api/conversations/:id/prompt': (_req, id) => promptOf(id),
 		'GET /api/read': (_req, _id, url) => read.serve(undefined, url.searchParams),
 		'POST /api/read': async (req) => {
@@ -5185,19 +5201,40 @@ async function liveOf(handle, { run, generation, tools = [] } = {}) {
 		...(delivery && { delivery: { id: delivery.id, held: delivery.data.held } }),
 	}
 }
-/** An agent's entry as a page shows it, keyed by its agent */
+/** An agent's entry as a page shows it, keyed by its agent; with `cut`, a long tool result keeps only its start */
 const agentEntry = (
 	agent,
 	/** @type {import("@earendil-works/pi-durable").EntryRecord} */ { id, kind, model, data, head },
+	cut = false,
 ) => ({
 	key: `${agent}/${id}`,
 	agent,
 	id,
 	kind,
-	model: model?.map(visible),
+	model: model?.map((message) => (cut ? shortened(visible(message)) : visible(message))),
 	data,
 	head,
 })
+/** A tool result longer than this comes to a page as its first OUTPUT_START characters, with `length` its whole length */
+const OUTPUT_LONG = 2000
+const OUTPUT_START = 200
+/**
+ * A tool result's output, which a page shows only once a step is opened, cut to its start when it's long: most of a
+ * thread's first open is output nobody has opened. The step fetches it whole when it opens.
+ */
+const shortened = (message) => {
+	if (message.role !== 'toolResult' || !Array.isArray(message.content)) return message
+	const text = message.content.map((block) => (block.type === 'text' ? block.text : '')).join('')
+	if (text.length <= OUTPUT_LONG) return message
+	return {
+		...message,
+		content: [
+			{ type: 'text', text: text.slice(0, OUTPUT_START) },
+			...message.content.filter((block) => block.type !== 'text'),
+		],
+		length: text.length,
+	}
+}
 /** One of an agent's rows, by key: `<agent>/live`, `<agent>/cut`, or `<agent>/<entry>`, null if it shows none */
 async function agentRow(key, lives) {
 	const [agent, what] = key.split('/').map(Number)
@@ -5208,7 +5245,7 @@ async function agentRow(key, lives) {
 	const [entry] = (
 		await handle.entries({ minEntryId: what, order: 'ascending' }, 1, undefined, context)
 	).items
-	return entry?.id === what && entry.kind !== 'pi.system' ? agentEntry(agent, entry) : null
+	return entry?.id === what && entry.kind !== 'pi.system' ? agentEntry(agent, entry, true) : null
 }
 /** An agent's live work, its cut, and its conversation newest first, back to the delivery before `from`, then oldest first */
 async function agentRows(agent, from, live) {
@@ -5227,7 +5264,7 @@ async function agentRows(agent, from, live) {
 		...entries
 			.reverse()
 			.filter((entry) => entry.kind !== 'pi.system')
-			.map((entry) => agentEntry(agent, entry)),
+			.map((entry) => agentEntry(agent, entry, true)),
 	]
 }
 /**

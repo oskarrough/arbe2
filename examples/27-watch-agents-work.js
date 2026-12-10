@@ -39,7 +39,7 @@ const bot = await scriptedRunner(
 			: fauxAssistantMessage(
 					[
 						fauxThinking('first the folder'),
-						fauxToolCall('bash', { command: 'sleep 0.5; echo slept' }),
+						fauxToolCall('bash', { command: "sleep 0.5; echo slept; printf 'x%.0s' $(seq 3000)" }),
 					],
 					{ stopReason: 'toolUse' },
 				),
@@ -159,6 +159,27 @@ check(
 			/slept/.test(JSON.stringify(entry.model)),
 	),
 	"the tool's output arrives before the turn ends",
+)
+/** A long output comes as its start, with its whole length; the whole is one read away, and the agent's own conversation has it whole */
+const output = streamed.find(({ entry }) => entry.model?.[0]?.role === 'toolResult')?.entry
+const textOf = (message) => message?.content?.map((block) => block.text ?? '').join('') ?? ''
+check(
+	output?.model[0].length > 3000 &&
+		textOf(output.model[0]).startsWith('slept') &&
+		textOf(output.model[0]).length <= 200,
+	'a long tool output comes to the page as its start and its whole length',
+	JSON.stringify(output?.model?.[0])?.slice(0, 300),
+)
+const fetched = (await api('GET', `/api/conversations/${output?.agent}?entry=${output?.id}`)).json
+check(
+	textOf(fetched?.model?.[0]).length === output?.model[0].length && !fetched.model[0].length,
+	'a step fetches its output whole by its entry',
+)
+const read = (await api('GET', `/api/conversations/${output?.agent}`)).json
+check(
+	textOf(read?.entries?.find((one) => one.id === output?.id)?.model?.[0]).length ===
+		output?.model[0].length,
+	'an agent reading the conversation still gets every output whole',
 )
 check(
 	new Set(streamed.map(({ entry }) => entry.id)).size === streamed.length,

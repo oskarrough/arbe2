@@ -59,6 +59,7 @@ server/
     fromAgent, agentPeer              an agent's command on this machine (runner.js sets ARBE_AGENT_OF) writes nothing
     httpRoutes, moduleHttpRoutes      the HTTP route table and the house-wide and per-thread routes each module's `serve` adds
     handleRequest, readJson, respond  HTTP request checks, POST /api/me (keeps the key in a cookie), static files, API dispatch and JSON replies
+    wholeEntry                        GET /api/conversations/:id?entry=, one entry whole; agentEntry/shortened cut long tool output in `agents/<id>`
     sendFile                          a static file with its ETag, a 304 when the page has it; fonts cached a week
     listener, HOOK, webhook           owner and Serve listeners; the separate POST /hooks/:id listener for scheduled tasks
     threadMatch, place, movedFamilies   which rows a commit updates on the `threads`, `archived` and `thread/<id>` feeds, including open families split or joined by archiving
@@ -194,6 +195,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     Images               a message's images; a click opens the thread or Inbox Lightbox
     Lightbox             every image in the thread over the page, thumbnails down the side, arrows and swipes between, go to message (`images`, `showRow`)
   rows.js                storedRows, then STAGES in order via runStages: taken-back, lasting calls, merged asks, replies, askedHere, inbox questions, cut and memory lines, housekeeping folded, `breaks` (day and hour dividers, time.js breakOf), `names` (who wrote it, once per run)
+  result.js              askWhole, resultText: a step's long output, sent cut on first open, fetched whole when the step opens
   run.js                 an agent's turns
     heardAgents, conversations   each agent's entries, cut and live work from `agents/<id>`
     turnsOf, cutOf       turns, and the newest compaction cut
