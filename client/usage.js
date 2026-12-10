@@ -32,7 +32,8 @@ const number = new Intl.NumberFormat(undefined, {
 	notation: 'compact',
 	maximumFractionDigits: 1,
 })
-const dollars = (value) => `$${value.toFixed(2)}`
+const dollars = (value) =>
+	`$${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const tokensOf = (count) => count.input + count.output + count.cacheRead + count.cacheWrite
 const cachedOf = (count) => {
 	const prompt = count.input + count.cacheRead + count.cacheWrite
@@ -280,49 +281,115 @@ export function Usage() {
 	`
 }
 
-/** A thread's usage in its details: its total, the token mix and a row per agent and model */
+/** Rows above this share of the cost show; the rest fold into one */
+const SHOWN_SHARE = 0.9
+const SHOWN_MOST = 4
+
+/** A thread's usage in its details: what it cost, with child threads, and which models drove it */
 export function ThreadUsage(props) {
 	const [range, setRange] = createSignal('all')
+	const [unfoldedIn, setUnfoldedIn] = createSignal()
+	const unfolded = () => unfoldedIn() === props.thread
 	const usage = feedItem(() =>
 		props.thread ? `usage/${props.thread}?since=${sinceOf(range())}` : null,
 	)
-	const over = () => RANGES.find((one) => one.key === range())?.label.toLowerCase()
+	const over = () =>
+		range() === 'all' ? '' : ` ${RANGES.find((one) => one.key === range())?.label.toLowerCase()}`
+	const headline = (found) => found.withChildren ?? found.total
+	const spent = (found) => found.total.calls || found.withChildren?.calls
+	const models = createMemo(() => [...(usage()?.models ?? [])].sort((a, b) => b.cost - a.cost))
+	const agents = () => new Set(models().map((row) => row.agent)).size > 1
+	/** How many rows show folded: each while those above it cover less than SHOWN_SHARE, a lone leftover too */
+	const shownCount = createMemo(() => {
+		const whole = usage()?.total.cost ?? 0
+		let covered = 0
+		let count = 0
+		for (const row of models()) {
+			if (count === SHOWN_MOST || (count && covered >= whole * SHOWN_SHARE)) break
+			covered += row.cost
+			count++
+		}
+		return models().length - count === 1 ? models().length : count
+	})
+	const shown = () => (unfolded() ? models() : models().slice(0, shownCount()))
+	const rest = () => models().slice(shownCount())
 	return html`
-		<details class="fold">
+		<details class="fold thread-usage">
 			<summary>
 				<h2>Usage</h2>
-				<${Show} when=${() => usage()?.total.calls}>
-					<small>${() => `${dollars(usage().total.cost)} ${over()}`}</small>
+				<${Show} when=${() => usage() && spent(usage())}>
+					<small title=${LIST_PRICE}>${() => `${dollars(headline(usage()).cost)}${over()}`}</small>
 				<//>
 			</summary>
 			<${Range} range=${range} onPick=${setRange} />
 			<${Show} when=${usage} fallback=${html`<p class="mute">Counting…</p>`}
 				>${(found) => html`
 					<${Show}
-						when=${() => found().total.calls}
+						when=${() => spent(found())}
 						fallback=${html`<p class="mute">No model calls in this time.</p>`}
 					>
-						<div class="thread-usage" title=${LIST_PRICE}>
-							<p>${() => `${cost(found().total)} at list price`}</p>
-							<${Show} when=${() => found().withChildren}>
-								<p>${() => `${cost(found().withChildren)} with child threads`}</p>
-							<//>
-							<small
-								>${() =>
-									found().models.length === 1
-										? `${calls(found().total)}, ${found().models[0].model}`
-										: calls(found().total)}</small
+						<${Show} when=${() => found().withChildren || headline(found()).billed >= 0.005}>
+							<dl title=${LIST_PRICE}>
+								<${Show} when=${() => found().withChildren}>
+									<div>
+										<dt>This thread</dt>
+										<dd>${() => dollars(found().total.cost)}</dd>
+									</div>
+									<div>
+										<dt>Child threads</dt>
+										<dd>${() => dollars(found().withChildren.cost - found().total.cost)}</dd>
+									</div>
+								<//>
+								<${Show} when=${() => headline(found()).billed >= 0.005}>
+									<div>
+										<dt>Paid via API key</dt>
+										<dd>${() => dollars(headline(found()).billed)}</dd>
+									</div>
+								<//>
+							</dl>
+						<//>
+						<${Show} when=${() => models().length}>
+							<${Show} when=${() => found().withChildren}><h3>This thread's models</h3><//>
+							<ul class="usage-models">
+								<${For} each=${shown}
+									>${(row) => html`
+										<li
+											title=${() => `${row.provider}/${row.model}: ${calls(row)}, ${tokens(row)}`}
+										>
+											<span
+												>${() => (agents() ? `${row.model}, ${byName(row.agent)}` : row.model)}</span
+											>
+											<${Show} when=${() => models().length > 1}>
+												<small>${() => percent(row.cost, found().total.cost)}</small>
+												<i
+													style=${() => ({
+														'--share': found().total.cost ? row.cost / found().total.cost : 0,
+													})}
+												></i>
+											<//>
+											<b>${() => dollars(row.cost)}</b>
+										</li>
+									`}<//
+								>
+								<${Show} when=${() => !unfolded() && rest().length}>
+									<li>
+										<button
+											type="button"
+											class="ghost small"
+											onClick=${(_event) => setUnfoldedIn(props.thread)}
+										>
+											${() =>
+												`${rest().length} more, ${dollars(rest().reduce((sum, row) => sum + row.cost, 0))}`}
+										</button>
+									</li>
+								<//>
+							</ul>
+						<//>
+						<${Show} when=${() => found().total.calls}>
+							<small class="foot"
+								>${() => `${calls(found().total)}, ${cachedOf(found().total)}% from cache`}</small
 							>
-							<${Mix} count=${() => found().total} />
-						</div>
-						<ul class="rows usage thread-usage">
-							<${Show} when=${() => found().models.length > 1}>
-								<${ModelRows}
-									models=${() => found().models}
-									agents=${() => new Set(found().models.map((row) => row.agent)).size > 1}
-								/>
-							<//>
-						</ul>
+						<//>
 					<//>
 				`}<//
 			>

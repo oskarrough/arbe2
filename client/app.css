@@ -1840,24 +1840,107 @@ button.note-toggle {
 		}
 	}
 
-	/* A thread's usage in its details reads at the pane's own size: the total a plain line, nothing larger below it. */
-	.thread-usage {
+	/* A thread's usage: its cost on the closed line, then the split, its models by cost and a muted foot, all at
+	   the pane's own size. A model is one line, its share of the cost a bar behind it. */
+	details.thread-usage {
 		font-size: var(--text-ui);
 		line-height: var(--text-ui-line);
+		font-variant-numeric: tabular-nums;
 
-		&:is(div) {
-			margin: var(--space-2) var(--space-2) 0;
+		> summary > small {
+			order: 1;
+			margin-inline: auto var(--space-2);
+			color: CanvasText;
+			font-size: var(--text-ui);
 		}
 
-		> p {
-			margin: 0;
-			font-size: var(--text-small);
-			line-height: var(--text-small-line);
+		> dl {
+			margin: var(--space-2) 0 0;
+
+			> div {
+				display: flex;
+				justify-content: space-between;
+				gap: var(--space-2);
+				padding-inline: var(--space-2);
+			}
+
+			dt {
+				color: var(--mute);
+			}
+
+			dd {
+				margin: 0;
+			}
 		}
 
-		> small {
+		> h3 {
+			margin-inline: var(--space-2);
+		}
+
+		> .usage-models {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto auto;
+			column-gap: var(--space-2);
+			margin: var(--space-2) 0 0;
+			padding: 0;
+			list-style: none;
+
+			> li {
+				position: relative;
+				display: grid;
+				grid-column: 1 / -1;
+				grid-template-columns: subgrid;
+				align-items: baseline;
+				padding: 2px var(--space-2);
+
+				> span {
+					grid-column: 1;
+					overflow: hidden;
+					text-overflow: ellipsis;
+					white-space: nowrap;
+				}
+
+				> small {
+					grid-column: 2;
+					color: var(--mute);
+					font-size: var(--text-small);
+					text-align: end;
+				}
+
+				> b {
+					grid-column: 3;
+					font-weight: normal;
+					text-align: end;
+				}
+
+				> :is(span, small, b) {
+					position: relative;
+				}
+
+				> i {
+					position: absolute;
+					inset-block: 1px;
+					inset-inline-start: 0;
+					width: calc(var(--share) * 100%);
+					border-radius: var(--radius-small);
+					background: color-mix(in srgb, var(--edge) 35%, transparent);
+				}
+
+				> button {
+					grid-column: 1 / -1;
+					justify-self: start;
+					padding-inline: 0;
+					color: var(--mute);
+					font-size: var(--text-ui);
+				}
+			}
+		}
+
+		> .foot {
 			display: block;
+			margin: var(--space-2) var(--space-2) 0;
 			color: var(--mute);
+			font-size: var(--text-small);
 			line-height: var(--text-small-line);
 		}
 	}
