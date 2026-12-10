@@ -198,7 +198,7 @@ export function Thread(props) {
 	/** The threads under this one, where a task that starts a new thread each run has its runs */
 	const under = createMemo(
 		() =>
-			homeBot(props.id) || !server().modules.includes('schedule')
+			!props.id || homeBot(props.id) || !server().modules.includes('schedule')
 				? []
 				: threadRows().open.filter((other) => other.parent === props.id),
 		{ equals: sameItems },
