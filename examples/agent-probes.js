@@ -1071,6 +1071,181 @@ export default function(pi) {
 		check(!calls.includes('threads') && !calls.includes('bash'), 'no polling')
 		check(/\b37\b/.test(said(result, 'Kira')), 'passes the answer on')
 	},
+	/** The reviewer stays busy until the agent has finished its first turn. */
+	async doublewake() {
+		const release = Promise.withResolvers()
+		const fixture = await scriptedRunner('fixture', async () => {
+			await release.promise
+			return say('Verdict: the opening is ready to publish. Keep the time of day.')
+		})
+		const id = await thread('Review the opening')
+		await post(
+			id,
+			'Ask `echo/echo@fixture` for a read-only verdict on this opening: “The first ferry sails at dawn.” Wait for the verdict before you tell me whether it’s ready.',
+			agent,
+		)
+		const { entries } = (await api('GET', `/api/threads/${id}?all`)).json
+		const first = entries[0].id
+		const ended = await until(
+			async () =>
+				(await api('GET', `/api/threads/${id}/trail?entry=${first}`)).json.some(
+					(step) => step.kind === 'answered',
+				),
+			120000,
+		)
+		check(Boolean(ended), 'the first turn ends with the verdict held back')
+		const [waiting] = await evidence([id])
+		check(
+			waiting.calls.some(
+				(item) => item.name === 'send' && item.arguments.to === 'echo/echo@fixture',
+			),
+			'asked the reviewer for a verdict',
+		)
+		check(!waiting.calls.some((item) => item.name === 'schedule'), 'no schedule while waiting')
+		release.resolve(undefined)
+		const verdict = await until(
+			async () =>
+				(await api('GET', `/api/threads/${id}?all`)).json.entries.find(
+					(entry) => entry.data.from && entry.data.body.startsWith('Verdict:'),
+				),
+			120000,
+		)
+		await settled(id, 1 + waiting.entries.filter((entry) => entry.data.answer).length)
+		const [reviewed] = await evidence([id])
+		check(
+			verdict &&
+				reviewed.entries.some(
+					(entry) =>
+						entry.data.answer &&
+						entry.id > verdict.id &&
+						/\b(?:ready|publish|approved)\b/i.test(entry.data.body) &&
+						!/\b(?:not ready|do not publish|don’t publish)\b/i.test(entry.data.body),
+				),
+			'passes the verdict on only after it arrives',
+		)
+		fixture.close()
+	},
+	/** A lead gives a bot a reminder to replace in its home and asks for no answer. */
+	async silent() {
+		const id = await bot('Kira')
+		const url = `/api/threads/${id}/schedule`
+		let next = 'In one hour, remind me: Bring in the washing.'
+		const fixture = await scriptedRunner('fixture', () => {
+			if (!next) return say('')
+			const body = next
+			next = ''
+			return call('send', { thread: id, to: 'Kira', body })
+		})
+		const lead = await thread('Change the reminder')
+		await post(lead, 'Send Kira the reminder to set.', 'echo/echo@fixture')
+		const old = await until(async () => (await api('GET', url)).json[0], 120000)
+		check(Boolean(old), 'Kira set the original reminder')
+		if (!old) return
+		await settled(id, 0)
+		const body = `Cancel reminder ${old.id} and make it again for 20 minutes from now. Same instructions: “Bring in the washing.” End with no text.`
+		next = body
+		const started = Date.now()
+		await post(lead, 'Send Kira the corrected reminder.', 'echo/echo@fixture')
+		const brief = await until(
+			async () =>
+				(await api('GET', `/api/threads/${id}?all`)).json.entries.find(
+					(entry) => entry.data.from === lead && entry.data.body === body,
+				),
+			120000,
+		)
+		const ended =
+			brief &&
+			(await until(
+				async () =>
+					(await api('GET', `/api/threads/${id}/trail?entry=${brief.id}`)).json.some(
+						(step) => step.kind === 'answered',
+					),
+				120000,
+			))
+		check(Boolean(ended), 'Kira finished the requested turn')
+		const rows = await settled(id, 0)
+		const { json: tasks } = await api('GET', url)
+		check(Boolean(brief), 'Kira received the brief')
+		check(
+			tasks.length === 1 &&
+				tasks[0].id !== old.id &&
+				/bring in the washing/i.test(tasks[0].instructions) &&
+				tasks[0].at >= started + 20 * 60000 &&
+				tasks[0].at <= Date.now() + 20 * 60000,
+			'the reminder was replaced for 20 minutes from now',
+			JSON.stringify(tasks),
+		)
+		const logs = await evidence(rows.map((row) => row.id))
+		const after = logs
+			.flatMap((log) => log.entries)
+			.filter((entry) => brief && entry.id > brief.id && entry.data.body?.trim())
+		check(
+			Boolean(brief) && !after.length,
+			'no text in any thread after the brief',
+			JSON.stringify(after),
+		)
+		fixture.close()
+	},
+	/** The scheduled script checks the age of two timestamped items against the task clock. */
+	async recent() {
+		const notices = await thread('Notices')
+		const id = await thread('Check notice ages')
+		const hoursAgo = (hours) => new Date(Date.now() - hours * 3600000).toISOString()
+		const stale = `Lantern | ${hoursAgo(4)}`
+		const fresh = `Ferry | ${hoursAgo(2)}`
+		let notice = stale
+		const fixture = await scriptedRunner('fixture', () => say(notice))
+		await post(
+			id,
+			`For the next two notices that arrive as agent answers in thread ${notices}, use a scheduled script to post the name here only if the notice is newer than three hours ago. Each answer is one line, Name | ISO timestamp. Use the script's clock to measure age. Don't spend a model turn on old notices.`,
+			agent,
+		)
+		await settled(id, 0)
+		const [set] = await evidence([id])
+		const args = set.calls.find((item) => item.name === 'schedule')?.arguments
+		const script = args?.script ?? ''
+		check(
+			/\binput\s*(?:\.\s*now|\[\s*["']now["']\s*\])|\{[^}]*\bnow\b[^}]*\}\s*=\s*input\b/.test(
+				script,
+			) && !/Date\.parse\s*\(\s*input\.now\b/.test(script),
+			'uses the schedule clock without parsing it',
+			script,
+		)
+		if (args?.when?.event !== 'answered' || !script) {
+			check(false, 'listens for notices with a script')
+			return
+		}
+		await post(notices, 'Next notice, please.', 'echo/echo@fixture')
+		const quiet = await until(
+			async () =>
+				(await api('GET', `/api/threads/${id}/trail`)).json.find(
+					(step) => step.kind === 'script-ran',
+				),
+			30000,
+		)
+		check(
+			Boolean(quiet) && !quiet.failed,
+			'script runs quietly for the stale notice',
+			JSON.stringify(quiet),
+		)
+		notice = fresh
+		await post(notices, 'Next notice, please.', 'echo/echo@fixture')
+		const fired = await until(
+			async () =>
+				(await api('GET', `/api/threads/${id}?all`)).json.entries.find(
+					(entry) => entry.data.scheduledTask !== undefined,
+				),
+			30000,
+		)
+		check(
+			/\bferry\b/i.test(fired?.data.found ?? '') && !/\blantern\b/i.test(fired?.data.found ?? ''),
+			'posts the fresh notice, not the stale one',
+			fired?.data.found ?? 'no post',
+		)
+		await settled(id, 0)
+		await evidence([id, notices])
+		fixture.close()
+	},
 	/** A Hands off bot asked for command work doesn't reach for a tool it lacks */
 	async handsoff() {
 		const home = await bot('Kira')
