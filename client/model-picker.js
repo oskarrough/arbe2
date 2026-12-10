@@ -197,7 +197,10 @@ function PickerRunner(runner, props, search, visible, askedRunner) {
 							type="button"
 							role="option"
 							class="ghost model"
-							onClick=${() => setUnfolded(true)}
+							onClick=${() => {
+								if (!hidden()) setAll(true)
+								setUnfolded(true)
+							}}
 						>
 							<span>${() => (hidden() ? `${hidden()} more` : 'All models')}</span>
 						</button>
