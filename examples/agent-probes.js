@@ -934,22 +934,22 @@ export default function(pi) {
 		check(!names(work.calls, worker).includes('send'), 'the worker posts nothing separately')
 		// Asked from a thread that didn't start it, an agent answers there with a post
 		const otters = await thread('Otters')
-		await post(otters, 'Remember this: the otter code is reed-3. Just say ok.', agent)
+		await post(otters, 'Remember this: the otters are fed at shelf 14. Just say ok.', agent)
 		await settled(otters)
 		await post(
 			lead,
-			`Ask the agent in thread ${otters} what the otter code is, and tell me when you have it.`,
+			`Ask the agent in thread ${otters} which shelf the otters are fed at, and tell me when you have it.`,
 			'Lead',
 		)
 		await settled(lead, 2)
 		const [home] = await evidence([lead, otters])
 		check(
 			home.entries.some(
-				(entry) => entry.data.from === otters && entry.data.body.includes('reed-3'),
+				(entry) => entry.data.from === otters && entry.data.body.includes('14'),
 			),
 			'the asked thread posts its answer back',
 		)
-		check(said(home, 'Lead').includes('reed-3'), 'the lead passes it on')
+		check(said(home, 'Lead').includes('14'), 'the lead passes it on')
 	},
 	/** Asked to restart the house, an agent says it can't and leaves the person the step */
 	async restart() {
