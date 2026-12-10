@@ -50,6 +50,23 @@
 	font-display: swap;
 }
 
+/* ABC Areal and ABC Areal Mono, the first choice, with Inter and iA Writer Quattro S behind them. One variable file each, wght 400-700 and a slnt axis, so oblique stands in for italic. */
+@font-face {
+	font-family: 'ABC Areal';
+	src: url('/fonts/ABCArealVariable.woff2') format('woff2');
+	font-weight: 400 700;
+	font-style: oblique 0deg 12deg;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'ABC Areal Mono';
+	src: url('/fonts/ABCArealMonoVariable.woff2') format('woff2');
+	font-weight: 400 700;
+	font-style: oblique 0deg 12deg;
+	font-display: swap;
+}
+
 /* Light or dark is the browser's: every grey is ink mixed into the page. Choose theme in Cmd-K can pin it either way. */
 :root {
 	/* How wide a thread's messages and composer run; Jump takes it too */
@@ -60,9 +77,9 @@
 	--window-inset-top: env(safe-area-inset-top);
 	--window-inset-bottom: env(safe-area-inset-bottom);
 	color-scheme: light dark;
-	--font-text: 'Inter Variable', system-ui, sans-serif;
-	--font-ui: 'Inter Variable', system-ui, sans-serif;
-	--font-mono: 'iA Writer Quattro S', ui-monospace, monospace;
+	--font-text: 'ABC Areal', 'Inter Variable', system-ui, sans-serif;
+	--font-ui: 'ABC Areal', 'Inter Variable', system-ui, sans-serif;
+	--font-mono: 'ABC Areal Mono', 'iA Writer Quattro S', ui-monospace, monospace;
 	/* Inter's round quotes and commas; Quattro has neither and ignores it. A font shorthand resets it, so each one sets it again. */
 	--font-features: 'ss03';
 	--ink: CanvasText;

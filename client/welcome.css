@@ -16,8 +16,6 @@ body.welcome {
 	--blue: light-dark(hsl(221 45% 92%), hsl(221 34% 16%));
 	--yellow: light-dark(hsl(41 88% 88%), hsl(41 60% 14%));
 	--red: light-dark(hsl(17 90% 91%), hsl(17 50% 16%));
-	/* Box drawings need every glyph the same width, which iA Writer Quattro's aren't. */
-	--mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
 	background: var(--paper);
 
@@ -209,7 +207,7 @@ body.welcome {
 		overflow: hidden;
 		border: 0;
 		border-radius: 0;
-		font-family: var(--mono);
+		font-family: var(--font-mono);
 		font-size: var(--text-ui);
 		/* Rows overlap a little, so the shade glyphs close the gaps between lines. */
 		line-height: 0.8;
@@ -468,7 +466,7 @@ body.welcome {
 			white-space: pre;
 			border: 0;
 			border-radius: 0;
-			font-family: var(--mono);
+			font-family: var(--font-mono);
 			font-size: var(--text-ui);
 			line-height: 1.6;
 			background: none;
