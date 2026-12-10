@@ -30,15 +30,15 @@ curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.
 
 The Linux one-liner and the app on Linux and macOS add the `arbe` command if they find none. Let the app set up its own house before using it.
 
-On a server or a headless box, install the `arbe` command instead:
+On a server or a headless box, get [Node 24 or newer](https://nodejs.org/en/download) (`node -v` to check), then install the `arbe` command:
 
 ```bash
-npm i -g --allow-git=all 'github:oskarrough/arbe2#semver:*'
+npm i -g --engine-strict --allow-git=all 'github:oskarrough/arbe2#semver:*'
 ```
 
 Then `arbe start` starts the server, and `arbe link`, `arbe invite` and the rest work from any folder.
 
-Update, in the foot of the thread list, or `arbe update` fetches the newest with the same package manager and restarts into it. With these install lines, npm and pnpm follow releases (`pnpm add -g 'github:oskarrough/arbe2#semver:*'`), and Bun follows main (`bun add -g oskarrough/arbe2#main`). To just try it once, `npx --allow-git=all 'github:oskarrough/arbe2#semver:*' start`.
+Update, in the foot of the thread list, or `arbe update` fetches the newest with the same package manager and restarts into it. With these install lines, npm and pnpm follow releases (`pnpm add -g 'github:oskarrough/arbe2#semver:*'`), and Bun follows main (`bun add -g oskarrough/arbe2#main`). To just try it once, `npx --engine-strict --allow-git=all 'github:oskarrough/arbe2#semver:*' start`.
 
 ## Backups
 

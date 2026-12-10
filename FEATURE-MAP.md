@@ -64,6 +64,7 @@ server/
     listener, HOOK, webhook           owner and Serve listeners; the separate POST /hooks/:id listener for scheduled tasks
     threadMatch, place, movedFamilies   which rows a commit updates on the `threads`, `archived` and `thread/<id>` feeds, including open families split or joined by archiving
     agents/, agentRows, agentRow, liveOf, followLive, cutOf, covers   `agents/<id>` feed view: a thread's agents' turns, cuts and live work
+    runnerScript                      the curl installer at /connect-runner checks the runtime, saves the key and starts the updater
     mintKey, revoke, Makers, upgrade  runner keys, who made a guest's runner, and sockets; a module's `connect` socket
     renameRunner                      a runner's new name (POST /api/runners/:name/rename, `arbe runner rename`): keys, agents, picks and the own runner's name move in one commit, modules' `renamedRunner` (bots, scheduled tasks) with them; protocol.js `rename` keeps the live connection, runner.js `renamed` its key file
     promptOf                          the instructions and tools an agent's last request ran on, from its context at that answer: GET /api/conversations/:id/prompt

@@ -2,7 +2,11 @@
 /** One executable; each program still owns its arguments. */
 // Old Node can't parse the rest, so this stays first and in old syntax; the imports below are dynamic.
 if (Number(process.versions.node.split('.')[0]) < 24) {
-	console.error('arbe needs Node 24 or newer, and you have v' + process.versions.node + '.')
+	console.error(
+		'arbe needs Node 24 or newer, and you have v' +
+			process.versions.node +
+			'. Get it at https://nodejs.org/en/download',
+	)
 	process.exit(1)
 }
 async function main() {

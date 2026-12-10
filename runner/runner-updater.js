@@ -26,8 +26,10 @@ const home =
 	)
 const bun = Boolean(process.versions.bun)
 if (!server) throw new Error('usage: runner-updater.js <server> [runner options]')
-if (!bun && Number(process.versions.node.split('.')[0]) < 24)
-	throw new Error("arbe's runner needs Node.js 24 or newer")
+if (!bun && Number(process.versions.node.split('.')[0]) < 24) {
+	console.error("arbe's runner needs Node 24 or newer: https://nodejs.org/en/download")
+	process.exit(1)
+}
 
 const read = (file) =>
 	existsSync(path.join(home, file)) ? readFileSync(path.join(home, file), 'utf8') : ''

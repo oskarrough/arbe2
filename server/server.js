@@ -4802,8 +4802,13 @@ const runnerScript = (server) => `#!/bin/sh
 # Connects a machine without arbe to the arbe server at ${server}, with a key from \`arbe key laptop\` there:
 #   curl -fsSL ${server}/connect-runner | ARBE_KEY=air_… sh -s -- --dir ~/code [--name laptop] [--read-only] [--no-update]
 set -e
-if command -v bun >/dev/null 2>&1; then run=bun; elif command -v node >/dev/null 2>&1; then run=node; else
-  echo "arbe's runner needs Node.js 24 or newer"; exit 1
+if command -v bun >/dev/null 2>&1; then
+  run=bun
+elif node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 24 ? 0 : 1)" >/dev/null 2>&1; then
+  run=node
+else
+  echo "arbe's runner needs Node 24 or newer: https://nodejs.org/en/download" >&2
+  exit 1
 fi
 data="\${XDG_DATA_HOME:-$HOME/.local/share}/arbe"
 mkdir -p "$data"
