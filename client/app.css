@@ -192,8 +192,11 @@ button.list-toggle {
 		}
 	}
 
+	/* New is quiet like New bot's +; nothing in the list shouts */
 	> li > button.row {
 		gap: var(--space-1);
+		color: var(--mute);
+		font-weight: 400;
 
 		> .plus {
 			width: auto;
