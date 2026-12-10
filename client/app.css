@@ -13,7 +13,7 @@ main.page {
 	overflow: hidden;
 }
 
-/* System and columns (system.js) */
+/* System and columns (house-layout.js) */
 .system {
 	position: relative;
 	font-size: var(--text-ui);

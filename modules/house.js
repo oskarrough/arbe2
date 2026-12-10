@@ -2,7 +2,7 @@
  * The house answers questions about itself: how long threads take, where they waited, what failed, what it cost, how
  * many tool calls a thread made. Off by default; MODULES=+house turns it on.
  *
- * It adds nothing to the store. It reads the read model's `arbe_` tables (server/read.js), the house as SQL, through
+ * It adds nothing to the store. It reads the read model's `arbe_` tables (server/sql-tables.js), the house as SQL, through
  * a few `house_` views that name what people ask about: threads with their start, reports and end, runs with their
  * wait, model, cost and outcome, Inbox questions with how long they waited, tool calls, and days. Agents ask with the
  * `house` tool; `GET /api/house?sql=<select>` answers `{columns, rows, more}` the same way, at most 200 rows, and

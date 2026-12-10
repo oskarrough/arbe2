@@ -6,7 +6,7 @@
  * createdAt, snippet}]`, `message` being the entry id and `snippet` the words around the match, each matched word
  * between `\u0001` and `\u0002`. Every word must match, the last one as a prefix; "quoted words" match as a phrase. A word
  * matches from its start, and a run of Chinese or Japanese is one word. Agents get the same results as text through the
- * `search` tool. The index is the read model's (read.js): SQLite's full-text search over `arbe_messages`, kept with the
+ * `search` tool. The index is the read model's (sql-tables.js): SQLite's full-text search over `arbe_messages`, kept with the
  * tables, so a start builds nothing. A search sees every message posted or withdrawn before it was asked; while the
  * tables are being made it waits for them, and if they can't be, it answers 503. The `search` feed view's one row
  * changes with each message and withdrawal, so a search on screen asks again.

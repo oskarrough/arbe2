@@ -92,7 +92,7 @@ import { NotesRow, noteToggle } from '../modules/notes/client.js'
 import { ScheduledRun, ScheduledTaskSet, ThreadTasks } from './schedule.js'
 import { PIPELINE, stageOn } from './thread-view.js'
 import { runStages, storedRows } from './rows.js'
-import { askEntry } from './result.js'
+import { askEntry } from './full-entry.js'
 
 /** Same items, same order, by reference: lets a `.filter`/`.map` that recomputes on an unrelated change keep the
  * array it last returned, instead of a fresh-but-equal one that reruns every reader of it. */

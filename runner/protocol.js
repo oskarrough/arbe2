@@ -49,7 +49,7 @@ const RUNNER_FILES = [
 	'scripts/echo.js',
 	'client/message-text.js',
 	'server/modules.js',
-	'modules/status.js',
+	'modules/terminal-status.js',
 	'modules/context.js',
 	'modules/usage.js',
 	'modules/usage/sources.js',

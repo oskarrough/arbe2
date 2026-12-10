@@ -15,7 +15,7 @@ import { openSide, PageTabs, SideToggle } from '#client/side.js'
 import { api, url } from '#client/feed.js'
 import { colorOf } from '#client/hues.js'
 import { me } from '#client/server.js'
-import { askWhole, resultText } from '#client/result.js'
+import { askWhole, resultText } from '#client/full-entry.js'
 
 /** The versions tldraw.js loads; the server's @tldraw/sync-core must be the same */
 const TLDRAW = '5.6.1'

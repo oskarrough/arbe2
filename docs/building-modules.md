@@ -7,7 +7,7 @@ Reuse before you build. No `setInterval` poller, no listener of your own, no sto
 - State, retries, timers, cancellation: Pi Durable's `defineDoc`, `defineTask` (a stored sleep, not a timer), `defineSignal`, in `extension: defineExtension({tools, tasks, sections})`.
 - Anything periodic, or "tell me when X": a scheduled task, with a script so no model turn runs until it finds something ([schedule.js](../modules/schedule.js), [script.js](../modules/script.js)). A module that polls on a timer makes such a task, never a loop of its own, durable or not; only a long-poll (below) holds its own request.
 - Reacting to the house: its events, [client/events.js](../client/events.js), which tasks wait on with `when`; in code, the `entryStored`, `ended`, `runner` hooks.
-- Asking an agent or posting in a thread: `core.send`, and `send` between agents ([talk.js](../modules/talk.js)).
+- Asking an agent or posting in a thread: `core.send`, and `send` between agents ([send.js](../modules/send.js)).
 - Live state on a page: `core.feed.define` a view; state no commit carries is a `core.feed.source` or `sourceMap` in its `sources`, Settings' status in `core.serverSources`.
 - Reads across threads: the read model, `core.exact((all) => all(sql))` over the `arbe_` tables ([docs/server.md](server.md#the-house-as-sql)).
 - Settings: export `configure(given, saved)`, whose answer is saved to arbe.json under the module's name; `server(core)` returns `settings` to show them. HTTP: `serve` answers `/api/<name>` and `/api/threads/:id/<name>`.

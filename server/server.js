@@ -124,7 +124,7 @@ import { openImageStorage } from './image-store.js'
 import { watchVersion } from './version.js'
 import { commitsOf, fetchNewest, findInstall, installed, newestOf } from './install.js'
 import { createFeed } from './feed.js'
-import { createRead } from './read.js'
+import { createSqlTables } from './sql-tables.js'
 import {
 	closest,
 	createRunners,
@@ -1249,7 +1249,7 @@ const harness = await Harness.open(
 	context,
 )
 /** The house as SQL tables, told of every commit from the moment Pi opens: tasks it resumes commit at once */
-const read = createRead(file, harness)
+const sqlTables = createSqlTables(file, harness)
 harness.closed.then(
 	(end) =>
 		end.kind === 'failed' &&
@@ -1270,7 +1270,7 @@ const heard = new Set()
  */
 const close = async () => {
 	await Promise.all([feed.stop(), Promise.allSettled(heard)])
-	await read.stop(() => harness.close(context))
+	await sqlTables.stop(() => harness.close(context))
 }
 for (const signal of ['SIGINT', 'SIGTERM']) {
 	process.off(signal, startupStop)
@@ -2541,7 +2541,7 @@ async function threadRow(id, reader, doc, busy, runnersKnown = undefined, names 
 /** The newest unread answers and failures, and how many more there are; the newest decides where the row goes. */
 async function unreadOf(facts, id, seen) {
 	if (facts.unread.has(seen)) return facts.unread.get(seen)
-	const unread = await read.exact((all) => {
+	const unread = await sqlTables.exact((all) => {
 		const rows = all(
 			`select id, author, at, body, kind, count(*) over () as total from arbe_thread_messages
 			where shown_in_thread_id = ? and id > ? and kind in ('answer', 'error') order by id desc limit 3`,
@@ -2635,7 +2635,7 @@ const facts = new Map()
 async function factsOf(id) {
 	await filling
 	if (!facts.get(id)) {
-		const pending = read.exact((all) => listFacts(all, id).get(id))
+		const pending = sqlTables.exact((all) => listFacts(all, id).get(id))
 		facts.set(id, pending)
 		pending.catch(() => facts.get(id) === pending && facts.delete(id))
 	}
@@ -3930,7 +3930,7 @@ function indexInviteKeys(invites) {
 }
 indexInviteKeys(storedInvites)
 /** `job(all)` on the read tables once they hold Pi's last commit; `all(sql, ...params)` answers rows */
-core.exact = read.exact
+core.exact = sqlTables.exact
 core.entry = async (id) => (await storage.entry(id, context))?.entry ?? null
 /**
  * A thread's trail step as the house event it is: each message it names, its `entry`, `answer` and `held`, as
@@ -4408,10 +4408,10 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 				? wholeEntry(id, Number(url.searchParams.get('entry')))
 				: conversationView(id),
 		'GET /api/conversations/:id/prompt': (_req, id) => promptOf(id),
-		'GET /api/read': (_req, _id, url) => read.serve(undefined, url.searchParams),
+		'GET /api/read': (_req, _id, url) => sqlTables.serve(undefined, url.searchParams),
 		'POST /api/read': async (req) => {
 			ownerOnly(req, 'Only the owner remakes the SQL tables')
-			return read.serve(undefined, new URLSearchParams(), await readJson(req))
+			return sqlTables.serve(undefined, new URLSearchParams(), await readJson(req))
 		},
 	}),
 	...moduleHttpRoutes(),
@@ -5216,13 +5216,13 @@ for (let index = 0; index < topConvs.length; index++) {
 }
 for (const [name, runner] of Object.entries(knownRunners)) provide(name, runner.models)
 // Only readers wait for the worker. Don't warm a thread from a snapshot a commit has already invalidated.
-const filling = read
+const filling = sqlTables
 	.exact((all) => {
 		for (const [id, row] of listFacts(all)) if (!facts.has(id)) facts.set(id, row)
 	})
 	.catch((error) => console.error(`First read of the tables: ${error.message}`))
 harness.resume()
-read.start()
+sqlTables.start()
 for (const module of modules) await module.start?.()
 
 /** Messages a thread opens on: few, so it shows at once, with only their agents' turns */
@@ -5668,7 +5668,7 @@ async function renameRunner(from, to) {
 	checkRunnerName(to)
 	if (to === from) return { name: to }
 	if (await botAgent?.(to)) throw new Error(`${to} is a bot; pick another name`)
-	const agents = await read.exact((all) =>
+	const agents = await sqlTables.exact((all) =>
 		all('select conversation_id as id from arbe_agents where runner = ?', from).map(
 			(row) => row.id,
 		),

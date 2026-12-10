@@ -73,10 +73,10 @@ server/
     ownerOnly                         owner name changes, backups, updates and remaking SQL tables (client/server.js isOwner is for display, not enforcement)
     checkCheckout, updateServer       POST /api/checkout/check fetches origin/main on opening Settings; POST /api/update checks again before fast-forwarding a clean checkout on main
     backup                            POST /api/backup, `arbe backup <folder>`: VACUUM INTO in a worker, then arbe.json
-  read.js                the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
+  sql-tables.js          the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild
-                         and FACTS); createRead: told of every commit from when Pi opens, exact for rows once the worker has applied every commit the read started with, stop, serve (GET /api/read, ?check, POST {rebuild})
+                         and FACTS); createSqlTables: told of every commit from when Pi opens, exact for rows once the worker has applied every commit the read started with, stop, serve (GET /api/read, ?check, POST {rebuild})
   feed.js                createFeed: versioned /ws views, subscriptions, row deltas, replay and eviction; `source` and `sourceMap`, state no commit carries, whose writes reread the views that list them in `sources` (a map's entry, just its row)
   images.js              addressed, serveImage: image URLs and dimensions in thread pages, cached bytes at GET /api/threads/:id/images/:entry-:n
   image-store.js         openImageStorage: one payload per identical image in Pi entries; withImages restores them for Pi's reads and replay
@@ -109,7 +109,7 @@ lib/
     side work's model    memory, recap, the director and auto-title: smallModel/smallModels (the fallback model, on any online
                          runner when the agent's is offline), configuredModel (a model set in arbe.json), addressOnline, complete
 modules/                 one file each, or a folder with its server.js and client.js; a client half is served at /modules/<name>/; docs/building-modules.md says how to build one
-  talk.js                `send` and `threads` tools: resolveThread by id or title; answeredQuestions and reply for
+  send.js                `send` and `threads` tools: resolveThread by id or title; answeredQuestions and reply for
                          cross-thread answers; ownCheckout, openMessage by address, readAgentWork in its conversation
   auto-title.js          AutoTitle, sanitizeThreadTitle, TITLE_RULES, fits, agentTitled (a new thread an agent titled); serve
   memory.js              memory lines (Line task), `zoom`, writerOf, demand, beforeCompact, inTurn, writeLines,
@@ -147,9 +147,9 @@ modules/                 one file each, or a folder with its server.js and clien
   hooks.js               outside events for scheduled tasks: Hook doc, issue, webhook (auth, admission, receipt, signal),
                          githubEvent and SHAPES (typed facts), liveHookTask and requireCurrentHook; serve (read, rotate, raw)
   web-search.js          `web_search`
-  status.js              Program Status Protocol (OSC 7501) on the runner's terminal: tell and touched (the threads a commit changed), heard
+  terminal-status.js     Program Status Protocol (OSC 7501) on the runner's terminal: tell and touched (the threads a commit changed), heard
   matrix.js              the Matrix bot: configure (Settings → Matrix signs it in), MatrixBridge (which Matrix thread is which arbe thread) and forgetOld (drops those unused for 30 days), sync (whoami, then the long poll), answerInvites, readBatch and messageOf (what a sync brought), mentionsOf (what counts as a mention), relay (a mention asks a bot or a named thread; replies continue it), posted and MatrixSend (answers back to the room), status (what Settings shows), section and serve (a thread's rooms, for its agent and its header); client settings.js matrixPage, thread.js matrixRooms ("in Matrix: …" at a thread's top)
-  search/                search over the read model's FTS5 index of messages (read.js)
+  search/                search over the read model's FTS5 index of messages (sql-tables.js)
     server.js            search, matchOf (what's typed as an FTS5 query), find (the SQL; a question's withdrawal is left out), toolLine; serve, the `search` tool
     client.js            SearchField, Search, Result; searchFor, markMatches and nearMatch, which Jump's Messages use too; client/app.css keeps the field above the results in the phone's drawer
   jump.js                Cmd-K's switch; the client does the rest
@@ -164,7 +164,7 @@ modules/                 one file each, or a folder with its server.js and clien
                          house_tool_calls, house_days; RUN_SPANS, each run's entries up to the next), CHILD (the process a query runs
                          in, read-only, its authorizer), query, schema; serve, the `house` tool
   usage.js, usage/       ledger.js: build, entryStored, spent, settle (compactions), priceRows (list price vs billed), house and thread (usage totals and feeds)
-                         limits.js: snapshot, limitsLine and limitsOut (talk.js `send` says a model's subscription shows 0% left); sources.js: runner, providers and windowOf for CLI limits; client.js: Limits
+                         limits.js: snapshot, limitsLine and limitsOut (send.js `send` says a model's subscription shows 0% left); sources.js: runner, providers and windowOf for CLI limits; client.js: Limits
   checkouts.js           a thread's own checkout: Checkout doc, DETECT, PACKAGES, MAKE, REMOVE, ownCheckout (before the thread), beforeRun
                          (in Admit, before its agent runs), Remove task (archiving; workingIn keeps one a fork uses), the
                          `checkout/` feed; serve. `checkout: "own"` on a new thread is server.js checkoutOf
@@ -197,7 +197,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     Images               a message's images; a click opens the thread or Inbox Lightbox
     Lightbox             every image in the thread over the page, thumbnails down the side, arrows and swipes between, go to message (`images`, `showRow`)
   rows.js                storedRows, then STAGES in order via runStages: taken-back, lasting calls, merged asks, replies, askedHere, inbox questions, cut and memory lines, housekeeping folded, `breaks` (day and hour dividers, time.js breakOf), `names` (who wrote it, once per run)
-  result.js              askEntry, askWhole, resultText, thoughtText, argsOf: an agent's long parts (output, thought, arguments, a summary above the page), sent cut on first open, fetched whole when opened
+  full-entry.js          askEntry, askWhole, resultText, thoughtText, argsOf: an agent's long parts (output, thought, arguments, a summary above the page), sent cut on first open, fetched whole when opened
   run.js                 an agent's turns
     heardAgents, conversations   each agent's entries, cut and live work from `agents/<id>`
     turnsOf, cutOf       turns, and the newest compaction cut
@@ -262,7 +262,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
   desktop.js             desktopMenu, the Arbe app's native menus; clearOfControls, pane headers clear of the window buttons
   menu.js                Menu, withMenu, MoreButton: a thing's menu on right-click, long press or Shift-F10, the title pill's …
-  system.js              the server's box: the thread list beside the threads and their side pages
+  house-layout.js        the server's box: the thread list beside the threads and their side pages
   panel-toggle.js        PanelToggle, the two panels' mirrored icon; the thread list's ListToggle, listShut (this device's), toggleList, its key through keys.js
   panes.js, popover.js, sure.js, busy.js, notice.js, dot.js   Panes, Popover, placePopover, Sure, Busy, Notice, Dot, Switch (track and knob)
   list-keys.js           listKeys: one keyboard for the lists you type above (Cmd-K, @ and /, the model picker)
@@ -294,13 +294,13 @@ examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 onl
 
 Where a feature lives:
 
-- Talk between threads: modules/talk.js, server.js append/whom and Admit (tells the receiving agent how to reply), thread.js `Message`, run.js `Exchange`.
+- Talk between threads: modules/send.js, server.js append/whom and Admit (tells the receiving agent how to reply), thread.js `Message`, run.js `Exchange`.
 - Models: composer.js pick/choose, model-picker.js, server.js whom/reconfigure.
 - Live work: server.js work/liveOf/`agents/`, agent.js doing, run.js heardAgents and Turn.
 - Recaps: modules/recap.js (shown: catch-up and links as message addresses), client recap.js, side.js. Dismissing a question calls questionDismissed from modules/inbox.js for both the thread and its parent.
-- Message addresses: client/address.js addressOf; server.js messageAt and GET /api/messages/:id; talk.js `threads({message})`; cli.js read; client thread.js showMessage, followMessage, messageHref (timestamp links and Copy link) and the `?message=` link on load. The talk section tells agents how to write links; markdown.js marks `/?thread=N` links so thread.js `MessageMarkdown` opens them in place.
+- Message addresses: client/address.js addressOf; server.js messageAt and GET /api/messages/:id; send.js `threads({message})`; cli.js read; client thread.js showMessage, followMessage, messageHref (timestamp links and Copy link) and the `?message=` link on load. The talk section tells agents how to write links; markdown.js marks `/?thread=N` links so thread.js `MessageMarkdown` opens them in place.
 - Canvas: modules/canvas/, server.js upgrade, side.js.
-- Notes: modules/notes/ (the note only floats; float.js floatNote, closeNote), composer.js saveNote (Alt+Enter), system.js `floating` (notes floating over the threads), thread.js and run.js LASTING for its row.
+- Notes: modules/notes/ (the note only floats; float.js floatNote, closeNote), composer.js saveNote (Alt+Enter), house-layout.js `floating` (notes floating over the threads), thread.js and run.js LASTING for its row.
 - Memory and compaction: modules/memory.js (newestSeenBy: the newest message delivered before a cut, including in a fork), server.js compact, agent-memory.js, thread.js rows, run.js cutOf.
 - Shared instructions: `server/server.js` installs the `shared-instructions` prompt section from `DEFAULT_SHARED_INSTRUCTIONS` or arbe.json's `sharedInstructions` (empty means none). `client/settings.js` edits it via `pendingSettings` and `POST /api/settings` (`saveSettings`); `client/bot.js` Prompt links there with `openSettings('shared-instructions')`. Pi's global `AGENTS.md` is separate.
 - What an agent was told: `server/server.js` `promptOf` reads the last answer's saved prompt, not today's settings; `client/bot.js` `Prompt` and `shownSections` label and split that text for display.
@@ -308,7 +308,7 @@ Where a feature lives:
 - Runners and keys: runner/protocol.js, runner/runner.js, runner/box.js, server.js mintKey/revoke/upgrade, client runner.js.
 - Forks: server.js forkThread, client router.js fork, thread.js Message (forked →) and Thread (forked from).
 - Status dots and questions: server.js status/answerStatus/busiest (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestions, client reply.js isReply; a person's answer: server.js sendEntry/answering (`re`), questionsAnswered and lib/util.js said (what the agent reads); in its thread, thread.js rows `asks` and Message (Answer on the question sets the composer's `re`, Dismiss calls `dismissQuestion`).
-- Thread status: modules/thread-status/server.js `threadStatusList` (scoped API and feed), modules/thread-status/lines.js `statusReason`/`statusLine`; talk.js `threads({under})`, cli.js `threads --under`, client thread-details.js `pieces`. server.js `latestRun` (trail) and schedule.js `waitsAfter` give reasons that don't belong to the unread dot.
+- Thread status: modules/thread-status/server.js `threadStatusList` (scoped API and feed), modules/thread-status/lines.js `statusReason`/`statusLine`; send.js `threads({under})`, cli.js `threads --under`, client thread-details.js `pieces`. server.js `latestRun` (trail) and schedule.js `waitsAfter` give reasons that don't belong to the unread dot.
 - Inbox: modules/inbox.js serves shared questions. In server/server.js, threadRow/unreadOf put a reader's unread answer and failure openings on the `threads` feed and markRead clears it. client/lists.js combines the feeds for client/inbox.js, the badge in client/thread-list.js and Jump, and the actions on a thread's open questions.
 - Pi session files: modules/pi-sessions.js, protocol.js serveRunner and RUNNER_FILES, cli.js `import`.
 - Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/script.js, util.js said, client schedule.js and clock.js, time.js `ahead`.
@@ -318,7 +318,7 @@ Where a feature lives:
 - Threads side by side: client router.js followThread/besideKey/openBeside, `columns`. A fork opens with its original; otherwise a plain click focuses a thread already on screen or opens it alone.
 - Menus on rows, the title pill and messages: menu.js withMenu (the popover, or desktop.js desktopMenu in the Arbe app), thread-list.js threadMenu (a bot's home's too, the same on its row, title and Cmd-K), thread.js messageMenu.
 - What happened in a thread: server.js trailed (writes, in each step's commit) and trail (reads), util.js stepText, cli.js `trail`, client trail.js. What changes about a thread, a bot or a scheduled task is a step written where it changes: startThread, setTitleIn, archiveIn, setMentionsOnly, setTools, setUp, reconfigure, forkThread, bots.js write and remove, schedule.js make, fire and abort.
-- The house as SQL: read.js, server.js `read` (made right after Pi opens), listFacts and `close`, which has read.stop tell the tables of every commit, docs/server.md.
+- The house as SQL: sql-tables.js, server.js `sqlTables` (made right after Pi opens), listFacts and `close`, which has sqlTables.stop tell the tables of every commit, docs/server.md.
 - A page behind its arbe: version.js watchVersion, server.js GET /api/changes, client server.js `behind` (reloads by itself when hidden or idle)/`changes`, version.js `FootUpdate` in thread-list.js; settings.js `openSettings('changes')` opens What changed, `openSettings('runners')` (the foot's `RunnersButton` and Jump) its Runners. What changed (version.js `WhatChanged`) says whether the house is up to date, lists GET /api/changes/coming (server.js comingChanges) with Update beside it, and folds what it already runs under Earlier changes; version numbers sit on House.
 - Releases: scripts/release.sh (`pnpm release <notes-file> [version]`) tags main `v*` with hand-written notes, signed with the desktop update key (house.sh digest), only once the app it needs is published (check-app); server.js readRelease/stageNewest/takeStaged (`.release`, `<folder>.next` swapped in on restart); a global install's `install`, `newer` and `fetched` (install.js), client feed.js `update`; desktop.js shellUpdate, main.go ShellUpdate/InstallUpdate.
 - The desktop app's house: desktop house.go (house.json, startHouse by default when localhost doesn't answer, on its port, whyNotStarted and attemptLog for its error page; the page calls Desktop.StartHouse for one start with automatic start off; wsl.go wakeWSL, which boots WSL first on Windows and explainWSL's plain reasons when it can't, leaveHouse, the House menu with Join another house…), house.sh (start, cancel-setup, status, verify, digest of only the house it started, in WSL on Windows; the log; without arbe installed, its own arbe and Node, the newest release, fetched on first start, and newer ones staged in arbe.next by updateHouse, found by newest_release from git's tag list, only when signed (verify) and new enough for this app (app_version asks the installed app for --version; too_old; house.go tooOld tells the app); a release that doesn't come up goes back to arbe.old (run); login, pi in a terminal for Desktop.Login, which only older houses' pages call now that client login.js logs in from the page; key, the owner key ownerKey puts in the window's cookie).

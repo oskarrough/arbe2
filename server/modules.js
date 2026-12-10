@@ -244,11 +244,17 @@ export async function about(name) {
 }
 
 const modulesDir = new URL('../modules/', import.meta.url)
-/** A built-in module is one file, modules/<name>.js, or a folder holding its halves, modules/<name>/server.js and client.js */
+// These files have clearer names; their switches in arbe.json and MODULES stay the same.
+const moduleFiles = new Map([
+	['talk', 'send.js'],
+	['status', 'terminal-status.js'],
+])
+const moduleNames = new Map([...moduleFiles].map(([name, file]) => [file, name]))
+/** A built-in module is one file or a folder holding its halves, modules/<name>/server.js and client.js */
 const builtInFile = (name) =>
 	existsSync(new URL(`${name}/server.js`, modulesDir))
 		? new URL(`${name}/server.js`, modulesDir)
-		: new URL(`${name}.js`, modulesDir)
+		: new URL(moduleFiles.get(name) ?? `${name}.js`, modulesDir)
 
 /** Each module in modules/ → whether it's on by default, from its own `export const on` */
 export async function builtIn() {
@@ -258,7 +264,7 @@ export async function builtIn() {
 				? existsSync(new URL(`${entry.name}/server.js`, modulesDir))
 				: entry.name.endsWith('.js'),
 		)
-		.map((entry) => path.basename(entry.name, '.js'))
+		.map((entry) => moduleNames.get(entry.name) ?? path.basename(entry.name, '.js'))
 	return Object.fromEntries(
 		await Promise.all(
 			names.sort().map(async (name) => {

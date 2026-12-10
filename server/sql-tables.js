@@ -1427,7 +1427,7 @@ function keep(file) {
 	})
 }
 
-if (!isMainThread && workerData?.read) keep(workerData.read.file)
+if (!isMainThread && workerData?.sqlTables) keep(workerData.sqlTables.file)
 
 /** The tables' own row, or none before they're first made */
 function projectionOf(db) {
@@ -1439,7 +1439,7 @@ function projectionOf(db) {
 }
 
 /** Reads the projection in one transaction, once the worker has applied every commit already in Pi when asked. */
-export function createRead(file, harness) {
+export function createSqlTables(file, harness) {
 	let keeper
 	let state = 'not made yet'
 	let seq = null
@@ -1456,7 +1456,7 @@ export function createRead(file, harness) {
 	/** The worker, started with the tables' making */
 	function kept() {
 		if (keeper) return keeper
-		keeper = new Worker(new URL(import.meta.url), { workerData: { read: { file } } })
+		keeper = new Worker(new URL(import.meta.url), { workerData: { sqlTables: { file } } })
 		keeper.unref()
 		keeper.on('message', (message) => {
 			if (message.log) console.log(message.log)
