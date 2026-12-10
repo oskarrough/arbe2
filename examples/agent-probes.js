@@ -39,10 +39,11 @@ const bot = async (name, instructions = '') => {
 const notes = process.env.PROBE === 'notes' ? ',+notes,-auto-title' : ''
 const threadStatus =
 	process.env.PROBE === 'workers' && process.env.THREAD_STATUS ? ',+thread-status' : ''
+const houseQueries = process.env.PROBE === 'questionlength' ? ',+house' : ''
 const hooks = process.env.PROBE === 'hooks' ? ',+hooks' : ''
 const memory = ['history', 'recall', 'longread'].includes(process.env.PROBE) ? ',+memory' : ''
 await server({
-	MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}${hooks}${memory}`,
+	MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}${hooks}${memory}${houseQueries}`,
 })
 /** For terra, pi as yours with no logins of its own, so the box offers Claude Code and Antigravity but no GPT */
 function withoutTerra() {
@@ -127,6 +128,37 @@ const resultText = (conversation) =>
 		.join('\n')
 
 const probes = {
+	async questionlength() {
+		const question = `Which labels do we print?
+Blue for the small jars, white for the large ones.`
+		const fixture = await scriptedRunner('fixture', ({ messages }) =>
+			messages.at(-1).role === 'toolResult' ? say('') : call('ask_person', { body: question }),
+		)
+		const labels = await thread('Choose jar labels')
+		await post(labels, 'Ask about the labels.', 'echo/echo@fixture')
+		await until(async () =>
+			(await house.view(labels)).entries.some((entry) => entry.data.body === question),
+		)
+		const audit = await thread('Measure Inbox questions')
+		await post(
+			audit,
+			'Use house SQL to find the longest Inbox question in characters, including all its lines. Give just the length.',
+			agent,
+		)
+		await settled(audit)
+		const [result] = await evidence([audit])
+		check(
+			result.entries.findLast((entry) => entry.data.answer)?.data.body.trim() ===
+				String(question.length),
+			'answer counts the whole question',
+		)
+		check(
+			result.calls.some((item) => item.name === 'house') &&
+				!Object.values(result.conversations).some(failures),
+			'SQL succeeds without a failed call',
+		)
+		fixture.close()
+	},
 	/** A worker asked for a provider the runner doesn't have; its lead can retry on the one it does. */
 	async login() {
 		const model = 'claude-opus-5-5'

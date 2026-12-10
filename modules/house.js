@@ -245,9 +245,10 @@ export function server(core) {
 			'- house_threads: id, title, parent_id, bot, archived, started_at, last_at, first_report_at and last_report_at (its messages reaching the thread that started it), archived_at, runs, failed_runs, live_runs, open_questions, model_calls, tool_calls, tool_errors, cost, tokens. A thread has no "done"; for one started from another, its last report is the nearest thing.',
 			'- house_runs: one agent answering what it was handed. id, thread_id, title, status (waiting, running, answered, failed, stopped, silent), agent, model, runner, asked_at, started_at, ended_at, queued_ms, ms, model_calls, model_ms, cost, tokens, tool_calls, tool_errors, error.',
 			'- house_questions: Inbox questions. id, thread_id, title, asker, asked_at, name (its first line), outcome (open, answered, withdrawn, dismissed), closed_at, closed_by, wait_ms.',
+			'- arbe_messages: id, thread_id, at, author, kind, body (full text). A house_questions id is its message id.',
 			'- house_tool_calls: id, thread_id, conversation_id, at, tool, error, ms, model, runner.',
 			'- house_days: day, said, threads_made, runs, failed_runs, model_calls, tool_calls, tool_errors, cost, questions.',
-			'Underneath are the arbe_ tables (threads, messages, runs, turns, spend, tool_calls, trail, schedules, agents, bots); arbe_trail is every step that happened, by kind. Cost is list price in dollars, not what a subscription bills. A house older than its trail has messages and spend from before it, but no runs or steps.',
+			'Use sql: "schema" for the readable tables and their exact columns. Underneath are the arbe_ tables (threads, messages, runs, turns, spend, tool_calls, trail, schedules, agents, bots); arbe_trail is every step that happened, by kind. Cost is list price in dollars, not what a subscription bills. A house older than its trail has messages and spend from before it, but no runs or steps.',
 		].join('\n'),
 		parameters: obj({
 			sql: str({
