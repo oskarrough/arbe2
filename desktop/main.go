@@ -769,6 +769,10 @@ func main() {
 	mygo.Use(updater.New(updater.Options{Interval: time.Hour, Icon: updateIcon}))
 
 	mygo.App.WhenReady(func() {
+		if runtime.GOOS == "linux" && !mygo.WebViewAvailable() {
+			fmt.Fprintln(os.Stderr, "Arbe needs WebKitGTK: install libwebkit2gtk-4.1-0 on Debian or Ubuntu, or webkit2gtk4.1 on Fedora.")
+			os.Exit(1)
+		}
 		updater.OnChange(func() {
 			if win != nil {
 				_ = shellUpdate.Emit(win, updater.AvailableVersion())
