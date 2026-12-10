@@ -944,9 +944,7 @@ export default function(pi) {
 		await settled(lead, 2)
 		const [home] = await evidence([lead, otters])
 		check(
-			home.entries.some(
-				(entry) => entry.data.from === otters && entry.data.body.includes('14'),
-			),
+			home.entries.some((entry) => entry.data.from === otters && entry.data.body.includes('14')),
 			'the asked thread posts its answer back',
 		)
 		check(said(home, 'Lead').includes('14'), 'the lead passes it on')
