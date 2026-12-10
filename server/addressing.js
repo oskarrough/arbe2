@@ -204,13 +204,16 @@ export function createAddressing({
 	 * providers offer is `prefer`'s, the asking agent's provider, else the provider of the agent it switches.
 	 */
 	async function whom(threadId, to, signal, prefer = undefined) {
-		const { botAgent, botLabels } = getHooks()
+		const { botAgent, botAt, botLabels } = getHooks()
 		const [, at, rest] = (typeof to === 'string' && to.match(/^(\d+)(?:\/(.+))?$/)) || []
 		if (at && Number(at) !== threadId) throw new Error(`${to} is in thread ${at}, not ${threadId}`)
 		const text = at ? (rest ?? AGENT) : to
 		const agents = threadId !== undefined ? (await thread(threadId))?.agents : undefined
 		// A bot asked by name runs as the bot is now, so changing its runner or model reaches the threads it's already in
 		const bot = typeof text === 'string' && !/[@=]/.test(text) && (await botAgent?.(text))
+		// Its agent here may run on another model, as a bot's in its dreams does
+		const here = bot && agents?.[String(bot.home)]
+		if (here) return address(await botAt(bot.home, here.conversation), signal)
 		if (bot) return address(bot, signal)
 		if (typeof text === 'string' && agents?.[text]) return agentOf(agents[text].conversation, text)
 		// A forgotten bot's agent stays where it was, under the name it had
@@ -245,7 +248,7 @@ export function createAddressing({
 
 	/** Whom asking an agent asks: a bot as it is now, which may be another runner or model than its agent here; else the agent */
 	const askable = async (key, conversation) =>
-		(key !== AGENT && (await getHooks().botAt?.(key))) || agentOf(conversation, key)
+		(key !== AGENT && (await getHooks().botAt?.(key, conversation))) || agentOf(conversation, key)
 
 	/** A thread's members as asking them asks them: bots as they are now, by their homes; no visitors */
 	const agentsHere = async (threadId) =>

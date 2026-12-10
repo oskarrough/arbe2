@@ -663,16 +663,24 @@ export const lastingOf = (steps) =>
 			(askedThread(step) ? !answered(step) : LASTING[step.name]?.(step)),
 	)
 
-/** What a bot call changed of its bot, as the words its row names */
+/** What a bot call changed of its bot, as the words its row names; an edit or a restore names its document in `after` */
 const changedOf = (step) =>
-	['instructions', 'model'].filter(
+	['instructions', 'learned', 'model'].filter(
 		(key) =>
-			step.args[key] !== undefined || (key === 'instructions' && step.args.append !== undefined),
+			step.args[key] !== undefined ||
+			step.result.details.after?.[key] !== undefined ||
+			(key === 'instructions' && step.args.append !== undefined),
 	)
 /** What a bot call left in place of `key`: an `append` adds its line to the instructions before */
 const afterOf = (step, key) =>
+	step.result.details.after?.[key] ??
 	step.args[key] ??
 	[step.result.details.before.instructions, step.args.append.trim()].filter(Boolean).join('\n')
+/** A changed document as its row says it */
+const changedWords = (step) =>
+	changedOf(step)
+		.map((key) => (key === 'learned' ? 'what they learned' : `their ${key}`))
+		.join(' and ')
 
 /** jsdiff, loaded the first time a change is opened */
 let jsdiff
@@ -752,7 +760,7 @@ function Changed(props) {
 	}
 	return html`
 		<${PlainStep}
-			said=${() => `${props.agent.name} updated their ${changedOf(props.step).join(' and ')}`}
+			said=${() => `${props.agent.name} updated ${changedWords(props.step)}`}
 			onToggle=${opened}
 		>
 			<div class="whole">

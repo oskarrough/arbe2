@@ -9,7 +9,7 @@ import {
 	Show,
 	snapshot,
 } from 'solid-js'
-import { api, write } from './feed.js'
+import { api, feedView, write } from './feed.js'
 import { colorOf, hueOf, hues, paint } from './hues.js'
 import { bots, familyOf, runners, saveBot, threadOf, threadRows } from './lists.js'
 import { current, followThread, forgetBot, hrefOf, openThread, page } from './router.js'
@@ -25,6 +25,8 @@ import { threadMenu } from './thread-list.js'
 import { cards, HoverCard } from './hover-card.js'
 import { agoNow } from './time.js'
 import { openSettings } from './settings.js'
+import { server } from './server.js'
+import { ThreadTasks } from './schedule.js'
 
 const botFamily = (bot) => new Set(familyOf(bot.home).map((member) => member.id))
 
@@ -66,15 +68,87 @@ export function BotItem(props) {
 	`
 }
 
-export function BotSettings(props) {
-	let instructionsField
-	const [instructions, setInstructions] = createSignal('')
+/** A bot's document as a field: what it holds now, unless the field has focus, saved whole when it loses it */
+function BotDocument(props) {
+	let field
+	const [text, setText] = createSignal('')
 	createEffect(
-		() => props.bot.instructions,
-		(instructions) => {
-			if (document.activeElement !== instructionsField) setInstructions(instructions)
+		() => props.bot[props.doc] ?? '',
+		(now) => {
+			if (document.activeElement !== field) setText(now)
 		},
 	)
+	return html`<textarea
+			class="instructions"
+			ref=${(el) => {
+				field = el
+			}}
+			rows=${() => props.rows}
+			aria-label=${() => props.label}
+			placeholder=${() => props.placeholder}
+			value=${() => text()}
+			onInput=${(event) => setText(event.currentTarget.value)}
+			onChange=${() => saveBot(props.bot.name, { [props.doc]: text() }).catch(report)}
+		></textarea>
+		<${Versions} bot=${() => props.bot} doc=${() => props.doc} />`
+}
+
+/** A document's earlier saves, read when opened, each one that can be put back */
+function Versions(props) {
+	const [versions, setVersions] = createSignal([])
+	const read = () =>
+		api(`/api/bots?versions=${encodeURIComponent(props.bot.name)}&doc=${props.doc}`)
+			.then(setVersions)
+			.catch(report)
+	const restore = (n) =>
+		api('/api/bots', { name: props.bot.name, doc: props.doc, restore: n }).then(read).catch(report)
+	return html`<details class="versions" onToggle=${(event) => event.currentTarget.open && read()}>
+		<summary>Earlier versions</summary>
+		<ul>
+			<${For} each=${() => versions().slice(1)}
+				>${(version) =>
+					html`<li title=${version.text}>
+						<span
+							>${`${version.n} · ${version.by || 'from before versions'}${version.at ? ` · ${agoNow(Date.parse(version.at))}` : ''}`}</span
+						>
+						<button type="button" class="ghost small" onClick=${(_e) => restore(version.n)}>
+							Put back
+						</button>
+					</li>`}<//
+			>
+		</ul>
+	</details>`
+}
+
+/** Dreams: a link to the bot's dreams thread and its nightly task there, or a button that starts them */
+function BotDreams(props) {
+	const tasks = feedView(() => (props.bot.dreams ? `schedule/${props.bot.dreams}` : null), {})
+	const start = busy(() => api('/api/dreams', { bot: props.bot.name }).catch(report))
+	return html`
+		<h3>Dreams</h3>
+		<${Show} when=${() => props.bot.dreams}>
+			<a
+				class="dreams-link"
+				href=${() => hrefOf(props.bot.dreams)}
+				onClick=${(event) => followThread(event, props.bot.dreams)}
+				>${() => `${props.bot.name}'s dreams`}</a
+			>
+			<${ThreadTasks} thread=${() => props.bot.dreams} />
+		<//>
+		<${Show} when=${() => !tasks().length}>
+			<button
+				type="button"
+				class="ghost small"
+				disabled=${() => start.state() === 'busy'}
+				onClick=${(_e) => start()}
+			>
+				<${Busy} state=${start.state}>Dream nightly at 04:30<//>
+			</button>
+		<//>
+	`
+}
+
+export function BotSettings(props) {
 	/** A new name keeps everything else; the old one stays in messages already written */
 	const rename = async (next) => {
 		if (bots.some((bot) => bot.name === next)) throw new Error(`${next} is another bot`)
@@ -96,18 +170,24 @@ export function BotSettings(props) {
 				onSave=${rename}
 			/>
 			<h3>Instructions</h3>
-			<textarea
-				class="instructions"
-				ref=${(el) => {
-					instructionsField = el
-				}}
-				rows="8"
-				aria-label="Bot instructions"
+			<${BotDocument}
+				bot=${() => props.bot}
+				doc="instructions"
+				rows=${8}
+				label="Bot instructions"
 				placeholder="Who it is, in its words or yours"
-				value=${() => instructions()}
-				onInput=${(event) => setInstructions(event.currentTarget.value)}
-				onChange=${() => saveBot(props.bot.name, { instructions: instructions() }).catch(report)}
-			></textarea>
+			/>
+			<h3>Learned</h3>
+			<${BotDocument}
+				bot=${() => props.bot}
+				doc="learned"
+				rows=${5}
+				label="What the bot learned"
+				placeholder="Lines above a --- line load in every thread, then the candidates below it seen most, 10 in all"
+			/>
+			<${Show} when=${() => server().modules.includes('dreams')}>
+				<${BotDreams} bot=${() => props.bot} />
+			<//>
 			<button
 				type="button"
 				class="ghost small prompt-link"
@@ -323,6 +403,7 @@ const SECTION_LABELS = {
 	codemode: 'Arbe, about scripts',
 	'shared-instructions': 'Shared instructions',
 	bot: 'Its own instructions and who it is',
+	'bot-learned': 'What it learned',
 	'bot-threads': 'Its other threads and bots',
 	project: 'AGENTS.md, skills and folder',
 }

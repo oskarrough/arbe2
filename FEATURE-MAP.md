@@ -24,7 +24,7 @@ server/
     entryStored, documentStored, endedHooks, runnerHooks, withdrawn   modules' hooks of the same names (`ended` for endedHooks, `runner` for runnerHooks, `uninvited` for uninvitedHooks)
     committed                         modules' hook of that name: each commit Pi stored, whole, with its seq
     reconfigure, newAgent, setUp      an agent starting, or switching model/thinking/runner/folder in place
-    botTool                           the `bot` tool, offered only to a bot in its home
+    botTool                           the `bot` tool, offered only to a bot in its home or its dreams (rewritesItselfIn)
     scriptTools                       Code Mode's prompt section: each tool scripts can call, named once
     outcome, tell, endRun, faulted    an answer or failure posted back; the answered, stopped or failed step in the trail
     Admit, hand, restore              messages held for a run: Admit steers or queues a follow-up; hand advances the agent's position, restore gives unplaced input back
@@ -95,8 +95,14 @@ modules/                 one file each, or a folder with its server.js and clien
   memory.js              memory lines (Line task), `zoom`, writerOf, demand, beforeCompact, inTurn, writeLines,
                          indexOf, messagesAt, checked, remembers, setMemory, view, opened, views, layOut, render, rendered,
                          progress and its `backlog/` feed (what's left to write, the pace in `paces`)
-  bots.js                bots: their doc, `bot` tool, /api/bots (serve, change, remove, botKey, write; `?asked` reads core.opening),
-                         answeredAt, posted, homesOf, botAgent, botAt, names, botOf, botInstructions, botThreads, volatility, withoutProject
+  bots.js                bots: their doc, `bot` tool, /api/bots (serve, change, remove, botKey, write; `?asked` reads core.opening;
+                         `?versions=<name>&doc=` versionsOf), answeredAt, posted, homesOf, botAgent, botAt, names, botOf, botInstructions,
+                         botLearned, botThreads, volatility, withoutProject; documents: Versions, keep, texts, edited, capped, learnedParts,
+                         fill, history; dreamsThread, botRecord, rewritesItselfIn (the bot tool in its home or dreams)
+  dreams.js              dreams: /api/dreams (list, start, started, stop), GATE (the dream task's script) calling dream_gate (page,
+                         failedRuns; SCREEN, REPEATS, KEEP through questionsFor, kept, repeated; shown, fitted), rules (what a dream
+                         does: the section, only in a bot's dreams thread; dreamer), DREAMS_TOOLS; core.scheduledTasks is schedule's
+                         create, edit, cancel, list
   context.js             AGENTS.md, skills and cwd from the runner; expand, skillCommand
   director.js            the `direct` hook and Pick task: directing, picks, typing, beatOf, typingIn, sent, Nudge,
                          pick, decide, covers, turns, botTurns, section; off, settle: leftover picks once it's off

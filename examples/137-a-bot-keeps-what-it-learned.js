@@ -1,0 +1,137 @@
+/** MODULES=+bots,+dreams: a bot's learned loads above its line and not below, changes by exact edits, keeps
+ * every save as a version that can be put back; dreams give it a thread of its own where it can rewrite itself */
+import { answered, api, check, done, say, scriptedRunner, sendEntry, server } from './lib.js'
+
+await server({ MODULES: '+bots,+dreams' })
+await scriptedRunner('laptop', () => say('ok'))
+const made = await api('POST', '/api/bots', {
+	name: 'bot1',
+	to: 'echo/echo@laptop',
+	instructions: 'Answer like a pirate.',
+})
+const home = made.json.home
+const candidates = Array.from(
+	{ length: 10 },
+	(_, at) => `- Candidate ${at} · seen ${at + 1}× · last 12-0${at}`,
+).join('\n')
+const first = `- Keep answers to one line · "shorter please" (oskar) · 12/34\n---\n- Maybe lead with the number\n${candidates}`
+await api('POST', '/api/bots', { name: 'bot1', learned: first })
+
+await sendEntry(home, 'hi', 'bot1')
+await answered(home)
+const conversation = (await api('GET', `/api/threads/${home}`)).json.agents[0].conversation
+const told = (await api('GET', `/api/conversations/${conversation}/prompt`)).json
+const prompt = told.sections.map((section) => section.text).join('\n')
+check(
+	told.sections.some(
+		(section) => section.key === 'bot-learned' && section.text.includes('Keep answers to one line'),
+	) &&
+		prompt.includes('Candidate 9') &&
+		prompt.includes('Candidate 1 ') &&
+		!prompt.includes('Candidate 0') &&
+		!prompt.includes('Maybe lead with the number'),
+	'what it learned above the line loads into its request, then the candidates seen most, ten lines in all',
+	JSON.stringify(told.sections.find((section) => section.key === 'bot-learned')),
+)
+
+const edited = await api('POST', '/api/bots', {
+	name: 'bot1',
+	doc: 'learned',
+	edits: [{ oldText: 'Maybe lead with the number', newText: 'Lead with the number' }],
+})
+const missed = await api('POST', '/api/bots', {
+	name: 'bot1',
+	doc: 'learned',
+	edits: [{ oldText: 'not there', newText: 'x' }],
+})
+check(
+	edited.json.learned === first.replace('Maybe lead', 'Lead') &&
+		edited.json.instructions === 'Answer like a pirate.' &&
+		missed.status >= 400,
+	'an exact edit changes only its own text, and one whose text is not there changes nothing',
+	JSON.stringify([edited.json, missed.json]),
+)
+
+const versions = (await api('GET', '/api/bots?versions=bot1&doc=learned')).json
+const restored = await api('POST', '/api/bots', {
+	name: 'bot1',
+	doc: 'learned',
+	restore: versions.at(-1).n,
+})
+check(
+	versions.length === 2 &&
+		versions[0].text === edited.json.learned &&
+		versions[1].text === first &&
+		restored.json.learned === first,
+	'each save is a version, newest first, and an old one can be put back',
+	JSON.stringify([versions, restored.json]),
+)
+
+const dreams = await api('POST', '/api/dreams', { bot: 'bot1', at: '04:30' })
+const thread = dreams.json.thread
+const [listed] = (await api('GET', '/api/dreams')).json
+const opened = (await api('GET', `/api/threads/${thread}`)).json
+check(
+	listed?.thread === thread &&
+		listed.tasks.length === 1 &&
+		listed.tasks[0].schedule.times[0] === '04:30' &&
+		typeof listed.tasks[0].script === 'string' &&
+		opened.parent === home &&
+		opened.agents.some((agent) => agent.name === 'bot1'),
+	"dreams make a thread under the bot's home with the bot in it, and one nightly task there with a script",
+	JSON.stringify([dreams.json, listed, opened.agents]),
+)
+
+await sendEntry(thread, 'hi', 'bot1')
+await answered(thread)
+const there = opened.agents.find((agent) => agent.name === 'bot1').conversation
+const dreaming = (await api('GET', `/api/conversations/${there}/prompt`)).json
+check(
+	dreaming.tools.some((tool) => tool.name === 'bot') &&
+		!dreaming.tools.some((tool) => ['threads', 'send'].includes(tool.name)) &&
+		dreaming.sections.some((section) => section.key === 'dreams'),
+	'in its dreams thread the bot can rewrite itself, reads what a dream does, and reads no other thread',
+	JSON.stringify([dreaming.tools.map((tool) => tool.name), dreaming.sections.map((s) => s.key)]),
+)
+
+await scriptedRunner('cheap', () => say('ok'))
+const again = await api('POST', '/api/dreams', {
+	bot: 'bot1',
+	at: '05:00',
+	model: 'echo/echo@cheap',
+})
+const [now] = (await api('GET', '/api/dreams')).json
+check(
+	again.json.thread === thread &&
+		again.json.task === dreams.json.task &&
+		now.tasks.length === 1 &&
+		now.tasks[0].schedule.times[0] === '05:00',
+	'turning dreams on again keeps the thread and moves its one task',
+	JSON.stringify(now),
+)
+
+await sendEntry(thread, 'hi again', 'bot1')
+await answered(thread, 2)
+const runsOn = (await api('GET', `/api/threads/${thread}`)).json.agents.find(
+	(agent) => agent.name === 'bot1',
+)
+const stillHome = (await api('GET', `/api/bots`)).json.find((bot) => bot.name === 'bot1')
+check(
+	runsOn.to.runner === 'cheap' && stillHome.to.runner === 'laptop',
+	'a bot can dream on another model, and still works on its own everywhere else',
+	JSON.stringify([runsOn.to, stillHome.to]),
+)
+
+await api('POST', '/api/bots', { name: 'bot2', to: 'echo/echo@laptop' })
+const both = await Promise.all([
+	api('POST', '/api/dreams', { bot: 'bot2' }),
+	api('POST', '/api/dreams', { bot: 'bot2' }),
+])
+const twice = (await api('GET', '/api/dreams')).json.find((one) => one.bot === 'bot2')
+check(
+	both[0].json.task === both[1].json.task && twice?.tasks.length === 1,
+	'two starts at once leave one task',
+	JSON.stringify([both.map((one) => one.json), twice]),
+)
+
+done()

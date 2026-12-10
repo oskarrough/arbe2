@@ -9,6 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { createModels } from '@earendil-works/pi-ai/models'
+import { typesafeProvider } from '@earendil-works/pi-ai/providers/typesafe'
 import {
 	AgentDoc,
 	configure,
@@ -554,6 +555,8 @@ const versionLoading = watchVersion(version)
 const serverSources = [version]
 
 const models = createModels()
+// Classifiers scripts call as models.classify, the house's own: TYPESAFE_API_KEY in its environment lets them run
+models.setProvider(typesafeProvider())
 /** Tokens past which a module compacts each agent early; Pi reads it from the start, before the modules load */
 // oxlint-disable-next-line prefer-const -- settings reads this before modules load
 let memoryCompactAt
@@ -1348,6 +1351,7 @@ const setUp = async (tx, conversation, threadId, to) => {
 	const key = keyed(to)
 	const tools = await toolsFor(tx, threadId, key)
 	const cwd = folder((await tx.doc(Runners))[to.runner], to)
+	const rewrites = key === String(threadId) || (await rewritesItselfIn?.(tx, key, threadId))
 	await trailed(tx, threadId, undefined, 'joined', {
 		agent: writtenTo(to),
 		conversation,
@@ -1356,14 +1360,14 @@ const setUp = async (tx, conversation, threadId, to) => {
 	return configure(tx, conversation, {
 		model: { provider: `runner:${to.runner}`, modelId: to.model },
 		tools: toolsOf(tools),
-		...(key === String(threadId) && botTool().length ? { modelTools: { add: botTool() } } : {}),
+		...(rewrites && botTool().length ? { modelTools: { add: botTool() } } : {}),
 		thinkingLevel: to.thinking ?? null,
 		cwd,
 		instructions: instructions(key, threadId, tools),
 	})
 }
 
-/** The bot tool, which only a bot in its home is offered; none with bots off */
+/** The bot tool, which only a bot in its home or its dreams is offered; none with bots off */
 const botTool = () =>
 	registry
 		.snapshot()
@@ -2038,6 +2042,12 @@ const core = {
 	instructionsOf: (home) => instructionsOf?.(home),
 	botAgent: (name) => botAgent?.(name),
 	botAt: (home) => botAt?.(home),
+	/** A bot as stored, by its home: its name, documents and dreams thread */
+	botRecord: (home) => hook('botRecord')?.(home),
+	/** A bot's dreams thread, made the first time with `tools` taken away, by its name; `to` is what it dreams on */
+	dreamsThread: (name, tools, to) => hook('dreamsThread')(name, tools, to),
+	/** Scheduled tasks a module makes: `{create(body, by), cancel(thread, id), list(thread)}`, as the API takes them */
+	scheduledTasks: () => hook('scheduledTasks'),
 	writerKey,
 	toNames,
 	/** Every bot's name by its home, a forgotten one's too: `{[home]: name}` */
@@ -2195,6 +2205,7 @@ const botLabels = hook('names')
 const instructionsOf = hook('instructionsOf')
 const botNames = hook('botNames')
 const homesOf = hook('homesOf')
+const rewritesItselfIn = hook('rewritesItselfIn')
 const expand = hook('expand')
 /** With inbox on, a thread's open `ask_person` messages, oldest first */
 const openQuestions = hook('openQuestions')

@@ -1498,6 +1498,8 @@ export function server(core) {
 
 	return {
 		serve,
+		/** For a module that sets its own task: the API's create, edit, cancel and a thread's list */
+		scheduledTasks: { create, edit, cancel, list: taskList },
 		archiving,
 		/** Explicit waits for another thread, not a guess from an unanswered message. */
 		async waitsAfter(ids) {

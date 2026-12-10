@@ -244,7 +244,12 @@ With `bots` on:
 
 ```
 GET    /api/bots
-POST   /api/bots {name, to?, instructions?, append?, color?, projectContext?, rename?}   makes or changes a bot
+POST   /api/bots {name, to?, instructions?, append?, learned?, color?, projectContext?, rename?}   makes or changes a bot
+POST   /api/bots {name, doc, edits: [{oldText, newText}]}   exact edits to its instructions or learned
+POST   /api/bots {name, doc, restore: n}   puts version n of a document back
+GET    /api/bots?versions=<name>&doc=<instructions|learned>   a document's last 30 saves, newest first
+GET    /api/dreams   each bot with a dreams thread, and its dream task (dreams on)
+POST   /api/dreams {bot, at?, model?} | {bot, stop: true}   dreams nightly at `at` (04:30) on `model@runner` (its own), or stops
 DELETE /api/bots/:name   forgets a bot and archives its home; every other thread it was in stays
 GET    /api/threads/:home/bots?asked=4,7   for a bot's home, each thread that asked her: `{thread, question, answer}`, its first message and her answer to it, or `null`
 ```
@@ -256,6 +261,8 @@ A bot is its home thread: `home` is its id, and its name a label. `rename` gives
 `GET /api/bots` gives each bot an `answeredAt`: an ISO time, the newest message anywhere she answered (not only her home), or `null` if she never has.
 
 A new bot starts with empty `instructions`; it writes its own with the `bot` tool, or you can set them directly. `append` adds one line to its instructions rather than replacing them, the same way the `bot` tool's `append` does. `projectContext: false` drops its folder's AGENTS.md from its prompt, keeping its skills; leave it out or send `true` to restore it. Every agent, a bot or not, reads the house’s shared instructions before any bot instructions.
+
+`learned` is a bot's second document, what its own work taught it. Its lines above a `---` line load after its instructions in every thread it's in; then the candidates below it seen most, the most recent first, up to 10 lines in all. Each save of either document is kept as a version, the last 30, and `restore` puts one back as a new save. An exact edit fails, changing nothing, when its `oldText` isn't in the document or is there more than once. A bot's own edits to `learned` must keep one `---` line and at most 10 lines and 1,000 characters above it; a person's needn't.
 
 `GET /api/server` gives `settings.sharedInstructions` as `{default, useDefault, own}`. The owner can change either `useDefault` or `own` with `POST /api/settings {sharedInstructions: {useDefault, own}}`; leave a field out to keep it. After restart, agents read `default` if `useDefault` is on, then `own` if it isn't empty. The default text itself is read-only.
 
