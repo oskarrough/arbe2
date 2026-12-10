@@ -4650,7 +4650,7 @@ const browserPackages = new Map([
 	['diff', new URL('./libesm/', import.meta.resolve('diff/package.json'))],
 	['uqr', new URL('./', import.meta.resolve('uqr'))],
 ])
-async function servePackage(res, pathname, head) {
+async function servePackage(req, res, pathname, head) {
 	for (const [name, root] of browserPackages) {
 		const prefix = `/packages/${name}/`
 		if (!pathname.startsWith(prefix)) continue
@@ -4660,10 +4660,24 @@ async function servePackage(res, pathname, head) {
 			/\.m?js$/.test(file.pathname) &&
 			(await readFile(file).catch(() => null))
 		if (!body) break
-		res.writeHead(200, { 'Content-Type': types['.js'], 'Cache-Control': 'no-cache' })
-		return res.end(head ? undefined : body)
+		res.setHeader('Cache-Control', 'no-cache')
+		return sendFile(req, res, types['.js'], body, head)
 	}
 	return respond(res, 404, { error: 'Not found' })
+}
+
+/** A file with its hash as its ETag: a page that already holds it gets a 304, so checking costs a round trip, not the file */
+function sendFile(req, res, type, body, head) {
+	const tag = `"${createHash('sha1').update(body).digest('base64url')}"`
+	const held = (req.headers['if-none-match'] ?? '')
+		.split(',')
+		.map((one) => one.trim().replace(/^W\//, ''))
+	if (held.includes(tag) || held.includes('*')) {
+		res.writeHead(304, { ETag: tag })
+		return res.end()
+	}
+	res.writeHead(200, { 'Content-Type': type, ETag: tag })
+	res.end(head ? undefined : body)
 }
 
 function respond(res, status, value) {
@@ -4703,16 +4717,15 @@ async function handleRequest(req, res, serve) {
 		return res.end()
 	}
 	if (readOnly) {
-		const answer = (type, body) => {
-			res.writeHead(200, { 'Content-Type': type })
-			res.end(head ? undefined : body)
-		}
+		const answer = (type, body) => sendFile(req, res, type, body, head)
 		if (
 			url.pathname === '/' ||
 			url.pathname === '/welcome' ||
 			(/\.(js|css)$/.test(url.pathname) && url.pathname !== '/runner/updater.js')
 		)
 			res.setHeader('Cache-Control', 'no-cache')
+		// Fonts never change under their name, so a page reloading doesn't fetch them again
+		if (url.pathname.startsWith('/fonts/')) res.setHeader('Cache-Control', 'max-age=604800')
 		if (url.pathname === '/')
 			return answer(
 				'text/html; charset=utf-8',
@@ -4727,7 +4740,7 @@ async function handleRequest(req, res, serve) {
 					'',
 				),
 			)
-		if (url.pathname.startsWith('/packages/')) return servePackage(res, url.pathname, head)
+		if (url.pathname.startsWith('/packages/')) return servePackage(req, res, url.pathname, head)
 		const file = await clientFile(url.pathname)
 		if (file) return answer(file.type, file.body)
 		if (url.pathname === '/runner/updater.js') return answer(types['.js'], updater)

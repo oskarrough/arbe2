@@ -59,6 +59,7 @@ server/
     fromAgent, agentPeer              an agent's command on this machine (runner.js sets ARBE_AGENT_OF) writes nothing
     httpRoutes, moduleHttpRoutes      the HTTP route table and the house-wide and per-thread routes each module's `serve` adds
     handleRequest, readJson, respond  HTTP request checks, POST /api/me (keeps the key in a cookie), static files, API dispatch and JSON replies
+    sendFile                          a static file with its ETag, a 304 when the page has it; fonts cached a week
     listener, HOOK, webhook           owner and Serve listeners; the separate POST /hooks/:id listener for scheduled tasks
     threadMatch, place, movedFamilies   which rows a commit updates on the `threads`, `archived` and `thread/<id>` feeds, including open families split or joined by archiving
     agents/, agentRows, agentRow, liveOf, followLive, cutOf, covers   `agents/<id>` feed view: a thread's agents' turns, cuts and live work
