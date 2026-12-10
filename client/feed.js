@@ -26,7 +26,11 @@ if (linkKey) {
 			'This link doesn’t open this house: its invite was taken back or replaced. Ask whoever sent it for a new one.',
 		)
 }
-const serverUnreachable = "Can't reach the server"
+export class ServerUnreachable extends Error {
+	constructor() {
+		super("Can't reach the server")
+	}
+}
 export const api = (path, body, method = body === undefined ? 'GET' : 'POST') =>
 	fetch(url + path, {
 		headers: { 'Content-Type': 'application/json' },
@@ -34,7 +38,7 @@ export const api = (path, body, method = body === undefined ? 'GET' : 'POST') =>
 		...(body === undefined ? {} : { body: JSON.stringify(body) }),
 	})
 		.catch((error) => {
-			throw error instanceof TypeError ? new Error(serverUnreachable) : error
+			throw error instanceof TypeError ? new ServerUnreachable() : error
 		})
 		.then(async (response) => {
 			const json = await response.json()
@@ -174,7 +178,7 @@ export const { subscribeView, viewStore, viewArrived, requestView, caughtUp, wri
 			try {
 				return await attempt()
 			} catch (error) {
-				if (error.message !== serverUnreachable) throw error
+				if (!(error instanceof ServerUnreachable)) throw error
 				return new Promise((resolve, reject) => {
 					writesToRetry.set(key, () => {
 						writesToRetry.delete(key)

@@ -12,7 +12,7 @@ import { createSignal, onSettled, Show, untrack } from 'solid-js'
 import { shortLabel } from '#client/agent.js'
 import { Panes } from '#client/panes.js'
 import { openSide, PageTabs, SideToggle } from '#client/side.js'
-import { api, url } from '#client/feed.js'
+import { api, ServerUnreachable, url } from '#client/feed.js'
 import { colorOf } from '#client/hues.js'
 import { me } from '#client/server.js'
 import { askWhole, resultText } from '#client/full-entry.js'
@@ -201,7 +201,7 @@ export function Canvas(props) {
 			})
 			.catch((error) =>
 				setFailed(
-					error.message === "Can't reach the server"
+					error instanceof ServerUnreachable
 						? error.message
 						: error.message.startsWith('The server runs')
 							? error.message
