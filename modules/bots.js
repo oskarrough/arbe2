@@ -183,26 +183,6 @@ export function server(core) {
 		return JSON.parse(JSON.stringify({ ...shown, home }))
 	}
 
-	const askedHome = (ids, viewer) =>
-		Promise.all(
-			ids.map(async (thread) => {
-				const handle = await core.conversation(thread)
-				// The question opens the thread and its answer follows: read from the start only until it's there
-				const read = []
-				for (let cursor; ;) {
-					const page = await handle.entries({ order: 'ascending' }, 10, cursor, context)
-					read.push(...page.items)
-					const first = read.find((entry) => entry.kind === 'arbe.message')
-					if (first && read.some((entry) => entry.data?.re?.includes(first.id))) break
-					if (!(cursor = page.next)) break
-				}
-				const messages = await core.shapeMessages(thread, core.routed(read), viewer)
-				const question = messages[0] ?? null
-				const answer =
-					(question && messages.find((entry) => entry.data.re?.includes(question.id))) ?? null
-				return { thread, question, answer }
-			}),
-		)
 	/** A retry belongs to the person who wrote it, even after a bot was forgotten. */
 	const botKey = (action, name, by, key) => {
 		const scope = createHash('sha256')
@@ -212,7 +192,13 @@ export function server(core) {
 	}
 	async function serve(id, query, body, by) {
 		if (id !== undefined && body === undefined && query.has('asked'))
-			return askedHome(query.get('asked').split(',').filter(Boolean).map(Number), by)
+			return Promise.all(
+				query
+					.get('asked')
+					.split(',')
+					.filter(Boolean)
+					.map((thread) => core.opening(Number(thread), by)),
+			)
 		if (id !== undefined)
 			throw new Error('Bots live at /api/bots; a home reads the threads that asked with ?asked=1,2')
 		if (body === undefined) return list(by)

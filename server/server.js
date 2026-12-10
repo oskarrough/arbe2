@@ -2652,6 +2652,27 @@ const shortLabel = (author) =>
 				: author
 
 /**
+ * A thread's first message, `question`, and the first answer to it, `answer`, as `viewer` sees them, or `null` each:
+ * read from the start only until the answer's there
+ */
+async function opening(thread, viewer) {
+	const handle = await conversation(thread)
+	const read = []
+	for (let cursor; ;) {
+		const page = await handle.entries({ order: 'ascending' }, 10, cursor, context)
+		read.push(...page.items)
+		const first = read.find((entry) => entry.kind === KIND)
+		if (first && read.some((entry) => entry.data?.re?.includes(first.id))) break
+		if (!(cursor = page.next)) break
+	}
+	const messages = await shapeMessages(thread, routed(read), viewer)
+	const question = messages[0] ?? null
+	const answer =
+		(question && messages.find((entry) => entry.data.re?.includes(question.id))) ?? null
+	return { thread, question, answer }
+}
+
+/**
  * Shapes a thread's messages for one viewer so any client draws them without deriving author changes, reply targets,
  * cross-thread labels or row kinds. `seed` is the message right before a paged window so the first visible row knows
  * whether the author changed.
@@ -3818,6 +3839,7 @@ const core = {
 	heldNow,
 	routed,
 	shapeMessages,
+	opening,
 	latestMessage,
 	/** A document's value as stored, read without a commit: a thread's or an agent's by `id`, the house's without */
 	snapshot: (doc, id) =>

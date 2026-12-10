@@ -306,6 +306,9 @@ With `schedule` on:
 GET    /api/schedule                    every scheduled task in the house, soonest first, then the paused and those waiting on a thread or an event:
                                           [{id, thread, schedule, at?, from?, paused?, pausedByFailure?, note?, runs, ran?, instructions, by, agent?, bot?, to?, script?}]
 GET    /api/threads/:id/schedule        the thread's, the same rows
+GET    /api/threads/:id/schedule?ran    the runs a task that starts a new thread each run made under it, its newest 50 left
+                                          unarchived, oldest first: [{thread, question, answer}], each run's instructions
+                                          (`scheduledTask`) and the first answer, or `null`; the same once the task has ended
 POST   /api/schedule {instructions, bot | thread | to, in | at | every | times | after | when | on, until?, count?, script?, …, key?}
                                         a person's new task: {id, thread}. It runs in `bot`'s home, in `thread` as your own message there,
                                           or with `to` (`model:thinking@runner`, or `{runner, model, thinking?, dir?}`) in a new thread each run, under one made for the task.

@@ -1,7 +1,8 @@
 /**
  * MODULES=+schedule: a person schedules a task. Daily at 09:00 runs at 09:00 on the wall clock of the zone they chose,
  * pause takes its next run away and resume gives it back; an edit changes what it says and when, keeping its runs; a task in a thread arrives there as their own message, and
- * one for a new thread each run opens a child of the task's own thread, asking the model they picked. Run now runs one
+ * one for a new thread each run opens a child of the task's own thread, asking the model they picked, and that thread reads
+ * each run and its answer. Run now runs one
  * at once; a timed run due while the last run's thread still works is skipped, and the list says so.
  */
 import { writeFileSync } from 'node:fs'
@@ -194,6 +195,27 @@ check(
 		answer.entries.some((entry) => entry.data.answer && entry.data.body.includes('say hi')),
 	"a new thread each run opens under the task's own thread and asks the model picked",
 	JSON.stringify({ fresh: fresh.json, child }),
+)
+
+// The task has run and is gone from the list; its thread still reads each run and what it answered, even once someone
+// asks an agent there too, and not a thread made under it by hand, even one with a task of its own that ran
+await sendEntry(fresh.json.thread, 'and you?', 'echo/echo@laptop')
+await answered(fresh.json.thread)
+const aside = (await api('POST', '/api/threads', { title: 'aside', parent: fresh.json.thread }))
+	.json.id
+await sendEntry(aside, 'hi', 'echo/echo@laptop')
+await answered(aside)
+await api('POST', `/api/threads/${aside}/schedule`, { instructions: 'again', in: '1s' })
+await until(async () => (await view(aside)).entries.some((entry) => entry.data.scheduledTask))
+await answered(aside)
+const runs = (await api('GET', `/api/threads/${fresh.json.thread}/schedule?ran`)).json
+check(
+	runs.length === 1 &&
+		runs[0].thread === child.id &&
+		runs[0].question?.data.scheduledTask === fresh.json.id &&
+		runs[0].answer?.data.body.includes('say hi'),
+	"a task's thread reads each run it started, with the instructions and their answer, after the task is done",
+	JSON.stringify({ runs, aside }),
 )
 
 done()

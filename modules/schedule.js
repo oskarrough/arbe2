@@ -81,6 +81,9 @@ export const on = true
 
 /** The shortest repeat, so a routine can't fill a thread */
 const EVERY = 60_000
+/** How many of a task thread's runs it reads back, the newest */
+const RAN = 50
+
 /** The server's own time zone, which an agent's clock times are in */
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -1405,8 +1408,10 @@ export function server(core) {
 	 * A thread's tasks, or without one every task in the house. POST `{cancel}`, `{pause, note?}`, `{resume}`, `{run}` or
 	 * `{edit, …}` takes a task's id; a POST with `instructions` and no id makes one (create).
 	 */
-	async function serve(threadId, _query, body, user) {
+	async function serve(threadId, query, body, user) {
 		if (threadId !== undefined) await core.conversation(threadId)
+		if (threadId !== undefined && body === undefined && query.has('ran'))
+			return ranUnder(threadId, user)
 		if (body === undefined) return taskList(threadId)
 		if (body.edit !== undefined) {
 			if (!Number.isInteger(body.edit)) throw new Error("edit is the task's id")
@@ -1439,6 +1444,23 @@ export function server(core) {
 			if (schedule) runIfAlready(id, schedule, (checkpoint) => !checkpoint?.paused)
 		}
 		return accepted
+	}
+
+	/**
+	 * The newest RAN threads under `threadId` that a task's run started, oldest first: each `{thread, question, answer}`,
+	 * the run's instructions, marked `scheduledTask`, and the first answer to them, or `null`
+	 */
+	async function ranUnder(threadId, viewer) {
+		const ids = await core.exact((all) =>
+			all(
+				`select id from arbe_threads where parent_id = ? and not archived
+				and (select schedule_id from arbe_messages where thread_id = arbe_threads.id order by id limit 1) is not null
+				order by id desc limit ?`,
+				threadId,
+				RAN,
+			).map((row) => row.id),
+		)
+		return Promise.all(ids.toReversed().map((thread) => core.opening(thread, viewer)))
 	}
 
 	/**

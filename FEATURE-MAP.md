@@ -26,7 +26,7 @@ server/
     withdraw, WITHDRAWAL              a message taken back before any agent read it
     afterCommit                       best-effort work after a commit
     isWork, busy, workIn              whether a thread has work
-    shapeMessages, families, familyField   per-viewer message shaping (`showName`, `voice`, `to`, `other*`) and open families
+    shapeMessages, families, familyField   per-viewer message shaping (`showName`, `voice`, `to`, `other*`) and open families; opening, a thread's first message and its answer
     core.*                            what modules call: trailed, conversations, feed, presence and serverSources, snapshot, spent, task, tasks, signal, threadRows, threadMatch, houseAddress
     entryStored, documentStored, endedHooks, runnerHooks, withdrawn   modules' hooks of the same names (`ended` for endedHooks, `runner` for runnerHooks, `uninvited` for uninvitedHooks)
     committed                         modules' hook of that name: each commit Pi stored, whole, with its seq
@@ -114,7 +114,7 @@ modules/                 one file each, or a folder with its server.js and clien
   memory.js              memory lines (Line task), `zoom`, writerOf, demand, beforeCompact, inTurn, writeLines,
                          indexOf, messagesAt, checked, remembers, setMemory, view, opened, views, layOut, render, rendered,
                          progress and its `backlog/` feed (what's left to write, the pace in `paces`)
-  bots.js                bots: their doc, `bot` tool, /api/bots (serve, change, remove, botKey, write), askedHome,
+  bots.js                bots: their doc, `bot` tool, /api/bots (serve, change, remove, botKey, write; `?asked` reads server.js opening),
                          answeredAt, posted, homesOf, botAgent, botAt, names, botOf, botInstructions, botThreads, volatility, withoutProject
   context.js             AGENTS.md, skills and cwd from the runner; expand, skillCommand
   director.js            the `direct` hook and Pick task: directing, picks, typing, beatOf, typingIn, sent, Nudge,
@@ -140,7 +140,7 @@ modules/                 one file each, or a folder with its server.js and clien
   inbox.js               `ask_person` and withdrawQuestion; questions (a numbered question and its outcome), openQuestions and unanswered (from arbe_thread_messages), questionItems and listQuestions (the `inbox` feed and GET /api/inbox); serve (dismissals); posted (the trail's question-answered)
   schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (sleepOn, sleepUntil, endOf,
                          onward, Control, Hooked, Happened, triggerOf), run, whomToAsk, scheduleOf, startOf, firstRun, signalHappened, already, runIfAlready,
-                         runner, uninvited, entryStored, live (tasks by Pi status), taskList (the API's list), taskForChange, cancel, control, scriptAgentKey, tellPaused, scriptOf, stillGoing (the overlap skip), steps (end, next, onward, post), the `scripted` phase; serve
+                         runner, uninvited, entryStored, live (tasks by Pi status), taskList (the API's list), taskForChange, cancel, control, scriptAgentKey, tellPaused, scriptOf, stillGoing (the overlap skip), steps (end, next, onward, post), the `scripted` phase; serve, ranUnder (`?ran`, a task's runs in new threads: children whose first message has a schedule_id, read by server.js opening)
   script.js              a scheduled task's script: ScriptRun, Said doc, the `scheduled_script` tool (Code Mode with post, done
                          and keep as globals, scriptGlobal), scriptRunIdOf (a call id's ScriptRun id), outcomeOf, the hook that keeps it from `schedule`
   hooks.js               outside events for scheduled tasks: Hook doc, issue, webhook (auth, admission, receipt, signal),
@@ -202,7 +202,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     turnsOf, cutOf       turns, and the newest compaction cut
     timesOf              when deliveries went out and entries were written
     summary, Activity    a closed turn's one line; consecutive closed turns, canvas edits and bot changes folded together
-    Exchange             one row per conversation with another thread: an ask and its answer, or in a bot's home a question another thread asked it (thread.js askedHere) and its reply; placed where the answer landed
+    Exchange             one row per conversation with another thread: an ask and its answer, or in a bot's home a question another thread asked it (thread.js askedHere) and its reply, or in a task's thread a run it started in a new thread (thread.js runs, `ran`, run.js sidesOf); placed where the answer landed
     answersIn            a send's first reply from the thread it asked; thread.js uses it for the exchange row and omits the standalone answer
     LASTING, lastingOf   tool calls shown as their own rows
     Changed, Fold, wordDiff   a bot rewriting itself, as a word diff
