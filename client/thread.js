@@ -921,7 +921,7 @@ export function Thread(props) {
 					<//>
 				</h2>
 				${noteToggle(() => props.id)}
-				<${Show} when=${() => props.id && columns().length > 1}>
+				<${Show} when=${() => columns().length > 1}>
 					<button
 						type="button"
 						class="close"

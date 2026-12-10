@@ -75,9 +75,9 @@ export const openSearch = (query, { typing = false } = {}) =>
 	)
 export const openUsage = () => showPage({ kind: 'usage' })
 
-/** Focus a thread already on screen, or open it alone. A fork can bring its original beside it. */
+/** Focus a thread already on screen, or open it alone. A fork can bring its original beside it, a new thread every pane open. */
 export function openThread(id, { beside = null, backTo = null } = {}) {
-	showColumns(id, beside ? [beside, id] : untrack(columns))
+	showColumns(id, beside ? [beside, id].flat() : untrack(columns))
 	setPage({ kind: 'threads' })
 	setCurrent(id)
 	go(hrefOf(id), { backTo: listOpen() ? 'list' : backTo })
@@ -129,95 +129,115 @@ export function drawer(which) {
 	)
 }
 
-export const { family, columns, closeColumn, openBeside, showColumns } = createRoot(() => {
-	/** The open thread's family ids: one thread until the list has it, `[null]` for a new one */
-	const family = createMemo(
-		() => {
-			const id = current()
-			const list = id ? familyOf(id) : []
-			return list.length ? list.map((member) => member.id) : [id]
-		},
-		// `familyOf` reads the thread row the feed replaces wholesale on every update; same members, fresh array.
-		{ equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]) },
-	)
-	// A reload or a pasted link starts on the columns its address lists, when the thread it opens is one of them; held
-	// beside, family included, they keep the address's order whatever the family's
-	const listed = columnsIn(params).includes(untrack(current)) ? columnsIn(params) : []
-	/** Family members explicitly opened beside the current thread */
-	const [open, setOpen] = createSignal(new Set())
-	/** Other threads opened beside them with Ctrl or Cmd, in the order you opened them */
-	const [beside, setBeside] = createSignal(listed)
-	/** One more column, beside the ones on screen; the thread you're in stays */
-	const openBeside = (id) => {
-		if (!untrack(current)) return openThread(id)
-		// From the inbox, search or usage, back to the threads, with this one beside
-		if (untrack(page).kind !== 'threads') openThread(untrack(current))
-		if (untrack(family).includes(id)) setOpen((ids) => new Set([...ids, id]))
-		else setBeside((ids) => (ids.includes(id) ? ids : [...ids, id]))
-	}
-	/** The columns on screen: the thread you're in and the open members of its family, in the family's order */
-	const columns = createMemo(
-		() => {
-			const shown = family().filter((id) => id === current() || open().has(id))
-			const at = beside().indexOf(current())
-			const before =
-				at < 0
-					? []
-					: beside()
-							.slice(0, at)
-							.filter((id) => !shown.includes(id))
-			const after = beside().filter((id) => !shown.includes(id) && !before.includes(id))
-			return [...before, ...shown, ...after]
-		},
-		// Rebuilt from scratch on every read of `family`, `open` or `beside`, even when none of them actually moved a
-		// column; its ids are plain values, so comparing them is cheap and keeps every reader of the layout still.
-		{ equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]) },
-	)
-	/** Puts back the columns an address lists, in their order, on Back or Forward */
-	const showColumns = (here, ids) => {
-		setOpen(new Set())
-		setBeside(here && ids.includes(here) ? ids : [])
-	}
-	// A listed thread this reader can't open drops out once the lists have come
-	createEffect(
-		() => sidebarReady() && archivedArrived() && [beside(), threadRows()],
-		(ready) => {
-			if (!ready) return
-			const [, rows] = ready
-			const opens = (id) =>
-				id === untrack(current) || [...rows.open, ...rows.archived].some((row) => row.id === id)
-			if (!untrack(beside).every(opens)) setBeside((ids) => ids.filter(opens))
-		},
-	)
-	// Opening or closing a column rewrites the address you're on, so a reload brings the same split back and Back
-	// still means the thread you were in before
-	createEffect(
-		() => [columns(), current(), page()],
-		([shown]) => {
-			const address = new URL(location.href)
-			if (shown.length > 1) address.searchParams.set('columns', shown.join(','))
-			else address.searchParams.delete('columns')
-			const next = address.pathname + address.search.replaceAll('%2C', ',')
-			if (next !== location.pathname + location.search)
-				history.replaceState(history.state, '', next)
-		},
-	)
-	/** Closing the thread you're in moves you to its nearest open neighbour, or to a new thread when it was alone */
-	const closeColumn = (id) => {
-		if (id === current()) {
-			const shown = columns()
-			const at = shown.indexOf(id)
-			openThread(shown[at + 1] ?? shown[at - 1] ?? null)
+export const { family, columns, closeColumn, openBeside, showColumns, madeFromPane } = createRoot(
+	() => {
+		/** The open thread's family ids: one thread until the list has it, `[null]` for a new one */
+		const family = createMemo(
+			() => {
+				const id = current()
+				const list = id ? familyOf(id) : []
+				return list.length ? list.map((member) => member.id) : [id]
+			},
+			// `familyOf` reads the thread row the feed replaces wholesale on every update; same members, fresh array.
+			{ equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]) },
+		)
+		// A reload or a pasted link starts on the columns its address lists, when the thread it opens is one of them; held
+		// beside, family included, they keep the address's order whatever the family's
+		const listed = columnsIn(params).includes(untrack(current)) ? columnsIn(params) : []
+		/** Family members explicitly opened beside the current thread */
+		const [open, setOpen] = createSignal(new Set())
+		/** Other threads opened beside them with Ctrl or Cmd, in the order you opened them */
+		const [beside, setBeside] = createSignal(listed)
+		/** One more column, beside the ones on screen; the thread you're in stays */
+		const openBeside = (id) => {
+			if (!untrack(current)) return openThread(id)
+			// From the inbox, search or usage, back to the threads, with this one beside
+			if (untrack(page).kind !== 'threads') openThread(untrack(current))
+			if (untrack(family).includes(id)) setOpen((ids) => new Set([...ids, id]))
+			else setBeside((ids) => (ids.includes(id) ? ids : [...ids, id]))
 		}
-		setOpen((ids) => {
-			const next = new Set(ids)
-			next.delete(id)
-			return next
-		})
-		setBeside((ids) => ids.filter((each) => each !== id))
-	}
-	return { family, columns, closeColumn, openBeside, showColumns }
-})
+		/** The columns on screen: the thread you're in and the open members of its family, in the family's order */
+		const columns = createMemo(
+			() => {
+				const shown = family().filter((id) => id === current() || open().has(id))
+				const at = beside().indexOf(current())
+				const before =
+					at < 0
+						? []
+						: beside()
+								.slice(0, at)
+								.filter((id) => !shown.includes(id))
+				const after = beside().filter((id) => !shown.includes(id) && !before.includes(id))
+				return [...before, ...shown, ...after]
+			},
+			// Rebuilt from scratch on every read of `family`, `open` or `beside`, even when none of them actually moved a
+			// column; its ids are plain values, so comparing them is cheap and keeps every reader of the layout still.
+			{ equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]) },
+		)
+		/** Puts back the columns an address lists, in their order, on Back or Forward */
+		const showColumns = (here, ids) => {
+			setOpen(new Set())
+			// A new thread's pane, `null`, is one of them only while others are open beside it
+			setBeside(ids.length > 1 && ids.includes(here) ? ids : [])
+		}
+		// A listed thread this reader can't open drops out once the lists have come
+		createEffect(
+			() => sidebarReady() && archivedArrived() && [beside(), threadRows()],
+			(ready) => {
+				if (!ready) return
+				const [, rows] = ready
+				const opens = (id) =>
+					id === null ||
+					id === untrack(current) ||
+					[...rows.open, ...rows.archived].some((row) => row.id === id)
+				if (!untrack(beside).every(opens)) setBeside((ids) => ids.filter(opens))
+			},
+		)
+		// Opening or closing a column rewrites the address you're on, so a reload brings the same split back and Back
+		// still means the thread you were in before
+		createEffect(
+			() => [columns(), current(), page()],
+			([shown]) => {
+				const address = new URL(location.href)
+				// A new thread's pane has no address of its own, so a reload leaves it out
+				const kept = shown.filter((id) => id !== null)
+				if (kept.length > 1) address.searchParams.set('columns', kept.join(','))
+				else address.searchParams.delete('columns')
+				const next = address.pathname + address.search.replaceAll('%2C', ',')
+				if (next !== location.pathname + location.search)
+					history.replaceState(history.state, '', next)
+			},
+		)
+		/** Closing the thread you're in moves you to its nearest open neighbour, or to a new thread when it was alone */
+		const closeColumn = (id) => {
+			if (id === current()) {
+				const shown = columns()
+				const at = shown.indexOf(id)
+				openThread(shown[at + 1] ?? shown[at - 1] ?? null)
+			}
+			setOpen((ids) => {
+				const next = new Set(ids)
+				next.delete(id)
+				return next
+			})
+			setBeside((ids) => ids.filter((each) => each !== id))
+		}
+		/** A new thread's pane becomes the thread its first message made, where it stood */
+		const madeFromPane = (id) => {
+			const shown = untrack(columns)
+			if (shown.length < 2 || !shown.includes(null)) return false
+			setOpen(new Set())
+			setBeside(shown.map((each) => (each === null ? id : each)))
+			if (!untrack(current)) {
+				setPage({ kind: 'threads' })
+				setCurrent(id)
+				go(hrefOf(id))
+			}
+			return true
+		}
+		return { family, columns, closeColumn, openBeside, showColumns, madeFromPane }
+	},
+)
 
 /** Archives a thread or brings it back, leaving it first if you're in it */
 export const archiveThread = (id, archived) => {
@@ -246,7 +266,7 @@ export async function createThread(title, first = {}) {
 	})
 	if (latest(newThreadTools) === tools) setNewThreadTools(null)
 	setNewThreadCheckout(false)
-	if (!latest(current)) openThread(id)
+	if (!madeFromPane(id) && !latest(current)) openThread(id)
 	return id
 }
 

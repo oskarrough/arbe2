@@ -156,7 +156,7 @@ button.list-toggle {
 	flex: none;
 	display: flex;
 	align-items: center;
-	/* A narrow list keeps the top row on one line: Thread and Bot drop to their icons and Search can shrink to its own. */
+	/* A narrow list keeps the top row on one line: Search shrinks to its own icon before New loses its word. */
 	container-type: inline-size;
 
 	> li {
@@ -164,7 +164,7 @@ button.list-toggle {
 	}
 
 	> li > button.row > span:not(.plus) {
-		@container (width < 17rem) {
+		@container (width < 7rem) {
 			display: none;
 		}
 	}
@@ -198,6 +198,18 @@ button.list-toggle {
 		> .plus {
 			width: auto;
 		}
+	}
+}
+
+/* Bots' heading carries New bot's + at its end, quiet like the heading */
+.thread-list > h2:has(> button) {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-block: var(--space-3) var(--space-1);
+
+	> button {
+		color: var(--mute);
 	}
 }
 

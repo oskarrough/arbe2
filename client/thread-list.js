@@ -20,6 +20,8 @@ import {
 } from './lists.js'
 import {
 	archiveThread,
+	besideKey,
+	columns,
 	current,
 	followThread,
 	fork,
@@ -45,6 +47,7 @@ import { cards, HoverCard, HoverFrame } from './hover-card.js'
 import { FootUpdate } from './version.js'
 import { addressOf } from './address.js'
 import { followMessage, messageHref } from './thread.js'
+import { openPicker } from './composer.js'
 import { excerpt, questionName } from './markdown.js'
 
 /** Whether New bot's name field shows at the top of the bots; jump.js opens it too */
@@ -80,14 +83,16 @@ export function ThreadList() {
 						<${SearchField} />
 					<//>
 					<${NewRow}
-						label="Thread"
+						label="New"
 						title="New thread"
 						current=${() => page().kind === 'threads' && !current()}
-						onPick=${(_e) => openThread(null)}
+						onPick=${(event) => {
+							// Ctrl or Cmd puts the new thread beside every pane open now, as it does a thread
+							const shown = columns().filter((id) => id !== null)
+							openThread(null, besideKey(event) && current() ? { beside: shown } : {})
+							requestAnimationFrame(() => openPicker())
+						}}
 					/>
-					<${Show} when=${() => server().modules.includes('bots')}>
-						<${NewRow} label="Bot" title="New bot" onPick=${(_e) => setCreatingBot(true)} />
-					<//>
 				</menu>
 				<${Show} when=${sidebarReady}>
 					<${Show} when=${() => server().modules.includes('inbox')}>
@@ -126,7 +131,18 @@ export function ThreadList() {
 						</menu>
 					<//>
 					<${Show} when=${() => server().modules.includes('bots')}>
-						<h2>Bots</h2>
+						<h2>
+							Bots
+							<button
+								type="button"
+								class="ghost small"
+								title="New bot"
+								aria-label="New bot"
+								onClick=${(_e) => setCreatingBot(true)}
+							>
+								<${Icon} name="plus" />
+							</button>
+						</h2>
 						<ul>
 							<${Show} when=${creatingBot}><${NewBot} onDone=${(_e) => setCreatingBot(false)} /><//>
 							<${For} each=${sortedBots}>${(bot) => html`<${BotItem} bot=${() => bot} />`}<//>
@@ -256,7 +272,7 @@ function NewRow(props) {
 				aria-current=${() => (props.current ? 'page' : undefined)}
 				title=${() => props.title}
 				aria-label=${() => props.title}
-				onClick=${() => props.onPick()}
+				onClick=${(event) => props.onPick(event)}
 			>
 				<span class="plus" aria-hidden="true"><${Icon} name="plus" /></span>
 				<span>${() => props.label}</span>
