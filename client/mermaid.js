@@ -34,6 +34,10 @@ export function messageDiagrams(element) {
 						diagram.className = 'message-diagram'
 						diagram.innerHTML = `<div class="diagram">${svg}</div><details><summary>Source</summary></details>`
 						diagram.lastElementChild.append(block.cloneNode(true))
+						// Shrink to fit the column, but no smaller than 60%; past that the box scrolls.
+						const picture = diagram.querySelector('svg')
+						const width = picture?.viewBox.baseVal?.width
+						if (width) picture.style.minWidth = `${Math.round(width * 0.6)}px`
 						diagrams.set(key, diagram)
 					} catch {
 						diagrams.set(key, null) // Keep the plain code block on a parse or render error.
