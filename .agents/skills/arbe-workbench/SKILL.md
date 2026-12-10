@@ -64,7 +64,7 @@ Only Oskar's house sends, to `oskarrough/arbe`, server, runner and page alike, e
 - `agent-browser --session <yours> open <url>`; `/welcome` is the welcome page. `--headers` doesn't reach the app on `open`: run `set headers` first.
 - `fill` sets text without key events; anything that reacts to typing, like the @mention list, needs `keyboard type`.
 - Read back with `node bin.js wait N`, `snapshot`, or one `eval` of `document.querySelector('.thread').innerText`. `eval` takes no top-level `await`; return the promise.
-- Give it absolute paths, and read a screenshot only after its command returned.
+- Give it absolute paths. Never put `agent-browser screenshot` and the `read` of its png in the same batch of tool calls: the read runs first and shows the previous image or ENOENT. A stale or missing screenshot means you raced it, not that the compositor lagged; read it in the next step.
 - Headless it reports no mouse, so `@media (hover: hover)` rules and hover cards never show. Launch the session with `--args "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2"` and they do; `hover @ref` (a ref from `snapshot -i`) then opens a row's card after its 400ms delay.
 - `--init-script <repo>/scripts/page-spy.js` records what a page fetches and hears (read `spy` with `eval`); `--init-script <repo>/scripts/solid-attribution.js` attributes Solid cost warnings.
 - To fake the Arbe app, set `window.mygo = {call: () => Promise.reject(new Error('fake')), on: () => () => {}}` and the CSS vars `desktop.js` reads, `--mygo-titlebar-height: 48px; --mygo-titlebar-inset-right: 138px` (Windows values), on `:root`; put both in an `--init-script` so they're there again after a reload.
