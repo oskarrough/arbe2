@@ -38,8 +38,10 @@ const bot = await scriptedRunner(
 			? say(long)
 			: fauxAssistantMessage(
 					[
-						fauxThinking('first the folder'),
-						fauxToolCall('bash', { command: "sleep 0.5; echo slept; printf 'x%.0s' $(seq 3000)" }),
+						fauxThinking(`first the folder ${'and then some '.repeat(200)}`),
+						fauxToolCall('bash', {
+							command: `sleep 0.5; echo slept; printf 'x%.0s' $(seq 3000) # ${'y'.repeat(2500)}`,
+						}),
 					],
 					{ stopReason: 'toolUse' },
 				),
@@ -175,11 +177,36 @@ check(
 	textOf(fetched?.model?.[0]).length === output?.model[0].length && !fetched.model[0].length,
 	'a step fetches its output whole by its entry',
 )
-const read = (await api('GET', `/api/conversations/${output?.agent}`)).json
+/** So does a long thought, and a call's long arguments: their start, with the whole's length, the whole one read away */
+const asked = streamed.findLast(({ entry }) =>
+	entry.model?.[0]?.content?.some?.((block) => block.type === 'toolCall'),
+)?.entry
+const thought = asked?.model[0].content.find((block) => block.type === 'thinking')
+const call = asked?.model[0].content.find((block) => block.type === 'toolCall')
 check(
-	textOf(read?.entries?.find((one) => one.id === output?.id)?.model?.[0]).length ===
-		output?.model[0].length,
-	'an agent reading the conversation still gets every output whole',
+	thought?.thinking.length <= 200 &&
+		thought.length > 2000 &&
+		call?.arguments.command.startsWith('sleep 0.5') &&
+		call.arguments.command.length <= 200 &&
+		call.length > 2500,
+	'a long thought and long arguments come as their start and their whole length',
+	JSON.stringify(asked?.model?.[0])?.slice(0, 300),
+)
+const answer = (await api('GET', `/api/conversations/${asked?.agent}?entry=${asked?.id}`)).json
+	?.model?.[0]
+check(
+	answer?.content.find((block) => block.type === 'thinking')?.thinking.length === thought?.length &&
+		JSON.stringify(answer.content.find((block) => block.type === 'toolCall')?.arguments).length ===
+			call?.length,
+	'the answer comes whole by its entry',
+)
+const read = (await api('GET', `/api/conversations/${output?.agent}`)).json
+const readOf = (id) => read?.entries?.find((one) => one.id === id)?.model?.[0]
+check(
+	textOf(readOf(output?.id)).length === output?.model[0].length &&
+		readOf(asked?.id)?.content.find((block) => block.type === 'thinking')?.thinking.length ===
+			thought?.length,
+	'an agent reading the conversation still gets every output, thought and argument whole',
 )
 check(
 	new Set(streamed.map(({ entry }) => entry.id)).size === streamed.length,

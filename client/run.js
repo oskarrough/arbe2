@@ -19,7 +19,7 @@ import { Body, Images, MessageMarkdown, Name, ThreadLink } from './thread.js'
 import { doing, messageText, setDoing, shortLabel, touched } from './agent.js'
 import { Icon } from './icons.js'
 import { CanvasRow } from '../modules/canvas/client.js'
-import { askWhole, resultText } from './result.js'
+import { argsOf, askWhole, resultText, thoughtText, wholeOf } from './result.js'
 
 /**
  * A turn's line. While its agent works, the step it's in now, and below it the last few steps and the words coming in;
@@ -349,11 +349,11 @@ const StepDetails = (props) => html`
 	<div class="whole">
 		<${Show}
 			when=${() => props.step.name}
-			fallback=${html`<p>${() => props.step.text ?? props.step.said}</p>`}
+			fallback=${html`<p>${() => (askWhole(props.step), thoughtText(props.step) ?? props.step.said)}</p>`}
 		>
-			<pre>${() => JSON.stringify(props.step.args, null, 2)}</pre>
+			<pre>${() => (askWhole(props.step), JSON.stringify(argsOf(props.step), null, 2))}</pre>
 			<${Show} when=${() => props.step.result?.text}>
-				<pre>${() => (askWhole(props.step), resultText(props.step))}</pre>
+				<pre>${() => resultText(props.step)}</pre>
 			<//>
 		<//>
 	</div>
@@ -476,6 +476,9 @@ export function heardAgents(rows, frame, reset) {
 			})
 		else if ('cut' in row)
 			setCompactions((all) => {
+				// A narrower view sends its start again; the whole a wider one sent stays
+				const had = all[row.agent]
+				if (row.cut?.model?.[0]?.length && had?.id === row.cut.id && !had.model?.[0]?.length) return
 				all[row.agent] = row.cut
 			})
 		if (reset || 'id' in row) touched.add(row.agent)
@@ -495,7 +498,11 @@ export function cutOf(conversation) {
 	const entry = compactions[conversation]
 	if (!entry) return null
 	const { first } = entry
-	const summary = messageText(entry.model?.[0]) || ''
+	// Above the messages on screen it comes cut; the whole comes with a wider view, or once asked for, and a failed ask
+	// leaves its start
+	const fetched = entry.model?.[0]?.length ? wholeOf(conversation, entry.id) : undefined
+	const message = /** @type {any} */ (fetched || entry.model?.[0] || {})
+	const summary = messageText(message) || ''
 	// With memory the summary is its lines, `id+n|text`; otherwise it is Pi's own text
 	const lines = [...summary.matchAll(/^(\d+)\+(\d+)\|(.*)$/gm)].map((line) => ({
 		key: `${conversation}:${line[1]}+${line[2]}`,
@@ -519,6 +526,9 @@ export function cutOf(conversation) {
 		id: entry.id,
 		at: first - 0.5,
 		memory: lines.length > 0,
+		/** Its summary is still only its start */
+		partial:
+			message.length && fetched === undefined ? { agent: conversation, at: entry.id } : undefined,
 		lines: lines.length
 			? lines
 			: [{ key: `${conversation}:summary:${entry.id}`, at: 0, n: first, text: summary }],
@@ -554,19 +564,23 @@ export function turnsOf(conversation) {
 		if (!turn || !message) continue
 		turn.end = message.timestamp ?? turn.end
 		if (message.role === 'assistant') {
-			for (const block of message.content ?? []) {
+			for (const [at, block] of (message.content ?? []).entries()) {
+				// Sent cut, it says where its whole is
+				const from = block.length ? { from: { agent: conversation, at: entry.id, block: at } } : {}
 				if (block.type === 'toolCall')
 					turn.steps.push({
 						key: block.id,
 						name: block.name,
 						args: block.arguments ?? {},
 						result: null,
+						...from,
 					})
 				else if (block.type === 'thinking' && block.thinking?.trim())
 					turn.steps.push({
 						key: `${entry.id}:thought:${turn.steps.length}`,
 						label: 'thought',
 						text: block.thinking,
+						...from,
 					})
 				// The last words are the answer, which the thread shows itself
 				else if (block.type === 'text' && block.text.trim() && message.stopReason === 'toolUse')

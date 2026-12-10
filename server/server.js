@@ -5225,37 +5225,109 @@ const agentEntry = (
 	agent,
 	id,
 	kind,
-	model: model?.map((message) => (cut ? shortened(visible(message)) : visible(message))),
+	model: model?.map((message) => (cut ? shortened(visible(message), kind) : visible(message))),
 	data,
 	head,
 })
-/** A tool result longer than this comes to a page as its first OUTPUT_START characters, with `length` its whole length */
+/** Text longer than this comes to a page as its first OUTPUT_START characters, with `length` its whole length */
 const OUTPUT_LONG = 2000
 const OUTPUT_START = 200
-/**
- * A tool result's output, which a page shows only once a step is opened, cut to its start when it's long: most of a
- * thread's first open is output nobody has opened. The step fetches it whole when it opens.
- */
-const shortened = (message) => {
-	if (message.role !== 'toolResult' || !Array.isArray(message.content)) return message
-	const text = message.content.map((block) => (block.type === 'text' ? block.text : '')).join('')
-	if (text.length <= OUTPUT_LONG) return message
+/** Tools whose arguments a page only shows, inside the step, so a long one can come cut */
+const SHOWN_ARGS = new Set(['bash', 'read', 'write', 'edit', 'codemode'])
+const textOf = (content) =>
+	typeof content === 'string'
+		? content
+		: content.map((block) => (block.type === 'text' ? block.text : '')).join('')
+/** Content whose text runs long, as its start in one text block, and its whole length; null when it's short */
+const cutContent = (content) => {
+	const text = textOf(content)
+	if (text.length <= OUTPUT_LONG) return null
 	return {
-		...message,
 		content: [
 			{ type: 'text', text: text.slice(0, OUTPUT_START) },
-			...message.content.filter((block) => block.type !== 'text'),
+			...(Array.isArray(content) ? content.filter((block) => block.type !== 'text') : []),
 		],
 		length: text.length,
 	}
 }
+/** A tool call with each long string argument cut to its start, and the whole arguments' length; as is when none is */
+const cutCall = (block) => {
+	if (!SHOWN_ARGS.has(block.name) || !block.arguments) return block
+	let cut = false
+	const args = Object.fromEntries(
+		Object.entries(block.arguments).map(([key, value]) => {
+			if (typeof value !== 'string' || value.length <= OUTPUT_LONG) return [key, value]
+			cut = true
+			return [key, value.slice(0, OUTPUT_START)]
+		}),
+	)
+	return cut ? { ...block, arguments: args, length: JSON.stringify(block.arguments).length } : block
+}
+/**
+ * An entry as a thread's first open sends it, which shows its long parts only once a step or summary is opened: a tool's
+ * output, a thought, a call's long arguments and an old compaction's summary come as their start, and an answer
+ * without what a page never reads (its provider's ids, its usage beyond the total). The page fetches an entry whole when
+ * someone opens it.
+ */
+const shortened = (message, kind) => {
+	if (kind === 'pi.compaction' || message.role === 'toolResult')
+		return Array.isArray(message.content) || typeof message.content === 'string'
+			? { ...message, ...cutContent(message.content) }
+			: message
+	if (message.role !== 'assistant') return message
+	const {
+		api: _api,
+		responseId: _responseId,
+		rawStopReason: _rawStopReason,
+		providerThinkingLevel: _providerThinkingLevel,
+		durationMs: _durationMs,
+		usage,
+		...kept
+	} = message
+	return {
+		...kept,
+		...(usage && {
+			usage: {
+				totalTokens:
+					usage.totalTokens ||
+					(usage.input ?? 0) +
+						(usage.output ?? 0) +
+						(usage.cacheRead ?? 0) +
+						(usage.cacheWrite ?? 0),
+			},
+		}),
+		content: Array.isArray(message.content)
+			? message.content.map((block) =>
+					block.type === 'thinking' && block.thinking?.length > OUTPUT_LONG
+						? {
+								...block,
+								thinking: block.thinking.slice(0, OUTPUT_START),
+								length: block.thinking.length,
+							}
+						: block.type === 'toolCall'
+							? cutCall(block)
+							: block,
+				)
+			: message.content,
+	}
+}
+/**
+ * An agent's newest cut as a page gets it: its summary whole once the thread's messages on screen reach it, where it
+ * becomes the memory lines or summary row; above them, only its start, and a wider view sends it whole
+ */
+async function cutRow(handle, agent, from) {
+	const cut = await cutOf(handle, agent)
+	if (!cut || cut.first >= from) return cut
+	return { ...cut, model: cut.model?.map((message) => shortened(message, 'pi.compaction')) }
+}
 /** One of an agent's rows, by key: `<agent>/live`, `<agent>/cut`, or `<agent>/<entry>`, null if it shows none */
-async function agentRow(key, lives) {
+async function agentRow(key, state) {
 	const [agent, what] = key.split('/').map(Number)
 	const handle = await harness.conversation(agent, context)
 	if (!handle) return null
-	if (key.endsWith('/live')) return { key, agent, live: await liveOf(handle, lives.get(agent)) }
-	if (key.endsWith('/cut')) return { key, agent, cut: await cutOf(handle, agent) }
+	if (key.endsWith('/live'))
+		return { key, agent, live: await liveOf(handle, state.lives.get(agent)) }
+	if (key.endsWith('/cut')) return { key, agent, cut: await cutRow(handle, agent, state.from) }
 	const [entry] = (
 		await handle.entries({ minEntryId: what, order: 'ascending' }, 1, undefined, context)
 	).items
@@ -5274,7 +5346,7 @@ async function agentRows(agent, from, live) {
 	}
 	return [
 		{ key: `${agent}/live`, agent, live: await liveOf(handle, live) },
-		{ key: `${agent}/cut`, agent, cut: await cutOf(handle, agent) },
+		{ key: `${agent}/cut`, agent, cut: await cutRow(handle, agent, from) },
 		...entries
 			.reverse()
 			.filter((entry) => entry.kind !== 'pi.system')
@@ -5318,6 +5390,7 @@ feed.define('agents/', {
 			const { entries, earlier } = await windowOf(await conversation(id), { last: FIRST })
 			from = earlier ? (entries[0]?.id ?? 0) : 0
 		}
+		state.from = from
 		return (
 			await Promise.all(
 				agents.map(async (agent) => {
@@ -5328,7 +5401,7 @@ feed.define('agents/', {
 		).flat()
 	},
 	rows: (keys, _viewer, _param, _query, state) =>
-		Promise.all(keys.map(async (key) => [key, await agentRow(key, state.lives)])),
+		Promise.all(keys.map(async (key) => [key, await agentRow(key, state)])),
 	match: (change, param, state) => {
 		if (change.type === 'document' && change.record.kind === 'arbe.thread')
 			return (

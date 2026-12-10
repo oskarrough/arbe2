@@ -33,7 +33,7 @@ function CompactionOf(props) {
 	return html`
 		<div class="tape">
 			<div class="reel" aria-hidden="true">
-				<${Show} when=${() => cut() && older()}>
+				<${Show} when=${() => cut() && !cut().partial && older()}>
 					<span class="old" style=${() => ({ flex: older() })}>
 						<${For} each=${() => (cut().memory ? cut().lines : [])}
 							>${(line) => html`<span style=${{ flex: line.n }}></span>`}<//
@@ -47,7 +47,12 @@ function CompactionOf(props) {
 					!cut()
 						? 'Not compacted yet'
 						: `Older ${plural(older(), 'message')} → ${
-								cut().memory ? plural(cut().lines.length, 'memory line') : "Pi's summary"
+								// Opening the sheet brings every message, and the whole summary with them
+								cut().memory && !cut().partial
+									? plural(cut().lines.length, 'memory line')
+									: cut().memory
+										? 'memory lines'
+										: "Pi's summary"
 							}, last ${newer()} word for word`}</small
 			>
 			<${Show} when=${() => server().modules.includes('memory')}>

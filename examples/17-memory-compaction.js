@@ -24,11 +24,12 @@ import {
 	until,
 } from './lib.js'
 
-/** What a page with `thread` open first hears of `agent` on `agents/<thread>`: its newest compaction's cut */
-const firstCut = (thread, agent) =>
+/** What a page with `thread` open first hears of `agent` on `agents/<thread>`: its newest compaction's cut; `from`, a view reaching back to that message */
+const firstCut = (thread, agent, from = undefined) =>
 	new Promise((resolve) => {
 		const socket = new WebSocket(`${base.replace('http', 'ws')}/ws`)
-		socket.onopen = () => socket.send(JSON.stringify({ sub: `agents/${thread}` }))
+		const name = `agents/${thread}${from === undefined ? '' : `?from=${from}`}`
+		socket.onopen = () => socket.send(JSON.stringify({ sub: name }))
 		socket.onmessage = ({ data }) => {
 			const row = JSON.parse(String(data)).put?.find((item) => item.key === `${agent}/cut`)?.row
 			if (!row) return
@@ -132,6 +133,25 @@ async function compaction(
 			text(cut.model[0]).includes('<chat>'),
 		`${runner}: a page with the thread open gets the newest compaction's cut, and where it falls`,
 		JSON.stringify(cut && { id: cut.id, first: cut.first }),
+	)
+	// A long summary above the messages a view holds comes as its start, whole once a view reaches it or by its entry
+	const above = await firstCut(id, view.agents[0].conversation, cut.first + 1)
+	const reached = await firstCut(id, view.agents[0].conversation, 0)
+	const fetched = (
+		await api('GET', `/api/conversations/${view.agents[0].conversation}?entry=${cut.id}`)
+	).json?.model?.[0]
+	check(
+		summary.length > 2000 &&
+			above?.model[0].length === summary.length &&
+			text(above.model[0]).length <= 200 &&
+			text(reached?.model[0]) === summary &&
+			text(fetched) === summary,
+		`${runner}: a summary above the view comes as its start, and whole once a view reaches it or it's fetched`,
+		JSON.stringify({
+			summary: summary.length,
+			above: above?.model[0].length,
+			reached: text(reached?.model?.[0]).length,
+		}),
 	)
 	const chat = summary.slice(summary.indexOf('<chat>\n') + 7, summary.indexOf('\n</chat>'))
 	const heads = chat

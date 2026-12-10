@@ -92,6 +92,7 @@ import { NotesRow, noteToggle } from '../modules/notes/client.js'
 import { ScheduledRun, ScheduledTaskSet } from './schedule.js'
 import { PIPELINE, stageOn } from './thread-view.js'
 import { runStages, storedRows } from './rows.js'
+import { askEntry } from './result.js'
 
 /** Same items, same order, by reference: lets a `.filter`/`.map` that recomputes on an unrelated change keep the
  * array it last returned, instead of a fresh-but-equal one that reruns every reader of it. */
@@ -295,10 +296,18 @@ export function Thread(props) {
 		[],
 		{ key: 'key' },
 	)
-	/** The list waits for its messages, each agent's conversation, and the views that say who's who (you, the owner,
-	 * the bots), so it shows folded and with your messages on your side at once instead of shifting */
+	// A cut among the messages on screen comes whole; one sent cut before they reached it is asked for, and waited on
+	createEffect(
+		() => (fed().arrived() && /** @type {any} */ (cut())?.partial) || null,
+		(partial) => {
+			if (partial) askEntry(partial.agent, partial.at)
+		},
+	)
+	/** The list waits for its messages, each agent's conversation, the views that say who's who (you, the owner, the
+	 * bots) and a whole summary at its cut, so it shows folded and with your messages on your side at once instead of shifting */
 	const ready = () =>
 		sidebarReady() &&
+		!(fed().arrived() && /** @type {any} */ (cut())?.partial) &&
 		!!entries[props.id] &&
 		!!thread() &&
 		thread().agents.every((agent) => conversations[agent.conversation])
