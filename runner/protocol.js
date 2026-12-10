@@ -43,6 +43,7 @@ const loadPiSessions = () => (piSessions ??= import('../modules/pi-sessions.js')
 const RUNNER_FILES = [
 	'runner/runner.js',
 	'runner/box.js',
+	'runner/login.js',
 	'runner/protocol.js',
 	'scripts/echo.js',
 	'server/modules.js',

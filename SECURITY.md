@@ -60,7 +60,7 @@ Hooks (`+hooks`, off by default) open a third listener, the only one meant for t
 - Invite and runner keys, as SHA-256 only, in the store. An invite also keeps the seed that makes its key again with the owner key, so the owner can copy its link later. A retried request gets its key again by deriving it from the owner key.
 - `~/.config/arbe/.env`: server secrets like `TYPESAFE_API_KEY`.
 - `~/.config/arbe/key.<name>`: each runner's key, on its machine.
-- Model logins stay where pi keeps them, on each runner's machine, and never pass through the server.
+- Model logins stay where pi keeps them, on each runner's machine. Log in to a model carries what you type, an API key or a pasted sign-in code, through the server to the runner, held in memory only for that request, never stored or logged.
 
 ## Known gaps
 

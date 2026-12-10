@@ -4030,8 +4030,9 @@ async function readJson(req) {
 	}
 	try {
 		return JSON.parse(body || '{}')
-	} catch (cause) {
-		throw new Error('The request body is not valid JSON.', { cause })
+	} catch {
+		// Not its cause: a parse error quotes the body, which can hold a key
+		throw new Error('The request body is not valid JSON.')
 	}
 }
 
@@ -4272,6 +4273,52 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 		'POST /api/share': async (req) => ({ share: await saveShare((await readJson(req)).share) }),
 		'DELETE /api/invites/:name': (_req, name, url) =>
 			uninvite(name, url.searchParams.get('key') ?? undefined),
+		'GET /api/runners/:name/logins': async (_req, name) => {
+			if (!runners.isOnline(name)) throw new Error(`${name} is offline`)
+			// A runner from before logins answers an op it doesn't know with nothing
+			const providers = await runners.call(name, { op: 'login-providers' }, {})
+			if (!providers) throw new Error(`${name} needs updating before it can log in from here`)
+			return providers
+		},
+		/**
+		 * A step of logging the runner's pi in to a provider: `provider` and `type` start one, `login` with an `answer`,
+		 * `cancel` or nothing goes on with it. Answers, keys among them, pass through to the runner and are kept nowhere
+		 */
+		'POST /api/runners/:name/login': async (req, name, _url, res) => {
+			if (!runners.isOnline(name)) throw new Error(`${name} is offline`)
+			const body = await readJson(req)
+			const left = new AbortController()
+			res.once('close', () => left.abort())
+			const signal = left.signal
+			// A page that left, as on a reload, wants no answer; the runner gives its login up after a while
+			const gone = (error) => {
+				if (!signal.aborted) throw error
+				return null
+			}
+			if (!body.login)
+				return runners
+					.call(
+						name,
+						{ op: 'login-start', provider: String(body.provider), type: String(body.type) },
+						{ signal },
+					)
+					.catch(gone)
+			return runners
+				.call(
+					name,
+					{
+						op: 'login-step',
+						login: String(body.login),
+						version: Number(body.version ?? -1),
+						...(body.answer !== undefined
+							? { answer: String(body.answer), asked: Number(body.asked) }
+							: {}),
+						...(body.cancel ? { cancel: true } : {}),
+					},
+					{ signal },
+				)
+				.catch(gone)
+		},
 		'GET /api/runners/:name/available': async (_req, name) => {
 			if (!runners.isOnline(name)) throw new Error(`${name} is offline`)
 			const { available, offered } = await runners.call(name, { op: 'available' }, {})

@@ -11,6 +11,7 @@ import { Sure } from './sure.js'
 import { busy, Busy } from './busy.js'
 import { Dot } from './dot.js'
 import { EditInPlace } from './edit-in-place.js'
+import { LogIn } from './login.js'
 
 const dotOf = (runner) =>
 	runner.status && runner.status !== 'idle' ? runner.status : runner.online ? 'on' : ''
@@ -112,6 +113,9 @@ function RunnerItem(props) {
 					api(`/api/runners/${encodeURIComponent(props.runner.name)}/rename`, { name: next })}
 			/>
 			<span class="actions">
+				<${Show} when=${() => props.runner.online && !props.runner.readOnly}
+					><${LogIn} runner=${() => props.runner.name}
+				/><//>
 				<${Sure}
 					class="ghost small quiet-action"
 					title=${() =>
@@ -152,11 +156,7 @@ function RunnerItem(props) {
 				<//>
 				<${Show} when=${() => details() && !waiting()}><small>${details}</small><//>
 				<${Show} when=${() => props.runner.online && props.runner.hasModelLogin === false}>
-					<small
-						>No model login. Run
-						<code>pi</code> ${() => (props.runner.box ? 'in its box' : 'on this runner')}, then
-						<code>/login</code>.</small
-					>
+					<small>No model login yet.</small>
 				<//>
 				<${Show}
 					when=${() => props.runner.online && (props.runner.updating || props.runner.outdated)}
@@ -171,37 +171,6 @@ function RunnerItem(props) {
 			</div>
 		</li>
 	`
-}
-
-/** A name makes a key and the command that connects it; a name already in the list gets a new one. */
-const desktop = /** @type {any} */ (window).mygo
-
-/** Whether this window can open a terminal on the runner's machine: the Arbe app, on its server's own runner, here */
-export const canLogIn = (runner) =>
-	Boolean(desktop) && runner.own && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
-
-/** Counts the window's returns from a login, so pickers ask runners for their models again */
-const [logins, setLogins] = createSignal(0)
-export { logins }
-
-/** Opens pi in a terminal on this machine, where /login logs in to a model; pi keeps the login, not arbe */
-export function LogIn() {
-	const open = busy(async () => {
-		await desktop.call('Desktop.Login')
-		addEventListener('focus', () => setLogins((count) => count + 1), { once: true })
-	})
-	return html`<button
-		type="button"
-		class="small"
-		title="Opens pi in a terminal: type /login and pick a provider"
-		disabled=${() => open.state() === 'busy'}
-		onClick=${(event) => {
-			event.stopPropagation()
-			open()
-		}}
-	>
-		<${Busy} state=${open.state}>Log in to a model<//>
-	</button>`
 }
 
 /** A name is letters, digits, dot, dash or underscore: a space becomes a dash as you type, the caret staying put */

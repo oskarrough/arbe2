@@ -2383,6 +2383,59 @@ svg.ring {
 		color: var(--mute);
 	}
 
+	/* Logging a runner in (login.js): providers with their sign-in and key buttons, then a login's steps */
+	:is(.log-in-providers, .log-in-flow) {
+		display: grid;
+		gap: var(--space-2);
+
+		> p {
+			margin: 0;
+		}
+
+		input {
+			width: 100%;
+		}
+	}
+
+	/* A login's steps sit over the providers, so the providers keep the height a long step needs */
+	&.log-in .panes > section:first-child {
+		min-height: min(30rem, calc(100dvh - 8rem));
+	}
+
+	.log-in-providers .rows {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.log-in-flow {
+		form,
+		label {
+			display: grid;
+			gap: var(--space-2);
+		}
+
+		> button,
+		form > button {
+			justify-self: start;
+		}
+
+		.log-in-code {
+			display: flex;
+			align-items: center;
+			gap: var(--space-2);
+
+			code {
+				font-size: 1.5em;
+				letter-spacing: 0.1em;
+			}
+		}
+
+		.log-in-options {
+			display: flex;
+			flex-wrap: wrap;
+			gap: var(--space-1);
+		}
+	}
+
 	/* A pi session's folder takes a whole path; a session is one line of its name or first message, the rest on hover */
 	.pi-sessions {
 		input {

@@ -38,6 +38,7 @@ import {
 	whereHouse,
 } from '../server/modules.js'
 import { box, boxLogin } from './box.js'
+import { loginOps } from './login.js'
 import { closest, runnerBundle, serveRunner } from './protocol.js'
 
 // Prefer the installed pi's default; an internal path change must not stop the runner.
@@ -555,6 +556,14 @@ const instance = randomUUID()
 let warnedDefault = false
 /** A new key was made once after the saved ones were turned away */
 let remade = false
+/** Made once, so a login under way outlives a reconnect */
+const logins = loginOps({
+	models: () => models,
+	dir,
+	readOnly: args['read-only'],
+	name: () => name,
+})
+
 async function connect() {
 	why = ''
 	const { model, thinking, error } = defaultModel()
@@ -624,6 +633,7 @@ async function connect() {
 					].sort(),
 				}
 			},
+			...logins,
 			/** Every model pi is logged in for, beyond the scoped ones it offers first */
 			available: async () => {
 				const changed = await refreshModels()

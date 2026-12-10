@@ -141,6 +141,11 @@ DELETE /api/runners/:name              revokes the key and closes that runner’
 POST   /api/runners/:name/rename {name}  a new name, anyone's to give: what asks it follows, a connected one keeps working;
                                        a name a runner or a bot has is refused
 GET    /api/runners/:name/available    every model pi is logged in for there, as a list of names; the runner row’s `offers` are its scoped ones
+GET    /api/runners/:name/logins       each provider pi can log in to there: {id, name, oauth?, subscription?, key?, configured?}
+POST   /api/runners/:name/login {provider, type}  starts a login, `type` oauth or api_key, and answers with its first step:
+                                       {login, version, events, prompt?, done?, error?}; `events` are pi's (auth_url, device_code, info, progress)
+POST   /api/runners/:name/login {login, answer and asked? | cancel? | version}  answers prompt `asked` (its `id`), cancels, or waits up to 25 s for
+                                       the step after `version`. Answers go to the runner's pi and are kept nowhere on the way
 GET    /api/threads                    each thread's row; its `parent`, or `conversation.parent` for a fork, places it in a family
 POST   /api/threads {title, parent?, tools?, key?, body?, to?, images?, steer?, checkout?}  with a body, its first message in the same commit; `checkout: "own"` puts its agent in a checkout of its own (`checkouts`)
 GET    /api/draft                      {draft}: yours for a thread not started yet, or null

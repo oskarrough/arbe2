@@ -48,7 +48,7 @@ Update, in the foot of the thread list, or `arbe update` fetches the newest with
 
 In a terminal, `arbe thread fix the login bug` starts a thread whose agent works in that folder, on a runner on the same machine, and prints its link. `arbe send "hello" --thread 3` sends a message to thread 3 and prints the answers. Over HTTP, send it with `POST /api/threads/3/entries {"body": "hello"}`.
 
-> Note, arbe requires that you have [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) logged in to a model provider (`npm i -g @earendil-works/pi-coding-agent`, `pi`, `/login`). The apps aren't signed yet, so Windows and macOS [warn the first time](desktop/README.md#unsigned-for-now).
+> Note, arbe's agents need a model login on each runner. Log in to a model, in the model picker or Settings → Runners, takes a subscription's sign-in or an API key and saves it where [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) keeps its own; `pi`, then `/login`, does the same in a terminal. The apps aren't signed yet, so Windows and macOS [warn the first time](desktop/README.md#unsigned-for-now).
 
 ## Send work from a script
 

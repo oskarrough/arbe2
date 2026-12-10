@@ -7,7 +7,8 @@ import { runners } from './lists.js'
 import { levelsOf, modelsOf, thinkingWord } from './agent.js'
 import { Dot } from './dot.js'
 import { Icon } from './icons.js'
-import { canLogIn, ConnectRunner, LogIn, logins } from './runner.js'
+import { ConnectRunner } from './runner.js'
+import { LogIn, logins } from './login.js'
 import { CheckoutChoice } from './checkouts.js'
 
 /** Every word of the search is somewhere in the text. */
@@ -160,9 +161,6 @@ function PickerRunner(runner, props, search, visible, askedRunner) {
 			}
 		},
 	)
-	/** Only echo answers here: pi isn't logged in to any model */
-	const echoOnly = () =>
-		available().length > 0 && available().every((model) => model.startsWith('echo/'))
 	const found = (model) => matches(search(), `${model} ${runner.name}`)
 	const scoped = () => modelsOf(runner, to())
 	const scopedFound = () => scoped().filter(found)
@@ -217,8 +215,10 @@ function PickerRunner(runner, props, search, visible, askedRunner) {
 						<h3>All models</h3>
 						<${For} each=${rest}>${choice}<//>
 					<//>
-					<${Show} when=${() => !folded() && !search() && echoOnly() && canLogIn(runner)}>
-						<p>Only echo answers here. <${LogIn} /></p>
+					<${Show}
+						when=${() => !search() && runner.online && !runner.readOnly && runner.hasModelLogin === false}
+					>
+						<p>Only echo answers here. <${LogIn} runner=${() => runner.name} /></p>
 					<//>
 				</div>
 			</li>
