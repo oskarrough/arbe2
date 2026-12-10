@@ -19,7 +19,8 @@ import {
 } from './lib.js'
 
 await server({ MODULES: '+bots' })
-const { sharedInstructions } = (await api('GET', '/api/server')).json.settings
+const { default: sharedInstructions, useDefault } = (await api('GET', '/api/server')).json.settings
+	.sharedInstructions
 /** Pi carries the system prompt in system messages: what each runner was last asked with */
 const prompt = {}
 /** What each bot was last asked with, since another bot on the same runner can answer after her */
@@ -61,6 +62,7 @@ check(
 		offered.laptop.includes('bot') &&
 		v.agents.map((a) => a.name).join() === 'bot1' &&
 		made.json.instructions === '' &&
+		useDefault === true &&
 		typeof sharedInstructions === 'string' &&
 		sharedInstructions.trim().length > 0 &&
 		prompt.laptop.includes(JSON.stringify(sharedInstructions).slice(1, -1)),

@@ -1,7 +1,40 @@
-import { existsSync } from 'node:fs'
+import {
+	chmodSync,
+	constants,
+	copyFileSync,
+	existsSync,
+	realpathSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { EVENTS } from '../client/events.js'
 import { firstLine, MENTIONS_ONLY } from '../lib/util.js'
+
+/** A string replaced the default, even when empty. Keep it as the house's own text, with the default off. */
+export function convertSharedInstructions(settings) {
+	const { file, config } = settings
+	const own = config.sharedInstructions
+	if (typeof own !== 'string' && own !== null) return
+	const next = { ...config }
+	if (own === null) delete next.sharedInstructions
+	else next.sharedInstructions = { useDefault: false, own }
+	const original = realpathSync(file)
+	const base = `${file}.before-shared-instructions`
+	const backup = existsSync(base) ? `${base}-${Date.now()}` : base
+	copyFileSync(original, backup, constants.COPYFILE_EXCL)
+	chmodSync(backup, 0o600)
+	const writing = `${original}.converting-${process.pid}`
+	try {
+		writeFileSync(writing, `${JSON.stringify(next, null, '\t')}\n`, { mode: 0o600, flush: true })
+		renameSync(writing, original)
+	} finally {
+		rmSync(writing, { force: true })
+	}
+	settings.config = next
+	console.log(`Converted shared instructions; the settings as they were are in ${backup}`)
+}
 
 /**
  * A store Pi last opened before its schema 3 can still be in shapes this server no longer converts; the last release

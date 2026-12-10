@@ -52,7 +52,8 @@ check(
 )
 
 // The shared instructions reach every agent once, a bot's and a plain thread's alike
-const { sharedInstructions } = (await api('GET', '/api/server')).json.settings
+const { default: sharedInstructions, useDefault } = (await api('GET', '/api/server')).json.settings
+	.sharedInstructions
 const plain = await createThread('plain')
 await sendEntry(plain, 'hi', 'echo/echo@laptop')
 await answered(plain)
@@ -65,7 +66,8 @@ const times = (sections) =>
 		.join(' ')
 		.split(sharedInstructions).length - 1
 check(
-	typeof sharedInstructions === 'string' &&
+	useDefault === true &&
+		typeof sharedInstructions === 'string' &&
 		sharedInstructions.trim().length > 0 &&
 		[told, plainTold].every(
 			({ sections }) =>

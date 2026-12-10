@@ -518,20 +518,37 @@ export function Settings() {
 					text: 'every agent bot reads voice prompt',
 				},
 			],
-			page: rowsPage(() =>
-				settingRow(
-					'shared-instructions',
-					'Shared instructions',
-					'Every agent reads these; a bot reads its own on top.',
-					html`<textarea
-						rows="8"
-						aria-label="Shared instructions"
-						disabled=${() => !editable()}
-						value=${() => draft.sharedInstructions ?? sharedInstructions() ?? ''}
-						onInput=${(event) =>
-							setDraft((store) => void (store.sharedInstructions = event.currentTarget.value))}
-					></textarea>`,
-				),
+			page: rowsPage(
+				() => html`
+					${settingRow(
+						'shared-instructions',
+						'Arbe’s default',
+						'',
+						html`<${Switch}
+								on=${() => setting('sharedInstructions', 'useDefault')}
+								title="Use Arbe’s default instructions"
+								disabled=${() => !editable()}
+								onToggle=${(on) => setDraftField('sharedInstructions', 'useDefault', on)}
+							/>
+							<textarea
+								aria-label="Arbe’s default instructions"
+								readonly
+								value=${() => server().settings?.sharedInstructions?.default ?? ''}
+							></textarea>`,
+					)}
+					${settingRow(
+						'house-instructions',
+						'Your house’s instructions',
+						'',
+						html`<textarea
+							aria-label="Your house’s instructions"
+							disabled=${() => !editable()}
+							value=${() => setting('sharedInstructions', 'own')}
+							onInput=${(event) =>
+								setDraftField('sharedInstructions', 'own', event.currentTarget.value)}
+						></textarea>`,
+					)}
+				`,
 			),
 		},
 		{
@@ -880,16 +897,15 @@ const [draft, setDraft] = createStore({
 	director: {},
 	matrix: {},
 	sentry: {},
-	sharedInstructions: undefined,
+	sharedInstructions: {},
 })
 const setDraftField = (section, field, value) =>
 	setDraft((store) => void (store[section][field] = value))
-const EDITABLE_SECTIONS = ['usage', 'memory', 'director', 'matrix', 'sentry']
+const EDITABLE_SECTIONS = ['usage', 'memory', 'director', 'matrix', 'sentry', 'sharedInstructions']
 const discard = () =>
 	setDraft((store) => {
 		store.modules = {}
 		for (const section of EDITABLE_SECTIONS) store[section] = {}
-		store.sharedInstructions = undefined
 	})
 const DEFAULTS = {
 	usage: { limits: false },
@@ -897,11 +913,11 @@ const DEFAULTS = {
 	director: {},
 	matrix: { user: '', password: '', users: '', bot: 'Arbe', homeserver: '' },
 	sentry: { dsn: '' },
+	sharedInstructions: { useDefault: true, own: '' },
 }
 const running = (section, field) =>
 	server().settings?.[section]?.[field] ?? DEFAULTS[section][field]
 const setting = (section, field) => draft[section][field] ?? running(section, field)
-const sharedInstructions = () => server().settings?.sharedInstructions
 
 const pendingSettings = () => {
 	const settings = { modules: { ...draft.modules } }
@@ -913,11 +929,6 @@ const pendingSettings = () => {
 		if (!fields.length) continue
 		settings[section] = Object.fromEntries(fields)
 		count += fields.length
-	}
-	const shared = draft.sharedInstructions
-	if (shared !== undefined && shared !== sharedInstructions()) {
-		settings.sharedInstructions = shared
-		count++
 	}
 	return { settings, count }
 }

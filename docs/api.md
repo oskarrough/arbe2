@@ -255,7 +255,9 @@ A bot is its home thread: `home` is its id, and its name a label. `rename` gives
 
 `GET /api/bots` gives each bot an `answeredAt`: an ISO time, the newest message anywhere she answered (not only her home), or `null` if she never has.
 
-A new bot starts with empty `instructions`; it writes its own with the `bot` tool, or you can set them directly. `append` adds one line to its instructions rather than replacing them, the same way the `bot` tool's `append` does. `projectContext: false` drops its folder's AGENTS.md from its prompt, keeping its skills; leave it out or send `true` to restore it. Every agent, a bot or not, also reads the house's shared instructions, `sharedInstructions`, a bot before its own: a chatty default until someone edits it in settings or `POST /api/settings {sharedInstructions}`, empty for none. `GET /api/server`'s `settings.sharedInstructions` gives the text in effect, default included.
+A new bot starts with empty `instructions`; it writes its own with the `bot` tool, or you can set them directly. `append` adds one line to its instructions rather than replacing them, the same way the `bot` tool's `append` does. `projectContext: false` drops its folder's AGENTS.md from its prompt, keeping its skills; leave it out or send `true` to restore it. Every agent, a bot or not, reads the house’s shared instructions before any bot instructions.
+
+`GET /api/server` gives `settings.sharedInstructions` as `{default, useDefault, own}`. The owner can change either `useDefault` or `own` with `POST /api/settings {sharedInstructions: {useDefault, own}}`; leave a field out to keep it. After restart, agents read `default` if `useDefault` is on, then `own` if it isn't empty. The default text itself is read-only.
 
 With `recap` on:
 

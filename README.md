@@ -65,6 +65,8 @@ arbe wait "$(jq -r '.thread' <<<"$sent")" --for 10m --json | jq -r '.data.body'
 
 These, and every other command that talks to the house, exit 0 on success, 3 for a missing thread, message or runner, and 4 if the house is unreachable or refuses access. `wait --for` exits 124 when time runs out; the work continues. Without `--for`, it waits indefinitely. Other errors exit 1.
 
+In Settings → Shared instructions, you can add instructions for every agent in the house. They follow Arbe’s default, which you can switch off. If you already replaced the default, Update keeps your text and leaves the default off.
+
 ## More
 
 - [Running the server](docs/server.md): other machines, friends, several houses on one machine, settings, where your data lives

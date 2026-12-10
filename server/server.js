@@ -122,7 +122,7 @@ import { installed } from './install.js'
 import { createUpdate, gitHead } from './update.js'
 import { createFeed } from './feed.js'
 import { createSqlTables } from './sql-tables.js'
-import { convertStore } from './convert.js'
+import { convertSharedInstructions, convertStore } from './convert.js'
 import {
 	closest,
 	createRunners,
@@ -3583,12 +3583,23 @@ const writeConfig = (config) => {
 	if (existsSync(settings.file)) chmodSync(settings.file, 0o600)
 	writeFileSync(settings.file, `${JSON.stringify(config, null, '\t')}\n`, { mode: 0o600 })
 }
+convertSharedInstructions(settings)
 core.config = settings.config
-const sharedInstructions = settings.config.sharedInstructions ?? DEFAULT_SHARED_INSTRUCTIONS
+const sharedInstructions = {
+	default: DEFAULT_SHARED_INSTRUCTIONS,
+	useDefault: settings.config.sharedInstructions?.useDefault ?? true,
+	own: settings.config.sharedInstructions?.own ?? '',
+}
+const sharedInstructionsText = [
+	sharedInstructions.useDefault ? sharedInstructions.default : '',
+	sharedInstructions.own,
+]
+	.filter(Boolean)
+	.join('\n\n')
 registry.install(
 	defineExtension({
 		name: `arbe.${SHARED_INSTRUCTIONS_SECTION}`,
-		sections: [section(SHARED_INSTRUCTIONS_SECTION, () => sharedInstructions, { tag: false })],
+		sections: [section(SHARED_INSTRUCTIONS_SECTION, () => sharedInstructionsText, { tag: false })],
 	}),
 )
 /** The owner's name, as their messages are signed: `owner` in arbe.json, else their login on this machine. Set it to
@@ -5413,8 +5424,7 @@ async function upgrade(req, raw, head, serve = false) {
 
 /**
  * Merge onto the current arbe.json, not the startup copy. Leave out defaults: memory uses each thread's agent,
- * and the director picks a small model on its runner unless Jev is on. Empty shared instructions are an
- * override, since missing instructions use the built-in text.
+ * and the director picks a small model on its runner unless Jev is on.
  */
 async function saveSettings({ house, ...others }) {
 	const {
@@ -5508,9 +5518,17 @@ async function saveSettings({ house, ...others }) {
 		else next.owner = ownerName(name)
 	}
 	if (shared !== undefined) {
-		if (typeof shared !== 'string') throw new Error('sharedInstructions is text')
-		if (shared === DEFAULT_SHARED_INSTRUCTIONS) delete next.sharedInstructions
-		else next.sharedInstructions = shared
+		if (!shared || typeof shared !== 'object' || Array.isArray(shared))
+			throw new Error('sharedInstructions must be an object')
+		if (shared.useDefault !== undefined) {
+			if (typeof shared.useDefault !== 'boolean')
+				throw new Error('sharedInstructions.useDefault must be true or false')
+			put('sharedInstructions', 'useDefault', false, shared.useDefault)
+		}
+		if (shared.own !== undefined) {
+			if (typeof shared.own !== 'string') throw new Error('sharedInstructions.own is text')
+			put('sharedInstructions', 'own', shared.own, shared.own === '')
+		}
 	}
 	if (named) next.house = named
 	else if (named === '') delete next.house
