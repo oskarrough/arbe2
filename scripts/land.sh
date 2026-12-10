@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+land_jj() {
+  LC_ALL=C jj --no-pager --color=never "$@"
+}
+commits() {
+  land_jj log --revision="$1" --no-graph -T 'commit_id ++ "\n"'
+}
+stop() {
+  echo "Stopped: $*" >&2
+  exit 1
+}
+check_hold() {
+  local hold
+  hold=$(land_jj config list -T 'if(name == "arbe.land-hold", value)')
+  [[ -z "$hold" || "$hold" == false ]] || stop 'sprint hold (arbe.land-hold).'
+}
+
+[[ $# -le 1 && ${1-@-} =~ ^(@-|[a-z0-9]+)$ ]] || stop 'usage: pnpm land [commit-id]'
+workspace=$(land_jj workspace root)
+[[ "$workspace" == "$(pwd -P)" && "$(basename "$(dirname "$workspace")")" == .work && -f .jj/repo ]] ||
+  stop 'run from your .work/<name> workspace.'
+check_hold
+[[ -n $(commits '@ & empty() ~ (conflicts() | merges())') ]] || stop 'the working copy must be clean.'
+tip=$(commits 'exactly(@-, 1)')
+requested=$(commits "exactly(${1-@-}, 1)")
+[[ "$requested" == "$tip" ]] || stop 'the commit must be the parent of the working copy (@-).'
+owner=$(land_jj log -r @ --no-graph -T 'working_copies.filter(|workspace| workspace.current_workspace()).map(|workspace| workspace.name()).join("")')
+[[ -n "$owner" ]] || stop 'cannot identify the workspace.'
+
+for attempt in 1 2 3; do
+  land_jj git fetch --remote origin --branch main
+  base=$(commits 'exactly(main@origin, 1)')
+  stack="$base..$tip"
+  members=$(commits "$stack")
+  [[ -n "$members" ]] || stop 'there are no commits to land.'
+  root=$(commits "exactly(roots($stack), 1)")
+  unusable=$(commits "$stack & (empty() | conflicts() | merges())")
+  [[ -z "$unusable" ]] || stop 'the stack has an empty commit, a conflict or a merge.'
+  descendants=$(commits "$root:: ~ ($stack | @)")
+  [[ -z "$descendants" ]] || stop 'other work is based on this stack.'
+  while IFS= read -r member; do
+    # Workers share a Git identity. Use the workspace that committed the change, not its author.
+    owners=$(land_jj evolog -r "$member" --no-graph -T 'if(operation.description().starts_with("commit "), operation.workspace_name() ++ "\n")')
+    [[ "${owners%%$'\n'*}" == "$owner@" ]] || stop "commit $member wasn't committed in this workspace."
+  done <<< "$members"
+  sideways=$(commits "main ~ ::$base")
+  [[ -z "$sideways" ]] || stop 'local main has changes not on main@origin.'
+
+  land_jj rebase -s "$root" -o "$base"
+  tip=$(commits 'exactly(@-, 1)')
+  unusable=$(commits "($base..$tip | @) & conflicts() | ($base..$tip) & empty()")
+  [[ -z "$unusable" ]] || stop 'the rebase left a conflict or an empty commit.'
+  working_copy=$(commits '@')
+  pnpm check || stop 'pnpm check failed.'
+  checked_copy=$(commits '@')
+  [[ "$checked_copy" == "$working_copy" ]] || stop 'pnpm check edited the working copy; review and commit those edits before landing.'
+  check_hold
+
+  # Pin what we checked without publishing the bookmark locally. A rejected push then leaves
+  # main alone, and another workspace can't swap in an unchecked target between set and push.
+  operation=$(land_jj op log --no-graph -n 1 -T id)
+  pinned=$(land_jj --at-op "$operation" log --no-graph -T commit_id -r "@ & $working_copy & empty()")
+  [[ "$pinned" == "$working_copy" ]] || stop 'the working copy changed after the check.'
+  sideways=$(land_jj --at-op "$operation" log --no-graph -T commit_id -r "main ~ ::$base")
+  [[ -z "$sideways" ]] || stop 'local main has changes not on the checked main@origin.'
+  output=$(land_jj --at-op "$operation" --no-integrate-operation bookmark set main -r "$tip" 2>&1) || stop "$output"
+  [[ "$output" =~ Operation\ left\ uncommitted[^$'\n']*:\ ([a-f0-9]+)$ ]] || stop "$output"
+  pending=${BASH_REMATCH[1]}
+  check_hold
+  if output=$(land_jj --at-op "$pending" git push --remote origin --bookmark main 2>&1); then
+    printf '%s\n' "$output"
+    break
+  fi
+  echo "$output" >&2
+  [[ "$output" == *'Failed to push some bookmarks'* && "$attempt" -lt 3 ]] || stop 'push failed.'
+  echo 'Push refused; fetching and checking again.' >&2
+done
+
+land_jj git fetch --remote origin --branch main || stop 'push succeeded, but main@origin could not be confirmed.'
+confirmed=$(commits "$tip & ::main@origin")
+[[ "$confirmed" == "$tip" ]] || stop 'the pushed commit is not on main@origin.'
+if ! pnpm rebase-checkout-onto-main; then
+  echo 'pushed; checkout not synced' >&2
+  echo "$tip"
+  exit 1
+fi
+echo "$tip"
