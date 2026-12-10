@@ -2158,10 +2158,6 @@ svg.ring {
 		margin: var(--space-1) var(--space-2) var(--space-2);
 		font-size: var(--text-small);
 		color: var(--mute);
-
-		span {
-			color: var(--ink);
-		}
 	}
 }
 

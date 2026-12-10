@@ -1,6 +1,6 @@
 /** Model, thinking and folder controls, without owning a popup or changing a thread themselves. */
 import html from '@solidjs/html'
-import { createEffect, createSignal, For, onSettled, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
 import { listKeys } from './list-keys.js'
 import { api } from './feed.js'
 import { runners } from './lists.js'
@@ -18,7 +18,7 @@ export const matches = (search, text) =>
 		.split(/\s+/)
 		.every((word) => text.toLowerCase().includes(word))
 
-/** Whether a `provider/id` model is billed per token there: an API key rather than a subscription, and not free, as the runner says */
+/** Only API-key providers charge per token, and not for their free models. */
 export const metered = (runner, model) => {
 	const { metered = [], free = [] } = runners.find((each) => each.name === runner) ?? {}
 	return (
@@ -26,16 +26,12 @@ export const metered = (runner, model) => {
 	)
 }
 
-/** The mark for a model billed per use; subscription models carry none */
 export const Metered = () =>
 	html`<small class="metered" title="Pay per use: billed per token on an API key">$</small>`
 
 /**
- * A search on top, each runner's models in one list under it, and the thinking and folder of the runner asked pinned at the bottom.
- * Typing filters the list; the keys are every list's. A line that reads as recipients (an `@` or a comma), or matches nothing, goes to `onRecipients` on Enter instead.
- * getTo(runner) supplies each runner's choice; the caller decides when a choice is applied or closes the view.
- * `onClose` puts a close beside the search, which a phone's sheet shows.
- * `checkout` offers a thread about to start the choice of a checkout of its own.
+ * getTo(runner) supplies the choice; the caller applies it and owns the popup.
+ * Enter sends an address, a comma-separated list or an unmatched search to onRecipients instead of choosing a row.
  * `before` is rows above the models while nothing is typed; `after(search)` rows under them, filtered by the caller. Their buttons are `role="option"` to take the keys.
  */
 export function ModelPicker(props) {
@@ -131,17 +127,16 @@ export function ModelPicker(props) {
 }
 
 /**
- * A runner's name, then its models that match what was typed; nothing when none do.
- * Its scoped models come first; "All models", or a search, reaches every other model pi is logged in for there.
- * A runner with no scoped models lists them all at once, so a fresh house's picker isn't empty.
- * Until opened or searched, the runner asked shows its first three models and every other runner its first one, so the next runner and the bots stay in view.
+ * Keep other runners and bots in view until someone searches or expands a runner.
+ * A fresh runner with no scoped models starts with its full catalog.
  */
 function PickerRunner(runner, props, search, visible, askedRunner) {
 	const to = () => props.getTo(runner)
 	const selected = () => props.selectedRunner === runner.name
-	const [opened, setAll] = createSignal(false)
+	const [showAll, setAll] = createSignal(false)
 	const [unfolded, setUnfolded] = createSignal(false)
-	const all = () => opened() || !modelsOf(runner, props.getTo(runner)).length
+	const scoped = createMemo(() => modelsOf(runner, to()))
+	const all = () => showAll() || !scoped().length
 	const isAsked = () => askedRunner() === runner.name
 	const folded = () => !search() && !unfolded() && !(isAsked() && all())
 	const [available, setAvailable] = createSignal([])
@@ -162,27 +157,28 @@ function PickerRunner(runner, props, search, visible, askedRunner) {
 		},
 	)
 	const found = (model) => matches(search(), `${model} ${runner.name}`)
-	const scoped = () => modelsOf(runner, to())
-	const scopedFound = () => scoped().filter(found)
+	const scopedFound = createMemo(() => scoped().filter(found))
 	const shown = () => (folded() ? scopedFound().slice(0, isAsked() ? 3 : 1) : scopedFound())
 	const hidden = () => scoped().length - shown().length
-	const rest = () =>
-		!folded() && (search() || all())
-			? available().filter((model) => !scoped().includes(model) && found(model))
-			: []
+	const rest = createMemo(() => {
+		if (folded() || !(search() || all())) return []
+		const alreadyListed = new Set(scoped())
+		return available().filter((model) => !alreadyListed.has(model) && found(model))
+	})
+	const chosen = (model) => selected() && to().model === model
 	const choice = (model) => html`
 		<button
 			type="button"
 			role="option"
 			class="ghost model"
 			disabled=${() => !runner.online}
-			aria-pressed=${() => String(selected() && to().model === model)}
+			aria-pressed=${() => String(chosen(model))}
 			onClick=${() => props.onChoose({ ...to(), model })}
 		>
 			<span>${() => model.split('/').pop()}</span
 			><small>${() => (model.includes('/') ? model.split('/')[0] : '')}</small
 			><${Show} when=${() => metered(runner.name, model)}><${Metered} /><//
-			><${Show} when=${() => selected() && to().model === model}><${Icon} name="check" /><//>
+			><${Show} when=${() => chosen(model)}><${Icon} name="check" /><//>
 		</button>
 	`
 	return html`
@@ -226,7 +222,6 @@ function PickerRunner(runner, props, search, visible, askedRunner) {
 	`
 }
 
-/** How hard the asked runner's model thinks, and in which folder, under the list however long it gets. */
 function PickerFoot(runner, props) {
 	const to = () => props.getTo(runner)
 	const folderValue = (folder) =>
