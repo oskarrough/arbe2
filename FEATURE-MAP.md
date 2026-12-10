@@ -11,16 +11,12 @@ server/
     person                            whether a person wrote a message
     ownAnswer, agentKey, writerKey, toNames   which agent wrote a message, by its conversation; a bot's key (its home) and name
     memberKey                         a bot an older message names, by the thread's `aliases`
-    recipients, decide, invited       who a message asks; bots its opening @s ask that aren't members, as visitors
-    seat                              marks those visitors, and makes a bot named in `to` a member
-    send, append, sendEntry           write a message and hand it to each agent it asks; setMentionsOnly
-    ask, route, ROUTE, routed, fresh  whom a message asks; the director's saved pick
+    send, append                      write a message and hand it to each agent it asks
+    ask, route, ROUTE, fresh          whom a message asks; the director's saved pick
     TRAIL, trailed, nameIn, ranAs     a thread's trail, in a conversation of its own: each step written in its commit, `trail/<id>`
     messages                          a thread's messages, or only the newest, the ones since one or a time, or those that match, read back from its end
     routed, noteRoute, withRoute      reading messages as their director's pick or withdrawal leaves them
-    Draft, saveDraft, draftIn, NEW, spentUnder   a person's unsent draft per thread, and for a new one; `draft/<id>` feed view
-    createThread, written, mayAsk     a thread and its first message in one commit; checkoutOf, its agent's own checkout
-    withdraw, WITHDRAWAL              a message taken back before any agent read it
+    Draft                             a person's unsent draft per thread, and for a new one; `draft/<id>` feed view
     afterCommit                       best-effort work after a commit
     isWork, busy, workIn              whether a thread has work
     families, familyField             open families of threads
@@ -31,20 +27,15 @@ server/
     botTool                           the `bot` tool, offered only to a bot in its home
     scriptTools                       Code Mode's prompt section: each tool scripts can call, named once
     outcome, tell, endRun, faulted    an answer or failure posted back; the answered, stopped or failed step in the trail
-    Admit, hand, restore, withdraw    messages held for a run: Admit steers or queues a follow-up; hand advances the agent's position, restore gives unplaced input back
+    Admit, hand, restore              messages held for a run: Admit steers or queues a follow-up; hand advances the agent's position, restore gives unplaced input back
     shown, picturePaths               images an answer, `send` or `ask_person` shows as `![](path)`, read through its runner and attached
     reachable                         a message waits for its agent's runner
-    moveAgent, askAgain               move an agent to another runner (POST /api/threads/:id/move); a turn stuck on the offline one starts again there, unless it had called a tool
     work, busiest, agentsIn           working / offline / idle for agents, threads, runners
     threadIds                         newest-first thread ids
     loadEntries                       the shared entry cache
     recent, older, back, conversationRecord   each thread's newest entries, older ones on demand
     anyRunner                         `bash` with a `runner`, and the `runners` tool (modelLines, each online runner's `offered` models by provider)
     harnessSettings, provide          Pi's settings; a runner's models as Pi's provider
-    forkThread, positionInFork        forks: which answer each agent is forked at, what it had seen by then and what it was still to read
-    compact, compactingAt             compaction
-    setTitle, setTitleIn, setTools, toolList, toolsOf   a thread's title and tools
-    receipt, once                     a retried request does its work once
     httpRoutes, moduleHttpRoutes      the HTTP route table and the house-wide and per-thread routes each module's `serve` adds
     threadMatch, place, movedFamilies   which rows a commit updates on the `threads`, `archived` and `thread/<id>` feeds, including open families split or joined by archiving
   convert.js             convertStore: startup Pi schema check (PI_SCHEMA_CONVERTED) and one-time SQLite conversions (convertEventScripts, convertMentionsOnly, convertThinking) before the store opens
@@ -57,6 +48,7 @@ server/
   conversations.js       createConversations: `agents/<id>` feed (agentRows, agentRow, liveOf, followLive, cutOf, cutRow, covers, shortened, visible), wholeEntry (GET /api/conversations/:id?entry=), conversationView and promptOf (GET /api/conversations/:id/prompt)
   thread-views.js        createThreadViews, answerStatus: threadList, threadRows, threadRow, unreadOf, listFacts/factsOf, status, threadStates, latestRun, authors, opening, shapeMessages, windowOf, threadPage, threadView, messageAt, trail and newest
   addressing.js          createAddressing, offered, folder, placedTo: address, whom, modelOn, nearest, agentOf, whoIs, askable and agentsHere (resolving whom a message asks on which runner, model, thinking and folder)
+  commands.js            createCommands, scopedKey, draftOf, NEW, shownDraft: receipt/once, recipients/seat, sendEntry, draftIn/saveDraft, moveAgent/askAgain, withdraw, createThread/startThread/checkoutOf, forkThread/positionInFork, setTitle/setTitleIn, setTools/toolList/toolsOf/toolsFor, setMentionsOnly, compact/compactingAt, archiveIn/archiveThread and markRead
   sql-tables.js          the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild
