@@ -11,7 +11,11 @@
 - Never abandon, restore or revert someone else's work. If you need lines someone else is changing, agree in their thread who goes first.
 - :3000 is Oskar's live house. Use it through its API or page as he would; restarting it through the API, Settings or `arbe update` is fine, since arbe is durable, but never kill its process by hand or write to its SQLite file. A change to how data is stored converts it when the server starts, after a backup beside the store, in one transaction; rehearse that on a copy of the real data first, and tell Oskar what he should see once his house restarts. The running house respawns its runner from the paths on disk, so a change that moves or removes a file it loads (server, runner, bin) doesn't reach `~/sites/arbe2` until Oskar presses Update.
 - Never `pkill` or `killall`; stop only the pid you started. Build no proxies, harnesses or helper scripts: if arbe and agent-browser can't show it, ask.
-- Test in proportion. A style, copy or layout tweak gets no browser check; look only at new or redesigned UI. Landing always runs `pnpm check`; `pnpm examples` runs too unless the change is client-only (client/ and modules' client halves: CSS, copy, markup, JS). Run `pnpm perf` before and after a change to reads, lists or rendering. If a check fails twice, stop and report.
+- Check to match appetite and risk. Run `pnpm check` before every push. Use phone width only if the layout changes. Trust the code, push to main, and fix what breaks when we hit it.
+  - Small: For a simple fix or client change, stop there unless there’s new UI. Take at most one look at it.
+  - Medium: For a change to an existing flow, check the affected path. Changes to reads, lists or rendering also get `pnpm perf` before and after.
+  - Large: A contract or stored-data change gets `pnpm examples` and one review on another model, even on a small appetite. Ask for a second round only if the first found a blocker.
+  - If a check fails twice, stop and report.
 - A change to what arbe tells agents (its instructions, a module's section, a tool's description or parameter text) reruns [docs/agent-probes.md](docs/agent-probes.md), old text against new.
 - Leave package.json and the lockfile alone unless the task is about dependencies.
 - If only Oskar can decide or confirm something, use ask_person before ending your turn; don't leave the ask in your report for the lead to relay. Anything the lead can decide stays in the report.
