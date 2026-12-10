@@ -128,6 +128,8 @@ const keyFile = args['key-file'] || path.join(config, `key.${name}`)
 const lent = Boolean(process.env.ARBE_LENT)
 /** Started by an updater that can update it */
 const launched = process.env.ARBE_LAUNCHER === '1'
+const piCommand = process.env.ARBE_RUNNER_PI || 'pi'
+delete process.env.ARBE_RUNNER_PI
 const inherited = process.env.ARBE_KEY
 const ownerKeyGiven = process.env.ARBE_OWNER_KEY
 // Agents' commands inherit this process's environment: they get neither key nor the mark of the server's own runner
@@ -493,8 +495,7 @@ const BILLED = ['anthropic', 'openrouter']
  * or is one of `BILLED`, and pi lists a cost above zero. Sent as those providers, and their models that cost nothing,
  * which are few.
  */
-async function billing() {
-	const available = await models.getAvailable().catch(() => [])
+async function billing(available) {
 	const auths = Object.fromEntries(
 		await Promise.all(
 			[...new Set(available.map(({ provider }) => provider))].map(async (provider) => [
@@ -514,9 +515,9 @@ async function billing() {
 }
 
 /** Model ids more than one logged-in provider offers, which the page writes with their provider */
-async function shared() {
+function shared(available) {
 	const providers = new Map()
-	for (const { provider, id } of await models.getAvailable().catch(() => []))
+	for (const { provider, id } of available)
 		providers.set(id, new Set(providers.get(id)).add(provider))
 	return [...providers].filter(([, of]) => of.size > 1).map(([id]) => id)
 }
@@ -537,9 +538,11 @@ const offers = async () => {
 	}
 	const { model } = defaultModel()
 	const leveled = [...(model ? [model] : []), ...scoped]
+	const available = await models.getAvailable().catch(() => null)
 	return {
-		...(await billing()),
-		shared: await shared(),
+		...(await billing(available ?? [])),
+		shared: shared(available ?? []),
+		...(available && { hasModelLogin: available.some(({ provider }) => provider !== 'echo') }),
 		offers: [...new Set(scoped.map(modelRef))],
 		levels: Object.fromEntries(
 			leveled.map((model) => [modelRef(model), getSupportedThinkingLevels(model)]),
@@ -570,15 +573,14 @@ async function connect() {
 		...(process.env.ARBE_BOX ? { box: '1' } : {}),
 	})
 	// Once, not at every reconnect; threads that name a model still work
-	if (error && !warnedDefault) {
-		const loggedIn = (await models.getAvailable().catch(() => [])).some(
-			({ provider }) => provider !== 'echo',
-		)
-		console.log(
-			loggedIn
-				? `pi's default model doesn't resolve: ${error}. Threads that name no model fail on ${name} until you set one in pi (/model).`
-				: "pi isn't logged in, so only echo answers: install pi (`npm i -g @earendil-works/pi-coding-agent`), run `pi`, then `/login`.",
-		)
+	if (!warnedDefault) {
+		const available = await models.getAvailable().catch(() => null)
+		if (available && !available.some(({ provider }) => provider !== 'echo'))
+			console.log(`No model login. Run ${quoted(piCommand)}, then /login.`)
+		else if (error)
+			console.log(
+				`pi's default model doesn't resolve: ${error}. Threads that name no model fail on ${name} until you set one in pi (/model).`,
+			)
 		warnedDefault = true
 	}
 	for (const folder of folders()) query.append('folder', folder)

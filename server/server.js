@@ -1375,6 +1375,7 @@ function setOffers(runner, offered) {
 		metered: offered.metered ?? [],
 		free: offered.free ?? [],
 		shared: offered.shared ?? [],
+		...(typeof offered.hasModelLogin === 'boolean' && { hasModelLogin: offered.hasModelLogin }),
 	})
 }
 /** What each runner said when it last connected; a runner whose key is gone stays here, so its agents can wait for its name */

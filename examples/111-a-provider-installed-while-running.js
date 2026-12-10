@@ -18,7 +18,23 @@ import {
 await server()
 const agentDir = path.join(dir, 'pi')
 mkdirSync(agentDir)
-await runner('desk', { env: { PI_CODING_AGENT_DIR: agentDir } })
+writeFileSync(
+	path.join(agentDir, 'settings.json'),
+	JSON.stringify({ defaultProvider: 'echo', defaultModel: 'try' }),
+)
+const desk = await runner('desk', { wait: false, env: { PI_CODING_AGENT_DIR: agentDir } })
+let output = ''
+desk.stdout.on('data', (chunk) => (output += chunk))
+const row = async () => (await api('GET', '/api/runners')).json.find(({ name }) => name === 'desk')
+check(
+	await until(async () => (await row())?.online && output.includes('as desk.')),
+	'the runner connects',
+)
+check(
+	output.split('\n').some((line) => line.includes('pi') && line.includes('/login')),
+	'the runner shows how to log in even with echo as the default',
+)
+check((await row())?.hasModelLogin === false, 'the house knows this runner has no model login')
 const available = async () => (await api('GET', '/api/runners/desk/available')).json
 const ref = 'installed/neon'
 check(!(await available()).includes(ref), 'the provider is not installed yet')
@@ -44,6 +60,7 @@ export default function(pi) {
 writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify({ enabledModels: [ref] }))
 const listed = (await available()).includes(ref)
 check(listed, 'the next catalog request finds the installed provider')
+check((await row())?.hasModelLogin === true, 'the house sees that a model is available now')
 if (!listed) done()
 check(
 	(await api('GET', '/api/runners')).json.find((row) => row.name === 'desk').offers.includes(ref),
@@ -61,6 +78,7 @@ check(
 		'echo/try',
 	'changing just the enabled models refreshes the picker',
 )
+check((await row())?.hasModelLogin === true, 'scoping offers to echo doesn’t hide a model login')
 writeFileSync(path.join(dir, 'release'), '')
 check(
 	answers(await answered(id)).at(-1)?.data.body === 'newly installed',

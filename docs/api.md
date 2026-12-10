@@ -132,7 +132,8 @@ GET    /api/runners                    each runner's row, every one open to anyo
                                        cycles them (`["off"]` for one that doesn't think), for its offers, its
                                        default and every model it has run. A `to` asking a level its model
                                        can't use is saved as the nearest one it can, as pi clamps it. `box` is
-                                       true for one that last connected from `arbe runner --docker`'s box
+                                       true for one that last connected from `arbe runner --docker`'s box. `hasModelLogin` is
+                                       false if pi has no model available beyond echo, even if its offers are scoped.
 POST   /api/runners {name}             a new key, replacing any old key for that name, and the commands that connect it:
                                        `arbe` with arbe, `connect` without. If a guest issued the key, `by` names them.
                                        For a runner whose row has `box`, both commands end in `--docker`. `address` and `serve` as in GET /api/invites

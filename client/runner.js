@@ -151,6 +151,13 @@ function RunnerItem(props) {
 					</button>
 				<//>
 				<${Show} when=${() => details() && !waiting()}><small>${details}</small><//>
+				<${Show} when=${() => props.runner.online && props.runner.hasModelLogin === false}>
+					<small
+						>No model login. Run
+						<code>pi</code> ${() => (props.runner.box ? 'in its box' : 'on this runner')}, then
+						<code>/login</code>.</small
+					>
+				<//>
 				<${Show}
 					when=${() => props.runner.online && (props.runner.updating || props.runner.outdated)}
 				>

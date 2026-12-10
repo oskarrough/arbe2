@@ -75,11 +75,6 @@ async function install() {
 				throw new Error("installing the runner's packages failed")
 			}
 		}
-		if (!read('version') && !existsSync(path.join(os.homedir(), '.pi', 'agent', 'auth.json'))) {
-			console.log(
-				`No pi logins here yet, so only echo/echo answers. Log in once with ${path.join(home, 'node_modules', '.bin', 'pi')}, then /login.`,
-			)
-		}
 		writeFileSync(path.join(staged, 'version'), bundle.version)
 		const hadHome = existsSync(home)
 		if (hadHome) renameSync(home, backup)
@@ -121,7 +116,11 @@ for (;;) {
 		[path.join(home, 'runner', 'runner.js'), '--server', server, ...args],
 		{
 			stdio: 'inherit',
-			env: { ...process.env, ...(updates && !stale ? { ARBE_LAUNCHER: '1' } : {}) },
+			env: {
+				...process.env,
+				ARBE_RUNNER_PI: path.join(home, 'node_modules', '.bin', 'pi'),
+				...(updates && !stale ? { ARBE_LAUNCHER: '1' } : {}),
+			},
 		},
 	)
 	const code = await new Promise((resolve) =>
