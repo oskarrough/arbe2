@@ -127,5 +127,6 @@ function moments(Sentry) {
 /** An error a boundary caught, which would otherwise never reach Sentry */
 export function caught(error) {
 	const { Sentry } = /** @type {any} */ (window)
+	console.error(error)
 	Sentry?.captureException(error)
 }
