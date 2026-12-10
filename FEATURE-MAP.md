@@ -50,9 +50,7 @@ server/
     compact, compactingAt             compaction
     setTitle, setTitleIn, setTools, toolList, toolsOf   a thread's title and tools
     receipt, once                     a retried request does its work once
-    Invites, listInvites, invite, uninvite, closeGuestSockets   GET/POST/DELETE /api/invites; names, links, and revocation of a guest's sockets, runner keys and tasks
-    inviteMessage, inviteSharing, saveShare, tailscaleMachine   Copy message in Sharing and `arbe invite` in cli/cli.js; POST /api/share (or POST /api/invites `share`) keeps the Tailscale share link in arbe.json
-    reachableAt, servedAt, serveFix, ownerLink   addresses and Serve hints for invite and runner links, POST /api/link (a person's own device link), and the server's `open` line on startup
+    Invites, closeGuestSockets        Invites doc and closing a revoked guest's sockets
     httpRoutes, moduleHttpRoutes      the HTTP route table and the house-wide and per-thread routes each module's `serve` adds
     handleRequest, readJson, respond  HTTP request checks, POST /api/me (keeps the key in a cookie), static files, API dispatch and JSON replies
     wholeEntry                        GET /api/conversations/:id?entry=, one entry whole; agentEntry/shortened/cutRow cut long output, thoughts, arguments and an out-of-page summary in `agents/<id>`
@@ -69,6 +67,7 @@ server/
     backup                            POST /api/backup, `arbe backup <folder>`: VACUUM INTO in a worker, then arbe.json
   convert.js             convertStore: startup Pi schema check (PI_SCHEMA_CONVERTED) and one-time SQLite conversions (convertEventScripts, convertMentionsOnly, convertThinking) before the store opens
   auth.js                createAuth, sha256, origin, loopback, loopbackHost: owner.key, cookies and bearer keys, invite key index (indexInviteKeys), whoSent, senderForKey, answersTo, fromAgent/agentPeer, ownerOnly and newKey
+  invites.js             createInvites: GET/POST/DELETE /api/invites (listInvites, invite, uninvite), inviteMessage/inviteSharing/saveShare/tailscaleMachine, Tailscale Serve reachability (reachableAt, servedAt, serveFix, ownerLink, houseAddress)
   sql-tables.js          the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild

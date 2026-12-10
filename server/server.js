@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { execFile, spawn } from 'node:child_process'
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { spawn } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -100,7 +100,6 @@ import {
 	said,
 	byAgent,
 	summoned,
-	personName,
 	ownerName,
 	finished,
 	directorTimes,
@@ -122,7 +121,8 @@ import { createUpdate, gitHead } from './update.js'
 import { createFeed } from './feed.js'
 import { createSqlTables } from './sql-tables.js'
 import { convertSharedInstructions, convertStore } from './convert.js'
-import { agentRefused, createAuth, loopback, loopbackHost, origin, sha256 } from './auth.js'
+import { agentRefused, createAuth, origin, sha256 } from './auth.js'
+import { createInvites } from './invites.js'
 import {
 	closest,
 	createRunners,
@@ -3435,11 +3435,7 @@ const core = {
 	startThread,
 	/** Where another of the owner's devices opens this house, as links to it carry: arbe.json's `address`, else Serve's,
 	 * else null */
-	houseAddress: async () => {
-		if (settings.config.address) return settings.config.address
-		const { service, machine } = await servedAt()
-		return service ?? machine ?? null
-	},
+	houseAddress: () => invites.houseAddress(),
 	newAgent,
 	setUp,
 	setTitleIn,
@@ -3778,7 +3774,7 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 			// A guest was admitted with their own invite key.
 			const key = own ? ownerKey : keyIn(req)
 			if (!key) throw Object.assign(new Error('Only the owner has the owner link'), { status: 403 })
-			const { address, fix } = await reachableAt(req, { own })
+			const { address, fix } = await invites.reachableAt(req, { own })
 			return {
 				link: `${address ?? origin(req)}/#key=${key}`,
 				local: `${origin(req)}/#key=${key}`,
@@ -3796,7 +3792,7 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 		'GET /api/runners': () => runnerList(),
 		'POST /api/runners': async (req) => {
 			const body = await readJson(req)
-			const { address } = await reachableAt(req, { own: user(req) === owner })
+			const { address } = await invites.reachableAt(req, { own: user(req) === owner })
 			return {
 				...(await mintKey(String(body.name ?? ''), address ?? origin(req), body.key, user(req))),
 				address,
@@ -3807,21 +3803,27 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 			renameRunner(name, (await readJson(req)).name),
 		'DELETE /api/runners/:name': (_req, name, url) =>
 			revoke(name, url.searchParams.get('key') ?? undefined),
-		'GET /api/invites': listInvites,
+		'GET /api/invites': (req) => invites.listInvites(req),
 		'POST /api/invites': async (req) => {
 			const body = await readJson(req)
-			if (body.share !== undefined) await saveShare(body.share)
-			const { address, fix } = await reachableAt(req)
-			const made = await invite(String(body.name ?? '').trim(), address ?? origin(req), body.key)
+			if (body.share !== undefined) await invites.saveShare(body.share)
+			const { address, fix } = await invites.reachableAt(req)
+			const made = await invites.invite(
+				String(body.name ?? '').trim(),
+				address ?? origin(req),
+				body.key,
+			)
 			return {
 				...made,
-				message: inviteMessage(made.link, address),
-				...(await inviteSharing(fix)),
+				message: invites.inviteMessage(made.link, address),
+				...(await invites.inviteSharing(fix)),
 			}
 		},
-		'POST /api/share': async (req) => ({ share: await saveShare((await readJson(req)).share) }),
+		'POST /api/share': async (req) => ({
+			share: await invites.saveShare((await readJson(req)).share),
+		}),
 		'DELETE /api/invites/:name': (_req, name, url) =>
-			uninvite(name, url.searchParams.get('key') ?? undefined),
+			invites.uninvite(name, url.searchParams.get('key') ?? undefined),
 		'GET /api/runners/:name/logins': async (_req, name) => {
 			if (!runners.isOnline(name)) throw new Error(`${name} is offline`)
 			// A runner from before logins answers an op it doesn't know with nothing
@@ -4796,97 +4798,6 @@ const visible = (message) => {
 
 // ── Runner keys ───────────────────────────────────────────────────────────
 
-/** A localhost address as another machine dials it while HOST=0.0.0.0 opens the server to the network: this machine's
- * tailnet IP, or its first other one; null when it isn't one or there's none */
-function onNetwork(server) {
-	if (process.env.HOST !== '0.0.0.0' || !loopback(new URL(server).hostname)) return null
-	const interfaces = os.networkInterfaces()
-	const address = [...(interfaces.tailscale0 ?? []), ...Object.values(interfaces).flat()].find(
-		(net) => net.family === 'IPv4' && !net.internal,
-	)?.address
-	return address ? server.replace(new URL(server).hostname, address) : null
-}
-/** The addresses `tailscale serve` gives the Serve port, asked each time since Serve changes without us: the
- * machine's own, like `https://box.tailnet.ts.net`, and a Tailscale Service's, like `https://arbe.tailnet.ts.net`, which
- * only the house's own tailnet reaches; each null without Tailscale or a Serve pointing here */
-const servedAt = () =>
-	new Promise((resolve) => {
-		const none = { machine: null, service: null }
-		if (!servePort) return resolve(none)
-		execFile('tailscale', ['serve', 'status', '--json'], { timeout: 3000 }, (error, out) => {
-			if (error) return resolve(none)
-			const here = new RegExp(
-				String.raw`^(?:https?://)?(?:127\.0\.0\.1|localhost|\[::1\])?:?${servePort}/?$`,
-			)
-			const addressIn = ({ TCP = {}, Web = {} } = {}) => {
-				const found = Object.entries(Web).find(([, { Handlers = {} }]) =>
-					Object.values(Handlers).some((handler) => here.test(String(handler?.Proxy ?? ''))),
-				)?.[0]
-				if (!found) return null
-				const [, host, at] = /^(.+):(\d+)$/.exec(found) ?? []
-				const secure = TCP[at]?.HTTPS
-				const plain = (secure && at === '443') || (!secure && at === '80')
-				return `${secure ? 'https' : 'http'}://${host}${plain ? '' : `:${at}`}`
-			}
-			try {
-				const { Services = {}, ...machine } = JSON.parse(out)
-				resolve({
-					machine: addressIn(machine),
-					service: Object.values(Services).map(addressIn).find(Boolean) ?? null,
-				})
-			} catch {
-				resolve(none)
-			}
-		})
-	})
-/** Why Serve gives no address, as the one step that fixes it: Tailscale isn't running here, MagicDNS or HTTPS is off
- * for the tailnet, or Serve doesn't point at this house yet, which on Linux only root or Tailscale's operator may change */
-const serveFix = () =>
-	new Promise((resolve) => {
-		execFile('tailscale', ['status', '--json'], { timeout: 3000 }, (error, out) => {
-			if (error) return resolve('tailscale')
-			try {
-				const status = JSON.parse(out)
-				if (status.BackendState !== 'Running') return resolve('tailscale')
-				if (!status.CurrentTailnet?.MagicDNSEnabled) return resolve('magicdns')
-				if (!status.CertDomains?.length) return resolve('https')
-			} catch {
-				return resolve('tailscale')
-			}
-			if (process.platform !== 'linux' || process.getuid() === 0) return resolve('serve')
-			execFile('tailscale', ['debug', 'prefs'], { timeout: 3000 }, (error, out) => {
-				try {
-					const { OperatorUser = '' } = JSON.parse(out)
-					const me = [os.userInfo().username, String(process.getuid())]
-					resolve(error || me.includes(OperatorUser) ? 'serve' : 'operator')
-				} catch {
-					resolve('serve')
-				}
-			})
-		})
-	})
-/** The address someone on another machine opens this house at, for the links that bring them in: Serve's, else the one
- * this request came by unless only this machine reaches it, and why nobody else can when that's null. A friend on
- * another tailnet reaches only the machine, never a Tailscale Service, so a Service comes first only for `own`, the
- * owner's own devices, and alone it gives others the fix 'service'. `address` in arbe.json wins over all of it, for a
- * Serve this machine's tailscale doesn't see, like a Service hosted by another node here */
-const reachableAt = async (req, { own = false } = {}) => {
-	if (settings.config.address) return { address: settings.config.address, fix: null }
-	const { machine, service } = await servedAt()
-	const served = own ? (service ?? machine) : machine
-	if (served) return { address: served, fix: null }
-	if (service) return { address: null, fix: 'service' }
-	const came = loopbackHost(req) ? onNetwork(origin(req)) : origin(req)
-	return { address: came, fix: came === null ? await serveFix() : null }
-}
-/** The owner link as the house's own machine prints it: at the address another machine opens, else how to make one */
-const ownerLink = async (here) => {
-	const { machine, service } = await servedAt()
-	const address = settings.config.address || (service ?? machine ?? onNetwork(here))
-	return address
-		? { link: `${address}/#key=${ownerKey}`, fix: null }
-		: { link: null, fix: await serveFix() }
-}
 function checkRunnerName(name) {
 	if (!/^[\w.-]+$/.test(name))
 		throw new Error('name the runner: letters, digits, dot, dash or underscore')
@@ -5017,36 +4928,6 @@ async function renameRunner(from, to) {
 
 // ── Invites ───────────────────────────────────────────────────────────────
 
-async function listInvites(req) {
-	const invites = (await harness.snapshot(Invites, context)) ?? {}
-	const { address, fix } = await reachableAt(req)
-	const server = address ?? origin(req)
-	return {
-		address,
-		...(await inviteSharing(fix)),
-		invites: Object.entries(invites).map(([name, { seed, key: hash, at }]) => {
-			const key = seed && inviteKey(name, seed)
-			// A restored store may have only the hash or a different owner key.
-			const link = key && sha256(key) === hash ? `${server}/#key=${key}` : null
-			return { name, at, link, message: inviteMessage(link, address) }
-		}),
-	}
-}
-async function inviteSharing(fix) {
-	return {
-		serve: serveAt(),
-		fix,
-		share: settings.config.share ?? '',
-		machine: settings.config.address ? null : await tailscaleMachine(),
-	}
-}
-function inviteMessage(link, address) {
-	if (!link || address === null) return null
-	const share = settings.config.share
-	return share
-		? `1. Join my machine on Tailscale: ${share}\n2. Then open ${houseName()} on arbe: ${link}`
-		: `Open ${houseName()} on arbe: ${link}`
-}
 /** The house's name as set in Settings, empty for the default */
 const houseSetting = feed.source(settings.config.house ?? '')
 serverSources.push(houseSetting)
@@ -5065,75 +4946,29 @@ const inConfigTurn = (change) => {
 	configTurn = turn.catch(() => {})
 	return turn
 }
-const saveShare = (given) =>
-	inConfigTurn(async () => {
-		const share = typeof given === 'string' ? given.trim() : ''
-		if (share && !/^https:\/\/\S+$/.test(share))
-			throw new Error('a Tailscale share link starts with https://')
-		const { config: onDisk } = await readConfig()
-		for (const config of [onDisk, settings.config])
-			if (share) config.share = share
-			else delete config.share
-		writeConfig(onDisk)
-		return share
-	})
-/** This machine's page in Tailscale's admin console, where its Share button is; the machines list without Tailscale.
- * A house with an `address` of its own is reached there, not by sharing this machine, so it sends null instead */
-const tailscaleMachine = () =>
-	new Promise((resolve) => {
-		const machines = 'https://login.tailscale.com/admin/machines'
-		execFile('tailscale', ['status', '--json'], { timeout: 3000 }, (error, out) => {
-			try {
-				const ip = JSON.parse(out).Self?.TailscaleIPs?.find((one) => one.includes('.'))
-				resolve(!error && ip ? `${machines}/${ip}` : machines)
-			} catch {
-				resolve(machines)
-			}
-		})
-	})
-
-/** An invite's key, from its seed and the owner key, so its link can be shown again while the store holds no key */
-const inviteKey = (name, seed) => newKey('aik_', seed, name)
-/** A retry with the same request key must not close the guest's sockets again. */
-async function invite(name, server, requestKey) {
-	if (!/^[\w.-]{1,40}$/.test(name))
-		throw new Error('name who you invite: letters, digits, dot, dash or underscore')
-	if (name === owner) throw new Error(`${name} is the owner`)
-	const seed = requestKey ?? randomBytes(18).toString('base64url')
-	const key = inviteKey(name, seed)
-	const hash = sha256(key)
-	const replaced = await commit(async (tx) => {
-		const all = await tx.doc(Invites)
-		if (all[name]?.key === hash) return false
-		all[name] = { key: hash, seed, at: new Date().toISOString() }
-		return true
-	})
-	indexInviteKeys(await harness.snapshot(Invites, context))
-	if (replaced) closeGuestSockets(personName(name), `${name} was invited again`)
-	return { name, key, link: `${server}/#key=${key}` }
-}
-async function uninvite(name, requestKey) {
-	const guest = personName(name)
-	const result = await once(
-		scopedKey(`uninvite ${name}`, requestKey),
-		`uninvite ${name}`,
-		async (tx) => {
-			const all = await tx.doc(Invites)
-			if (!all[name])
-				throw Object.assign(new Error(`Nobody named ${name} is invited`), { status: 404 })
-			delete all[name]
-			const [keyed, makers] = [await tx.doc(Keys), await tx.doc(Makers)]
-			const theirs = Object.keys(keyed).filter((runner) => makers[runner] === guest)
-			for (const runner of theirs) delete keyed[runner]
-			return { uninvited: name, runners: theirs }
-		},
-	)
-	indexInviteKeys(await harness.snapshot(Invites, context))
-	closeGuestSockets(guest, `${name}'s invite was taken back`)
-	for (const runner of result.runners) runners.kick(runner, 4001, `${runner} was revoked`)
-	for (const hook of uninvitedHooks) await hook(guest)
-	return result
-}
+const invites = createInvites({
+	getServePort: () => servePort,
+	serveAt,
+	settings,
+	readConfig,
+	writeConfig,
+	inConfigTurn,
+	ownerKey,
+	owner,
+	houseName,
+	newKey,
+	indexInviteKeys,
+	harness,
+	commit,
+	once,
+	scopedKey,
+	Invites,
+	Keys,
+	Makers,
+	runners,
+	closeGuestSockets: (guest, why) => closeGuestSockets(guest, why),
+	uninvitedHooks,
+})
 const closeGuestSockets = (guest, why) => {
 	for (const socket of wss.clients) if (personOf.get(socket) === guest) socket.close(4001, why)
 }
@@ -5722,7 +5557,7 @@ for (const host of process.env.HOST ? [process.env.HOST] : ['127.0.0.1', '::1'])
 			if (offNote) lines[lines.length - 1] = `${lines.at(-1)} ${offNote}`
 			say('modules', lines.join(',\n           '))
 			console.log()
-			void ownerLink(`http://127.0.0.1:${listening.port}`).then(({ link, fix }) => {
+			void invites.ownerLink(`http://127.0.0.1:${listening.port}`).then(({ link, fix }) => {
 				if (link) say('open', link)
 				else say('reach', unreachable(fix, serveAt()))
 				console.log()
