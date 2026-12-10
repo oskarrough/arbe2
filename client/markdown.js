@@ -116,7 +116,7 @@ export const aboutModule = (text = 'Your own module.') => {
 }
 
 /** Where a question's name ends: its first line of words */
-export const nameAt = (body) => {
+const nameAt = (body) => {
 	const lines = (body ?? '').split('\n')
 	const at = lines.findIndex((line) => line.trim())
 	return {

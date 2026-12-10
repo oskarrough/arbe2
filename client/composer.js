@@ -1092,7 +1092,7 @@ const placeLabel = (thread) => {
 	return runner ? `@${runner}${folder ? `/${folder}` : ''}` : ''
 }
 /** What a runner's controls show: the agent asked, if it runs there, else what was last chosen there */
-export const toFor = (runner, thread = current()) => {
+const toFor = (runner, thread = current()) => {
 	const selected = agent(thread)
 	return selected?.runner === runner.name ? selected : fallback(runner)
 }

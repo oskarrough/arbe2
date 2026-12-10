@@ -8,7 +8,7 @@ const readThrough = (reads, reader) =>
 	reader ? (reads[reader] ?? 0) : Math.max(0, ...Object.values(reads))
 
 /** The latest answer or failure, or idle if that answer has already been seen (for an unread dot). */
-export function answerStatus(facts, seen = 0) {
+function answerStatus(facts, seen = 0) {
 	if (!facts.said || seen >= facts.said) return 'idle'
 	return facts.failed ? 'error' : 'done'
 }

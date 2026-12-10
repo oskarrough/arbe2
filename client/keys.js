@@ -10,7 +10,7 @@ import { server } from './server.js'
 const mac = /Mac|iPhone|iPad/.test(navigator.platform)
 
 /** The actions that take a key, their defaults, and the module each needs on */
-export const KEYED = [
+const KEYED = [
 	{ name: 'list', label: 'Show or hide the sidebar', keys: ['['] },
 	{ name: 'side', label: 'Show or hide the side panel', keys: [']'] },
 	{ name: 'search', label: 'Search messages', keys: ['/'], module: 'search' },
@@ -35,10 +35,10 @@ const save = (next) => {
 		else localStorage.removeItem(KEY)
 	} catch {}
 }
-export const keysOf = (name) => changed()[name] ?? KEYED.find((one) => one.name === name).keys
+const keysOf = (name) => changed()[name] ?? KEYED.find((one) => one.name === name).keys
 
 /** How a key reads: ⌘K on a Mac, Ctrl+K elsewhere, `[` as itself */
-export const keyText = (key) => {
+const keyText = (key) => {
 	const parts = key.split(/\+(?!$)/)
 	const last = parts.pop()
 	const base = last === ' ' ? 'Space' : last.length === 1 ? last.toUpperCase() : last

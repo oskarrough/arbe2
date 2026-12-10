@@ -15,7 +15,7 @@ export const origin = (req) =>
 export const loopback = (address) =>
 	/^(127\.|::ffff:127\.)/.test(address) || ['::1', '[::1]', 'localhost'].includes(address)
 
-export const loopbackHost = (req) => {
+const loopbackHost = (req) => {
 	try {
 		return loopback(new URL(`http://${req.headers.host}`).hostname)
 	} catch {

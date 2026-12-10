@@ -63,7 +63,7 @@ export const shortLabel = (author) => {
 export const rowOf = (to) => to.name ?? `${to.model}@${to.runner}`
 
 /** The tool call the first of these agents still running is on, as a line: `bash ls` */
-export const lastToolCall = (agents) =>
+const lastToolCall = (agents) =>
 	agents
 		.map((agent) => {
 			const work = doing[agent.thread]?.[agent.conversation]
