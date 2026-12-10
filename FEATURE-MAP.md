@@ -9,9 +9,8 @@ server/
     Thread, Runners, Keys, Receipts   its docs (defineDoc); sessionDoc, shared session defaults
     Anchor, Admit, Deliver            tasks: own an agent, take a message in, hand it over
     person                            whether a person wrote a message
-    ownAnswer, agentKey, writerKey, whoIs, toNames   which agent wrote a message, by its conversation; a bot's key (its home) and name
+    ownAnswer, agentKey, writerKey, toNames   which agent wrote a message, by its conversation; a bot's key (its home) and name
     memberKey                         a bot an older message names, by the thread's `aliases`
-    address, whom, modelOn            whom a `to` asks, on which runner and model; a shared model id goes to the provider in use
     recipients, decide, invited       who a message asks; bots its opening @s ask that aren't members, as visitors
     seat                              marks those visitors, and makes a bot named in `to` a member
     send, append, sendEntry           write a message and hand it to each agent it asks; setMentionsOnly
@@ -41,7 +40,6 @@ server/
     loadEntries                       the shared entry cache
     recent, older, back, conversationRecord   each thread's newest entries, older ones on demand
     anyRunner                         `bash` with a `runner`, and the `runners` tool (modelLines, each online runner's `offered` models by provider)
-    whom, address, modelOn, nearest   a `to` as an agent's address; a model no online runner offers fails naming the `closest` (runner.js `resolve` with `named`)
     harnessSettings, provide          Pi's settings; a runner's models as Pi's provider
     forkThread, positionInFork        forks: which answer each agent is forked at, what it had seen by then and what it was still to read
     compact, compactingAt             compaction
@@ -58,6 +56,7 @@ server/
   sockets.js             createSockets: WebSocket upgrades (upgrade) for /ws browser feeds, runner connections and module `connect` sockets, plus closeGuestSockets
   conversations.js       createConversations: `agents/<id>` feed (agentRows, agentRow, liveOf, followLive, cutOf, cutRow, covers, shortened, visible), wholeEntry (GET /api/conversations/:id?entry=), conversationView and promptOf (GET /api/conversations/:id/prompt)
   thread-views.js        createThreadViews, answerStatus: threadList, threadRows, threadRow, unreadOf, listFacts/factsOf, status, threadStates, latestRun, authors, opening, shapeMessages, windowOf, threadPage, threadView, messageAt, trail and newest
+  addressing.js          createAddressing, offered, folder, placedTo: address, whom, modelOn, nearest, agentOf, whoIs, askable and agentsHere (resolving whom a message asks on which runner, model, thinking and folder)
   sql-tables.js          the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild
