@@ -5949,7 +5949,8 @@ async function upgrade(req, raw, head, serve = false) {
 	const offered = await runners
 		.call(name, { op: 'models' }, { signal: AbortSignal.timeout(10_000) })
 		.catch(() => null)
-	if (offered)
+	// A house stopping meanwhile has closed its store
+	if (offered && !stopping)
 		await commit(async (tx) => {
 			const all = await tx.doc(Runners)
 			if (connection.phase !== 'closed' && all[name]) setOffers(all[name], offered)
