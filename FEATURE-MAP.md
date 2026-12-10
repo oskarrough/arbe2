@@ -51,10 +51,7 @@ server/
     setTitle, setTitleIn, setTools, toolList, toolsOf   a thread's title and tools
     receipt, once                     a retried request does its work once
     httpRoutes, moduleHttpRoutes      the HTTP route table and the house-wide and per-thread routes each module's `serve` adds
-    wholeEntry                        GET /api/conversations/:id?entry=, one entry whole; agentEntry/shortened/cutRow cut long output, thoughts, arguments and an out-of-page summary in `agents/<id>`
     threadMatch, place, movedFamilies   which rows a commit updates on the `threads`, `archived` and `thread/<id>` feeds, including open families split or joined by archiving
-    agents/, agentRows, agentRow, liveOf, followLive, cutOf, covers   `agents/<id>` feed view: a thread's agents' turns, cuts and live work
-    promptOf                          the instructions and tools an agent's last request ran on, from its context at that answer: GET /api/conversations/:id/prompt
   convert.js             convertStore: startup Pi schema check (PI_SCHEMA_CONVERTED) and one-time SQLite conversions (convertEventScripts, convertMentionsOnly, convertThinking) before the store opens
   auth.js                createAuth, sha256, origin, loopback, loopbackHost: owner.key, cookies and bearer keys, invite key index (indexInviteKeys), whoSent, senderForKey, answersTo, fromAgent/agentPeer, ownerOnly and newKey
   invites.js             createInvites: GET/POST/DELETE /api/invites (listInvites, invite, uninvite), inviteMessage/inviteSharing/saveShare/tailscaleMachine, Tailscale Serve reachability (reachableAt, servedAt, serveFix, ownerLink, houseAddress)
@@ -62,6 +59,7 @@ server/
   settings.js            createHouseSettings: houseName, inConfigTurn, saveSettings (POST /api/settings: LIVE_SETTINGS applies the house name, shared instructions, memory and director settings live; settingsSaved refreshes the server view), backup (POST /api/backup, VACUUM INTO in a worker), restartSoon and restart (POST /api/restart)
   http.js                createHttp, startHookListener, readJson, respond, IMAGE_BYTES: static client files, /packages/*, ETag sendFile, handleRequest, POST /api/me, owner/Serve HTTP listeners and the separate POST /hooks/:id webhook listener
   sockets.js             createSockets: WebSocket upgrades (upgrade) for /ws browser feeds, runner connections and module `connect` sockets, plus closeGuestSockets
+  conversations.js       createConversations: `agents/<id>` feed (agentRows, agentRow, liveOf, followLive, cutOf, cutRow, covers, shortened, visible), wholeEntry (GET /api/conversations/:id?entry=), conversationView and promptOf (GET /api/conversations/:id/prompt)
   sql-tables.js          the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild
