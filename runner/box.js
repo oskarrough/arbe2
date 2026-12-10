@@ -309,6 +309,18 @@ function ready(name, dirs = []) {
 		if (added.status !== 0)
 			console.log(`  couldn't add ${source}: ${added.stderr.trim().split('\n').at(-1)}`)
 	}
+	// Ones added before stay at the version they came with unless brought up to date; the box's own stay as they are
+	const kept = packageSources(piSettings()).filter((source) => there.includes(source))
+	if (kept.length) console.log('Updating your pi extensions…')
+	for (const source of kept) {
+		const updated = docker([...run(name, image), 'pi', 'update', '--extension', source])
+		const said = `${updated.stdout}\n${updated.stderr}`.trim().split('\n').filter(Boolean)
+		if (updated.status !== 0)
+			console.log(`  couldn't update ${source}: ${said.at(-1) ?? 'no output'}`)
+		else
+			for (const line of said.filter((line) => !/already up to date$/.test(line)))
+				console.log(`  ${line}`)
+	}
 	carryDefaults(name)
 
 	return true
