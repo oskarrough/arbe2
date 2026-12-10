@@ -24,19 +24,12 @@
 import { defineExtension, defineSignal, defineTask } from '@earendil-works/pi-durable'
 import { obj } from '@earendil-works/pi-schema'
 import { messageText } from '../client/message-text.js'
-import {
-	complete,
-	AGENT,
-	writtenTo,
-	summoned,
-	smallModel,
-	configuredModel,
-	addressOnline,
-	directorTimes,
-	finished,
-	MENTIONS_ONLY,
-	errorLine,
-} from '../lib/util.js'
+import { complete, smallModel, configuredModel, addressOnline } from '../lib/side-models.js'
+import { AGENT, writtenTo } from '../client/to.js'
+import { summoned, MENTIONS_ONLY } from '../lib/messages.js'
+import { directorTimes } from '../lib/director-times.js'
+import { finished } from '../lib/durable.js'
+import { errorLine } from '../lib/util.js'
 
 export const on = true
 

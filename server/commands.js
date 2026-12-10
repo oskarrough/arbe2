@@ -1,15 +1,9 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { configure, InboxDoc } from '@earendil-works/pi-durable'
-import {
-	byAgent,
-	collect,
-	field,
-	firstIn,
-	keyOf,
-	MENTIONS_ONLY,
-	storedTo,
-	summoned,
-} from '../lib/util.js'
+import { byAgent, MENTIONS_ONLY, summoned } from '../lib/messages.js'
+import { collect, firstIn } from '../lib/durable.js'
+import { requiredText } from '../lib/util.js'
+import { storedAgentKey, storedTo } from '../client/to.js'
 import { IMAGE_BYTES } from './http.js'
 
 /**
@@ -37,7 +31,7 @@ export const shownDraft = ({ key, text, images, pick }) =>
 /** A post's answer as soon as its message is saved: with `direct`, the director's pick for it comes after, as its route */
 const answerOf = ({ pick, ...result }) => (pick ? { ...result, direct: true } : result)
 
-export const keyed = (to) => keyOf(storedTo(to))
+export const keyed = (to) => storedAgentKey(storedTo(to))
 
 /** Images as pi's ImageContent, which models take inline; the composer shrinks them to fit */
 function imageList(images) {
@@ -58,7 +52,7 @@ function imageList(images) {
 /** A message as it was sent: its images and its body */
 function written(input) {
 	const images = imageList(input.images)
-	const body = images ? (input.body ?? '').trim() : field(input.body, 'body')
+	const body = images ? (input.body ?? '').trim() : requiredText(input.body, 'body')
 	return { images, body }
 }
 
@@ -375,7 +369,7 @@ export function createCommands({
 	 * its folder starting over there. What it waits to answer, and a turn held up by the runner it leaves, go with it.
 	 */
 	async function moveAgent(threadId, input) {
-		const runner = field(input.runner, 'runner')
+		const runner = requiredText(input.runner, 'runner')
 		const { agents } = await conversation(threadId).then(() => thread(threadId))
 		const key = Object.keys(agents).find((one) => agents[one].conversation === input.conversation)
 		if (!key)
@@ -539,7 +533,7 @@ export function createCommands({
 		person = undefined,
 	) {
 		if (parent !== null) await conversation((parent = Number(parent)))
-		title = field(title, 'title')
+		title = requiredText(title, 'title')
 		tools = toolList(tools)
 		const requestId = scopedKey('create thread', key)
 		if ('body' in first || 'images' in first) {
@@ -660,7 +654,7 @@ export function createCommands({
 
 	async function setTitle(id, { title, key }) {
 		await conversation(id)
-		title = field(title, 'title')
+		title = requiredText(title, 'title')
 		const bot = ((await getHooks().homesOf?.()) ?? {})[id]
 		if (bot) throw new Error(`Thread ${id} is ${bot}'s home; it shows ${bot}'s name`)
 		return once(scopedKey(`title ${id}`, key), `title ${id}`, (tx) => setTitleIn(tx, id, title))

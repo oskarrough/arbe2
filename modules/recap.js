@@ -7,17 +7,10 @@ import { num, obj, opt } from '@earendil-works/pi-schema'
 import { defineDoc, defineExtension, defineTask, defineTool } from '@earendil-works/pi-durable'
 import { messageText } from '../client/message-text.js'
 import { indexOf, memory, messagesAt, rendered } from './memory.js'
-import {
-	complete,
-	AGENT,
-	background,
-	byAgent,
-	finished,
-	smallModel,
-	configuredModel,
-	addressOnline,
-	written,
-} from '../lib/util.js'
+import { complete, smallModel, configuredModel, addressOnline } from '../lib/side-models.js'
+import { AGENT } from '../client/to.js'
+import { background, finished } from '../lib/durable.js'
+import { byAgent, written } from '../lib/messages.js'
 
 export const on = false
 

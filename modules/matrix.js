@@ -9,7 +9,9 @@
 // end-to-end encryption, and says so when invited to one.
 import { createHash } from 'node:crypto'
 import { defineDoc, defineExtension, defineTask } from '@earendil-works/pi-durable'
-import { authorLine, errorLine, finished, background } from '../lib/util.js'
+import { authorLine } from '../lib/people.js'
+import { errorLine } from '../lib/util.js'
+import { finished, background } from '../lib/durable.js'
 import { defaultTitle } from '../client/title.js'
 
 /** The bot a plain mention asks, unless Settings picks another */

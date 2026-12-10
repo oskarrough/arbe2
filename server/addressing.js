@@ -2,8 +2,8 @@ import path from 'node:path'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { clampThinkingLevel } from '@earendil-works/pi-ai/models'
 import { AgentDoc } from '@earendil-works/pi-durable'
-import { agentTo } from '../client/to.js'
-import { AGENT, field } from '../lib/util.js'
+import { AGENT, agentTo } from '../client/to.js'
+import { requiredText } from '../lib/util.js'
 import { closest, remoteEnv } from '../runner/protocol.js'
 
 /** A folder as its runner's owner writes it, `~` for their home there */
@@ -126,7 +126,7 @@ export function createAddressing({
 				`${to.name ?? to.home} is no bot: only bots have names, and a thread's agent has none`,
 			)
 		if (bot) to = { ...bot, ...to }
-		const name = field(to?.runner, 'to.runner')
+		const name = requiredText(to?.runner, 'to.runner')
 		if (!(await keys())[name])
 			throw new Error(`No runner named ${name}${await nearest(to.model || name)}`)
 		const runner = (await known())[name]

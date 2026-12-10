@@ -31,7 +31,8 @@
 import { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
-import { byAgent, stepText } from '../lib/util.js'
+import { byAgent } from '../lib/messages.js'
+import { stepText } from '../lib/events.js'
 
 /** The projector's logic: raise it with any change to what a row holds, so `projection.version` names what wrote the file */
 const LOGIC = 6

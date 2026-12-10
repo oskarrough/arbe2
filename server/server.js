@@ -55,29 +55,14 @@ import {
 import { messageText } from '../client/message-text.js'
 import { EVENTS } from '../client/events.js'
 import { marked } from 'marked'
-import {
-	AGENT,
-	writtenTo,
-	storedTo,
-	writtenBy,
-	collect,
-	firstIn,
-	firstLine,
-	field,
-	keyOf,
-	said,
-	byAgent,
-	ownerName,
-	finished,
-	MENTIONS_ONLY,
-	eventText,
-	runnerEvent,
-	inScope,
-	errorLine,
-	plainError,
-	serveLine,
-	unreachable,
-} from '../lib/util.js'
+import { AGENT, writtenTo, storedTo, storedAgentKey } from '../client/to.js'
+import { authorConversation, firstLine, said, byAgent, MENTIONS_ONLY } from '../lib/messages.js'
+import { collect, firstIn, finished } from '../lib/durable.js'
+import { requiredText, errorLine } from '../lib/util.js'
+import { ownerName } from '../lib/people.js'
+import { eventText, runnerEvent, inScope } from '../lib/events.js'
+import { modelError } from '../lib/model-errors.js'
+import { serveLine, unreachable } from '../lib/sharing.js'
 import { serveImage } from './images.js'
 import { openImageStorage } from './image-store.js'
 import { watchVersion } from './version.js'
@@ -404,7 +389,7 @@ const Admit = defineTask({
 			const { writers } = await factsOf(threadId)
 			const people = (upTo) =>
 				[...writers]
-					.filter(([author, at]) => at !== null && at <= upTo && keyOf(author) !== AGENT)
+					.filter(([author, at]) => at !== null && at <= upTo && storedAgentKey(author) !== AGENT)
 					.map(([author]) => author)
 			/** One person's words come as typed; once a second has written, each person's come tagged, and the agent hears whose the untagged ones were */
 			const plain = people(Math.max(...held)).length < 2
@@ -1123,7 +1108,7 @@ async function lastAsked(id) {
  * @param {Recipient} recipient
  */
 const ownAnswer = ({ data: message }, recipient) =>
-	writtenBy(message) === recipient.conversation &&
+	authorConversation(message) === recipient.conversation &&
 	!message.from &&
 	Boolean(
 		message.answer || message.error || message.re || message.waitingOnPerson || message.withdraws,
@@ -1170,7 +1155,7 @@ async function append(
 	const data = { createdAt: now(), ...message, ...(to ? { to: names } : {}) }
 	/** Those it asks have something to read: this message, unless it's their own answer, or what they had before */
 	const behind = {}
-	for (const key of names.map(keyOf))
+	for (const key of names.map(storedAgentKey))
 		if (row.agents[key])
 			behind[key] =
 				!ownAnswer({ data }, row.agents[key]) || (await waits(tx, threadId, row.agents[key]))
@@ -1420,7 +1405,7 @@ function withheld(tools) {
  * or for a message from before agents' messages held theirs, the one its author's name names now
  */
 async function writerKey(row, data) {
-	const by = writtenBy(data)
+	const by = authorConversation(data)
 	if (by) return agentKey(row, by)
 	const key = memberKey(row, data.author)
 	return row.agents[key] ? key : undefined
@@ -1428,7 +1413,7 @@ async function writerKey(row, data) {
 
 /** The key in `row`, a thread's doc, of one a message asks or one who wrote it, as stored; a bot that a message from
  * before bots had ids names, by the name it had when the thread was converted */
-const memberKey = (row, stored) => row.aliases?.[stored] ?? keyOf(stored)
+const memberKey = (row, stored) => row.aliases?.[stored] ?? storedAgentKey(stored)
 
 /** Whom a message asks, as it stores them, by the names they have now: a bot by its name, a model as written */
 async function toNames(stored) {
@@ -1437,7 +1422,7 @@ async function toNames(stored) {
 }
 
 const person = (row, { data }) =>
-	!byAgent(data) && !data.stopped && !data.conversation && !row.agents[keyOf(data.author)]
+	!byAgent(data) && !data.stopped && !data.conversation && !row.agents[storedAgentKey(data.author)]
 
 /** @returns {Recipient} */
 const recipientOf = (row, conversation) =>
@@ -1545,7 +1530,7 @@ async function outcome(threadId, agent, settled, mine) {
 		.map((entry) => entry.id)
 	/** Its own scheduled tasks and the answers its posts got back: work it set going for whoever asked it last */
 	const ownWork = (entry) =>
-		writtenBy(entry.data) === agent || Boolean(entry.data.from && entry.data.re)
+		authorConversation(entry.data) === agent || Boolean(entry.data.from && entry.data.re)
 	/** A turn only its own work started answers the parent too, when the parent's post is still the newest that asked it */
 	const carried =
 		!posts.length && parent && asked.length && asked.every(ownWork)
@@ -1564,7 +1549,7 @@ async function outcome(threadId, agent, settled, mine) {
 			settled.detail?.message ??
 			(typeof settled.detail === 'string' ? settled.detail : settled.reason)
 		if (settings)
-			failure = `gave no answer: ${(await plainError(detail, settings, 'run', threadId, runners)).message}`
+			failure = `gave no answer: ${(await modelError(detail, settings, 'run', threadId, runners)).message}`
 		else {
 			console.error(`thread ${threadId} run:`, settled.reason, settled.detail)
 			failure = `gave no answer: ${errorLine(detail)}`
@@ -2318,7 +2303,7 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 		},
 		'POST /api/backup': async (req) => {
 			ownerOnly(req, 'Only the owner backs up the house')
-			return backup(field((await readJson(req)).folder, 'folder'))
+			return backup(requiredText((await readJson(req)).folder, 'folder'))
 		},
 		'POST /api/restart': () => restartSoon('updating'),
 		'POST /api/checkout/check': () => update.checkCheckout(),
@@ -2727,7 +2712,7 @@ const committed = modules.flatMap((module) => module.committed ?? [])
 const entryStored = modules.flatMap((module) => module.entryStored ?? [])
 const documentStored = modules.flatMap((module) => module.documentStored ?? [])
 const endedHooks = modules.flatMap((module) => module.ended ?? [])
-/** Told when a runner comes online, `true`, or goes offline, `false`, with the house event that is (lib/util.js runnerEvent) */
+/** Told when a runner comes online, `true`, or goes offline, `false`, with the house event that is (lib/events.js runnerEvent) */
 const runnerHooks = modules.flatMap((module) => module.runner ?? [])
 /** Once the house is stopping, a runner going with it is no news */
 const tellRunner = (name, online) => {

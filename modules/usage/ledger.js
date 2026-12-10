@@ -9,7 +9,8 @@
  */
 import { DatabaseSync } from 'node:sqlite'
 import { defineDoc, UsageDoc } from '@earendil-works/pi-durable'
-import { AGENT, copyDoc } from '../../lib/util.js'
+import { AGENT } from '../../client/to.js'
+import { copyDoc } from '../../lib/durable.js'
 import { midnight } from '../../client/clock.js'
 
 const ASSISTANT = 'pi.assistant'

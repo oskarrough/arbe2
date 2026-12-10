@@ -2,7 +2,7 @@
 import { arr, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineDoc, defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { inline, threadMention } from '../../client/markdown.js'
-import { copyDoc } from '../../lib/util.js'
+import { copyDoc } from '../../lib/durable.js'
 import { lineOf } from './lines.js'
 import { stateLabel } from './mentions.js'
 import { lineEdits, merge } from './merge.js'

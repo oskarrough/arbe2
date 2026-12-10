@@ -10,7 +10,7 @@ import {
 } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { EVENTS } from '../client/events.js'
-import { firstLine, MENTIONS_ONLY } from '../lib/util.js'
+import { firstLine, MENTIONS_ONLY } from '../lib/messages.js'
 
 /** A string replaced the default, even when empty. Keep it as the house's own text, with the default off. */
 export function convertSharedInstructions(settings) {

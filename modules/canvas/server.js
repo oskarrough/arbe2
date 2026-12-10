@@ -1,6 +1,7 @@
 /** A thread's tldraw room, shared by the browser and the canvas tools. The browser loads tldraw from esm.sh on first
  * open. On localhost or plain HTTP it shows a watermark; serving it over HTTPS at a domain needs a licence key. */
-import { copyDoc, errorLine } from '../../lib/util.js'
+import { copyDoc } from '../../lib/durable.js'
+import { errorLine } from '../../lib/util.js'
 import { readFileSync } from 'node:fs'
 import { arr, num, obj, opt } from '@earendil-works/pi-schema'
 import { defineDoc, defineExtension, defineTool } from '@earendil-works/pi-durable'

@@ -3,15 +3,9 @@
  */
 import { defineDoc, defineExtension, defineTask } from '@earendil-works/pi-durable'
 import { messageText } from '../client/message-text.js'
-import {
-	complete,
-	AGENT,
-	addressOnline,
-	background,
-	configuredModel,
-	finished,
-	smallModels,
-} from '../lib/util.js'
+import { complete, addressOnline, configuredModel, smallModels } from '../lib/side-models.js'
+import { AGENT } from '../client/to.js'
+import { background, finished } from '../lib/durable.js'
 import { defaultTitle } from '../client/title.js'
 import { messagesAt } from './memory.js'
 

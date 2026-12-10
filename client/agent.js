@@ -34,7 +34,7 @@ export const modelWord = (runner, model = '') => {
 	return runners.find((each) => each.name === runner)?.shared?.includes(id) ? model : id
 }
 
-/** A `to` as this page shows it: util.js's writtenTo, a bot's name or `model:thinking@runner`, but with the model's
+/** A `to` as this page shows it: to.js's writtenTo, a bot's name or `model:thinking@runner`, but with the model's
  * provider when another provider on that runner offers the same name, which only the page knows */
 export const shownTo = (to) =>
 	to.name ?? `${modelWord(to.runner, to.model)}${to.thinking ? `:${to.thinking}` : ''}@${to.runner}`

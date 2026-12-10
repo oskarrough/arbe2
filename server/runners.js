@@ -3,7 +3,7 @@ import os from 'node:os'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { getSupportedThinkingLevels } from '@earendil-works/pi-ai/models'
 import { AgentDoc, configure } from '@earendil-works/pi-durable'
-import { collect } from '../lib/util.js'
+import { collect } from '../lib/durable.js'
 import { sha256 } from './auth.js'
 
 /** Finds bun or Node, then hands over to the updater, which keeps the runner up to date with this server */

@@ -1,6 +1,7 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { addressOf } from '../client/address.js'
-import { byAgent, firstLine, stepText } from '../lib/util.js'
+import { byAgent, firstLine } from '../lib/messages.js'
+import { stepText } from '../lib/events.js'
 import { addressed } from './images.js'
 
 /** With no reader, anyone's read counts. */

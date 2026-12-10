@@ -1,7 +1,7 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { getCurrentSystemMessage } from '@earendil-works/pi-ai/utils/transcript'
 import { LiveDoc } from '@earendil-works/pi-durable'
-import { firstIn } from '../lib/util.js'
+import { firstIn } from '../lib/durable.js'
 
 /** Text longer than this comes to a page as its first OUTPUT_START characters, with `length` its whole length */
 const OUTPUT_LONG = 2000

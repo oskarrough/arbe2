@@ -1,5 +1,5 @@
 /** See why threads are waiting, working, or done without opening each one. */
-import { firstLine } from '../../lib/util.js'
+import { firstLine } from '../../lib/messages.js'
 import { SCHEDULED_TASK } from '../schedule.js'
 
 export function server(core) {

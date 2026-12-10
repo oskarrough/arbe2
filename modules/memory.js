@@ -21,19 +21,10 @@ import {
 	hook,
 } from '@earendil-works/pi-durable'
 import { messageText } from '../client/message-text.js'
-import {
-	complete,
-	AGENT,
-	byAgent,
-	collect,
-	firstIn,
-	written,
-	finished,
-	background,
-	smallModel,
-	configuredModel,
-	addressOnline,
-} from '../lib/util.js'
+import { complete, smallModel, configuredModel, addressOnline } from '../lib/side-models.js'
+import { AGENT } from '../client/to.js'
+import { byAgent, written } from '../lib/messages.js'
+import { collect, firstIn, finished, background } from '../lib/durable.js'
 
 export const on = true
 

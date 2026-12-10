@@ -4,7 +4,7 @@
  */
 import { num, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
-import { writtenTo } from '../lib/util.js'
+import { writtenTo } from '../client/to.js'
 import { isReply } from '../client/reply.js'
 import { addressed } from '../server/images.js'
 

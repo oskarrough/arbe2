@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, readlinkSync, writeFileSync } fr
 import os from 'node:os'
 import path from 'node:path'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
-import { personName } from '../lib/util.js'
+import { personName } from '../lib/people.js'
 
 export const sha256 = (text) => createHash('sha256').update(text).digest('hex')
 
