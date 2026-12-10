@@ -18,7 +18,7 @@ AGENTS.md has the rules; this is the how.
 - Before moving `main`, check `jj show --stat` of your commit lists the files you meant to change; an empty commit or a "no path matched" warning means stop.
 - A refused push ("stale info", a conflicted bookmark) means main moved: fetch, rebase onto `main@origin`, set the bookmark, push again. Never `--allow-backwards` otherwise, nor `--ignore-immutable` or a forced push; that's how main has lost commits before. If it won't converge because of a real conflict, stop and report.
 - Fixed a failed example? Rerun `pnpm examples` unfiltered and wait for its success summary before pushing; fixing it in isolation and moving on is how a broken one survives on main. A change to how runners connect also runs the large-catalog example on its own.
-- Then bring Oskar's checkout up, unless its `@-` is that other commit, which leaves it alone: in `~/sites/arbe2`, `jj rebase -s default@ -o main`, and `jj workspace update-stale` if it says stale. Conflicts in files you didn't touch are his. Finally `jj workspace forget` yours and delete its folder.
+- Push, then `pnpm rebase-checkout-onto-main`. It brings `~/sites/arbe2` onto `main@origin` with Oskar's edits intact. If it stops, report what blocked it without fixing his files. Finally `jj workspace forget` yours and delete its folder.
 - A long run can leave your workspace stale when main moves; copy your changed files aside before `jj workspace update-stale`, and check `jj status` still has them.
 
 ## A scratch server: try.js

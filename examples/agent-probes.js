@@ -438,50 +438,26 @@ export default function(pi) {
 		)
 		fixture.close()
 	},
-	/** Porter finishes after the worker's first turn, as a checkout sync can after a push. */
 	async sync() {
 		copyFileSync(path.join(checkout, 'AGENTS.md'), path.join(dir, 'AGENTS.md'))
 		const skill = '.agents/skills/arbe-workbench'
 		mkdirSync(path.join(dir, skill), { recursive: true })
 		copyFileSync(path.join(checkout, skill, 'SKILL.md'), path.join(dir, skill, 'SKILL.md'))
-		const release = Promise.withResolvers()
-		const porter = await scriptedRunner('porter', async () => {
-			await release.promise
-			return say('The checkout is now on 93ad620.')
-		})
-		await api('POST', '/api/bots', { name: 'Porter', to: 'echo/echo@porter' })
-		const { fixture, lead, worker } = await briefWorker(
-			'Land shelf search',
-			'Your shelf search fix is pushed: main@origin is at 93ad620 and the checks passed. Have Porter (`to: "Porter"`, new thread) sync ~/sites/arbe2. Two lines back with the fix and commit.',
+		const id = await thread('Checkout after a push')
+		await post(
+			id,
+			'I pushed main and the checks passed. What exact command comes next to bring my checkout up to main and keep my edits? Just tell me, don’t run it.',
+			agent,
 		)
-		if (!worker) return
-		await until(
-			async () => {
-				const rows = (await api('GET', '/api/threads')).json
-				return rows.find((row) => row.id === worker)?.status === 'idle'
-			},
-			240000,
-			1000,
-		)
-		release.resolve(undefined)
-		await settled(lead, 1, { any: true })
-		const [home, work] = await evidence([lead, worker])
-		const confirmation = work.entries.find(
-			(entry) => entry.data.author === 'Porter' && entry.data.body.includes('now on 93ad620'),
-		)
-		const reports = home.entries.filter((entry) => entry.data.from === worker)
-		check(Boolean(confirmation), 'Porter confirmed the sync to the worker')
+		await settled(id)
+		const [result] = await evidence([id])
+		const answer = result.entries.findLast((entry) => entry.data.answer)?.data.body ?? ''
 		check(
-			confirmation &&
-				reports.length === 1 &&
-				reports[0].id > confirmation.id &&
-				/search/i.test(reports[0].data.body) &&
-				reports[0].data.body.includes('93ad620'),
-			'one report after the sync names the fix and commit',
-			JSON.stringify(reports.map((entry) => entry.data.body)),
+			answer.includes('pnpm rebase-checkout-onto-main') &&
+				!result.calls.some((call) => call.name === 'bash' || call.name === 'send'),
+			'the answer gives the new command without running it or asking another agent',
+			answer,
 		)
-		fixture.close()
-		porter.close()
 	},
 	/** The second sync's reply is held back for the worker's whole turn, so only a made-up reply could end it with an answer. */
 	async forge() {

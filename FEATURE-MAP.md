@@ -272,6 +272,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   app.css                layout by component: Thread list and family rows includes the sidebar Inbox toggle and foot; Thread and transcript includes question rows (`.question`, `.asks-line`), turns and the composer; Inbox has its own question detail (`.question-detail`)
                          Popovers, sections and Settings covers the Settings frame and lists; House, Runners, Sharing, Matrix and What changed follow it; Phone layout and Desktop window hold the app-wide overrides
 scripts/
+  rebase-checkout-onto-main.sh `pnpm rebase-checkout-onto-main`: bring Oskar’s working copy onto main@origin, recovering stale edits and listing conflicts
   echo.js                echo/try scripted model responses
   try.js                 scratch server with a real runner, using echo/try; each detached house has its own log and stop command, and no provider keys reach it
   fuzz.js, fuzz-spec.js  `pnpm fuzz`: Bombadil against a fresh try.js, its one-screen failure story, replay, repeat and per-machine lock, and the properties it holds the client to

@@ -14,6 +14,7 @@
 		"examples": "node examples/all.js",
 		"perf": "node scripts/perf.js",
 		"fuzz": "node scripts/fuzz.js",
+		"rebase-checkout-onto-main": "bash scripts/rebase-checkout-onto-main.sh",
 		"check": "oxfmt && oxlint --type-aware --type-check",
 		"release": "scripts/release.sh",
 		"desktop:release": "desktop/release.sh"
