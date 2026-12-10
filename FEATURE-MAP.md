@@ -70,7 +70,6 @@ server/
     houseName, saveHouse                 the house's name: arbe.json `house`, else ARBE_HOUSE, else the hostname; POST /api/settings {house} alone takes no restart
     saveSettings, restartSoon, restart, connectSelf   settings, POST /api/restart, and the server's own runner; ARBE_RESTART_FROM lets a replacement wait for the old process when execve isn't available
     ownerOnly                         owner name changes, backups, updates and remaking SQL tables (client/server.js isOwner is for display, not enforcement)
-    checkCheckout, updateServer       POST /api/checkout/check fetches origin/main on opening Settings; POST /api/update checks again before fast-forwarding a clean checkout on main
     backup                            POST /api/backup, `arbe backup <folder>`: VACUUM INTO in a worker, then arbe.json
   convert.js             convertStore: startup Pi schema check (PI_SCHEMA_CONVERTED) and one-time SQLite conversions (convertEventScripts, convertMentionsOnly, convertThinking) before the store opens
   sql-tables.js          the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
@@ -81,6 +80,7 @@ server/
   images.js              addressed, serveImage: image URLs and dimensions in thread pages, cached bytes at GET /api/threads/:id/images/:entry-:n
   image-store.js         openImageStorage: one payload per identical image in Pi entries; withImages restores them for Pi's reads and replay
   version.js             watchVersion: the client version and whether server code changed since startup
+  update.js              gitHead, createUpdate: self-update, release staging, global install polling, checkout checks (POST /api/checkout/check, POST /api/update) and commit history (GET /api/changes, /coming)
   install.js             a global install (bun, npm, pnpm): findInstall from `.commit` (export-subst) and the package manager's
                          global package.json, newestOf/newestIn (GitHub's refs, every minute), fetchNewest (POST /api/update);
                          installed: a checkout's pnpm install when its lockfile moved, from bin.js and restart
