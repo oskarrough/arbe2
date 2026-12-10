@@ -10,7 +10,6 @@ server/
     Anchor, Admit, Deliver            tasks: own an agent, take a message in, hand it over
     person                            whether a person wrote a message
     ownAnswer, agentKey, writerKey, whoIs, toNames   which agent wrote a message, by its conversation; a bot's key (its home) and name
-    PI_SCHEMA_CONVERTED               a store Pi last opened before schema 3 is refused, naming the last release that converts it
     memberKey                         a bot an older message names, by the thread's `aliases`
     address, whom, modelOn            whom a `to` asks, on which runner and model; a shared model id goes to the provider in use
     recipients, decide, invited       who a message asks; bots its opening @s ask that aren't members, as visitors
@@ -73,6 +72,7 @@ server/
     ownerOnly                         owner name changes, backups, updates and remaking SQL tables (client/server.js isOwner is for display, not enforcement)
     checkCheckout, updateServer       POST /api/checkout/check fetches origin/main on opening Settings; POST /api/update checks again before fast-forwarding a clean checkout on main
     backup                            POST /api/backup, `arbe backup <folder>`: VACUUM INTO in a worker, then arbe.json
+  convert.js             convertStore: startup Pi schema check (PI_SCHEMA_CONVERTED) and one-time SQLite conversions (convertEventScripts, convertMentionsOnly, convertThinking) before the store opens
   sql-tables.js          the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild
