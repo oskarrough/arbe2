@@ -3,16 +3,18 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { existsSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { personName } from '../lib/people.js'
 
-export const sha256 = (text) => createHash('sha256').update(text).digest('hex')
+const keyDigest = (key) => createHash('sha256').update(key).digest()
+export const sha256 = (key) => keyDigest(key).toString('hex')
 
 /** The address this request reached the server at, as a runner on another machine dials it */
 export const origin = (req) =>
 	`${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${String(req.headers.host).replace(/[^\w.:[\]-]/g, '')}`
 
-export const loopback = (address) =>
+const loopback = (address) =>
 	/^(127\.|::ffff:127\.)/.test(address) || ['::1', '[::1]', 'localhost'].includes(address)
 
 const loopbackHost = (req) => {
@@ -26,7 +28,6 @@ const loopbackHost = (req) => {
 export const agentRefused =
 	'An agent writes here only through its own tools, never as a person. Put what you have to say, images as `![](path)`, in your answer; to reach another thread, use the send tool.'
 
-/** Who is asking: owner key file, cookies and bearer tokens, invite key index, host checks, and agent peer detection. */
 export function createAuth({ file, bridge, getPort, getServePort, getOwner, scopedKey }) {
 	/** The owner's key, written beside the store at first start: whoever can read the data folder is the owner */
 	const ownerKeyFile = path.join(path.dirname(file), 'owner.key')
@@ -34,17 +35,12 @@ export function createAuth({ file, bridge, getPort, getServePort, getOwner, scop
 		writeFileSync(ownerKeyFile, `aok_${randomBytes(24).toString('base64url')}\n`, { mode: 0o600 })
 	const ownerKey = readFileSync(ownerKeyFile, 'utf8').trim()
 
-	/** The cookie a browser keeps its key in, the owner's or an invite's; per port, since cookies ignore ports */
-	const keyCookie = () => `arbe_key_${getPort()}`
-	const isOwnerKey = (given) =>
-		timingSafeEqual(
-			createHash('sha256').update(given).digest(),
-			createHash('sha256').update(ownerKey).digest(),
-		)
+	const ownerKeyHash = keyDigest(ownerKey)
 
-	/** A name the page is reached by that this listener answers to: on the main one, any while HOST opens it to the network,
-	 * else only this machine's own; Serve's, a tailnet name, this machine's or Docker's bridge, as boxes dial it. A page on another name, as DNS rebinding
-	 * makes one, gets nothing. */
+	// Cookies ignore ports, but each house has its own key.
+	const keyCookie = () => `arbe_key_${getPort()}`
+
+	// Reject other hostnames even on loopback: a DNS rebind can point one here.
 	function answersTo(req, serve) {
 		if (loopbackHost(req)) return true
 		if (serve)
@@ -55,7 +51,6 @@ export function createAuth({ file, bridge, getPort, getServePort, getOwner, scop
 		return Boolean(process.env.HOST) && !loopback(process.env.HOST)
 	}
 
-	/** The house key a browser keeps for this port */
 	const cookieKey = (req) => {
 		const name = `${keyCookie()}=`
 		return String(req.headers.cookie ?? '')
@@ -66,7 +61,6 @@ export function createAuth({ file, bridge, getPort, getServePort, getOwner, scop
 	const bearerKey = (req) => /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
 	const keyIn = (req) => bearerKey(req) ?? cookieKey(req)
 
-	/** Invite key hashes indexed at startup and on every invite change */
 	const inviteNamesByKeyHash = new Map()
 	function indexInviteKeys(invites) {
 		inviteNamesByKeyHash.clear()
@@ -76,17 +70,14 @@ export function createAuth({ file, bridge, getPort, getServePort, getOwner, scop
 	function senderForKey(key) {
 		if (!key) return null
 		const owner = getOwner()
-		if (isOwnerKey(key)) return owner
-		const name = inviteNamesByKeyHash.get(sha256(key))
+		const hash = keyDigest(key)
+		if (timingSafeEqual(hash, ownerKeyHash)) return owner
+		const name = inviteNamesByKeyHash.get(hash.toString('hex'))
 		// The owner may have taken this invite's name since it was made.
 		return name && name !== owner ? personName(name) : null
 	}
 
-	/**
-	 * Who sent a request, from how it arrived, never from a name it gives: the owner's key, as a bearer or the cookie, is
-	 * the owner anywhere, and an invite's key is its guest. Without one, only a request straight from this machine, on the
-	 * main listener and not through a proxy, is the owner. A tailnet login alone is nobody: null.
-	 */
+	// Without a key, only an unproxied request to the main listener can be the owner.
 	function whoSent(req, serve) {
 		const sender = senderForKey(keyIn(req))
 		if (sender) return sender
@@ -133,7 +124,6 @@ export function createAuth({ file, bridge, getPort, getServePort, getOwner, scop
 		if (!inode || inode === '0') return false
 		const link = `socket:[${inode}]`
 		const ports = [getPort(), getServePort()]
-		// Only a process marked as working for this server can make it an agent's, so only those have their sockets looked at
 		return readdirSync('/proc').some((pid) => {
 			if (!/^\d+$/.test(pid) || Number(pid) === process.pid) return false
 			try {
@@ -155,10 +145,10 @@ export function createAuth({ file, bridge, getPort, getServePort, getOwner, scop
 		})
 	}
 
-	const nobody = (req) =>
+	// Only a key that once opened the house becomes the cookie.
+	const missingKeyMessage = (req) =>
 		cookieKey(req)
-			? // Only a key that once opened the house becomes the cookie
-				'Your invite to this house was taken back'
+			? 'Your invite to this house was taken back'
 			: 'This house lets in only people with a key'
 
 	/** Who sent each request, settled before it's handled */
@@ -187,13 +177,12 @@ export function createAuth({ file, bridge, getPort, getServePort, getOwner, scop
 		ownerKey,
 		keyCookie,
 		answersTo,
-		cookieKey,
 		bearerKey,
 		keyIn,
 		senderForKey,
 		whoSent,
 		fromAgent,
-		nobody,
+		missingKeyMessage,
 		user,
 		setUser,
 		ownerOnly,
@@ -213,49 +202,44 @@ function onNetwork(server) {
 	return address ? server.replace(new URL(server).hostname, address) : null
 }
 
-/** This machine's page in Tailscale's admin console, where its Share button is; the machines list without Tailscale.
- * A house with an `address` of its own is reached there, not by sharing this machine, so it sends null instead */
-const tailscaleMachine = () =>
-	new Promise((resolve) => {
-		const machines = 'https://login.tailscale.com/admin/machines'
-		execFile('tailscale', ['status', '--json'], { timeout: 3000 }, (error, out) => {
-			try {
-				const ip = JSON.parse(out).Self?.TailscaleIPs?.find((one) => one.includes('.'))
-				resolve(!error && ip ? `${machines}/${ip}` : machines)
-			} catch {
-				resolve(machines)
-			}
-		})
-	})
+const run = promisify(execFile)
+async function tailscaleJson(...args) {
+	const { stdout } = await run('tailscale', args, { timeout: 3000 })
+	return JSON.parse(stdout)
+}
 
-/** Why Serve gives no address, as the one step that fixes it: Tailscale isn't running here, MagicDNS or HTTPS is off
- * for the tailnet, or Serve doesn't point at this house yet, which on Linux only root or Tailscale's operator may change */
-const serveFix = () =>
-	new Promise((resolve) => {
-		execFile('tailscale', ['status', '--json'], { timeout: 3000 }, (error, out) => {
-			if (error) return resolve('tailscale')
-			try {
-				const status = JSON.parse(out)
-				if (status.BackendState !== 'Running') return resolve('tailscale')
-				if (!status.CurrentTailnet?.MagicDNSEnabled) return resolve('magicdns')
-				if (!status.CertDomains?.length) return resolve('https')
-			} catch {
-				return resolve('tailscale')
-			}
-			if (process.platform !== 'linux' || process.getuid() === 0) return resolve('serve')
-			execFile('tailscale', ['debug', 'prefs'], { timeout: 3000 }, (error, out) => {
-				try {
-					const { OperatorUser = '' } = JSON.parse(out)
-					const me = [os.userInfo().username, String(process.getuid())]
-					resolve(error || me.includes(OperatorUser) ? 'serve' : 'operator')
-				} catch {
-					resolve('serve')
-				}
-			})
-		})
-	})
+async function tailscaleMachine() {
+	const machines = 'https://login.tailscale.com/admin/machines'
+	try {
+		const status = await tailscaleJson('status', '--json')
+		const ip = status.Self?.TailscaleIPs?.find((ip) => ip.includes('.'))
+		return ip ? `${machines}/${ip}` : machines
+	} catch {
+		return machines
+	}
+}
 
-/** Invites, Tailscale Serve reachability, device links, and sharing copy. */
+/** The first step that would make Serve available on this machine. */
+async function serveFix() {
+	try {
+		const status = await tailscaleJson('status', '--json')
+		if (status.BackendState !== 'Running') return 'tailscale'
+		if (!status.CurrentTailnet?.MagicDNSEnabled) return 'magicdns'
+		if (!status.CertDomains?.length) return 'https'
+	} catch {
+		return 'tailscale'
+	}
+	if (process.platform !== 'linux' || process.getuid() === 0) return 'serve'
+	try {
+		const { OperatorUser = '' } = await tailscaleJson('debug', 'prefs')
+		return [os.userInfo().username, String(process.getuid())].includes(OperatorUser)
+			? 'serve'
+			: 'operator'
+	} catch {
+		return 'serve'
+	}
+}
+
 export function createInvites({
 	getServePort,
 	serveAt,
@@ -279,57 +263,46 @@ export function createInvites({
 	closeGuestSockets,
 	uninvitedHooks,
 }) {
-	/** The addresses `tailscale serve` gives the Serve port, asked each time since Serve changes without us: the
-	 * machine's own, like `https://box.tailnet.ts.net`, and a Tailscale Service's, like `https://arbe.tailnet.ts.net`, which
-	 * only the house's own tailnet reaches; each null without Tailscale or a Serve pointing here */
-	const servedAt = () =>
-		new Promise((resolve) => {
-			const none = { machine: null, service: null }
-			const servePort = getServePort()
-			if (!servePort) return resolve(none)
-			execFile('tailscale', ['serve', 'status', '--json'], { timeout: 3000 }, (error, out) => {
-				if (error) return resolve(none)
-				const here = new RegExp(
-					String.raw`^(?:https?://)?(?:127\.0\.0\.1|localhost|\[::1\])?:?${servePort}/?$`,
-				)
-				const addressIn = ({ TCP = {}, Web = {} } = {}) => {
-					const found = Object.entries(Web).find(([, { Handlers = {} }]) =>
-						Object.values(Handlers).some((handler) => here.test(String(handler?.Proxy ?? ''))),
-					)?.[0]
-					if (!found) return null
-					const [, host, at] = /^(.+):(\d+)$/.exec(found) ?? []
-					const secure = TCP[at]?.HTTPS
-					const plain = (secure && at === '443') || (!secure && at === '80')
-					return `${secure ? 'https' : 'http'}://${host}${plain ? '' : `:${at}`}`
-				}
-				try {
-					const { Services = {}, ...machine } = JSON.parse(out)
-					resolve({
-						machine: addressIn(machine),
-						service: Object.values(Services).map(addressIn).find(Boolean) ?? null,
-					})
-				} catch {
-					resolve(none)
-				}
-			})
-		})
+	// Ask each time: Tailscale can change Serve without restarting the house.
+	async function servedAt() {
+		const none = { machine: null, service: null }
+		const servePort = getServePort()
+		if (!servePort) return none
+		const here = new RegExp(
+			String.raw`^(?:https?://)?(?:127\.0\.0\.1|localhost|\[::1\])?:?${servePort}/?$`,
+		)
+		const addressIn = ({ TCP = {}, Web = {} } = {}) => {
+			const found = Object.entries(Web).find(([, { Handlers = {} }]) =>
+				Object.values(Handlers).some((handler) => here.test(String(handler?.Proxy ?? ''))),
+			)?.[0]
+			if (!found) return null
+			const [, host, at] = /^(.+):(\d+)$/.exec(found) ?? []
+			const secure = TCP[at]?.HTTPS
+			const defaultPort = (secure && at === '443') || (!secure && at === '80')
+			return `${secure ? 'https' : 'http'}://${host}${defaultPort ? '' : `:${at}`}`
+		}
+		try {
+			const { Services = {}, ...machine } = await tailscaleJson('serve', 'status', '--json')
+			return {
+				machine: addressIn(machine),
+				service: Object.values(Services).map(addressIn).find(Boolean) ?? null,
+			}
+		} catch {
+			return none
+		}
+	}
 
-	/** The address someone on another machine opens this house at, for the links that bring them in: Serve's, else the one
-	 * this request came by unless only this machine reaches it, and why nobody else can when that's null. A friend on
-	 * another tailnet reaches only the machine, never a Tailscale Service, so a Service comes first only for `own`, the
-	 * owner's own devices, and alone it gives others the fix 'service'. `address` in arbe.json wins over all of it, for a
-	 * Serve this machine's tailscale doesn't see, like a Service hosted by another node here */
+	// A Tailscale Service is reachable on the owner's tailnet, not a friend's.
 	const reachableAt = async (req, { own = false } = {}) => {
 		if (settings.config.address) return { address: settings.config.address, fix: null }
 		const { machine, service } = await servedAt()
 		const served = own ? (service ?? machine) : machine
 		if (served) return { address: served, fix: null }
 		if (service) return { address: null, fix: 'service' }
-		const came = loopbackHost(req) ? onNetwork(origin(req)) : origin(req)
-		return { address: came, fix: came === null ? await serveFix() : null }
+		const address = loopbackHost(req) ? onNetwork(origin(req)) : origin(req)
+		return { address, fix: address === null ? await serveFix() : null }
 	}
 
-	/** The owner link as the house's own machine prints it: at the address another machine opens, else how to make one */
 	const ownerLink = async (here) => {
 		const { machine, service } = await servedAt()
 		const address = settings.config.address || (service ?? machine ?? onNetwork(here))
@@ -338,12 +311,10 @@ export function createInvites({
 			: { link: null, fix: await serveFix() }
 	}
 
-	/** Where another of the owner's devices opens this house, as links to it carry: arbe.json's `address`, else Serve's,
-	 * else null */
 	const houseAddress = async () => {
 		if (settings.config.address) return settings.config.address
 		const { service, machine } = await servedAt()
-		return service ?? machine ?? null
+		return service ?? machine
 	}
 
 	/** An invite's key, from its seed and the owner key, so its link can be shown again while the store holds no key */

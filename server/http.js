@@ -30,8 +30,7 @@ export function respond(res, status, value) {
 	res.end(JSON.stringify(value))
 }
 
-/** The client: client/client.html at /, client/welcome.html at /welcome, and every module and stylesheet beside it */
-const types = {
+const contentTypes = {
 	'.js': 'text/javascript; charset=utf-8',
 	'.css': 'text/css; charset=utf-8',
 	'.woff2': 'font/woff2',
@@ -52,8 +51,7 @@ const browserPackages = new Map([
 	['uqr', new URL('./', import.meta.resolve('uqr'))],
 ])
 
-/** A file with its hash as its ETag: a page that already holds it gets a 304, so checking costs a round trip, not the file */
-function sendFile(req, res, type, body, head) {
+function sendFile(req, res, type, body) {
 	const tag = `"${createHash('sha1').update(body).digest('base64url')}"`
 	const held = (req.headers['if-none-match'] ?? '')
 		.split(',')
@@ -63,10 +61,10 @@ function sendFile(req, res, type, body, head) {
 		return res.end()
 	}
 	res.writeHead(200, { 'Content-Type': type, ETag: tag })
-	res.end(head ? undefined : body)
+	res.end(req.method === 'HEAD' ? undefined : body)
 }
 
-async function servePackage(req, res, pathname, head) {
+async function servePackage(req, res, pathname) {
 	for (const [name, packageRoot] of browserPackages) {
 		const prefix = `/packages/${name}/`
 		if (!pathname.startsWith(prefix)) continue
@@ -77,12 +75,11 @@ async function servePackage(req, res, pathname, head) {
 			(await readFile(file).catch(() => null))
 		if (!body) break
 		res.setHeader('Cache-Control', 'no-cache')
-		return sendFile(req, res, types['.js'], body, head)
+		return sendFile(req, res, contentTypes['.js'], body)
 	}
 	return respond(res, 404, { error: 'Not found' })
 }
 
-/** Static client files, /packages/*, ETag responses, API dispatch, and HTTP listeners. */
 export function createHttp({
 	root,
 	updater,
@@ -95,7 +92,7 @@ export function createHttp({
 }) {
 	async function clientFile(pathname) {
 		if (!/^\/(?:[\w-]+\/)*[\w.-]+$/.test(pathname)) return null
-		const type = types[path.extname(pathname)]
+		const type = contentTypes[path.extname(pathname)]
 		if (!type) return null
 		// A module's client half is served beside it, at /modules/<name>/; its server half isn't
 		const inModule = /^\/modules\/[\w-]+\//.test(pathname)
@@ -110,15 +107,14 @@ export function createHttp({
 		const url = new URL(req.url, 'http://localhost')
 		if (!auth.answersTo(req, serve))
 			return respond(res, 421, { error: `This server doesn't answer to ${req.headers.host}` })
-		const head = req.method === 'HEAD'
-		const readOnly = req.method === 'GET' || head
+		const readOnly = req.method === 'GET' || req.method === 'HEAD'
 		if (!readOnly && req.headers.origin && req.headers.origin !== origin(req))
 			return respond(res, 403, {
 				error: 'Cross-origin writes are refused; use the server’s own page',
 			})
 		if (url.pathname.startsWith('/api/')) {
 			const sender = auth.whoSent(req, serve)
-			if (!sender) return respond(res, 401, { error: auth.nobody(req) })
+			if (!sender) return respond(res, 401, { error: auth.missingKeyMessage(req) })
 			auth.setUser(req, sender)
 		}
 		if (!readOnly && auth.fromAgent(req)) return respond(res, 403, { error: agentRefused })
@@ -138,7 +134,7 @@ export function createHttp({
 			return res.end()
 		}
 		if (readOnly) {
-			const answer = (type, body) => sendFile(req, res, type, body, head)
+			const answer = (type, body) => sendFile(req, res, type, body)
 			if (
 				url.pathname === '/' ||
 				url.pathname === '/welcome' ||
@@ -161,10 +157,10 @@ export function createHttp({
 						'',
 					),
 				)
-			if (url.pathname.startsWith('/packages/')) return servePackage(req, res, url.pathname, head)
+			if (url.pathname.startsWith('/packages/')) return servePackage(req, res, url.pathname)
 			const file = await clientFile(url.pathname)
 			if (file) return answer(file.type, file.body)
-			if (url.pathname === '/runner/updater.js') return answer(types['.js'], updater)
+			if (url.pathname === '/runner/updater.js') return answer(contentTypes['.js'], updater)
 			if (url.pathname === '/connect-runner')
 				return answer('text/plain; charset=utf-8', runnerScript(origin(req)))
 		}
@@ -205,7 +201,6 @@ export function createHttp({
 	function listener(serve) {
 		const server = http.createServer((req, res) =>
 			handleRequest(req, res, serve).catch((error) => {
-				// A request that breaks answers 500 instead of hanging, like the page when its file is gone
 				console.error(`${req.method} ${req.url}:`, error)
 				for (const module of modules) module.error?.(error, 500)
 				if (res.headersSent) res.destroy()
@@ -221,7 +216,7 @@ export function createHttp({
 		return server
 	}
 
-	return { handleRequest, listener }
+	return { listener }
 }
 
 /**
@@ -239,13 +234,13 @@ export async function startHookListener({ webhook, free, servePort }) {
 		res.setHeader('Connection', 'close')
 		respond(res, status, { error })
 	}
-	const hooking = http.createServer(
+	const server = http.createServer(
 		{ requestTimeout: HOOK.deadline, headersTimeout: HOOK.deadline },
 		async (req, res) => {
 			// Counted before anything else, so no request, even a malformed one, runs outside the cap
 			if (inFlight >= HOOK.inFlight) return refuse(res, 503, 'Busy; try again')
 			inFlight++
-			const late = setTimeout(() => req.destroy(), HOOK.deadline)
+			const deadline = setTimeout(() => req.destroy(), HOOK.deadline)
 			const body = async () => {
 				const chunks = []
 				let size = 0
@@ -275,18 +270,17 @@ export async function startHookListener({ webhook, free, servePort }) {
 				refuse(res, error.status ?? 400, errorLine(error))
 			} finally {
 				inFlight--
-				clearTimeout(late)
+				clearTimeout(deadline)
 			}
 		},
 	)
-	hooking.on('upgrade', (_req, socket) => socket.destroy())
-	await new Promise((resolve) => hooking.listen(hookPort, '127.0.0.1', () => resolve(undefined)))
+	server.on('upgrade', (_req, socket) => socket.destroy())
+	await new Promise((resolve) => server.listen(hookPort, '127.0.0.1', () => resolve(undefined)))
 	return hookPort
 }
 
 const RUNNER_PING = 15_000
 
-/** WebSocket upgrade handling for browser feeds, runner connections, and module sockets. */
 export function createSockets({
 	auth,
 	modules,
@@ -306,78 +300,46 @@ export function createSockets({
 	tilde,
 }) {
 	const wss = new WebSocketServer({ noServer: true, perMessageDeflate: true })
-	/** Whom each person's socket is, so taking an invite back closes theirs */
-	const personOf = new WeakMap()
+	const socketViewers = new WeakMap()
 
 	const closeGuestSockets = (guest, why) => {
-		for (const socket of wss.clients) if (personOf.get(socket) === guest) socket.close(4001, why)
+		for (const socket of wss.clients)
+			if (socketViewers.get(socket) === guest) socket.close(4001, why)
 	}
 
 	async function upgrade(req, raw, head, serve = false) {
 		const url = new URL(req.url, 'http://localhost')
-		/** A module's own socket, at /api/<module> or for a thread at /api/threads/:id/<module>: the module's `connect` takes it */
-		const [, threadId, named] = url.pathname.match(/^\/api\/(?:threads\/(\d+)\/)?([\w-]+)$/) ?? []
-		const taker = modules.find((module) => module.name === named && module.connect)
-		if (url.pathname !== '/ws' && !taker) return raw.destroy()
+		const [, threadId, moduleName] =
+			url.pathname.match(/^\/api\/(?:threads\/(\d+)\/)?([\w-]+)$/) ?? []
+		const socketModule = modules.find((module) => module.name === moduleName && module.connect)
+		if (url.pathname !== '/ws' && !socketModule) return raw.destroy()
 		const refuse = (status) => raw.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`)
 		if (!auth.answersTo(req, serve) || (req.headers.origin && req.headers.origin !== origin(req)))
 			return refuse('403 Forbidden')
-		const name = !taker && url.searchParams.get('runner')
-		/** A person's socket is theirs from how it arrived, as a request is; a runner shows its own key below */
+		const name = !socketModule && url.searchParams.get('runner')
 		const sender = !name && auth.whoSent(req, serve)
 		if (!name && !sender) return refuse('401 Unauthorized')
 		// A module's socket writes, the canvas's strokes; the feed's only reads
-		if (taker && auth.fromAgent(req)) return refuse('403 Forbidden')
+		if (socketModule && auth.fromAgent(req)) return refuse('403 Forbidden')
 		const socket = await new Promise((resolve) => wss.handleUpgrade(req, raw, head, resolve))
 		// Their invite may have gone while the socket opened
 		if (sender && auth.whoSent(req, serve) !== sender)
 			return socket.close(4001, 'Your key opens nothing here now')
-		if (sender) personOf.set(socket, sender)
-		if (taker)
-			return taker.connect(threadId && Number(threadId), socket, url, sender).catch((error) => {
-				console.error(`${named} socket:`, error)
-				socket.close(
-					4004,
-					Buffer.from(errorLine(error))
-						.subarray(0, 119)
-						.toString()
-						.replace(/\uFFFD$/, ''),
-				)
-			})
-		/** A runner's connection: once closed, by its socket or by a newer one for its name, it stops wherever it is */
-		const connection =
-			name &&
-			runners.connection(
-				name,
-				(code, reason) => (code ? socket.close(code, reason) : socket.terminate()),
-				{
-					instance: url.searchParams.get('instance') ?? '',
-					updates: url.searchParams.has('updates'),
-				},
-			)
-		/** A runner that stops answering pings, asleep or cut off without a close, is gone: its calls end as may-have-run */
-		let answered = true
-		const pinging =
-			name &&
-			setInterval(() => {
-				if (!answered) return socket.terminate()
-				answered = false
-				socket.ping()
-			}, RUNNER_PING)
-		if (name) socket.on('pong', () => (answered = true))
-		const close = () => {
-			clearInterval(pinging)
-			feed.disconnect(socket)
-			// Under the name it has now, which a rename while connected moves
-			if (connection && runners.disconnect(connection)) {
-				console.log(`runner ${connection.name} offline`)
-				tellRunner(connection.name, false)
-			}
-		}
-		socket.on('close', close)
-		socket.on('error', close)
-		/** A frame that doesn't parse is dropped, so one bad client never stops the server */
-		const listen = (handle) =>
+		if (sender) socketViewers.set(socket, sender)
+		if (socketModule)
+			return socketModule
+				.connect(threadId && Number(threadId), socket, url, sender)
+				.catch((error) => {
+					console.error(`${moduleName} socket:`, error)
+					socket.close(
+						4004,
+						Buffer.from(errorLine(error))
+							.subarray(0, 119)
+							.toString()
+							.replace(/\uFFFD$/, ''),
+					)
+				})
+		const onMessage = (handle) =>
 			socket.on('message', (data) => {
 				try {
 					handle(data.toString())
@@ -386,10 +348,13 @@ export function createSockets({
 				}
 			})
 		if (!name) {
+			const disconnect = () => feed.disconnect(socket)
+			socket.on('close', disconnect)
+			socket.on('error', disconnect)
 			socket.viewer = sender
 			socket.subs = new Map()
 			socket.sentSeq = new Map()
-			listen((text) => {
+			onMessage((text) => {
 				const message = JSON.parse(text)
 				if ('sub' in message) feed.subscribe(socket, message.sub, message.after, message.boot)
 				else if ('unsub' in message) feed.unsubscribe(socket, message.unsub)
@@ -397,13 +362,38 @@ export function createSockets({
 			})
 			return
 		}
-		/** A runner shows its key before it counts, so nobody can take its name */
-		const given = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
+
+		const connection = runners.connection(
+			name,
+			(code, reason) => (code ? socket.close(code, reason) : socket.terminate()),
+			{
+				instance: url.searchParams.get('instance') ?? '',
+				updates: url.searchParams.has('updates'),
+			},
+		)
+		// A sleeping runner may miss a ping without ever closing its socket.
+		let answered = true
+		const pinging = setInterval(() => {
+			if (!answered) return socket.terminate()
+			answered = false
+			socket.ping()
+		}, RUNNER_PING)
+		socket.on('pong', () => (answered = true))
+		const close = () => {
+			clearInterval(pinging)
+			// Under the name it has now, which a rename while connected moves
+			if (runners.disconnect(connection)) {
+				console.log(`runner ${connection.name} offline`)
+				tellRunner(connection.name, false)
+			}
+		}
+		socket.on('close', close)
+		socket.on('error', close)
+		const given = auth.bearerKey(req)
 		const held = (await keys())[name]
 		if (connection.phase === 'closed') return
 		if (!given || held !== sha256(given)) {
 			console.log(`runner ${name} turned away: ${given ? 'wrong or revoked key' : 'no key'}`)
-			// A close reason holds 123 bytes at most; the runner adds how to get a key
 			return socket.close(
 				4001,
 				given ? `${name}'s key is wrong or was revoked` : `${name} needs a key`,
@@ -434,7 +424,7 @@ export function createSockets({
 		})
 		if (connection.phase === 'closed') return
 		if (!models.getProvider(`runner:${name}`)) provide(name, resolved)
-		listen((text) => runners.receive(connection, text))
+		onMessage((text) => runners.receive(connection, text))
 		runners.connect(connection, (text) => socket.send(text))
 		// Its models come as a message, not in the URL, which a catalog of hundreds would overflow
 		const offered = await runners
@@ -449,9 +439,7 @@ export function createSockets({
 		if (connection.phase === 'closed') return
 		tellRunner(name, true)
 		socket.send(JSON.stringify({ op: 'ready', house: houseName() }))
-		if (runner.version && runner.version !== bundle.version) {
-			runners.outdated(connection)
-		}
+		if (runner.version && runner.version !== bundle.version) runners.outdated(connection)
 		console.log(
 			[
 				`runner ${name} online`,
