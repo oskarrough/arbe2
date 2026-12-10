@@ -87,7 +87,7 @@ import { Notice, report } from './notice.js'
 import { requestKey } from './request-key.js'
 import { Busy, busy } from './busy.js'
 import { imageKey, imageUrl, lightboxes } from './images.js'
-import { markdown, nameAt, questionName } from './markdown.js'
+import { markdown } from './markdown.js'
 import { messageDiagrams } from './mermaid.js'
 import { SideToggle, openSide, sideOf, toggleSide } from './side.js'
 import { NotesRow, noteToggle } from '../modules/notes/client.js'
@@ -1109,7 +1109,7 @@ function Message(props) {
 					<${Exchange} thread=${() => props.thread} row=${row} />
 				<//>
 				<${Match} when=${() => props.asking}>
-					<${QuestionAnswer} item=${() => props.asking} heading />
+					<${QuestionAnswer} item=${() => props.asking} />
 				<//>
 				<${Match} when=${() => row().voice === 'stopped'}>
 					<div class="links mute">${() => `stopped by ${shortLabel(data().author)}`}</div>
@@ -1294,32 +1294,9 @@ const linked = () => {
 linked()
 addEventListener('popstate', linked)
 
-/** An ask's opening labels are choices only when at least two lines follow the option format. */
-function questionOptions(rest) {
-	const lines = rest.split('\n')
-	const options = []
-	let at = 0
-	for (; at < lines.length; at++) {
-		const line = lines[at].trim()
-		if (!line) continue
-		const option = /^(?:[-*+] |\d+[.)] )?([^:\n]{1,48}): +(.*)$/.exec(line)
-		if (
-			!option ||
-			/^(?:i[’']d|i would|my (?:pick|recommendation)|recommendation|context|note)\b/i.test(
-				option[1],
-			)
-		)
-			break
-		options.push({ label: option[1], detail: option[2] })
-	}
-	return options.length >= 2 ? { options, rest: lines.slice(at).join('\n') } : { options: [], rest }
-}
-
 /** The same answer controls, whether the question is open in the Inbox or in its thread. */
 export function QuestionAnswer(props) {
 	const data = () => props.item.question.data
-	const name = createMemo(() => questionName(data().body) || 'A question')
-	const question = createMemo(() => questionOptions(nameAt(data().body).rest))
 	const [text, setText] = createSignal('')
 	const from = Symbol('question answer')
 	let last
@@ -1347,21 +1324,8 @@ export function QuestionAnswer(props) {
 					</span>
 					asks you
 				</small>
-				<${Show} when=${() => props.heading}><h3>${name}</h3><//>
 				${() => props.children}
-				<${For} each=${() => question().options}>
-					${(option) => html`
-						<div class="question-option">
-							<button type="button" disabled=${unavailable} onClick=${() => respond(option.label)}>
-								${option.label}
-							</button>
-							<${Body} data=${() => ({ ...data(), body: option.detail })} />
-						</div>
-					`}
-				<//>
-				<${Show} when=${() => question().rest}>
-					<${Body} data=${() => ({ ...data(), body: question().rest })} />
-				<//>
+				<${Body} data=${data} />
 				<${Images} images=${() => data().images} />
 			</div>
 			<${Notice} from=${from} />
@@ -1375,7 +1339,7 @@ export function QuestionAnswer(props) {
 				<input
 					type="text"
 					placeholder="Write an answer"
-					aria-label=${() => `Answer: ${name()}`}
+					aria-label="Reply to question"
 					value=${text}
 					onInput=${(event) => setText(event.currentTarget.value)}
 					readonly=${waiting}

@@ -188,7 +188,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   thread.js              one thread on screen
     Thread               `thread/<id>` (shaped messages, people, earlier) and `agents/<id>` (turns, cuts, live work, `?from=` for earlier pages) feeds; follow, onScreen, shownFrom, nearTop, hold; renderRow picks each row's component; readIfVisible
     rows                 the projection of rows.js's stages; `built` keeps unchanged rows the same object
-    Message              one message: author (your bubble right, other people’s bubbles left with names), pick, fork link, waiting, an agent's question (QuestionAnswer shares the Inbox's options, free answer and Dismiss, or shows who answered), Body, Clamp (Show more), Images; `Exchange` for one that crossed threads
+    Message              one message: author (your bubble right, other people’s bubbles left with names), pick, fork link, waiting, an agent's question (QuestionAnswer shows the question, a reply field and Dismiss, or shows who answered), Body, Clamp (Show more), Images; `Exchange` for one that crossed threads
     showMessage, reveal, wanted   open a thread on one message, unfolding memory lines and loading earlier pages until its row shows, then light it
     Body, MessageMarkdown, threadLink   a message's markdown; thread titles as links; markdown.js `dragAttribute` leaves a drag in a message link to text selection
     Images               a message's images; a click opens the thread or Inbox Lightbox
@@ -268,7 +268,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   images.js, markdown.js image shrinking; markdown, threadMention (by title), threadLinkText (a picked thread by id), threadLabel (a numbered link's state on notes)
   mermaid.js             messageDiagrams
   base.css               tokens, reset, every control's look, popover, rows, panes, dot
-  app.css                layout by component: Thread list and family rows includes the sidebar Inbox toggle and foot; Thread and transcript includes question rows (`.question`, `.asks-line`), turns and the composer; Inbox has its own question detail (`.question-detail`)
+  app.css                layout by component: Thread list and family rows includes the sidebar Inbox toggle and foot; Thread and transcript includes question rows (`.question`, `.question-detail`), turns and the composer; Inbox has its own question detail (`.question-detail`)
                          Popovers, sections and Settings covers the Settings frame and lists; House, Runners, Sharing, Matrix and What changed follow it; Phone layout and Desktop window hold the app-wide overrides
 scripts/
   rebase-checkout-onto-main.sh `pnpm rebase-checkout-onto-main`: bring Oskar’s working copy onto main@origin, recovering stale edits and listing conflicts

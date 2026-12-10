@@ -214,7 +214,13 @@ function InboxQuestion(props) {
 			data-thread=${thread}
 			data-question=${id}
 		>
-			<${InboxRow} thread=${thread} message=${id} state="waiting" data=${data} preview=${name}>
+			<${InboxRow}
+				thread=${thread}
+				message=${id}
+				state="waiting"
+				data=${data}
+				preview=${() => (open() ? null : name())}
+			>
 				<button
 					type="button"
 					class="small"
