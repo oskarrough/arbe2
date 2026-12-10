@@ -1,5 +1,5 @@
 /** The lists the sidebar and Inbox show, open and archived threads, bots, runners and open questions, and what changes them */
-import { askAgain, caughtUp, subscribeView, viewArrived, viewStore, write } from './feed.js'
+import { caughtUp, requestView, subscribeView, viewArrived, viewStore, write } from './feed.js'
 import { server } from './server.js'
 import {
 	action,
@@ -74,7 +74,7 @@ export const {
 	setTimeout(() => {
 		if (untrack(sidebarReady)) return
 		setSidebarReady(true)
-		for (const name of untrack(sidebarViews)) if (!viewArrived(name)) askAgain(name)
+		for (const name of untrack(sidebarViews)) if (!viewArrived(name)) requestView(name)
 	}, 2000)
 	const [inboxQuestions, setInboxQuestions] = viewStore(
 		subscribeView('inbox', { sort: (left, right) => right.question.id - left.question.id }),

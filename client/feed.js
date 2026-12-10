@@ -1,4 +1,3 @@
-/** The server's one versioned feed over /ws, as this client hears it: the socket, its views in memory, and writes */
 import { requestKey } from './request-key.js'
 import {
 	createEffect,
@@ -27,6 +26,7 @@ if (linkKey) {
 			'This link doesn’t open this house: its invite was taken back or replaced. Ask whoever sent it for a new one.',
 		)
 }
+const serverUnreachable = "Can't reach the server"
 export const api = (path, body, method = body === undefined ? 'GET' : 'POST') =>
 	fetch(url + path, {
 		headers: { 'Content-Type': 'application/json' },
@@ -34,7 +34,7 @@ export const api = (path, body, method = body === undefined ? 'GET' : 'POST') =>
 		...(body === undefined ? {} : { body: JSON.stringify(body) }),
 	})
 		.catch((error) => {
-			throw error instanceof TypeError ? new Error("Can't reach the server") : error
+			throw error instanceof TypeError ? new Error(serverUnreachable) : error
 		})
 		.then(async (response) => {
 			const json = await response.json()
@@ -42,30 +42,12 @@ export const api = (path, body, method = body === undefined ? 'GET' : 'POST') =>
 			return json
 		})
 
-/** The page's one socket, open again a second after it closes, unless the server no longer lets this browser in */
-function connect(receive, opened, closed) {
-	const socket = new WebSocket(`${url.replace(/^http/, 'ws')}/ws`)
-	socket.onopen = () => opened(socket)
-	socket.onmessage = (event) => receive(JSON.parse(event.data))
-	socket.onclose = async () => {
-		closed()
-		const response = await fetch(`${url}/api/server`).catch(() => null)
-		if (response?.status === 401) {
-			const { error } = await response.json()
-			return setShutOut((already) => already || error)
-		}
-		setTimeout(() => connect(receive, opened, closed), 1000)
-	}
-}
-
-/** Page lifetime; components own the messages of just the threads on screen. */
 const [connected, setConnected] = createSignal(false)
 export { connected }
 /** '' until this page asks the server to restart; 'asked', then 'down' once the socket drops, and the page reloads when
  * it's back; 'stopped' where the server can't restart itself */
 const [restarting, setRestarting] = createSignal('')
 export { restarting }
-/** Restarts the server and reloads the page once it's back */
 export const restart = async () => {
 	const { restarts } = await api('/api/restart', {})
 	setRestarting(restarts ? 'asked' : 'stopped')
@@ -76,31 +58,26 @@ export const saveSettings = async (settings) => {
 	else await caughtUp('server', seq, boot)
 	return restarts
 }
-/** Updates the house and reloads the page once it's back. */
 export const update = async () => {
 	const { staged, restarts } = await api('/api/update', {})
 	if (!staged) throw new Error('This is already the newest; GitHub may take a minute to catch up')
 	setRestarting(restarts ? 'asked' : 'stopped')
 }
 
-export const { subscribeView, viewStore, viewArrived, askAgain, caughtUp, write } = createRoot(
+export const { subscribeView, viewStore, viewArrived, requestView, caughtUp, write } = createRoot(
 	() => {
 		let socket = null
 		const sendSocket = (frame) => {
 			if (socket?.readyState === 1) socket.send(JSON.stringify(frame))
 		}
-		/** Active views on this page, keyed by view name: `{ seq, synced, arrived, map, rows, setRows, waiters, refs, sort, heard }`, `arrived` once its first frame came */
 		const views = new Map()
-		const orderOf = (view) => {
-			const list = [...view.map.values()]
-			return view.sort ? list.sort(view.sort) : list
-		}
-		/** Whether a view has what a write at `seq` made; a write from before a restart (another `boot`) never comes, so it has */
-		const reached = (view, seq, boot) =>
+		const requestView = (name) => sendSocket({ sub: name })
+		// A write from a previous server boot will never arrive.
+		const hasCaughtUp = (view, seq, boot) =>
 			Boolean(boot && view.boot && boot !== view.boot) || (view.synced && (view.seq ?? -1) >= seq)
 		const wakeWaiters = (view, force = false) => {
 			view.waiters = view.waiters.filter((waiter) => {
-				if (!force && !reached(view, waiter.seq, waiter.boot)) return true
+				if (!force && !hasCaughtUp(view, waiter.seq, waiter.boot)) return true
 				waiter.resolve()
 				return false
 			})
@@ -114,7 +91,6 @@ export const { subscribeView, viewStore, viewArrived, askAgain, caughtUp, write 
 				view.map = new Map((frame.put ?? []).map((item) => [item.key, item.row]))
 				view.boot = frame.boot ?? null
 				view.seq = frame.seq
-				view.synced = true
 				changed = true
 			} else {
 				if (frame.boot) view.boot = frame.boot
@@ -129,11 +105,12 @@ export const { subscribeView, viewStore, viewArrived, askAgain, caughtUp, write 
 					}
 					view.seq = frame.seq
 				}
-				view.synced = true
 			}
+			view.synced = true
 			view.setArrived(true)
 			if (changed) {
-				view.setRows(orderOf(view))
+				const rows = [...view.map.values()]
+				view.setRows(view.sort ? rows.sort(view.sort) : rows)
 				view.heard?.(view.map, frame, reset)
 			}
 			wakeWaiters(view, reset)
@@ -162,7 +139,7 @@ export const { subscribeView, viewStore, viewArrived, askAgain, caughtUp, write 
 			} else if (sort && !view.sort) {
 				view.sort = sort
 			}
-			if (view.refs++ === 0) sendSocket({ sub: name })
+			if (view.refs++ === 0) requestView(name)
 			return {
 				arrived: view.arrived,
 				rows: view.rows,
@@ -178,16 +155,14 @@ export const { subscribeView, viewStore, viewArrived, askAgain, caughtUp, write 
 		const viewStore = ({ rows }, key) =>
 			createOptimisticStore(rows, /** @type {any[]} */ ([]), { key })
 		const viewArrived = (name) => views.get(name)?.arrived() ?? false
-		/** Asks again for a view that hasn't answered */
-		const askAgain = (name) => sendSocket({ sub: name })
-		const caughtUp = (name, seq, boot = undefined) => {
+		const caughtUp = (name, seq, boot) => {
 			const view = views.get(name)
-			if (!view || reached(view, seq, boot)) return Promise.resolve()
+			if (!view || hasCaughtUp(view, seq, boot)) return Promise.resolve()
 			sendSocket({ sync: name, seq })
 			return new Promise((resolve) => view.waiters.push({ seq, boot, resolve }))
 		}
 		/** Writes that failed to reach the server, resent on socket reconnect with the same `key` */
-		const inflight = new Map()
+		const writesToRetry = new Map()
 		const write = async (path, body, method = 'POST') => {
 			const key = requestKey()
 			const target =
@@ -199,43 +174,51 @@ export const { subscribeView, viewStore, viewArrived, askAgain, caughtUp, write 
 			try {
 				return await attempt()
 			} catch (error) {
-				if (error.message !== "Can't reach the server") throw error
+				if (error.message !== serverUnreachable) throw error
 				return new Promise((resolve, reject) => {
-					inflight.set(key, () => {
-						inflight.delete(key)
+					writesToRetry.set(key, () => {
+						writesToRetry.delete(key)
 						attempt().then(resolve, reject)
 					})
 				})
 			}
 		}
-		onSettled(() => {
-			connect(
-				applyFrame,
-				(ws) => {
-					socket = ws
-					if (restarting() === 'down') location.reload()
-					setConnected(true)
-					// What's on screen comes first: the open thread before the lists
-					for (const [name, view] of [...views].sort(
-						([a], [b]) => b.includes('/') - a.includes('/'),
-					)) {
-						view.synced = false
-						sendSocket({
-							sub: name,
-							...(view.seq !== null && view.boot ? { after: view.seq, boot: view.boot } : {}),
-						})
-					}
-					for (const resend of inflight.values()) resend()
-				},
-				() => {
-					socket = null
-					if (restarting() === 'asked') setRestarting('down')
-					setConnected(false)
-					for (const view of views.values()) view.synced = false
-				},
-			)
-		})
-		return { subscribeView, viewStore, viewArrived, askAgain, caughtUp, write }
+		function connectSocket() {
+			const opening = new WebSocket(`${url.replace(/^http/, 'ws')}/ws`)
+			opening.onmessage = (event) => applyFrame(JSON.parse(event.data))
+			opening.onopen = () => {
+				socket = opening
+				if (restarting() === 'down') location.reload()
+				setConnected(true)
+				// What's on screen comes first: the open thread before the lists
+				for (const [name, view] of [...views].sort(
+					([left], [right]) => right.includes('/') - left.includes('/'),
+				)) {
+					view.synced = false
+					sendSocket({
+						sub: name,
+						...(view.seq !== null && view.boot ? { after: view.seq, boot: view.boot } : {}),
+					})
+				}
+				for (const retry of writesToRetry.values()) retry()
+			}
+			opening.onclose = async () => {
+				socket = null
+				if (restarting() === 'asked') setRestarting('down')
+				setConnected(false)
+				for (const view of views.values()) view.synced = false
+
+				const response = await fetch(`${url}/api/server`).catch(() => null)
+				if (response?.status === 401) {
+					const { error } = await response.json()
+					setShutOut((already) => already || error)
+					return
+				}
+				setTimeout(connectSocket, 1000)
+			}
+		}
+		onSettled(connectSocket)
+		return { subscribeView, viewStore, viewArrived, requestView, caughtUp, write }
 	},
 )
 
@@ -253,7 +236,6 @@ export function feedView(nameOf, options) {
 	})
 	return createMemo(() => active()?.rows() ?? [])
 }
-/** Subscribe to a single-row dynamic view (`recap/<id>`, `memory/<id>`, `usage/<id>`, `usage`) */
 export function feedItem(nameOf) {
 	const rows = feedView(nameOf)
 	return createMemo(() => rows()[0] ?? null)

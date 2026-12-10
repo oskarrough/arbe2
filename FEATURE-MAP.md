@@ -158,7 +158,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   welcome.html, welcome.css, welcome/   the welcome page at /welcome and its screenshots: no scripts, so client/ is also the public site (cloudflare.config.ts, .assetsignore, _redirects)
   client.js              root: the app's bar, the system under it, and what opens over them
   shut-out.js            ShutOut: the page a browser or window the house doesn't let in gets, why, a field for the invite link, and where one comes from
-  feed.js                transport and feed: api, write, the one socket, restart and restarting (reload once it's back), the in-memory views (`subscribeView` with its `heard`, `viewStore`, `feedView`, `feedItem`, `caughtUp`)
+  feed.js                api, write (retry on reconnect), connectSocket (resume /ws views; stop reconnecting on 401), restart and restarting (reload once it’s back); in-memory views: applyFrame, subscribeView (with heard), requestView, viewStore, feedView, feedItem, caughtUp
   server.js              the `server` view: server, behind, changes, me, isOwner, isPerson
   messages.js            each thread's messages as one store per thread, derived from the feed's window, older pages and an optimistic store of sends on their way: entries, earlier, people, loadEarlier, prependOlder, watchThread, sendMessage (an action)
   lists.js               the lists and their actions: threads, archivedThreads, threadRows, bots, runners, inboxQuestions (`inbox` feed), inboxUnread (`threads` feed, split into replies, failures and Finished), inboxWaits (badge count),
