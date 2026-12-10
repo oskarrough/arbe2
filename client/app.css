@@ -4669,6 +4669,29 @@ svg.ring {
 			border-top-left-radius: var(--radius-large);
 		}
 
+		/* The side panel's toggle sits in its card's top right corner, inside the 1px edge, as the list's does in the top left; the note's sits beside it */
+		.thread > header > :is(button.side-toggle, button.note-toggle) {
+			top: 0;
+			right: var(--under-controls, 0px);
+			translate: none;
+		}
+
+		.thread > header:has(> .side-toggle) > button.note-toggle {
+			right: calc(var(--under-controls, 0px) + var(--control) + var(--space-1));
+		}
+
+		.thread > header > button.side-toggle,
+		.thread > header:not(:has(> .side-toggle)) > button.note-toggle,
+		.side .panes > section > header > button.side-toggle {
+			border-top-right-radius: calc(var(--radius-large) - 1px);
+		}
+
+		.side .panes > section > header > button.side-toggle {
+			align-self: flex-start;
+			margin-block-start: calc(-1 * var(--space-1));
+			margin-inline-end: calc(-1 * var(--space-4));
+		}
+
 		:is(.thread, .side) {
 			border: 1px solid var(--card-edge);
 			border-radius: var(--radius-large);
