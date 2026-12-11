@@ -44,7 +44,8 @@ const MAKE = {
 	jj: String.raw`set -e
 if [ ! -d "$DEST" ]; then
 	mkdir -p "$(dirname "$DEST")"
-	jj workspace add --name "$NAME" ${'$'}{REV:+-r "$REV"} "$DEST" >&2
+	# Start at the current checkout's parent, not jj's nearest immutable ancestor.
+	jj workspace add --name "$NAME" -r "${'$'}{REV:-@-}" "$DEST" >&2
 fi
 ${PACKAGES}
 cd "$DEST"

@@ -155,8 +155,15 @@ check(
 const repo = path.join(path.dirname(dir), 'jj')
 mkdirSync(repo)
 execFileSync('jj', ['git', 'init'], { cwd: repo, stdio: 'ignore' })
-const jj = await own('Jj', 'shell pwd', repo)
-await said(jj)
+writeFileSync(path.join(repo, 'notes.txt'), 'committed locally\n')
+execFileSync('jj', ['commit', '-m', 'Local work'], { cwd: repo, stdio: 'ignore' })
+const jj = await own('Jj', 'shell cat notes.txt', repo)
+const jjAnswer = await said(jj)
+check(
+	jjAnswer.includes('committed locally'),
+	'a jj workspace starts from the main checkout’s last commit',
+	jjAnswer,
+)
 const heads = path.join(repo, '.jj/repo/op_heads/heads')
 chmodSync(heads, 0o555)
 await api('POST', `/api/threads/${jj}/archive`, { archived: true })
