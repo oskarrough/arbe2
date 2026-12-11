@@ -1,8 +1,12 @@
-/** What a browser or the Arbe app the house doesn't let in shows: why, a field for the invite link, and where one comes from */
+/** What a browser or the Arbe app the house doesn't let in shows: a field for the invite link, why a link failed, and
+ * where one comes from */
 import html from '@solidjs/html'
 import { createSignal } from 'solid-js'
 import { shutOut, url } from '../feed.js'
 import { setServer } from '../desktop.js'
+
+/** The server's answer to a browser that never had a key; any other reason, like an invite taken back, is shown */
+const noKeyYet = 'This house lets in only people with a key'
 
 export function ShutOut() {
 	const [link, setLink] = createSignal('')
@@ -11,29 +15,25 @@ export function ShutOut() {
 	const submit = async (event) => {
 		event.preventDefault()
 		setError('')
-		let pasted
-		try {
-			pasted = new URL(link().trim())
-		} catch {
-			return setError('That isn’t a link. Paste the whole line you were sent; it starts with http.')
-		}
+		const pasted = link().trim()
+		let key = pasted
 		setOpening(true)
 		try {
-			// Another house: the app points its window there, a browser just goes
-			if (pasted.origin !== new URL(url).origin) {
-				if (setServer) return await setServer(pasted.href)
-				return location.assign(pasted.href)
+			if (URL.canParse(pasted)) {
+				const address = new URL(pasted)
+				// Another house: the app points its window there, a browser just goes
+				if (address.origin !== new URL(url).origin) {
+					if (setServer) return await setServer(address.href)
+					return location.assign(address.href)
+				}
+				key = new URLSearchParams(address.hash.slice(1)).get('key')
+				if (!key) return setError('That link has no key in it; an invite link ends in #key=…')
 			}
-			const key = new URLSearchParams(pasted.hash.slice(1)).get('key')
-			if (!key) return setError('That link has no key in it. An invite link ends in #key=…')
 			const response = await fetch(`${url}/api/me`, {
 				method: 'POST',
 				headers: { authorization: `Bearer ${key}` },
 			})
-			if (!response.ok)
-				return setError(
-					'That link doesn’t open this house: its invite was taken back or replaced. Ask for a new one.',
-				)
+			if (!response.ok) return setError('That doesn’t open this house. Ask for a new link.')
 			location.reload()
 		} catch (failure) {
 			setError(failure.message ?? String(failure))
@@ -41,8 +41,10 @@ export function ShutOut() {
 			setOpening(false)
 		}
 	}
+	const reason = () => (shutOut() === noKeyYet ? '' : shutOut())
 	return html`<div class="shut-out">
-		<p role="alert">${shutOut}</p>
+		<h1>arbe</h1>
+		<p role="alert">${reason}</p>
 		<form onSubmit=${submit}>
 			<input
 				aria-label="Invite link"
@@ -51,7 +53,7 @@ export function ShutOut() {
 				autocapitalize="none"
 				spellcheck="false"
 				enterkeyhint="go"
-				autofocus
+				autofocus=${matchMedia('(hover: hover) and (pointer: fine)').matches}
 				aria-invalid=${() => !!error()}
 				value=${link}
 				onInput=${(event) => {
@@ -60,21 +62,14 @@ export function ShutOut() {
 				}}
 			/>
 			<button type="submit" class="primary" disabled=${() => opening() || !link().trim()}>
-				Open
+				Come in
 			</button>
 		</form>
 		<small role="status">${error}</small>
-		<dl>
-			<dt>No link yet?</dt>
-			<dd>
-				Ask whoever runs this house. They run <code>arbe invite your-name</code> and send you the
-				link it prints.
-			</dd>
-			<dt>Your own house?</dt>
-			<dd>
-				In a terminal on the machine it runs on, run <code>arbe link</code> and paste what it prints
-				here. <code>arbe link --qr</code> shows it as a QR code for a phone.
-			</dd>
-		</dl>
+		<p>No link? Ask whoever invited you.</p>
+		<details>
+			<summary>It’s my house</summary>
+			On its machine, run <code>arbe link</code> and paste what it prints.
+		</details>
 	</div>`
 }

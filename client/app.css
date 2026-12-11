@@ -4852,31 +4852,44 @@ svg.ring {
 	}
 }
 
-/* Shut out (shut-out.js) */
+/* Shut out (shut-out.js), and the page when the client couldn't start (client.html) */
 .shut-out {
-	margin: 22vh auto 0;
-	max-width: 30rem;
+	margin: 24vh auto 0;
+	max-width: 24rem;
 	padding: 0 var(--space-4);
 	display: grid;
 	gap: var(--space-3);
+	text-align: center;
+
+	> h1 {
+		margin: 0 0 var(--space-2);
+		font-size: 1.5rem;
+		font-weight: 500;
+	}
 
 	> p {
 		margin: 0;
+		color: var(--mute);
+		font-size: var(--text-small);
+		line-height: var(--text-small-line);
+
+		&:empty {
+			display: none;
+		}
+	}
+
+	> p[role='alert']:only-of-type {
+		color: var(--ink);
 		font-size: 1.25rem;
 	}
 
 	> form {
-		display: flex;
+		display: grid;
 		gap: var(--space-2);
-
-		> input {
-			flex: 1;
-			min-width: 0;
-		}
 	}
 
 	> small {
-		color: var(--danger);
+		color: var(--mute);
 		overflow-wrap: anywhere;
 
 		&:empty {
@@ -4884,16 +4897,23 @@ svg.ring {
 		}
 	}
 
-	> dl {
-		margin: var(--space-3) 0 0;
+	> details {
 		color: var(--mute);
+		font-size: var(--text-small);
+		line-height: var(--text-small-line);
 
-		> dt {
-			color: var(--ink);
-		}
+		> summary {
+			list-style: none;
+			cursor: pointer;
+			width: fit-content;
+			margin: 0 auto var(--space-1);
+			text-decoration: underline;
+			text-decoration-color: var(--line);
+			text-underline-offset: 0.2em;
 
-		> dd {
-			margin: 0 0 var(--space-3);
+			&::-webkit-details-marker {
+				display: none;
+			}
 		}
 
 		code {
