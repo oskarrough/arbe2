@@ -1,7 +1,7 @@
 /** The scheduled script screens people's messages by bot home, so renames don't lose evidence. A quiet night costs no
  * agent turn. Dreams need bots, schedule and script, and TYPESAFE_API_KEY for the classifier. With dreams off,
  * an existing task can't call dream_gate and pauses without posting. */
-import { bool, num, obj, opt, str } from '@earendil-works/pi-schema'
+import { bool, num, obj, opt, str, union } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { LEARNED, LINE, fill, loadedOf } from './bots.js'
 
@@ -189,7 +189,7 @@ export function server(core) {
 	}
 
 	/** People's messages since `after` in the threads the bot answered in, a page, with its answer before each */
-	const messagePage = (bot, after, since, limit) =>
+	const messagePage = (bot, after, through, since, limit) =>
 		core.exact((all) =>
 			all(
 				`with mine as (select a.conversation_id from arbe_agents a where a.key = ?),
@@ -199,13 +199,14 @@ export function server(core) {
 					(select substr(b.body, -${BEFORE}) from arbe_messages b join arbe_runs r on r.id = b.run_id
 						where b.thread_id = m.thread_id and b.kind = 'answer' and b.id < m.id
 						and r.conversation_id in (select * from mine) order by b.id desc limit 1) as before
-				from arbe_messages m where m.kind = 'said' and not m.withdrawn and m.id > ? and m.at >= ?
+				from arbe_messages m where m.kind = 'said' and not m.withdrawn and m.id > ? and m.id <= ? and m.at >= ?
 					and m.thread_id in (select * from worked)
 				order by m.id limit ?`,
 				String(bot.home),
 				since,
 				bot.dreams,
 				after,
+				through,
 				since,
 				limit,
 			),
@@ -263,7 +264,9 @@ export function server(core) {
 			"A dream task's script calls it: what people wrote since message `after` in the threads its bot answered in, screened, and its runs that failed since run `failedAfter`, as JSON `{after, failedAfter, found}`; `found` is empty when there's nothing to dream about.",
 		parameters: obj({
 			after: opt(
-				num({ description: 'The last message the previous gate read; left out, the last day' }),
+				union([num(), obj({ id: num(), through: num(), since: str() })], {
+					description: 'Pass back `after` from the last gate; left out, the last day',
+				}),
 			),
 			failedAfter: opt(num({ description: 'The last failed run the previous gate told of' })),
 		}),
@@ -273,30 +276,49 @@ export function server(core) {
 		execute: async ({ after, failedAfter }, api, context) => {
 			const bot = await dreamingBot(api.conversationId)
 			if (!bot) throw new Error("Only a bot's dream, in its own dreams thread, can call the gate")
-			// The first night reads the day before it; later ones, from the last message the gate read
+			const held = typeof after === 'object' ? after : undefined
+			const previous = typeof after === 'number' ? after : (held?.id ?? 0)
 			const since =
-				(after === undefined ? undefined : await messageTime(after)) ??
+				(previous ? await messageTime(previous) : undefined) ??
 				new Date(Date.now() - 864e5).toISOString()
+			const through = await newest('arbe_messages')
 			const night = []
-			let cursor = after ?? 0
-			while (night.length < NIGHT) {
-				const rows = await messagePage(bot, cursor, since, Math.min(PAGE, NIGHT - night.length))
-				night.push(...rows)
-				if (rows.length < PAGE) break
-				cursor = rows.at(-1).id
+			async function readWindow(cursor, end, startTime) {
+				while (cursor < end && night.length <= NIGHT) {
+					const limit = Math.min(PAGE, NIGHT + 1 - night.length)
+					const rows = await messagePage(bot, cursor, end, startTime, limit)
+					night.push(...rows)
+					if (rows.length < limit) break
+					cursor = rows.at(-1).id
+				}
 			}
+			// Held messages keep the window in which their thread qualified. Newer messages must qualify afresh.
+			if (held) await readWindow(previous, held.through, held.since)
+			const freshSince = (held && (await messageTime(held.through))) ?? since
+			await readWindow(held?.through ?? previous, through, freshSince)
+			const unread = night.length > NIGHT ? night.pop() : undefined
 			const failed = await failedRuns(bot, failedAfter, since)
 			const told = failed.at(-1)?.id ?? failedAfter ?? (await newest('arbe_runs'))
-			const answer = (next, found) => ({
-				output: [
-					{
-						type: /** @type {const} */ ('text'),
-						text: JSON.stringify({ after: next, failedAfter: told, found }),
-					},
-				],
-			})
-			const last = night.at(-1)?.id ?? after ?? (await newest('arbe_messages'))
-			if (!night.length && !failed.length) return answer(last, '')
+			const answer = (found, omitted = unread) => {
+				const last = night.at(-1)?.id ?? (after === undefined ? through : previous)
+				let next
+				if (omitted) {
+					const id = night.findLast((row) => row.id < omitted.id)?.id ?? previous
+					next =
+						held && omitted.id <= held.through
+							? { ...held, id }
+							: { id: Math.max(id, held?.through ?? 0), since: freshSince, through }
+				} else next = Math.max(last, held?.through ?? 0)
+				return {
+					output: [
+						{
+							type: /** @type {const} */ ('text'),
+							text: JSON.stringify({ after: next, failedAfter: told, found }),
+						},
+					],
+				}
+			}
+			if (!night.length && !failed.length) return answer('')
 			const jev = core.models.getModelOfType('classifier', 'typesafe', JEV)
 			if (!jev) throw new Error('No classifier to screen with')
 			const keep = []
@@ -308,9 +330,9 @@ export function server(core) {
 				)
 				keep.push(...batch.filter(Boolean))
 			}
-			if (!keep.length && !failed.length) return answer(last, '')
+			if (!keep.length && !failed.length) return answer('')
 			const { text, delivered } = fitGatePost(
-				`People wrote ${night.length} messages in the threads you answered in${night.length >= NIGHT ? ', and more wait for the next dream' : ''}; the screen kept ${keep.length}.`,
+				`People wrote ${night.length} messages in the threads you answered in${unread ? ', and more wait for the next dream' : ''}; the screen kept ${keep.length}.`,
 				keep.map((one) => one.item),
 				failed.length
 					? [
@@ -319,12 +341,7 @@ export function server(core) {
 						]
 					: [],
 			)
-			// Only a real message has a timestamp to resume from. Rejected messages before the first omitted one count too.
-			const omitted = keep[delivered]
-			const resume = omitted
-				? (night.findLast((row) => row.id < omitted.id)?.id ?? after ?? 0)
-				: last
-			return answer(resume, text)
+			return answer(text, keep[delivered] ?? unread)
 		},
 	})
 
