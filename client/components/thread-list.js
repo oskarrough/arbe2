@@ -96,7 +96,6 @@ export function ThreadList() {
 					<${NewRow}
 						label="New"
 						title="New thread"
-						current=${() => page().kind === 'threads' && !current()}
 						// Ctrl or Cmd puts the new thread beside every pane open now, as it does a thread
 						onPick=${(event) => startNewThread(besideKey(event))}
 					/>
@@ -276,7 +275,6 @@ function NewRow(props) {
 			<button
 				type="button"
 				class="row"
-				aria-current=${() => (props.current ? 'page' : undefined)}
 				title=${() => props.title}
 				aria-label=${() => props.title}
 				onClick=${(event) => props.onPick(event)}
