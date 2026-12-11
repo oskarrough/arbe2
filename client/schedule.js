@@ -107,12 +107,17 @@ function Ring(props) {
 	const R = 8
 	const LENGTH = 2 * Math.PI * R
 	const part = () => {
+		if (props.running) return 0.25
 		const { at, from } = props.task
 		if (at === undefined || from === undefined || at <= from) return 0
 		return Math.min(1, Math.max(0, (now() - from) / (at - from)))
 	}
 	return html`
-		<svg class="icon ring" viewBox="0 0 24 24" aria-hidden="true">
+		<svg
+			class=${() => ({ icon: true, ring: true, running: props.running })}
+			viewBox="0 0 24 24"
+			aria-hidden="true"
+		>
 			<circle cx="12" cy="12" r=${R} class="track" />
 			<circle
 				cx="12"
@@ -170,39 +175,81 @@ function OfflineRunner(props) {
 	`
 }
 
-/** A run that asked no one, in words: skipped and why, its script quiet, or its script failed and why; else nothing */
-const unasked = (run) =>
-	run.skipped
-		? `skipped at ${runLabel(run.at)}: ${run.skipped}`
-		: run.quiet
-			? `quiet at ${runLabel(run.at)}${run.quiet > 1 ? `, ${run.quiet} times running` : ''}`
-			: run.failed
-				? `script failed at ${runLabel(run.at)}: ${run.failed}`
-				: ''
+/**
+ * Whether a task is running: out of its list while its script runs or it posts (`running`, from `withRunning`), or
+ * its thread's agent working on what its last run posted, with nothing newer there yet
+ */
+const runningOf = (task) => {
+	if (task.running) return true
+	const last = task.runs?.at(-1)
+	if (last?.entry === undefined) return false
+	const thread = threadOf(last.thread)
+	return thread?.status === 'working' && (thread.latest ?? 0) <= last.entry
+}
 
-/** Its last run: when, opening the message it posted; or that it asked no one, and why */
+/** How its last run ended, in words: answered, its script quiet or failed, skipped and why */
+const endedOf = (run) => {
+	if (!run) return ''
+	if (run.skipped) return `Skipped at ${runLabel(run.at)}: ${run.skipped}`
+	if (run.quiet)
+		return `Ran ${runLabel(run.at)}, its script posted nothing${run.quiet > 1 ? `, ${run.quiet} times running` : ''}`
+	if (run.failed) return `Script failed at ${runLabel(run.at)}: ${run.failed}`
+	const thread = threadOf(run.thread)
+	if (!thread || (thread.latest ?? 0) <= run.entry) return `Ran ${runLabel(run.at)}`
+	return `Ran ${runLabel(run.at)}, ${thread.status === 'error' ? 'failed' : 'answered'}`
+}
+
+/**
+ * Its last run as it stands: running now, turning as a busy button does; else how it ended. One that posted opens its
+ * message, the answer under it; one whose script posted nothing or failed shows what the script printed.
+ */
 function LastRun(props) {
+	const [printed, setPrinted] = createSignal(false)
 	const last = () => props.task.runs?.at(-1)
+	const running = () => runningOf(props.task)
+	/** The run its line opens: none while the task is out of its list, whose new run isn't listed yet */
+	const opens = () => (props.task.running ? undefined : last())
+	const words = () => (running() ? 'Running now' : endedOf(last()))
 	return html`
-		<${Show} when=${last}>
-			<small>
+		<${Show} when=${() => running() || last()}>
+			<small class="last-run">
 				<${Show}
-					when=${() => !unasked(last())}
-					fallback=${html`${() => `Last run ${unasked(last())}`}`}
+					when=${() => opens()?.entry !== undefined}
+					fallback=${html`<${Show}
+						when=${() => !running() && (last()?.quiet || last()?.failed)}
+						fallback=${html`<span class="busy-line"
+							><${Show} when=${running}><${Icon} name="again" /><//>${words}</span
+						>`}
+					>
+						<button
+							type="button"
+							class=${() => ({ ran: true, failed: Boolean(last()?.failed) })}
+							aria-pressed=${() => String(printed())}
+							onClick=${(event) => {
+								event.stopPropagation()
+								setPrinted((was) => !was)
+							}}
+						>
+							${words}
+						</button>
+					<//>`}
 				>
 					<a
-						class="thread-link"
-						href=${() => hrefOf(last().thread)}
+						class="thread-link busy-line"
+						href=${() => hrefOf(opens().thread)}
 						onClick=${(event) => {
 							event.preventDefault()
 							event.stopPropagation()
 							props.onOpen?.()
-							showMessage(last().thread, last().entry)
+							showMessage(opens().thread, opens().entry)
 						}}
-						>${() => `Last run ${runLabel(last().at)}`}</a
+						><${Show} when=${running}><${Icon} name="again" /><//>${words}</a
 					>
 				<//>
 			</small>
+			<${Show} when=${() => printed() && !running() && (last()?.quiet || last()?.failed)}>
+				<pre class="script-output">${() => last()?.output || 'It printed nothing.'}</pre>
+			<//>
 		<//>
 	`
 }
@@ -214,7 +261,10 @@ function LastRun(props) {
 function Controls(props) {
 	const [asking, setAsking] = createSignal(false)
 	const stop = (event) => event.stopPropagation()
-	const run = busy(() => api(props.path, { run: props.task.id }))
+	const run = busy(() => {
+		setPressed((was) => new Set([...was, props.task.id]))
+		return api(props.path, { run: props.task.id })
+	})
 	const resume = busy(() => api(props.path, { resume: props.task.id }))
 	const cancel = busy(() => api(props.path, { cancel: props.task.id }))
 	const pause = busy((note) => {
@@ -323,11 +373,12 @@ const whoOf = (task) =>
  * opens in place: the whole instructions, how it repeats, its last run, and edit, run now, pause and ×.
  */
 function TaskLine(props) {
-	const [open, setOpen] = createSignal(false)
+	const open = () => opened().has(props.task.id)
 	const [hookLine, setHookLine] = createSignal('')
 	const toggle = () => {
 		const opening = !open()
-		setOpen(opening)
+		const id = props.task.id
+		setOpened((was) => new Set(opening ? [...was, id] : [...was].filter((one) => one !== id)))
 		const task = props.task
 		if (!opening || task.schedule.on === undefined || hookLine()) return
 		api(`/api/threads/${task.thread}/hooks?task=${task.id}`).then(
@@ -347,7 +398,8 @@ function TaskLine(props) {
 				onClick=${(_e) => toggle()}
 			>
 				<${Show} when=${() => props.task.from ?? `none ${props.task.paused}`} keyed
-					>${() => html`<${Ring} task=${() => props.task} />`}<//
+					>${() =>
+						html`<${Ring} task=${() => props.task} running=${() => runningOf(props.task)} />`}<//
 				>
 				<span class="when">${() => nextOf(props.task)}</span>
 				<span class="words"
@@ -377,8 +429,55 @@ function TaskLine(props) {
 	`
 }
 
+/** The tasks open in a timetable, by id, so a row stays open while its task leaves the list to run and comes back */
+const [opened, setOpened] = createSignal(new Set())
+/** Tasks run now from this page and not yet seen leaving their list */
+const [pressed, setPressed] = createSignal(new Set())
+
+/**
+ * A list's tasks, and those away running: a task leaves its list while its script runs and it posts, so one that
+ * leaves when due, or after run now, stays as last listed, marked `running`, until it's back. One that never comes
+ * back, its last run done or cancelled meanwhile, goes a few seconds after its thread moves on, or after ten minutes.
+ */
+function withRunning(rows) {
+	let before = new Map()
+	const [held, setHeld] = createSignal(new Map())
+	createEffect(rows, (list) => {
+		const here = new Map(list.map((task) => [task.id, task]))
+		const at = Date.now()
+		const next = new Map([...untrack(held)].filter(([id]) => !here.has(id)))
+		const left = [...before.values()].filter(
+			(task) =>
+				!here.has(task.id) &&
+				(untrack(pressed).has(task.id) || (task.at !== undefined && task.at <= at + 5000)),
+		)
+		for (const task of left)
+			next.set(task.id, {
+				task: { ...task, running: true },
+				since: at,
+				latest: threadOf(task.thread)?.latest ?? 0,
+				moved: undefined,
+			})
+		if (left.length)
+			setPressed((was) => new Set([...was].filter((id) => !left.some((task) => task.id === id))))
+		before = here
+		if (next.size || untrack(held).size) setHeld(next)
+	})
+	return createMemo(() => {
+		if (!held().size) return rows()
+		const time = now()
+		const away = [...held().values()].filter((one) => {
+			if ((threadOf(one.task.thread)?.latest ?? 0) > one.latest) one.moved ??= time
+			return time - (one.moved ?? one.since) < (one.moved ? 5000 : 600_000)
+		})
+		return [...rows(), ...away.map((one) => one.task)].sort(taskSort)
+	})
+}
+
 const threadTasks = (props) =>
-	feedView(() => (props.thread ? `schedule/${props.thread}` : null), { sort: taskSort })
+	withRunning(
+		feedView(() => (props.thread ? `schedule/${props.thread}` : null), { sort: taskSort }),
+	)
 
 /** A thread's tasks as a timetable in its details, the soonest first, then a + that opens the form for it */
 export function ThreadTasks(props) {
@@ -418,9 +517,11 @@ export function ScheduledTaskList() {
 	const [open, setOpen] = createSignal(false)
 	const [form, setForm] = createSignal(null)
 	const [unfolded, setUnfolded] = createSignal(new Set())
-	const tasks = feedView(() => (open() ? 'schedule' : null), {
-		sort: taskSort,
-	})
+	const tasks = withRunning(
+		feedView(() => (open() ? 'schedule' : null), {
+			sort: taskSort,
+		}),
+	)
 	/** The tasks by thread, in the order of each thread's soonest */
 	const groups = createMemo(() => {
 		const byThread = new Map()

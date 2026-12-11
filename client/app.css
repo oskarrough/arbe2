@@ -2040,41 +2040,6 @@ button.note-toggle {
 			color: var(--mute);
 			font-style: italic;
 		}
-
-		/* A run its check kept quiet, or one whose check failed: a word you open for what it printed. */
-		> button.ran {
-			min-height: 0;
-			margin: 0;
-			padding: 0;
-			border: 0;
-			border-radius: 0;
-			background: none;
-			box-shadow: none;
-			color: inherit;
-			font: inherit;
-			cursor: pointer;
-			text-decoration: underline dotted;
-			text-underline-offset: 0.2em;
-
-			&[aria-pressed='true'] {
-				color: var(--ink);
-				text-decoration-style: solid;
-			}
-
-			&.failed {
-				color: var(--danger);
-			}
-		}
-	}
-
-	> .script-output {
-		margin: var(--space-1) var(--space-2) 0;
-		max-height: 10lh;
-		overflow: auto;
-		font-size: var(--text-small);
-		line-height: var(--text-small-line);
-		color: var(--mute);
-		white-space: pre-wrap;
 	}
 
 	> .script {
@@ -2114,6 +2079,41 @@ button.note-toggle {
 	}
 }
 
+/* A run its check kept quiet, or one whose check failed: a word you open for what it printed. */
+:is(.task-form > .timeline, .rows.tasks .last-run) > button.ran {
+	min-height: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+	text-decoration: underline dotted;
+	text-underline-offset: 0.2em;
+
+	&[aria-pressed='true'] {
+		color: var(--ink);
+		text-decoration-style: solid;
+	}
+
+	&.failed {
+		color: var(--danger);
+	}
+}
+
+:is(.task-form, .rows.tasks > li > .opened) > .script-output {
+	margin: var(--space-1) var(--space-2) 0;
+	max-height: 10lh;
+	overflow: auto;
+	font-size: var(--text-small);
+	line-height: var(--text-small-line);
+	color: var(--mute);
+	white-space: pre-wrap;
+}
+
 svg.ring {
 	transform: rotate(-90deg);
 	color: var(--mute);
@@ -2132,10 +2132,27 @@ svg.ring {
 		transition: stroke-dashoffset 1s linear;
 	}
 
+	/* Its run under way: a quarter of the ring turning, as a busy button's ↻ does. */
+	&.running {
+		animation: spin 0.8s linear infinite;
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		.done {
 			transition: none;
 		}
+	}
+}
+
+.rows.tasks .last-run .busy-line {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+
+	> svg.icon {
+		width: var(--icon-small);
+		height: var(--icon-small);
+		animation: spin 0.8s linear infinite;
 	}
 }
 
