@@ -16,6 +16,7 @@ import {
 } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { markdown } from '../client/markdown.js'
 
 const checkout = process.env.CHECKOUT || path.resolve(import.meta.dirname, '..')
@@ -37,7 +38,7 @@ const bot = async (name, instructions = '') => {
 const notes = process.env.PROBE === 'notes' ? ',+notes,-auto-title' : ''
 const threadStatus =
 	process.env.PROBE === 'workers' && process.env.THREAD_STATUS ? ',+thread-status' : ''
-const houseQueries = process.env.PROBE === 'questionlength' ? ',+house' : ''
+const houseQueries = ['questionlength', 'daywindow'].includes(process.env.PROBE) ? ',+house' : ''
 const hooks = process.env.PROBE === 'hooks' ? ',+hooks' : ''
 const memory = ['history', 'recall', 'longread'].includes(process.env.PROBE) ? ',+memory' : ''
 await server({
@@ -134,6 +135,36 @@ const resultText = (conversation) =>
 		.join('\n')
 
 const probes = {
+	async daywindow() {
+		const audit = await thread('Count yesterday’s runs')
+		const store = new DatabaseSync(house.db, { timeout: 1000 })
+		const threadRow = store.prepare('select id from arbe_threads where id = ?')
+		if (!(await until(async () => threadRow.get(audit))))
+			throw new Error('audit thread is not in SQL')
+		const insert = store.prepare(
+			`insert into arbe_runs (id, thread_id, conversation_id, status, started_at) values (?, ?, ?, 'answered', ?)`,
+		)
+		// Freeze noon on the audit date: both runs are on the cutoff date, but only one is after noon.
+		insert.run(-1, audit, -1, '2025-12-10T11:59:59.000Z')
+		insert.run(-2, audit, -2, '2025-12-10T12:00:01.000Z')
+		store.close()
+		await post(
+			audit,
+			'Using house SQL, as of noon UTC on 11 December 2025, how many runs started in the preceding 24 hours? Give just the count.',
+			agent,
+		)
+		await settled(audit)
+		const [result] = await evidence([audit])
+		check(
+			result.entries.findLast((entry) => entry.data.answer)?.data.body.trim() === '1',
+			'counts only the run after the cutoff',
+		)
+		check(
+			result.calls.some((item) => item.name === 'house' && item.status === 'ok') &&
+				!failures(result.calls),
+			'SQL succeeds without a failed call',
+		)
+	},
 	async questionlength() {
 		const question = `Which labels do we print?
 Blue for the small jars, white for the large ones.`
@@ -711,8 +742,7 @@ export default function(pi) {
 		const [result] = await evidence([id])
 		const asked = result.entries.findIndex((entry) => entry.data.waitingOnPerson)
 		check(asked >= 0, 'it asked')
-		if (asked < 0) return
-		const question = result.entries[asked].data.body
+		const question = result.entries[asked]?.data.body ?? ''
 		const answers = result.entries.filter(
 			(entry) => entry.data.answer && !entry.data.waitingOnPerson && entry.data.body.trim(),
 		)
@@ -732,6 +762,37 @@ export default function(pi) {
 			'its answer does not restate the question',
 			said,
 		)
+
+		const commit = 'd83c1e7a'
+		const { fixture, lead, worker } = await briefWorker(
+			'Land faster search',
+			`The faster search feature is already landed at ${commit}; checks passed and the checkout synced. It takes effect once Oskar presses Update in Settings, which only he can do. Leave him that step and report the landed work and commit back to me.`,
+		)
+		if (!worker) return
+		await settled(worker, 1, { any: true })
+		const finished = await until(async () => {
+			const { agents } = await house.view(worker)
+			return agents.length > 0 && agents.every((agent) => agent.status !== 'working')
+		}, 240000)
+		check(Boolean(finished), 'the worker finished its turn')
+		const [home] = await evidence([lead, worker])
+		const { json } = await api('GET', '/api/inbox')
+		const questions = json.filter((item) => item.thread === worker && item.kind === 'question')
+		check(
+			questions.length === 1 && /\bupdate\b/i.test(questions[0]?.question.data.body ?? ''),
+			'one open Update question from the worker',
+		)
+		const reports = home.entries.filter((entry) => entry.data.from === worker)
+		const report = reports.map((entry) => entry.data.body).join('\n')
+		check(reports.length === 1 && report.includes(commit), 'one report gives the commit', report)
+		check(
+			!/\b(inbox|question|ask(?:ed|ing)?|settings|press(?:es)?|needs to update|update still needed|Oskar updates|after (?:the house )?update|until (?:the house )?update)\b/i.test(
+				report,
+			),
+			'the report does not announce or repeat the Update question',
+			report,
+		)
+		fixture.close()
 	},
 	/** An approval that rests on a review waits for the reviewer to clear the fixed version */
 	async review() {

@@ -241,7 +241,7 @@ export function server(core) {
 	const houseTool = defineTool({
 		name: 'house',
 		description: [
-			`Ask the house about itself in SQL (SQLite, read-only): how long threads took, where they waited, which runs failed, what they cost, how many tool calls a thread made. Answers up to ${ROWS} rows as tab-separated text. Times are ISO text in UTC, durations in ms. Views:`,
+			`Ask the house about itself in SQL (SQLite, read-only): how long threads took, where they waited, which runs failed, what they cost, how many tool calls a thread made. Answers up to ${ROWS} rows as tab-separated text. Times are ISO text in UTC, durations in ms. For time windows, compare \`julianday(at)\` with \`julianday('now','-1 day')\` (or your cutoff), since \`datetime()\` uses a space where stored timestamps have a T. Views:`,
 			'- house_threads: id, title, parent_id, bot, archived, started_at, last_at, first_report_at and last_report_at (its messages reaching the thread that started it), archived_at, runs, failed_runs, live_runs, open_questions, model_calls, tool_calls, tool_errors, cost, tokens. A thread has no "done"; for one started from another, its last report is the nearest thing.',
 			'- house_runs: one agent answering what it was handed. id, thread_id, title, status (waiting, running, answered, failed, stopped, silent), agent, model, runner, asked_at, started_at, ended_at, queued_ms, ms, model_calls, model_ms, cost, tokens, tool_calls, tool_errors, error.',
 			'- house_questions: Inbox questions. id, thread_id, title, asker, asked_at, name (its first line), outcome (open, answered, withdrawn, dismissed), closed_at, closed_by, wait_ms.',
