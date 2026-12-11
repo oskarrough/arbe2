@@ -493,6 +493,8 @@ export function Composer(props) {
 						class="primary send"
 						title="Send"
 						aria-label="Send"
+						// The draft keeps focus, so the keyboard stays and the composer doesn't drop from under the finger before the click
+						onMouseDown=${(event) => event.preventDefault()}
 						disabled=${() => draft().sending || (!free() && !whom().length)}
 					>
 						<${Icon} name="up" />
