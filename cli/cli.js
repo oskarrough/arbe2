@@ -174,61 +174,24 @@ async function subscribe(view) {
 	return { socket, frames }
 }
 
-/** A ref as jj takes a change id: whole, or the start of one alone among them. More than one is an error that lists them;
+/** A name or id as jj takes a change id: whole, or the start of one alone among them. More than one is an error that lists them;
  * none is left as typed, for the server to say it's missing */
-function unique(input, wholes, what, label = (one) => one) {
+function unique(input, wholes, what) {
 	if (wholes.includes(input)) return input
 	const starting = wholes.filter((whole) => whole.startsWith(input))
 	if (starting.length > 1)
 		throw new Error(
-			`${input} could be any of ${starting.length} ${what}: ${starting.slice(0, 5).map(label).join(', ')}${starting.length > 5 ? ', …' : ''}`,
+			`${input} could be any of ${starting.length} ${what}: ${starting.slice(0, 5).join(', ')}${starting.length > 5 ? ', …' : ''}`,
 		)
 	return starting[0] ?? input
 }
 
-/** A thread's number from its whole number, or the start of it no other open thread shares. An archived thread, or one
- * whose number is itself such a start, goes by its whole number, which always wins */
-async function threadRef(value, error) {
-	const input = String(value ?? '').replace(/^#/, '')
-	if (!/^[1-9]\d*$/.test(input)) throw new Error(error)
-	const threads = await api('GET', '/api/threads')
-	const open = threads.map((thread) => String(thread.id))
-	if (open.includes(input) || !open.some((id) => id.startsWith(input))) return Number(input)
-	const whole = await api('GET', `/api/threads/${input}?last=1`).then(
-		() => true,
-		(missing) => {
-			if (missing.exitCode !== 3) throw missing
-			return false
-		},
-	)
-	const title = (id) => `${id} ${threads.find((thread) => String(thread.id) === id).title}`
-	return Number(whole ? input : unique(input, open, 'open threads', title))
+/** A thread's number, with or without its # */
+function threadNumber(value, error) {
+	const id = Number(String(value ?? '').replace(/^#/, ''))
+	if (!Number.isSafeInteger(id) || id < 1) throw new Error(error)
+	return id
 }
-
-/** How much of each open thread's number `threadRef` needs: the shortest start no other open thread shares and no
- * thread is numbered, as jj shows a change id */
-function shortest(open, archived) {
-	const ids = open.map((thread) => String(thread.id))
-	const taken = new Set(archived.map((thread) => String(thread.id)))
-	return new Map(
-		ids.map((id) => {
-			let length = 1
-			while (
-				length < id.length &&
-				(taken.has(id.slice(0, length)) ||
-					ids.some((other) => other !== id && other.startsWith(id.slice(0, length))))
-			)
-				length++
-			return [id, length]
-		}),
-	)
-}
-
-/** On a terminal, a thread's number with its short start in bold and the rest dim, as jj shows a change id */
-const marked = (id, length) =>
-	process.stdout.isTTY && !process.env.NO_COLOR
-		? `\u001b[1m${id.slice(0, length)}\u001b[22;2m${id.slice(length)}\u001b[22m`
-		: id
 
 /** A runner by its name, or the start of one */
 const runnerRef = async (name) =>
@@ -315,7 +278,7 @@ async function send() {
 					title: flags.title ?? defaultTitle(body),
 				})
 			).id
-		: await threadRef(flags.thread, '--thread needs a thread number')
+		: threadNumber(flags.thread, '--thread needs a thread number')
 	const seen = (await api('GET', `/api/threads/${id}?last=1`)).entries.at(-1)?.id ?? 0
 	const to = flags.to && (flags.to.includes('nobody') ? null : flags.to.map(parseTo))
 	// Subscribed before sending, so even an immediate answer can't slip between sending and waiting
@@ -404,7 +367,7 @@ async function thread() {
 		rest.length <= 2 &&
 		(rest[1] === undefined || /^#?\d+$/.test(rest[1]))
 	) {
-		const id = await threadRef(rest[1], 'arbe thread stop <N>: which thread?')
+		const id = threadNumber(rest[1], 'arbe thread stop <N>: which thread?')
 		await api('POST', `/api/threads/${id}/stop`)
 		return console.log(`thread ${id} stopped`)
 	}
@@ -452,7 +415,7 @@ const commands = {
 	thread,
 	async threads() {
 		if (flags.under !== undefined) {
-			const under = await threadRef(flags.under, '--under needs a thread number')
+			const under = threadNumber(flags.under, '--under needs a thread number')
 			const { modules } = await api('GET', '/api/server')
 			if (!modules.includes('thread-status'))
 				throw new Error('Turn on thread-status in Settings → Modules on this house')
@@ -460,14 +423,9 @@ const commands = {
 				console.log(statusLine(row))
 			return
 		}
-		const [open, archived] = await Promise.all([
-			api('GET', '/api/threads'),
-			process.stdout.isTTY ? api('GET', '/api/threads/archived') : [],
-		])
-		const short = shortest(open, archived)
-		for (const thread of open)
+		for (const thread of await api('GET', '/api/threads'))
 			console.log(
-				`#${marked(String(thread.id), short.get(String(thread.id)))} ${thread.title}  ${thread.status}${thread.agents.length ? `  ${thread.agents.map((agent) => agent.name).join(', ')}` : ''}${thread.parent ? `  child of #${thread.parent}` : ''}`,
+				`#${thread.id} ${thread.title}  ${thread.status}${thread.agents.length ? `  ${thread.agents.map((agent) => agent.name).join(', ')}` : ''}${thread.parent ? `  child of #${thread.parent}` : ''}`,
 			)
 	},
 	async read() {
@@ -484,7 +442,7 @@ const commands = {
 			show(entry)
 		}
 		if (address && (address.thread || !/^#?\d+$/.test(rest[0]))) return readMessage()
-		const id = await threadRef(rest[0], 'read which thread?')
+		const id = threadNumber(rest[0], 'read which thread?')
 		const query = [
 			flags.after !== undefined && `after=${Number(flags.after)}`,
 			flags.last !== undefined && `last=${Number(flags.last)}`,
@@ -500,7 +458,7 @@ const commands = {
 	},
 	async trail() {
 		const message = flags.message === undefined ? '' : `?entry=${Number(flags.message)}`
-		const id = await threadRef(rest[0], 'trail needs a thread number')
+		const id = threadNumber(rest[0], 'trail needs a thread number')
 		for (const step of await api('GET', `/api/threads/${id}/trail${message}`))
 			console.log(
 				`${new Date(step.at).toLocaleTimeString()}  ${step.entry === undefined ? '' : `#${step.entry} `}${step.text}`,
@@ -509,9 +467,9 @@ const commands = {
 	/** Each event as it lands; the feed's first frame is what it kept from before, which isn't news here */
 	async events() {
 		const scope = flags.thread
-			? `?thread=${await threadRef(flags.thread, '--thread needs a thread number')}`
+			? `?thread=${threadNumber(flags.thread, '--thread needs a thread number')}`
 			: flags.under
-				? `?under=${await threadRef(flags.under, '--under needs a thread number')}`
+				? `?under=${threadNumber(flags.under, '--under needs a thread number')}`
 				: ''
 		const view = `events${scope}`
 		const { frames } = await subscribe(view)
@@ -533,7 +491,7 @@ const commands = {
 		disconnected(new Error('Server disconnected'))
 	},
 	async wait() {
-		const id = await threadRef(rest[0], 'wait needs a thread number')
+		const id = threadNumber(rest[0], 'wait needs a thread number')
 		let deadline
 		if (flags.for !== undefined) {
 			const ms = duration(flags.for, '--for')

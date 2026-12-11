@@ -73,9 +73,8 @@ async function printHelp() {
   backup, checkouts prune, import
   --version        this copy's version and where it came from
 
-A thread goes by its number, or the start of it no other open thread shares, as jj takes
-a change id; \`arbe threads\` shows that start in bold. Runners and invites go by the
-start of their names, pi sessions of their ids. \`arbe <command> --help\` gives its flags.
+Runners and invites go by the start of their names, pi sessions of their ids, as jj takes
+a change id. \`arbe <command> --help\` gives its flags.
 
 --house <name>, or ARBE_HOUSE, means that house rather than the machine's first. Threads and
 the log live in $XDG_DATA_HOME/arbe (~/.local/share/arbe), settings and runner keys in

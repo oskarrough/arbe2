@@ -55,7 +55,7 @@ Then `arbe start` starts the server, and `arbe link`, `arbe invite` and the rest
 
 In a terminal, `arbe thread fix the login bug` starts a thread whose agent works in that folder, on a runner on the same machine, and prints its link. `arbe send "hello" --thread 3` sends a message to thread 3 and prints the answers. Over HTTP, send it with `POST /api/threads/3/entries {"body": "hello"}`.
 
-The commands typed most have short names, as in jj: `arbe s`, `t`, `r`, `w` and `arbe h ls`. A thread goes by the start of its number that no other open thread shares, `arbe r 2878` for 287898, shown in bold by `arbe threads`; runners, invites and pi sessions go by the start of their names or ids.
+The commands typed most have short names, as in jj: `arbe s`, `t`, `r`, `w` and `arbe h ls`. Runners, invites and pi sessions go by the start of their names or ids, `arbe import desk 019a` for a session.
 
 > Note, arbe's agents need a model login on each runner. Log in to a model, in the model picker or Settings → Runners, takes a subscription's sign-in or an API key and saves it where [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) keeps its own; `pi`, then `/login`, does the same in a terminal. The apps aren't signed yet, so Windows and macOS [warn the first time](desktop/README.md#unsigned-for-now).
 
