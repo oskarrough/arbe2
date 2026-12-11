@@ -171,22 +171,28 @@ export function Keybindings() {
 				</li>
 			`}<//
 		>
-		<li>
-			<div>
-				<span>Every key</span>
-			</div>
-			<button
-				type="button"
-				class="small"
-				disabled=${() => !Object.keys(changed()).length}
-				onClick=${(_event) => {
-					setClash(null)
-					save({})
-				}}
-			>
-				Defaults
-			</button>
-		</li>
+		<${Show} when=${() => Object.keys(changed()).length}>
+			<li>
+				<div>
+					<span
+						>${() => {
+							const count = Object.keys(changed()).length
+							return `${count} shortcut${count === 1 ? '' : 's'} changed`
+						}}</span
+					>
+				</div>
+				<button
+					type="button"
+					class="small"
+					onClick=${(_event) => {
+						setClash(null)
+						save({})
+					}}
+				>
+					Reset all
+				</button>
+			</li>
+		<//>
 	</ul>`
 }
 
