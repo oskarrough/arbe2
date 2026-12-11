@@ -96,10 +96,10 @@ const commands = {
 		],
 	},
 	start: {
-		summary: 'Start the house in this terminal',
+		summary: 'Start your house and print the link that opens it',
 		usage: 'arbe start [flags]',
 		about:
-			"Lends this folder to its agents as the house's own runner. With --house NAME, makes that house the first time.",
+			'Agents work in the folder you start it from. Use --house NAME to start\nanother house, which is made the first time you start it.',
 		options: [
 			['--dir FOLDER', 'lend FOLDER instead; repeat for more'],
 			['--no-runner', 'lend no folder'],
