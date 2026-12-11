@@ -19,8 +19,9 @@ check_hold() {
 
 [[ $# -le 1 && ${1-@-} =~ ^(@-|[a-z0-9]+)$ ]] || stop 'usage: pnpm land [commit-id]'
 workspace=$(land_jj workspace root)
-[[ "$workspace" == "$(pwd -P)" && "$(basename "$(dirname "$workspace")")" == .work && -f .jj/repo ]] ||
-  stop 'run from your .work/<name> workspace.'
+# Any workspace but the repo's main one, which is Oskar's checkout: a .work/<name> or a thread's own checkout
+[[ "$workspace" == "$(pwd -P)" && -f .jj/repo ]] ||
+  stop "run from the root of your own jj workspace (.work/<name> or a thread's own checkout), not the main checkout."
 check_hold
 [[ -n $(commits '@ & empty() ~ (conflicts() | merges())') ]] || stop 'the working copy must be clean.'
 tip=$(commits 'exactly(@-, 1)')
