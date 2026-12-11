@@ -156,7 +156,7 @@ rm -rf "$dest"
 echo "removed $tip"`
 
 /** How long a thread goes without a message before its checkout can be pruned */
-const IDLE_DAYS = 7
+const IDLE_MS = 24 * 60 * 60 * 1000
 
 /** Why a checkout is kept, from what PRUNE or REMOVE said: `dirty 3` is "3 files have uncommitted changes" */
 const keptBecause = (outcome, detail) => {
@@ -323,7 +323,7 @@ export function server(core) {
 
 	/**
 	 * Why a thread's checkout can't be pruned now, or '' if it can: its thread has no work going, and is archived or has
-	 * had no message for IDLE_DAYS
+	 * had no message for more than 24 hours
 	 */
 	async function notPrunable(threadId) {
 		if (await core.busy(threadId)) return 'its thread is working'
@@ -331,11 +331,9 @@ export function server(core) {
 		const [last] = await core.exact((all) =>
 			all('select max(at) as at from arbe_messages where thread_id = ?', threadId),
 		)
-		if (!last?.at) return 'its thread has no message with a time'
-		const days = (Date.now() - Date.parse(last.at)) / 86_400_000
-		return days < IDLE_DAYS
-			? `its thread had a message ${Math.floor(days)} ${Math.floor(days) === 1 ? 'day' : 'days'} ago`
-			: ''
+		const at = Date.parse(last?.at ?? '')
+		if (!Number.isFinite(at)) return 'its thread has no message with a time'
+		return Date.now() - at <= IDLE_MS ? 'its thread had a message within the last 24 hours' : ''
 	}
 
 	/**

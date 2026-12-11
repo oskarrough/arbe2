@@ -155,8 +155,8 @@ check(
 	keptWhy(first, replaced),
 )
 check(
-	keptWhy(first, active).includes('had a message 0 days ago'),
-	"and an active thread's",
+	keptWhy(first, active).includes('within the last 24 hours'),
+	'a thread active within the last day keeps its checkout',
 	keptWhy(first, active),
 )
 
