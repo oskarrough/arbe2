@@ -65,6 +65,8 @@ arbe send 3 "Which of those would I notice?"
 
 It's the same thread in the browser and the terminal. You can start in one and carry on in the other.
 
+With the [HTML module](docs/modules.md) on, agents can show interactive previews right in the thread. If a script makes several, they appear in the order it asked for them.
+
 ## Your house
 
 There's no hosted version and no arbe account. The computer where you start arbe hosts your house. One SQLite file and one config file per house: `~/.local/share/arbe/arbe.sqlite` and `~/.config/arbe/arbe.json`. A second house keeps both in `~/.local/share/arbe/houses/<name>`.

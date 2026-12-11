@@ -657,12 +657,18 @@ const LASTING = {
 }
 /** A turn's finished calls that changed something lasting */
 export const lastingOf = (steps) =>
-	steps.filter(
-		(step) =>
-			step.result &&
-			!step.result.error &&
-			(askedThread(step) ? !answered(step) : LASTING[step.name]?.(step)),
-	)
+	steps.flatMap((step) => {
+		if (!step.result) return []
+		// A later script error doesn't undo pages already shown.
+		if (step.name === 'codemode')
+			return (step.result.details?.pages ?? []).map((details) => ({
+				name: 'html_render',
+				key: `${step.key}:${details.id}`,
+				result: { at: step.result.at, time: step.result.time, details },
+			}))
+		if (step.result.error) return []
+		return (askedThread(step) ? !answered(step) : LASTING[step.name]?.(step)) ? [step] : []
+	})
 
 /** What a bot call changed of its bot, as the words its row names; an edit or a restore names its document in `after` */
 const changedOf = (step) =>

@@ -8,6 +8,7 @@ import {
 	api,
 	call,
 	check,
+	conversationOf,
 	createThread,
 	dir,
 	done,
@@ -39,6 +40,13 @@ await scriptedRunner('laptop', (request) => {
 		return say(last.isError ? `rejected: ${text(last)}` : `done: ${text(last)}`)
 	}
 	const asked = text(last)
+	if (asked === 'previews')
+		return call('codemode', {
+			code: `await Promise.all([
+				tools.html_render({title: 'Welcome', path: 'chart.html'}),
+				tools.html_render({title: 'Second', html: '<p>Second</p>', height: 190}),
+			])`,
+		})
 	if (asked === 'inline')
 		return call('html_render', {
 			title: 'Latency comparison',
@@ -77,13 +85,6 @@ check(
 )
 
 await sendAndWait(id, 'from file')
-rmSync(chartFile)
-const second = (await api('GET', `/api/threads/${id}/html?id=2`)).json
-check(
-	second.page?.title === 'From runner' && second.page?.html.includes('var(--chart-1)'),
-	'path reads an .html file from the runner and keeps it after the file is gone',
-	JSON.stringify(second),
-)
 
 await sendAndWait(id, 'bad vh')
 await sendAndWait(id, 'bad file')
@@ -96,6 +97,29 @@ check(
 
 const afterBad = (await api('GET', `/api/threads/${id}/html`)).json
 check(afterBad.pages?.length === 2, 'refused pages are not stored', JSON.stringify(afterBad))
+
+await sendAndWait(id, 'previews')
+rmSync(chartFile)
+const second = (await api('GET', `/api/threads/${id}/html?id=2`)).json
+check(
+	second.page?.title === 'From runner' && second.page?.html.includes('var(--chart-1)'),
+	'path reads an .html file from the runner and keeps it after the file is gone',
+	JSON.stringify(second),
+)
+
+const conversation = await conversationOf(await view(id), 'echo/echo@laptop')
+const pages = conversation.entries
+	.flatMap((entry) => entry.model ?? [])
+	.findLast((message) => message.role === 'toolResult')?.details?.pages
+check(
+	pages?.length === 2 &&
+		pages[0].title === 'Welcome' &&
+		pages[1].height === 190 &&
+		pages[0].id !== pages[1].id &&
+		!JSON.stringify(pages).includes('<svg'),
+	'a script leaves each preview on its result in call order without repeating the HTML',
+	JSON.stringify(pages),
+)
 
 // Survives a restart and is carried into a fork
 await kill(srv)

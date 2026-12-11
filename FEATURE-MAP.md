@@ -113,7 +113,7 @@ modules/                 one file each, or a folder with its server.js and clien
                          pick, decide, covers, turns, botTurns, section; off, settle: leftover picks once it's off
   mermaid.js             nudges agents toward Mermaid diagrams
   html/                  interactive HTML pages rendered inline in threads
-    server.js            Html doc, `html_render` tool (inline `html` or runner `path`), prompt section, serve (`GET /api/threads/:id/html`)
+    server.js            Html doc, `html_render` tool (inline `html` or runner `path`), `afterTool` collects previews from scripts, prompt section, serve (`GET /api/threads/:id/html`)
     document.js          MAX_HTML_BYTES, findViewportHeight, isHtmlDocument, wrapHtml (CSP, theme vars, auto-height and `window.arbe.draft` prelude)
     client.js            HtmlRow: frameless sandboxed iframe, remembered heights, live theme sync, composer draft bridge, Source toggle and fullscreen dialog
   canvas/                a tldraw canvas per thread

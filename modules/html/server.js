@@ -2,7 +2,14 @@
 import path from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { num, obj, opt, str } from '@earendil-works/pi-schema'
-import { defineDoc, defineExtension, defineTool } from '@earendil-works/pi-durable'
+import {
+	defineDoc,
+	defineExtension,
+	defineTool,
+	hook,
+	NestedCallDoc,
+	ToolTask,
+} from '@earendil-works/pi-durable'
 import { remoteEnv } from '../../runner/protocol.js'
 import { errorLine } from '../../lib/util.js'
 import {
@@ -187,6 +194,22 @@ export function server(core) {
 		extension: defineExtension({
 			name: 'arbe.html',
 			tools: [tool],
+			hooks: [
+				hook(ToolTask, {
+					async afterTool(call, result, api, context) {
+						if (call.name !== 'codemode') return result
+						const details = /** @type {any} */ (result.details)
+						const pages = []
+						// Code Mode lists calls in issue order and stores each result under c<call id>.
+						for (const nested of details?.calls ?? []) {
+							if (nested.name !== 'html_render' || nested.status !== 'ok') continue
+							const saved = await api.snapshot(NestedCallDoc, api.taskId, `c${nested.id}`, context)
+							if (saved?.result?.details) pages.push(saved.result.details)
+						}
+						return pages.length ? { ...result, details: { ...details, pages } } : result
+					},
+				}),
+			],
 			sections: [section],
 		}),
 		serve,
