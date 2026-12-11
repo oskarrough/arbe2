@@ -1,6 +1,6 @@
 /**
  * One machine runs several houses side by side, each with its own threads, owner key and port, and every arbe command
- * reaches the one `--house` names: `arbe start --house` makes one the first time, with `-d` runs it in the background, prints the link that opens it, and
+ * reaches the one `--house` names: `arbe house new` makes one and starts it, with `-d` in the background, printing the link that opens it, `arbe start --house` starts it again,
  * `arbe stop` stops it, `arbe house ls` says which are up, and `arbe house remove` deletes a stopped named house.
  * Plain `arbe` starts nothing: it prints its help.
  */
@@ -61,25 +61,36 @@ check(
 	flagsAlone.stderr,
 )
 
-const missing = await arbe('thread', 'ls', '--house', 'north').catch((error) => error)
-check(
-	missing.code === 1 && missing.stderr.includes('arbe start --house north'),
-	'a house nobody has started is missing, and the line that makes it is named',
-	missing.stderr,
-)
+for (const command of [
+	['thread', 'ls'],
+	['start', '-d'],
+]) {
+	const missing = await arbe(...command, '--house', 'north').catch((error) => error)
+	check(
+		missing.code === 1 &&
+			missing.stderr.includes('no house north; make it with `arbe house new north`') &&
+			!existsSync(path.join(tmp, 'arbe', 'houses', 'north')),
+		`arbe ${command[0]} on a house nobody made makes nothing, and names the line that does`,
+		missing.stderr,
+	)
+}
 const key = (name) => readFileSync(path.join(tmp, 'arbe', 'houses', name, 'owner.key'), 'utf8')
 // Every suite's houses start from 3100, so with suites running side by side another can take the port picked before
 // this one listens: then move it to a random port of its own and start again.
-const startHouse = async (name, tries = 0) => {
-	const said = await arbe('start', '--house', name, '-d', '--no-runner').catch((error) => error)
+const newHouse = async (name, tries = 0) => {
+	const said = await (
+		tries
+			? arbe('start', '--house', name, '-d', '--no-runner')
+			: arbe('house', 'new', name, '-d', '--no-runner')
+	).catch((error) => error)
 	if (typeof said === 'string') return said
 	if (!said.stderr?.includes('is in use') || tries >= 3) throw said
-	const spare = 10000 + Math.floor(Math.random() * 20000)
+	const spare = 10000 + 2 * Math.floor(Math.random() * 10000)
 	writeFileSync(
 		path.join(tmp, 'arbe', 'houses', name, 'ports.json'),
-		JSON.stringify({ port: spare }),
+		JSON.stringify({ port: spare, servePort: spare + 1 }),
 	)
-	return startHouse(name, tries + 1)
+	return newHouse(name, tries + 1)
 }
 
 for (const name of ['north', 'south']) {
@@ -88,19 +99,23 @@ for (const name of ['north', 'south']) {
 		env.SERVE_PORT = String(where('north').servePort)
 		env.ARBE_SERVER = `http://127.0.0.1:${env.PORT}`
 	}
-	const said = await startHouse(name)
+	const said = await newHouse(name)
 	started.add(where(name).pid)
 	check(
-		said.startsWith(
-			`New house ${name}\n${name}  http://127.0.0.1:${where(name).port}/#key=${key(name).trim()}\n`,
-		) &&
+		said.startsWith(`${name}  http://127.0.0.1:${where(name).port}/#key=${key(name).trim()}\n`) &&
 			said.includes(`\n  folder   ~/arbe/houses/${name}\n`) &&
 			said.trim().endsWith('Let someone in: arbe invite NAME'),
-		`starting ${name} makes it, in the background, and prints the link that opens it as its owner`,
+		`arbe house new ${name} makes it, starts it in the background, and prints the link that opens it as its owner`,
 		said,
 	)
 }
 check(where('north').port !== where('south').port, 'each house keeps a port of its own')
+const twice = await arbe('house', 'new', 'north').catch((error) => error)
+check(
+	twice.code === 1 && twice.stderr.includes('arbe start --house north'),
+	'a name is one house: making it again is refused, with the line that starts it',
+	twice.stderr,
+)
 
 await arbe('send', '--house', 'north', '--to', 'nobody', '--no-wait', 'about the north')
 env.DB_PATH = path.join(tmp, 'arbe', 'houses', 'north', 'arbe.sqlite')

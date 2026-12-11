@@ -16,7 +16,7 @@ As the tailnet admin, open the admin console's Access controls, add the tag the 
 ## Per team
 
 ```sh
-arbe start --house acme -d --no-runner --address https://acme.<tailnet>.ts.net
+arbe house new acme -d --no-runner --address https://acme.<tailnet>.ts.net
 arbe invite --house acme
 ```
 

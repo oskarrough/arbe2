@@ -8,6 +8,14 @@ const globals = [
 const quiet = (what) => ['-q, --quiet', `print ${what} only, one per line`]
 
 /** Each command by its full words: its summary, how it's called, what more it needs saying, its options and verbs */
+/** `arbe start`'s flags, which `arbe house new` takes too */
+const startOptions = [
+	['--dir FOLDER', 'lend FOLDER instead; repeat for more'],
+	['--no-runner', 'lend no folder'],
+	['--address URL', 'the address its links use, when another machine serves it'],
+	['-d, --detach', 'run in the background, logging to arbe.log beside its store'],
+]
+
 const commands = {
 	send: {
 		aliases: ['s'],
@@ -98,14 +106,8 @@ const commands = {
 	start: {
 		summary: 'Start your house and print the link that opens it',
 		usage: 'arbe start [flags]',
-		about:
-			'Agents work in the folder you start it from. Use --house NAME to start\nanother house, which is made the first time you start it.',
-		options: [
-			['--dir FOLDER', 'lend FOLDER instead; repeat for more'],
-			['--no-runner', 'lend no folder'],
-			['--address URL', 'the address its links use, when another machine serves it'],
-			['-d, --detach', 'run in the background, logging to arbe.log beside its store'],
-		],
+		about: 'Agents work in the folder you start it from.',
+		options: startOptions,
 	},
 	invite: {
 		summary: 'Print the link that lets you, or someone you name, in',
@@ -164,12 +166,17 @@ const commands = {
 	},
 	house: {
 		aliases: ['h'],
-		lead: 'A new house is made with `arbe start --house NAME`.',
 		summary: 'Manage the houses on this machine',
 		usage: 'arbe house [command]',
 		about:
 			'A machine can run several houses side by side, each with its own threads, settings, invites and runners. The first is the one `arbe start` starts; the others have names, and every command takes --house NAME to mean one.',
-		elsewhere: [['start --house NAME', 'Make a new house the first time, then start it']],
+	},
+	'house new': {
+		summary: 'Make a new house and start it',
+		usage: 'arbe house new NAME [flags]',
+		about:
+			'NAME is lowercase letters, digits and dashes. From then on, arbe start --house NAME starts it.',
+		options: startOptions,
 	},
 	'house ls': {
 		aliases: ['l', 'list'],
@@ -312,16 +319,12 @@ can't be reached or refuses access, 124 when wait --for runs out, and 1 for anyt
 ${house ? `\nHouse: ${house}` : ''}`.trimEnd()
 	const command = commands[words]
 	const verbs = Object.keys(commands).filter((other) => other.startsWith(`${words} `))
-	const rows = [
-		...(command.elsewhere ?? []),
-		...verbs.map((verb) => [named(verb), commands[verb].summary]),
-	]
 	return [
-		command.lead,
 		command.summary,
 		command.about,
 		`Usage:\n  ${command.usage}`,
-		rows.length && `Commands:\n${columns(rows)}`,
+		verbs.length &&
+			`Commands:\n${columns(verbs.map((verb) => [named(verb), commands[verb].summary]))}`,
 		`Options:\n${optionRows([...(command.options ?? []), ['-h, --help', `help for ${words.split(' ').at(-1)}`]])}`,
 		`Global options:\n${optionRows(globals)}`,
 	]

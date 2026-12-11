@@ -84,7 +84,7 @@ async function refuseMissingHouse() {
 	const name = process.env.ARBE_HOUSE
 	// so the log below goes to the first house's folder, not a new one under the mistyped name
 	delete process.env.ARBE_HOUSE
-	throw new Error(`there's no house called ${name} here; arbe start --house ${name} makes one`)
+	throw new Error(`no house ${name}; make it with \`arbe house new ${name}\``)
 }
 
 /**
@@ -134,7 +134,24 @@ async function main() {
 		console.log(`arbe ${versionOf(copy)}, ${copy.what}`)
 		return
 	}
-	if (process.env.ARBE_HOUSE && !['house', 'start'].includes(args[0])) await refuseMissingHouse()
+	// `arbe house new NAME` is `arbe start --house NAME` for a house that isn't there yet, and starts as that from then on
+	const making = args[0] === 'house' && args[1] === 'new'
+	if (making) {
+		const name = args[2]
+		if (!name || name.startsWith('-')) throw new Error('arbe house new NAME')
+		const { existsSync } = await import('node:fs')
+		const { houseDir, selectHouse } = await import('./server/modules.js')
+		if (!houseDir(name))
+			throw new Error(`${name} is this machine's first house; arbe start starts it`)
+		if (existsSync(houseDir(name)))
+			throw new Error(
+				`there's a house called ${name} already; start it with arbe start --house ${name}`,
+			)
+		selectHouse(name)
+		args.splice(0, 3, 'start')
+		process.argv.splice(2, Infinity, ...args)
+	}
+	if (process.env.ARBE_HOUSE && args[0] !== 'house' && !making) await refuseMissingHouse()
 
 	// Every start, the house's own after a crash or a restart included, and every command: a checkout brought up to a
 	// commit with a new package would otherwise stop on importing it
@@ -162,7 +179,7 @@ async function main() {
 		const flags = startFlags(args)
 		if (flags === null) return
 		const { makeHouse, saveAddress } = await import('./server/modules.js')
-		if (await makeHouse()) console.log(`New house ${process.env.ARBE_HOUSE}`)
+		if (making) await makeHouse()
 		if (flags.address !== undefined) await saveAddress(flags.address)
 		const detach = flags.detach
 		// The server reads its flags after `start`, which stays, so a restart starts it again the same way
