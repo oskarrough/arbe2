@@ -29,7 +29,7 @@ const [one, other] = listed
 		listed.find((sibling) => sibling !== thread && sibling.code[0] === thread.code[0]),
 	])
 	.find(([, sibling]) => sibling)
-const shared = await cli('send', '--thread', one.code[0], '--to', 'nobody', 'for whom?')
+const shared = await cli('send', one.code[0], '--to', 'nobody', 'for whom?')
 check(
 	shared.code === 1 &&
 		shared.stderr.includes(one.code) &&

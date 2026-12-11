@@ -38,11 +38,18 @@ const qr = (link) => renderUnicodeCompact(link, { border: 2 })
  * @param {T} options */
 const parse = (options) => {
 	try {
-		// Only wait takes its thread positionally rather than as the value of --under.
 		const [verb] = parseArgs({ strict: false, options }).positionals
+		// Only send takes --steer, and its thread first, not --thread or a new thread's --title and --dir
+		const own = { ...options }
+		if (verb !== 'events') delete own.thread
+		if (verb === 'send') {
+			delete own.title
+			delete own.dir
+		} else delete own.steer
 		return parseArgs({
 			allowPositionals: true,
-			options: verb === 'wait' ? { ...options, under: { type: 'boolean' } } : options,
+			// Only wait takes its thread positionally rather than as the value of --under
+			options: verb === 'wait' ? { ...own, under: { type: 'boolean' } } : own,
 		})
 	} catch (error) {
 		console.error(
@@ -263,15 +270,22 @@ async function api(method, route, body) {
 	)
 }
 
-/** A --to value as the API takes it: a name as is, or with --thinking or --dir an agent's model, runner and folder */
-function parseTo(name) {
-	if (!flags.thinking && !flags.dir) return name
-	if (!name.includes('@'))
-		throw new Error('--thinking and --dir require a model@runner, not a bot name')
+/** A --to as the API takes it: a runner, or a model on one, made an agent with --thinking and the folder `dirOf` gives
+ * its runner; a bot's name, or one needing neither, as typed */
+function agentFor(name, runners, dirOf = (_runner) => undefined) {
+	const runner = runners.some((one) => one.name === name)
+	if (!name.includes('@') && !runner) {
+		if (flags.thinking || flags.dir)
+			throw new Error('--thinking and --dir require a model@runner or a runner, not a bot name')
+		return name
+	}
+	const to = runner ? { runner: name } : agentTo(name)
+	const dir = dirOf(to.runner)
+	if (!flags.thinking && !dir) return name
 	return {
-		...agentTo(name),
+		...to,
 		...(flags.thinking ? { thinking: flags.thinking } : {}),
-		...(flags.dir ? { dir: flags.dir } : {}),
+		...(dir ? { dir } : {}),
 	}
 }
 
@@ -335,126 +349,163 @@ async function waitThread(frames, id, minSeq, onFrame = (_row, _messages) => fal
 	}
 }
 
+/** The --to values as the API takes them, each through `convert`; `nobody` asks no one */
+const toFlag = (convert) => flags.to && (flags.to.includes('nobody') ? null : flags.to.map(convert))
+
+/** A runner the house doesn't know: exit 3, naming those it does */
+async function namingRunners(error) {
+	if (error.message.startsWith('No runner named ')) {
+		withExit(error, 3)
+		const names = (await api('GET', '/api/runners')).map((runner) => runner.name)
+		error.message += names.length
+			? `. Runners: ${names.join(', ')}`
+			: '. No runner has connected yet'
+	}
+	throw error
+}
+
+/** What a sent message leaves on stdout: with --json the receipt and nothing more, else the thread's link */
+function sentLine(id, sent) {
+	console.log(
+		flags.json
+			? JSON.stringify({ thread: id, link: threadLink(id), address: `${id}/${sent.entry}` })
+			: threadLink(id),
+	)
+}
+
+/** Prints the answers to `sent` as they land, until the thread's agents are idle; the director's pick comes after the
+ * message, so waiting shows whomever it asks, or ends once it asks no one */
+async function printAnswers(id, sent, socket, frames, { catchUp = false } = {}) {
+	const asked = sent.to?.length || sent.direct
+	if (!asked && !flags.to)
+		console.error('Asked nobody: name a model@runner, a runner or a bot with --to')
+	if (!socket || !asked) return
+	let last = sent.entry
+	let waiting = ''
+	// The director's route for this message, once it's on it; asking nobody, there's nothing to wait for
+	let route
+	// Each message once, as the feed brings it: a pick re-sends one already shown
+	const shows = (messages) => {
+		for (const entry of messages.sort((one, other) => one.id - other.id))
+			if (entry.id > last) {
+				show(entry)
+				last = entry.id
+			}
+	}
+	// Subscribed after sending, answers may have come already, more than the feed's first frame holds
+	if (catchUp) shows((await api('GET', `/api/threads/${id}?after=${last}`)).entries)
+	socket.send(JSON.stringify({ sync: `thread/${id}`, seq: sent.seq }))
+	await waitThread(frames, id, sent.seq, (row, messages) => {
+		const offline = (row.agents ?? [])
+			.filter((agent) => agent.status === 'offline')
+			.map((agent) => agent.to?.runner)
+		if (offline.join() !== waiting && (waiting = offline.join()))
+			console.error(`waiting for ${waiting}, offline…`)
+		route = messages.find((entry) => entry.id === sent.entry && entry.data.picked)?.data ?? route
+		shows(messages)
+		return sent.direct && route && !route.to?.length
+	})
+	shows((await api('GET', `/api/threads/${id}?after=${last}`)).entries)
+	// Its route is on the message itself, whatever else the thread said meanwhile
+	if (sent.direct) {
+		if (!route) {
+			const { entries } = await api('GET', `/api/threads/${id}?after=${sent.entry - 1}`)
+			route = entries.find((entry) => entry.id === sent.entry)?.data
+		}
+		if (!route?.to?.length)
+			console.error(`The director asked nobody: ${route?.picked ?? 'no reason given'}`)
+	}
+}
+
+/** `arbe send THREAD MESSAGE`: to a thread that exists, never a new one */
 async function send() {
-	const body = rest.join(' ')
-	if (!body) throw new Error('send what?')
-	const fresh = !flags.thread
-	const id = fresh
-		? (
-				await api('POST', '/api/threads', {
-					title: flags.title ?? defaultTitle(body),
-				})
-			).id
-		: await threadRef(flags.thread, '--thread needs a thread')
-	const seen = (await api('GET', `/api/threads/${id}?last=1`)).entries.at(-1)?.id ?? 0
-	const to = flags.to && (flags.to.includes('nobody') ? null : flags.to.map(parseTo))
+	const [target, ...words] = rest
+	const body = words.join(' ')
+	const usage = 'arbe send THREAD MESSAGE; arbe new MESSAGE starts a thread'
+	if (!target) throw new Error(`send to which thread? ${usage}`)
+	if (!body) throw new Error(`send what to ${target}? ${usage}`)
+	const startInstead = (error) => {
+		if (error.exitCode !== 4) error.message += `. ${usage}`
+		throw error
+	}
+	if (flags.thinking && !flags.to) throw new Error('--thinking needs --to')
+	const id = await threadRef(target, 'send to which thread?').catch(startInstead)
+	await api('GET', `/api/threads/${id}?last=1`).catch(startInstead)
+	const runners = flags.thinking ? await api('GET', '/api/runners') : []
 	// Subscribed before sending, so even an immediate answer can't slip between sending and waiting
 	const { socket, frames } = flags['no-wait'] || flags.json ? {} : await subscribe(`thread/${id}`)
 	try {
 		const sent = await api('POST', `/api/threads/${id}/entries`, {
 			body,
-			...(flags.to ? { to } : {}),
+			...(flags.to ? { to: toFlag((name) => agentFor(name, runners)) } : {}),
 			...(flags.steer ? { steer: true } : {}),
 			key: crypto.randomUUID(),
-		}).catch(async (error) => {
-			// A new thread that never got its message isn't worth keeping
-			if (fresh)
-				await api('POST', `/api/threads/${id}/archive`, {
-					archived: true,
-				}).catch(() => {})
-			if (error.message.startsWith('No runner named ')) {
-				withExit(error, 3)
-				const names = (await api('GET', '/api/runners')).map((runner) => runner.name)
-				error.message += names.length
-					? `. Runners: ${names.join(', ')}`
-					: '. No runner has connected yet'
-			}
-			throw error
-		})
-		if (flags.json)
-			console.log(
-				JSON.stringify({
-					thread: id,
-					link: threadLink(id),
-					address: `${id}/${sent.entry}`,
-				}),
-			)
-		else if (fresh) console.log(`thread ${id}`)
-		// The director's pick comes after the message; waiting shows whomever it asks, or ends once it asks no one
-		const asked = sent.to?.length || sent.direct
-		if (!asked && !flags.to)
-			console.error('Asked nobody: name a model@runner, a runner or a bot with --to')
-		if (!socket || !asked) return
-		let last = sent.entry ?? seen
-		let waiting = ''
-		// The director's route for this message, once it's on it; asking nobody, there's nothing to wait for
-		let route
-		// Each message once, as the feed brings it: a pick re-sends one already shown
-		const shows = (messages) => {
-			for (const entry of messages.sort((one, other) => one.id - other.id))
-				if (entry.id > last) {
-					show(entry)
-					last = entry.id
-				}
-		}
-		socket.send(JSON.stringify({ sync: `thread/${id}`, seq: sent.seq }))
-		await waitThread(frames, id, sent.seq, (row, messages) => {
-			const offline = (row.agents ?? [])
-				.filter((agent) => agent.status === 'offline')
-				.map((agent) => agent.to?.runner)
-			if (offline.join() !== waiting && (waiting = offline.join()))
-				console.error(`waiting for ${waiting}, offline…`)
-			route = messages.find((entry) => entry.id === sent.entry && entry.data.picked)?.data ?? route
-			shows(messages)
-			return sent.direct && route && !route.to?.length
-		})
-		shows((await api('GET', `/api/threads/${id}?after=${last}`)).entries)
-		// Its route is on the message itself, whatever else the thread said meanwhile
-		if (sent.direct) {
-			if (!route) {
-				const { entries } = await api('GET', `/api/threads/${id}?after=${sent.entry - 1}`)
-				route = entries.find((entry) => entry.id === sent.entry)?.data
-			}
-			if (!route?.to?.length)
-				console.error(`The director asked nobody: ${route?.picked ?? 'no reason given'}`)
-		}
+		}).catch(namingRunners)
+		sentLine(id, sent)
+		if (!flags.json) await printAnswers(id, sent, socket, frames)
 	} finally {
 		await frames?.return()
 		socket?.close()
 	}
 }
 
-/** `arbe thread new`: a launcher, not a chat. Only a runner on this machine outside a box, so a path can't mean another
- * machine's folder: online first, then the one offering the deepest folder that holds this shell's. Its agent runs
- * on the runner's default model, as `pi` would there; opening @s ask those bots, as in the page */
-async function startHere(words) {
+/**
+ * `arbe new MESSAGE`, also `arbe thread new`. Without --to, a runner on this machine outside a box, so a path can't
+ * mean another machine's folder: online first, then the one offering the deepest folder that holds this shell's, on
+ * its default model, as `pi` would start there. A runner on this machine works in this shell's folder unless --dir
+ * says otherwise; one elsewhere in its own default. Opening @s ask those bots, as in the page.
+ */
+async function startThread(words) {
 	const body = words.join(' ')
-	if (!body) throw new Error('arbe thread new MESSAGE: start with what?')
+	if (!body) throw new Error('arbe new MESSAGE: start with what?')
 	const here = process.cwd()
-	const inside = (folder) =>
-		here === folder || here.startsWith(folder.endsWith('/') ? folder : `${folder}/`)
-	const depth = (runner) =>
-		Math.max(-1, ...(runner.folders ?? []).filter(inside).map((folder) => folder.length))
-	const runner = (await api('GET', '/api/runners'))
-		.filter((one) => one.host === os.hostname() && !one.box)
-		.sort((one, other) => other.online - one.online || depth(other) - depth(one))[0]
-	if (!runner)
-		throw withExit(
-			new Error(
-				`No runner on this machine (${os.hostname()}) to work in ${here}; start one with \`arbe runner --dir .\``,
-			),
-			3,
-		)
-	const { id, to } = await api('POST', '/api/threads', {
+	const runners = await api('GET', '/api/runners')
+	const local = (name) =>
+		runners.some((one) => one.name === name && one.host === os.hostname() && !one.box)
+	const dirOf = (runner) => flags.dir ?? (local(runner) ? here : undefined)
+	const agentHere = (name) => agentFor(name, runners, dirOf)
+	let to = toFlag(agentHere)
+	let offline = ''
+	if (!flags.to) {
+		const inside = (folder) =>
+			here === folder || here.startsWith(folder.endsWith('/') ? folder : `${folder}/`)
+		const depth = (runner) =>
+			Math.max(-1, ...(runner.folders ?? []).filter(inside).map((folder) => folder.length))
+		const runner = runners
+			.filter((one) => local(one.name))
+			.sort((one, other) => other.online - one.online || depth(other) - depth(one))[0]
+		if (!runner)
+			throw withExit(
+				new Error(
+					`No runner on this machine (${os.hostname()}) to work in ${here}; start one with \`arbe runner --dir .\`, or name one with --to`,
+				),
+				3,
+			)
+		to = [agentHere(runner.name)]
+		if (!runner.online) offline = `, once ${runner.name} is online`
+	}
+	const sent = await api('POST', '/api/threads', {
 		title: flags.title ?? defaultTitle(body),
 		body,
-		to: [{ runner: runner.name, dir: here }],
+		to: to ?? null,
 		key: crypto.randomUUID(),
-	})
-	console.error(
-		`${to?.length ? to.join(', ') : 'nobody'} in ${here.replace(os.homedir(), '~')}${runner.online ? '' : `, once ${runner.name} is online`}`,
-	)
-	console.log(threadLink(id))
+	}).catch(namingRunners)
+	const id = sent.id
+	sentLine(id, sent)
+	if (flags.json) return
+	const dirs = [...new Set((to ?? []).map((one) => one.dir).filter(Boolean))]
+	if (sent.to?.length)
+		console.error(
+			`${sent.to.join(', ')}${dirs.length ? ` in ${dirs.map((dir) => dir.replace(os.homedir(), '~')).join(', ')}` : ''}${offline}`,
+		)
+	if (flags['no-wait']) return
+	const { socket, frames } = await subscribe(`thread/${id}`)
+	try {
+		await printAnswers(id, sent, socket, frames, { catchUp: true })
+	} finally {
+		await frames.return()
+		socket.close()
+	}
 }
 
 /** `arbe thread ls`: the open threads with the newest messages first, the newest 20 unless --all, which adds the archived */
@@ -488,7 +539,7 @@ async function listThreads() {
 /** `arbe thread new`, `ls` and `stop` */
 async function thread() {
 	const verb = { n: 'new', l: 'ls', list: 'ls' }[rest[0]] ?? rest[0]
-	if (verb === 'new') return startHere(rest.slice(1))
+	if (verb === 'new') return startThread(rest.slice(1))
 	if (verb === 'ls') return listThreads()
 	if (verb === 'stop') {
 		const id = await threadRef(rest[1], 'arbe thread stop THREAD: which thread?')
@@ -535,6 +586,7 @@ async function inviteNamed(name) {
 }
 
 const commands = {
+	new: () => startThread(rest),
 	send,
 	thread,
 	async read() {

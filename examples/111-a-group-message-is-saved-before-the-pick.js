@@ -103,7 +103,7 @@ await until(
 )
 const posting = promisify(execFile)(
 	process.execPath,
-	['bin.js', '--server', base, 'send', '--thread', String(id), 'nothing for anyone'],
+	['bin.js', '--server', base, 'send', String(id), 'nothing for anyone'],
 	{ cwd: repo, timeout: 30000 },
 )
 await until(async () => releaseNobody)

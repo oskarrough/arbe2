@@ -126,7 +126,7 @@ check(
 	twice.stderr,
 )
 
-await arbe('send', '--house', 'north', '--to', 'nobody', '--no-wait', 'about the north')
+await arbe('new', '--house', 'north', '--to', 'nobody', '--no-wait', 'about the north')
 env.DB_PATH = path.join(tmp, 'arbe', 'houses', 'north', 'arbe.sqlite')
 env.ARBE_AGENT_OF = env.ARBE_SERVER
 const north = await arbe('thread', 'ls', '--house', 'north')

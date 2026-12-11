@@ -17,14 +17,30 @@ const startOptions = [
 ]
 
 const commands = {
+	new: {
+		summary: 'Start a thread and print the answers as they land',
+		usage: 'arbe new MESSAGE [flags]\n  arbe thread new MESSAGE [flags]',
+		about:
+			"Prints the thread's link first, then waits for the answers. Without --to, its agent runs on a runner on this machine, outside a box, on that runner's default model. A runner on this machine works in this folder, one elsewhere in its own. Opening @s ask those bots instead, as in the page.",
+		options: [
+			['--to WHO', "ask model@runner, a runner, a bot's name, or nobody; repeat for bots"],
+			[
+				'--thinking LEVEL',
+				'how hard a model@runner thinks: off, minimal, low, medium, high, xhigh, max',
+			],
+			['--dir FOLDER', "its agent's folder (default: this one on this machine, else the runner's)"],
+			['--title TITLE', "the thread's title (default: the message's start)"],
+			['--no-wait', 'start it and return'],
+			['--json', 'return at once with {thread, link, address} for the first message'],
+		],
+	},
 	send: {
 		aliases: ['s'],
-		summary: 'Send a message and print the answers as they land',
-		usage: 'arbe send MESSAGE [flags]',
+		summary: 'Send a message to a thread and print the answers as they land',
+		usage: 'arbe send THREAD MESSAGE [flags]',
 		about:
-			'Sends to a new thread, or to THREAD with --thread, and waits for the answers. A new thread prints "thread N" first.',
+			"Prints the thread's link first, then waits for the answers. THREAD must exist; arbe new MESSAGE starts one.",
 		options: [
-			['--thread THREAD', 'send to this thread instead of a new one'],
 			[
 				'--to WHO',
 				"ask model@runner, a runner, a bot's name, or nobody; repeat for bots (default: whom the thread last asked)",
@@ -33,8 +49,6 @@ const commands = {
 				'--thinking LEVEL',
 				'how hard a model@runner thinks: off, minimal, low, medium, high, xhigh, max',
 			],
-			['--dir FOLDER', "a model@runner's folder, inside its runner's"],
-			['--title TITLE', "the new thread's title (default: the message's start)"],
 			['--steer', 'join the answer being written'],
 			['--no-wait', 'send and return'],
 			['--json', 'return at once with {thread, link, address} for the sent message'],
@@ -46,14 +60,6 @@ const commands = {
 		usage: 'arbe thread [command] [flags]',
 		about:
 			'A thread goes by its number or by the start of its code, the letters `arbe thread ls` shows in bold. A start several codes share is an error that names them.',
-	},
-	'thread new': {
-		aliases: ['n'],
-		summary: 'Start a thread whose agent works in this folder',
-		usage: 'arbe thread new MESSAGE [flags]',
-		about:
-			"Prints the thread's link and carries on in the browser. Its agent runs on a runner on this machine, outside a box, on that runner's default model. Opening @s ask those bots instead, as in the page.",
-		options: [['--title TITLE', "the thread's title (default: the message's start)"]],
 	},
 	'thread ls': {
 		aliases: ['l', 'list'],
@@ -263,9 +269,11 @@ const commands = {
 	},
 }
 
+commands['thread new'] = { ...commands.new, aliases: ['n'] }
+
 /** @type {[string, string[]][]} */
 const groups = [
-	['Common commands', ['send', 'thread', 'read', 'wait', 'start', 'invite']],
+	['Common commands', ['new', 'send', 'thread', 'read', 'wait', 'start', 'invite']],
 	['Threads', ['trail', 'events', 'import']],
 	['House', ['stop', 'house', 'runner', 'update', 'backup', 'checkouts']],
 	['Other', ['help']],

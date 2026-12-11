@@ -28,7 +28,7 @@ await scriptedRunner('desk', async () => {
 	await ready.promise
 	return say('finished')
 })
-const sent = JSON.parse(await cli('send', '--json', '--to', 'desk', 'start work'))
+const sent = JSON.parse(await cli('new', '--json', '--to', 'desk', 'start work'))
 const thread = String(sent.thread)
 const ask = JSON.parse(await cli('read', '--json', sent.address))
 check(
@@ -59,7 +59,7 @@ await scriptedRunner('worker', async () => {
 	await release.promise
 	return say('Freya')
 })
-const lead = String(JSON.parse(await cli('send', '--json', '--to', 'lead', 'choose a name')).thread)
+const lead = String(JSON.parse(await cli('new', '--json', '--to', 'lead', 'choose a name')).thread)
 const first = await cli('wait', lead, '--json')
 const pending = await cli('wait', lead, '--for', '1s', '--under').catch((error) => error)
 check(
@@ -72,9 +72,7 @@ check(
 	JSON.parse(final).data.body === 'I agree with Freya',
 	'--under prints the lead’s final answer',
 )
-const next = JSON.parse(
-	await cli('send', '--thread', thread, '--json', '--to', 'nobody', 'thank you'),
-)
+const next = JSON.parse(await cli('send', thread, '--json', '--to', 'nobody', 'thank you'))
 check(
 	next.thread === sent.thread &&
 		next.address !== sent.address &&
@@ -85,15 +83,9 @@ for (const command of ['read', 'wait']) {
 	const missing = await cli(command, '999999999').catch((error) => error)
 	check(missing.code === 3, `${command} returns 3 for a missing target`)
 }
-const absent = await cli(
-	'send',
-	'--thread',
-	thread,
-	'--to',
-	'no-such-runner',
-	'--json',
-	'hello',
-).catch((error) => error)
+const absent = await cli('send', thread, '--to', 'no-such-runner', '--json', 'hello').catch(
+	(error) => error,
+)
 check(
 	absent.code === 3 && !absent.stdout,
 	'sending to a missing runner returns 3 without a receipt',

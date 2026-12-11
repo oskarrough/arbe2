@@ -73,9 +73,9 @@ More in [several houses on one machine](docs/server.md#several-houses-on-one-mac
 <details>
   <summary>Tips for using the `arbe` CLI</summary>
 
-In a terminal, `arbe t n fix the login bug` starts a thread whose agent works in that folder, on a runner on the same machine, and prints its link. `arbe send "hello" --thread 3` sends a message to thread 3 and prints the answers. Over HTTP, send it with `POST /api/threads/3/entries {"body": "hello"}`.
+In a terminal, `arbe new fix the login bug` starts a thread whose agent works in that folder, on a runner on the same machine, prints its link and then the answers. `arbe send 3 "hello"` does the same in thread 3. Over HTTP, send it with `POST /api/threads/3/entries {"body": "hello"}`.
 
-The commands typed most have short names, as in jj: `arbe s`, `t`, `r`, `w` and `arbe h ls`. `arbe t l` lists the open threads, each with a code of eight letters, and a thread goes by its number or by the start of its code shown in bold, `arbe r kq` as jj takes a change id; a start two codes share is an error naming both. Runners, invites and pi sessions go by the start of their names or ids, `arbe import desk 019a` for a session. Lists take `--json` and `-q`.
+The commands typed most have short names, as in jj: `arbe s`, `t`, `r`, `w`, `arbe t n` and `arbe h ls`. `arbe t l` lists the open threads, each with a code of eight letters, and a thread goes by its number or by the start of its code shown in bold, `arbe r kq` as jj takes a change id; a start two codes share is an error naming both. Runners, invites and pi sessions go by the start of their names or ids, `arbe import desk 019a` for a session. Lists take `--json` and `-q`.
 
 > Note, arbe's agents need a model login on each runner. Log in to a model, in the model picker or Settings → Runners, takes a subscription's sign-in or an API key and saves it where [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) keeps its own; `pi`, then `/login`, does the same in a terminal. The apps aren't signed yet, so Windows and macOS [warn the first time](desktop/README.md#unsigned-for-now).
 
@@ -83,12 +83,12 @@ On a house with a runner called `desk`, this script sends work, prints the threa
 
 ```bash
 set -eo pipefail
-sent=$(arbe send --json --to desk 'Reply with just the word ready.')
+sent=$(arbe new --json --to desk 'Reply with just the word ready.')
 jq -r '.link' <<<"$sent"
 arbe wait "$(jq -r '.thread' <<<"$sent")" --for 10m --json | jq -r '.data.body'
 ```
 
-`send --json` returns immediately with `thread`, `link` and `address`, including when you send to an existing `--thread`. Pass the address (`thread/message`) to `arbe read --json` to read exactly what you sent. `read --json` and `wait --json` print one message per line as `{id, data}`, with the author in `data.author` and text in `data.body`.
+`new --json` and `send --json` return immediately with `thread`, `link` and `address`. Pass the address (`thread/message`) to `arbe read --json` to read exactly what you sent. `read --json` and `wait --json` print one message per line as `{id, data}`, with the author in `data.author` and text in `data.body`.
 
 If the agent delegates, `arbe wait 3` can return while its workers are still busy. With thread 3 open, `arbe wait 3 --under` waits until thread 3 and every open thread below it have stopped, then prints only thread 3's answers.
 

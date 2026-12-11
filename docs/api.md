@@ -374,8 +374,8 @@ arbe events --json --under 12  # thread 12's and every thread's below it, one JS
 The CLI is the same API from a terminal:
 
 ```sh
-arbe thread new fix the login bug        # a thread working in this folder; prints its link
-arbe send "hello" --to sonnet@laptop    # prints the answer as it lands
+arbe new fix the login bug              # a thread working in this folder; prints its link, then the answer
+arbe send 3 "hello" --to sonnet@laptop  # the same for thread 3, which must exist
 arbe thread ls                          # the 20 open threads with the newest messages; --all for every one
 arbe read 3
 arbe read 3/141                         # one message, whole; its id alone or its link work too
@@ -386,9 +386,9 @@ arbe backup ~/arbe-backup               # the store and arbe.json, copied while 
 
 It writes as whoever the server takes it for: on the server's machine, the owner, though an agent's shell there only reads. Against a server elsewhere (`--server` or `ARBE_SERVER`), set `ARBE_OWNER_KEY` to write as the owner; a tailnet login alone gives no access. `arbe invite`, on the server's machine, prints a link that brings a browser in as the owner, and with `--qr` a QR code of it for a phone to scan.
 
-`arbe thread new` is a launcher, not a chat: it starts the thread and prints its link, and you carry on in the browser. Its agent works in the shell's folder, on a runner on the same machine, never a box, since the same path elsewhere is another folder: an online one first, then the one offering the deepest folder that holds the shell's. A runner's folders are shortcuts, not fences, so one on this machine can start there even if it doesn't list it. The model is that runner's default, the one `pi` would start with there. Opening @s ask those bots instead, as in the page. stderr says whom it asked and where; with no runner on this machine it says so and starts nothing.
+`arbe new` (also `arbe thread new`, `arbe t n`) starts a thread. Without `--to`, its agent works in the shell's folder, on a runner on the same machine, never a box, since the same path elsewhere is another folder: an online one first, then the one offering the deepest folder that holds the shell's. A runner's folders are shortcuts, not fences, so one on this machine can start there even if it doesn't list it. The model is that runner's default, the one `pi` would start with there. With `--to`, a runner on this machine still works in the shell's folder, and one elsewhere in its own default, unless `--dir` says otherwise. Opening @s ask those bots instead, as in the page. stderr says whom it asked and where; with no runner on this machine and no `--to`, it says so and starts nothing.
 
-`arbe send` to a new thread prints `thread N` on stdout, followed by any answers; progress and errors go to stderr. With `--json` it prints a receipt instead and doesn't wait. See [Send work from a script](../README.md#send-work-from-a-script) for JSON lines, deadlines and exit codes.
+`arbe send THREAD MESSAGE` sends to a thread that exists; a missing one is an error that points at `arbe new`, never a new thread. Both print the thread's link on stdout first, then the answers as they land; progress and errors go to stderr. `--no-wait` returns after the link. With `--json` they print a receipt instead and don't wait. See [Send work from a script](../README.md#send-work-from-a-script) for JSON lines, deadlines and exit codes.
 
 `arbe --help` has the rest.
 

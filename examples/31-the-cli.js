@@ -1,4 +1,4 @@
-/** The CLI asks a thread's agent, in a new thread or an old one, and prints its answers as they land */
+/** The CLI starts a thread or sends to one, prints its link, then its answers as they land */
 import { execFile } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -73,7 +73,7 @@ for (const [folder, what] of [
 // Auto-title would rename the threads this lists by name
 await server({ MODULES: '-auto-title' })
 mkdirSync(`${dir}/review`)
-/** `arbe thread new` from a folder, as typed in a shell there */
+/** `arbe thread new` from a folder, as typed in a shell there; `arbe new` is the same command */
 const launch = (folder, ...words) =>
 	promisify(execFile)(
 		process.execPath,
@@ -98,13 +98,38 @@ boxed.kill()
 const laptop = await runner('laptop')
 await runner('desk')
 
-const { stdout: first, stderr: chatter } = await output('send', '--to', 'echo/echo@laptop', 'hello')
-check(!chatter, 'a new thread id and its answers go to stdout, not stderr', chatter)
-const id = /thread (\d+)/.exec(first)?.[1]
+/** A thread's number from the link a command printed first */
+const linked = (stdout) => /^http:\/\/\S+\/\?thread=(\d+)\n/.exec(stdout)?.[1]
+
+const { stdout: first, stderr: chatter } = await output('new', '--to', 'echo/echo@laptop', 'hello')
+const id = linked(first)
 check(
 	id && first.includes('echo:off@laptop') && first.includes('echo@laptop heard: hello'),
-	'send starts a thread and prints the answer',
+	"new prints the thread's link first, then the answer",
 	first,
+)
+check(
+	chatter.includes('@laptop in ') && (await view(id)).agents[0]?.to?.dir === repo,
+	'a runner on this machine works in the folder new ran in, and stderr says so',
+	JSON.stringify([chatter, (await view(id)).agents[0]?.to]),
+)
+const threadsBefore = (await api('GET', '/api/threads')).json.length
+const unaddressed = await output('send', 'fix the login bug').catch((error) => error)
+const unknown = await output('send', '--thread', id, 'hi').catch((error) => error)
+check(
+	unaddressed.code === 1 &&
+		/arbe new MESSAGE/.test(unaddressed.stderr) &&
+		unknown.code === 1 &&
+		/--thread/.test(unknown.stderr) &&
+		(await api('GET', '/api/threads')).json.length === threadsBefore,
+	'send without a thread suggests arbe new and starts nothing',
+	JSON.stringify([unaddressed.stderr, unknown.stderr]),
+)
+const gone = await output('send', '999999', 'hello?').catch((error) => error)
+check(
+	gone.code === 3 && /arbe new MESSAGE/.test(gone.stderr),
+	'send to a missing thread exits 3 and suggests arbe new',
+	gone.stderr,
 )
 
 const piHome = path.join(dir, '..', 'porch-pi')
@@ -115,10 +140,12 @@ writeFileSync(
 )
 await runner('porch', { dir: `${dir}/review`, env: { PI_CODING_AGENT_DIR: piHome } })
 const launched = await launch(`${dir}/review`, 'look', 'around')
-const started = /^http:\/\/[^\s]+\/\?thread=(\d+)\n$/.exec(launched.stdout)?.[1]
+const started = linked(launched.stdout)
 check(
-	started && launched.stderr.includes('@porch in '),
-	"thread prints the new thread's link, and whom it asked where",
+	started &&
+		launched.stdout.includes('heard: look around') &&
+		launched.stderr.includes('@porch in '),
+	"thread new prints the new thread's link and its answer, and whom it asked where",
 	JSON.stringify(launched),
 )
 check(
@@ -134,29 +161,29 @@ check(
 	JSON.stringify((await view(started)).agents),
 )
 
-const captured = await output('send', '--to', 'nobody', '--no-wait', 'captured by a script')
+const captured = await output('new', '--to', 'nobody', '--no-wait', 'captured by a script')
 check(
-	/^thread \d+\n$/.test(captured.stdout) && !captured.stderr,
-	'send --no-wait leaves the new thread id on stdout for scripts',
+	/^http:\/\/\S+\/\?thread=\d+\n$/.test(captured.stdout) && !captured.stderr,
+	"new --no-wait leaves only the new thread's link on stdout for scripts",
 	JSON.stringify(captured),
 )
 
-const silent = await output('send', 'no one named')
+const silent = await output('send', String(await createThread('quiet')), 'no one named')
 check(
-	/^thread \d+\n$/.test(silent.stdout) && /nobody/i.test(silent.stderr),
-	'a post with no --to that asks nobody says so',
+	linked(silent.stdout) && /nobody/i.test(silent.stderr),
+	'a send with no --to that asks nobody says so',
 	JSON.stringify(silent),
 )
 
 const before404 = (await api('GET', '/api/threads')).json.length
-const missing = await output('send', '--to', 'echo/echo@attic', 'anyone up there?').catch(
+const missing = await output('new', '--to', 'echo/echo@attic', 'anyone up there?').catch(
 	(error) => error,
 )
 check(
 	/No runner named attic/.test(missing.stderr) &&
 		/laptop/.test(missing.stderr) &&
 		/desk/.test(missing.stderr) &&
-		!/thread \d+/.test(missing.stdout),
+		!missing.stdout,
 	"asking a runner that isn't there names the ones that are",
 	JSON.stringify(missing),
 )
@@ -167,7 +194,6 @@ check(
 
 const both = await cli(
 	'send',
-	'--thread',
 	id,
 	'--to',
 	'echo/echo@laptop',
@@ -177,7 +203,7 @@ const both = await cli(
 ).catch((error) => error.stderr)
 check(/one agent/.test(both), 'two models in one message are refused: a thread has one agent', both)
 
-const again = await cli('send', '--thread', id, 'and again')
+const again = await cli('send', id, 'and again')
 check(/#\d+ echo:off@laptop\n/.test(again), 'no --to asks whom the thread last asked', again)
 
 const threads = await cli('t', 'l')
@@ -203,7 +229,7 @@ check(
 	read,
 )
 const before = (await view(id)).entries.at(-1).id
-await cli('send', '--thread', id, '--to', 'echo/echo@laptop', '--no-wait', 'later please')
+await cli('send', id, '--to', 'echo/echo@laptop', '--no-wait', 'later please')
 const waited = await cli('wait', id, '--after', String(before))
 const after = await cli('read', id, '--after', String(before))
 check(
@@ -216,7 +242,7 @@ check(
 
 // Far behind 210 newer messages, the ask that wait prints after is still found
 const busy = await createThread('busy')
-await cli('send', '--thread', String(busy), '--to', 'echo/echo@laptop', 'the old ask')
+await cli('send', String(busy), '--to', 'echo/echo@laptop', 'the old ask')
 for (let k = 0; k < 210; k++) await sendEntry(busy, `note ${k}`, null)
 const behind = await cli('wait', String(busy))
 check(
@@ -239,7 +265,7 @@ check(
 )
 const asAgent = await promisify(execFile)(
 	process.execPath,
-	['cli/cli.js', '--server', base, 'send', '--to', 'echo/echo@laptop', 'from an agent shell'],
+	['cli/cli.js', '--server', base, 'new', '--to', 'echo/echo@laptop', 'from an agent shell'],
 	{
 		cwd: repo,
 		timeout: 8000,
@@ -251,14 +277,14 @@ const asAgent = await promisify(execFile)(
 		},
 	},
 ).then(({ stdout, stderr }) => stdout + stderr)
-const fromShell = (await view(/thread (\d+)/.exec(asAgent)?.[1])).entries?.[0]?.data
+const fromShell = (await view(linked(asAgent))).entries?.[0]?.data
 check(
 	fromShell?.author === owner && fromShell.body === 'from an agent shell',
 	"the CLI writes as whoever the server takes it for: on the server's machine, the owner, even from an agent's shell",
 	asAgent,
 )
 
-const named = await cli('send', '--to', 'reviewer=echo/echo@desk', 'review this').catch(
+const named = await cli('new', '--to', 'reviewer=echo/echo@desk', 'review this').catch(
 	(error) => error.stderr,
 )
 check(
@@ -266,17 +292,21 @@ check(
 	"--to can't name a thread's agent: only bots have names",
 	named,
 )
-const reply = await cli('send', '--thread', id, '--to', id, 'by number')
+const reply = await cli('send', id, '--to', id, 'by number')
 check(
 	/#\d+ echo:off@laptop\n/.test(reply),
 	"--to with the thread's number reaches its agent",
 	reply,
 )
-const nobody = await cli('send', '--thread', id, '--to', 'nobody', 'just a note')
-check(!nobody, '--to nobody posts without waiting for an answer', nobody)
+const nobody = await cli('send', id, '--to', 'nobody', 'just a note')
+check(
+	nobody === `${base}/?thread=${id}\n`,
+	'--to nobody prints the link and posts without waiting for an answer',
+	nobody,
+)
 
 const options = await cli(
-	'send',
+	'new',
 	'--to',
 	'echo/try@desk',
 	'--thinking',
@@ -285,12 +315,23 @@ const options = await cli(
 	'review',
 	'with options',
 )
-const optionsId = /thread (\d+)/.exec(options)?.[1]
+const optionsId = linked(options)
 const asked = optionsId && (await view(optionsId)).agents[0]?.to
 check(
 	asked?.thinking === 'low' && asked?.dir === 'review',
 	'--thinking and --dir still set a model@runner',
 	JSON.stringify(asked),
+)
+await cli('send', optionsId, '--to', 'porch', '--thinking', 'high', '--no-wait', 'harder')
+const dirless = await output('send', optionsId, '--dir', 'review', 'elsewhere').catch(
+	(error) => error,
+)
+check(
+	(await until(async () => (await view(optionsId)).agents[0]?.to?.runner === 'porch')) &&
+		dirless.code === 1 &&
+		/--dir/.test(dirless.stderr),
+	"send takes --thinking with a runner's name, not only a model@runner, and takes no --dir",
+	JSON.stringify([(await view(optionsId)).agents[0]?.to, dirless.stderr]),
 )
 
 /** A stop posts no answer, so waiting must end on the thread's status alone. */
@@ -302,14 +343,7 @@ check(
 	'laptop goes offline',
 )
 const stopped = await createThread('stop a CLI delivery')
-const pending = cli(
-	'send',
-	'--thread',
-	String(stopped),
-	'--to',
-	'echo/echo@laptop',
-	'wait for stop',
-).then(
+const pending = cli('send', String(stopped), '--to', 'echo/echo@laptop', 'wait for stop').then(
 	(output) => ({ output }),
 	(error) => ({ error: error.message }),
 )
