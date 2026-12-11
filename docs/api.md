@@ -383,7 +383,7 @@ arbe thread stop 3                      # stops its agents' run
 arbe backup ~/arbe-backup               # the store and arbe.json, copied while it runs
 ```
 
-It writes as whoever the server takes it for: on the server's machine, the owner, though an agent's shell there only reads. Against a server elsewhere (`--server` or `ARBE_SERVER`), set `ARBE_OWNER_KEY` to write as the owner; a tailnet login alone gives no access. `arbe link`, on the server's machine, prints a link that brings a browser in as the owner, and with `--qr` a QR code of it for a phone to scan.
+It writes as whoever the server takes it for: on the server's machine, the owner, though an agent's shell there only reads. Against a server elsewhere (`--server` or `ARBE_SERVER`), set `ARBE_OWNER_KEY` to write as the owner; a tailnet login alone gives no access. `arbe invite`, on the server's machine, prints a link that brings a browser in as the owner, and with `--qr` a QR code of it for a phone to scan.
 
 `arbe thread new` is a launcher, not a chat: it starts the thread and prints its link, and you carry on in the browser. Its agent works in the shell's folder, on a runner on the same machine, never a box, since the same path elsewhere is another folder: an online one first, then the one offering the deepest folder that holds the shell's. A runner's folders are shortcuts, not fences, so one on this machine can start there even if it doesn't list it. The model is that runner's default, the one `pi` would start with there. Opening @s ask those bots instead, as in the page. stderr says whom it asked and where; with no runner on this machine it says so and starts nothing.
 

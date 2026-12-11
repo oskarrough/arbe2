@@ -44,7 +44,7 @@ gh auth login --with-token   # paste the token, Enter, Ctrl+D
 gh auth setup-git
 ```
 
-Then `exit`, and run the same line without `--login`. `arbe link --house acme` brings you in.
+Then `exit`, and run the same line without `--login`. `arbe invite --house acme` brings you in.
 
 ## Bringing someone in
 

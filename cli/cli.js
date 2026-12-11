@@ -222,7 +222,7 @@ async function api(method, route, body) {
 	throw withExit(
 		new Error(
 			res.status === 401 && !ownerKey
-				? `${message}. From another machine, set ARBE_OWNER_KEY to the key in the link \`arbe link\` prints on the house's machine.`
+				? `${message}. From another machine, set ARBE_OWNER_KEY to the key in the link \`arbe invite\` prints on the house's machine.`
 				: message,
 		),
 		res.status === 404 ? 3 : [401, 403, 421].includes(res.status) ? 4 : 1,
@@ -446,6 +446,27 @@ async function lastAsk(id) {
 	}
 }
 
+/** The message the owner sends a friend: join the machine on Tailscale, then open the invite link; `--share` keeps
+ * the Tailscale share link for every invite after. Unreachable, the step that fixes it instead. */
+async function inviteNamed(name) {
+	const { link, message, fix, serve, share, machine } = await api('POST', '/api/invites', {
+		name,
+		...(flags.share !== undefined && { share: flags.share }),
+	})
+	if (!message) {
+		console.log(`${unreachable(fix, serve)}\nThen run \`arbe invite ${name}\` again.`)
+		return
+	}
+	console.log(
+		`${name} can use every runner in this house, yours included, and their agents run as you there. Send ${name} this:\n\n${message}`,
+	)
+	if (flags.qr) console.log(`\nOr have ${name} scan their link:\n${qr(link)}`)
+	if (!share && machine)
+		console.log(
+			`\nSo they can reach this machine, share it in Tailscale at ${machine}, then add its reusable link once with \`arbe invite ${name} --share <link>\`.`,
+		)
+}
+
 const commands = {
 	send,
 	thread,
@@ -638,19 +659,9 @@ const commands = {
 		await api('POST', `/api/runners/${encodeURIComponent(from)}/rename`, { name: to })
 		console.log(`${from} is ${to} now`)
 	},
-	/** The owner's key in a link's fragment, at the address another device opens: the page trades it for a cookie and
-	 * drops it. Localhost's below it, or what to run when nothing else reaches the house */
-	async link() {
-		if (!ownerKey) throw new Error('No owner key here: run this on the house’s machine')
-		const { link, local, fix, serve } = await api('POST', '/api/link')
-		console.log(link)
-		if (flags.qr) console.log(qr(link))
-		if (fix) console.log(unreachable(fix, serve))
-		else if (local !== link) console.log(`On this machine: ${local}`)
-	},
-	/** The message the owner sends a friend: join the machine on Tailscale, then open the invite link; `--share` keeps
-	 * the Tailscale share link for every invite after. Unreachable, the step that fixes it instead. */
-	/** \`arbe invite <name>\`, or \`invite ls\` and \`invite rm <name>\` */
+	/** `arbe invite`: the owner's key in a link's fragment, at the address another device opens: the page trades it for
+	 * a cookie and drops it. Localhost's below it, or what to run when nothing else reaches the house. `arbe invite NAME`
+	 * invites someone, `invite ls` and `invite rm NAME` list and take back invites */
 	async invite() {
 		const verb = { l: 'ls', list: 'ls', rm: 'remove' }[rest[0]] ?? rest[0]
 		if (verb === 'ls') {
@@ -671,25 +682,13 @@ const commands = {
 			await api('DELETE', `/api/invites/${encodeURIComponent(name)}`)
 			return console.log(`${name}'s invite is taken back`)
 		}
-		const name = rest[0]
-		if (!name)
-			throw new Error('arbe invite <name>: who you invite, as their messages will be signed')
-		const { link, message, fix, serve, share, machine } = await api('POST', '/api/invites', {
-			name,
-			...(flags.share !== undefined && { share: flags.share }),
-		})
-		if (!message) {
-			console.log(`${unreachable(fix, serve)}\nThen run \`arbe invite ${name}\` again.`)
-			return
-		}
-		console.log(
-			`${name} can use every runner in this house, yours included, and their agents run as you there. Send ${name} this:\n\n${message}`,
-		)
-		if (flags.qr) console.log(`\nOr have ${name} scan their link:\n${qr(link)}`)
-		if (!share && machine)
-			console.log(
-				`\nSo they can reach this machine, share it in Tailscale at ${machine}, then add its reusable link once with \`arbe invite ${name} --share <link>\`.`,
-			)
+		if (verb) return inviteNamed(verb)
+		if (!ownerKey) throw new Error('No owner key here: run this on the house’s machine')
+		const { link, local, fix, serve } = await api('POST', '/api/link')
+		console.log(link)
+		if (flags.qr) console.log(qr(link))
+		if (fix) console.log(unreachable(fix, serve))
+		else if (local !== link) console.log(`On this machine: ${local}`)
 	},
 	async checkouts() {
 		if (rest[0] !== 'prune') throw new Error('arbe checkouts prune [--dry-run]')
@@ -762,6 +761,7 @@ const moved = {
 	runners: 'runner ls',
 	key: 'runner key',
 	revoke: 'runner revoke',
+	link: 'invite',
 	invites: 'invite ls',
 	uninvite: 'invite rm',
 	threads: 'thread ls',

@@ -42,7 +42,7 @@ const arbe = async (...args) =>
 		printed.includes(`Run \`tailscale serve --bg ${servePort}\` here.`) &&
 			printed.includes('arbe invite sam` again') &&
 			!printed.includes('#key='),
-		'when nobody else can reach the house, `arbe invite` gives the step that fixes it, not a link that only works here',
+		'when nobody else can reach the house, `arbe invite NAME` gives the step that fixes it, not a link that only works here',
 		printed,
 	)
 }

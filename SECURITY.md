@@ -14,7 +14,7 @@ Arbe has no accounts and no hosted platform. You run it yourself, as the desktop
 
 Only invited people, and you:
 
-- You, the owner, on the server's own machine, or anywhere with the owner key. The desktop app and the CLI on the server's machine send it for you, `ARBE_OWNER_KEY` carries it elsewhere, and `arbe link`, or Open on another device in Settings' Sharing, gives a link that brings a browser in with it, or a QR code of it to scan with `--qr` or the QR button.
+- You, the owner, on the server's own machine, or anywhere with the owner key. The desktop app and the CLI on the server's machine send it for you, `ARBE_OWNER_KEY` carries it elsewhere, and `arbe invite`, or Open on another device in Settings' Sharing, gives a link that brings a browser in with it, or a QR code of it to scan with `--qr` or the QR button.
 - Anyone holding an invite key, as the name on it. `arbe invite sam` gives sam a key, in the message you send them, `arbe invite rm sam` takes it back, `arbe invite ls` lists them. To let Sam scan their link, use `arbe invite sam --qr` or the QR button next to Copy message in Sharing. The code admits whoever scans it as Sam.
 
 Tailscale is how they reach the house, not how they get in: share the machine in Tailscale so they can reach it, then send the invite link so they can enter. Give the house Tailscale's share link once, in Settings' Sharing or with `arbe invite sam --share <link>`, and every invite's message carries both, in that order. A tailnet login alone opens nothing, yours included.
@@ -34,7 +34,7 @@ Only the owner backs up the house, updates the server, remakes the SQL tables, s
 An agent never writes as the owner, on any runner. It posts, asks and schedules through its tools; what its shell sends the house may read, and writes nothing as you.
 
 - On the server's machine, a runner marks its agents' commands with `ARBE_AGENT_OF`, the server they work for. On Linux the server finds the process behind each write from this machine in `/proc`; one so marked may read but not write, owner key or not, and module sockets refuse it.
-- Through Serve, Tailscale names a device's user, not the process, so an agent on your laptop would come in with your login. That's why a login opens nothing: a device shows the owner key, which a browser keeps as a cookie after opening the owner link once (Settings' Sharing, or `arbe link`), and the CLI sends as `ARBE_OWNER_KEY`.
+- Through Serve, Tailscale names a device's user, not the process, so an agent on your laptop would come in with your login. That's why a login opens nothing: a device shows the owner key, which a browser keeps as a cookie after opening the owner link once (Settings' Sharing, or `arbe invite`), and the CLI sends as `ARBE_OWNER_KEY`.
 - A runner strips `ARBE_KEY` and `ARBE_OWNER_KEY` from what its agents run.
 
 A bot can change itself in its home thread, including when a guest asks it to.

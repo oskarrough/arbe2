@@ -69,7 +69,7 @@ export function ShutOut() {
 		<p>No link? Ask whoever invited you.</p>
 		<details>
 			<summary>It’s my house</summary>
-			On its machine, run <code>arbe link</code> and paste what it prints.
+			On its machine, run <code>arbe invite</code> and paste what it prints.
 		</details>
 	</div>`
 }

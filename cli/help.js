@@ -105,11 +105,27 @@ const commands = {
 			['-d, --detach', 'run in the background, logging to arbe.log beside its store'],
 		],
 	},
-	link: {
-		summary: 'Print the link that opens the house on your other devices',
-		usage: 'arbe link [flags]',
-		about: "Run on the house's machine. The link brings a browser in as the owner.",
-		options: [['--qr', 'print it as a QR code to scan with a phone']],
+	invite: {
+		summary: 'Print the link that lets you, or someone you name, in',
+		usage: 'arbe invite [NAME] [flags]\n  arbe invite [command]',
+		about:
+			"Without a name, run on the house's machine: the link brings a browser in as the owner. With a name, it makes a key with their name on it and the message to send them: join this machine on Tailscale, then open the link that brings their browser in as them. Asking again for the same name replaces their key.",
+		options: [
+			['--qr', 'print the link as a QR code to scan with a phone'],
+			['--share LINK', 'keep this Tailscale share link for every invite after'],
+		],
+	},
+	'invite ls': {
+		aliases: ['l', 'list'],
+		summary: 'List who holds an invite',
+		usage: 'arbe invite ls [flags]',
+		options: [['--json', 'print each invite as a JSON line'], quiet('names')],
+	},
+	'invite remove': {
+		aliases: ['rm'],
+		summary: 'Take an invite back',
+		usage: 'arbe invite remove NAME',
+		about: 'Its key opens nothing from the next request. NAME is theirs or the start of it.',
 	},
 	trail: {
 		summary: 'Show what happened in a thread, step by step',
@@ -211,28 +227,6 @@ const commands = {
 		usage: 'arbe runner rename RUNNER NEW',
 		about: 'Threads, bots and tasks that use it follow, and a connected one keeps working.',
 	},
-	invite: {
-		summary: 'Let someone in, or list and take back invites',
-		usage: 'arbe invite NAME [flags]\n  arbe invite [command]',
-		about:
-			'Makes a key with their name on it and the message to send them: join this machine on Tailscale, then open the link that brings their browser in as them. Inviting again replaces the key.',
-		options: [
-			['--share LINK', 'keep this Tailscale share link for every invite after'],
-			['--qr', 'add their link as a QR code'],
-		],
-	},
-	'invite ls': {
-		aliases: ['l', 'list'],
-		summary: 'List who holds an invite',
-		usage: 'arbe invite ls [flags]',
-		options: [['--json', 'print each invite as a JSON line'], quiet('names')],
-	},
-	'invite remove': {
-		aliases: ['rm'],
-		summary: 'Take an invite back',
-		usage: 'arbe invite remove NAME',
-		about: 'Its key opens nothing from the next request. NAME is theirs or the start of it.',
-	},
 	update: {
 		summary: 'Restart the house into its newest release',
 		usage: 'arbe update',
@@ -260,9 +254,9 @@ const commands = {
 
 /** @type {[string, string[]][]} */
 const groups = [
-	['Common commands', ['send', 'thread', 'read', 'wait', 'start', 'link']],
+	['Common commands', ['send', 'thread', 'read', 'wait', 'start', 'invite']],
 	['Threads', ['trail', 'events', 'import']],
-	['House', ['stop', 'house', 'runner', 'invite', 'update', 'backup', 'checkouts']],
+	['House', ['stop', 'house', 'runner', 'update', 'backup', 'checkouts']],
 	['Other', ['help']],
 ]
 
