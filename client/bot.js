@@ -14,7 +14,7 @@ import { colorOf, hueOf, hues, paint } from './hues.js'
 import { bots, familyOf, runners, saveBot, threadOf, threadRows, titleOf } from './lists.js'
 import { messageHref, showMessage } from './thread.js'
 import { Fold } from './run.js'
-import { LINE, linesChanged, sideKey } from './version-lines.js'
+import { LINE, linesChanged, sideKey, withoutCounts } from './version-lines.js'
 import { current, followThread, forgetBot, hrefOf, openThread, page } from './router.js'
 import { formatAgent, liveOf } from './agent.js'
 import { agent, openPicker } from './composer.js'
@@ -105,16 +105,16 @@ const keyed = (text) => {
 			below = true
 			return { line, key: null }
 		}
-		return { line, key: line.trim() ? sideKey(below, line) : null }
+		return { line, key: line.trim() ? sideKey(below, withoutCounts(line)) : null }
 	})
 }
 
 /**
  * Older text against newer, as the agent's history counts it (linesChanged): the newer text in order with its added
  * lines marked, each removed line just before the kept line it used to come before, and runs of kept lines far from a
- * change folded.
+ * change folded. `show` is how a line reads.
  */
-export function lineDiff(before, after) {
+export function lineDiff(before, after, show = (line) => line) {
 	const { added, removed } = linesChanged(before, after)
 	const gone = new Set(removed)
 	const old = keyed(before)
@@ -122,19 +122,19 @@ export function lineDiff(before, after) {
 	const lines = []
 	const flush = (until) => {
 		for (; at < old.length && old[at].key !== until; at++)
-			if (gone.has(old[at].key)) lines.push({ kind: 'removed', text: old[at].line })
+			if (gone.has(old[at].key)) lines.push({ kind: 'removed', text: show(old[at].line) })
 	}
 	let fresh = []
 	for (const { line, key } of keyed(after)) {
 		if (key && added.includes(key)) {
-			fresh.push({ kind: 'added', text: line })
+			fresh.push({ kind: 'added', text: show(line) })
 			continue
 		}
 		if (key && old.slice(at).some((one) => one.key === key)) {
 			flush(key)
 			at++
 		}
-		lines.push(...fresh, { kind: 'same', text: line })
+		lines.push(...fresh, { kind: 'same', text: show(line) })
 		fresh = []
 	}
 	flush(undefined)
@@ -164,20 +164,20 @@ export function lineDiff(before, after) {
 			)
 		from = end
 	}
-	return { lines: shown, added: added.length, removed: removed.length }
+	return {
+		lines: shown,
+		added: added.length,
+		removed: removed.length,
+		countsOnly: !added.length && !removed.length && before !== after,
+	}
 }
 
-/** A version as the page reads it: in learned, each lesson's text alone, so a change to how often or when it was seen isn't a change */
-const shownText = (doc, text) =>
-	doc === 'learned'
-		? text
-				.split('\n')
-				.map((line) => {
-					const lesson = lessonOf(line)
-					return lesson.kind === 'lesson' ? lesson.text : line
-				})
-				.join('\n')
-		: text
+/** A line as the page reads it: in learned, a lesson's text alone, as the list shows it */
+const shownLine = (doc) => (line) => {
+	if (doc !== 'learned') return line
+	const lesson = lessonOf(line)
+	return lesson.kind === 'lesson' ? lesson.text : line
+}
 
 /** A document's earlier saves, read when opened, each with what changed in the save after it, and each can be put back */
 function Versions(props) {
@@ -192,7 +192,7 @@ function Versions(props) {
 		const list = versions()
 		return list.slice(1).map((version, at) => ({
 			...version,
-			...lineDiff(shownText(props.doc, version.text), shownText(props.doc, list[at].text)),
+			...lineDiff(version.text, list[at].text, shownLine(props.doc)),
 		}))
 	})
 	return html`<details
@@ -215,19 +215,25 @@ function VersionRow(props) {
 			<button
 				type="button"
 				class="ghost"
-				aria-expanded=${() => String(open())}
+				aria-expanded=${() => (props.version.countsOnly ? undefined : String(open()))}
+				disabled=${() => props.version.countsOnly}
 				title="What changed in the save after it"
 				onClick=${(_e) => setOpen(!open())}
 			>
 				${() =>
 					`${props.version.n} · ${props.version.by || 'from before versions'}${props.version.at ? ` · ${agoNow(Date.parse(props.version.at))}` : ''}`}
-				<small>${() => `+${props.version.added} −${props.version.removed}`}</small>
+				<small
+					>${() =>
+						props.version.countsOnly
+							? 'counts only'
+							: `+${props.version.added} −${props.version.removed}`}</small
+				>
 			</button>
 			<button type="button" class="ghost small" onClick=${(_e) => props.onRestore(props.version.n)}>
 				Put back
 			</button>
 		</div>
-		<${Show} when=${open}>
+		<${Show} when=${() => open() && !props.version.countsOnly}>
 			<div class="line-diff">
 				<${For} each=${() => props.version.lines}
 					>${(line) =>

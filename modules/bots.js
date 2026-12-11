@@ -446,7 +446,7 @@ export function server(core) {
 		const versions = (await core.snapshot(Versions, home))?.[doc] ?? []
 		return versions.toReversed()
 	}
-	/** Each version as what it added and took away from the one before, a line each; in learned, on which side */
+	/** Each version as what it added and took away from the one before, a line each, as the bot's page shows it (version-lines.js); in learned, on which side */
 	const history = (versions) =>
 		versions
 			.map((version, at) => {
@@ -462,7 +462,8 @@ export function server(core) {
 				const who = version.at
 					? `${version.by}, ${version.at.slice(0, 16).replace('T', ' ')}`
 					: 'from before versions'
-				return `${version.n} (${who})${at ? `\n${lines.join('\n')}` : ''}`
+				const said = lines.length ? lines.join('\n') : '  counts only'
+				return `${version.n} (${who})${at ? `\n${said}` : ''}`
 			})
 			.toReversed()
 			.join('\n')
