@@ -115,8 +115,6 @@ modules/                 one file each, or a folder with its server.js and clien
     server.js            Html doc, `html_render` tool (inline `html` or runner `path`), prompt section, serve (`GET /api/threads/:id/html`)
     document.js          MAX_HTML_BYTES, findViewportHeight, isHtmlDocument, wrapHtml (CSP, theme vars, auto-height and `window.arbe.draft` prelude)
     client.js            HtmlRow: frameless sandboxed iframe, remembered heights, live theme sync, composer draft bridge, Source toggle and fullscreen dialog
-  recap.js               a thread's recap: WRITER, Recap doc, Write task, walkMessages, newMessages, recentStart, misshapen, looking,
-                         serve, the `recap` tool
   canvas/                a tldraw canvas per thread
     server.js            Canvas doc, rooms, `canvas_look` (look, seen, report, present), `canvas_act` (act, apply, created,
                          updated); canvasShape (API), shapeForAgent (tool output); meta.by (authorizeRecord, onCommittedChanges, grew); serve, connect
@@ -250,11 +248,10 @@ client/                  the web client, Solid 2, no build (README.md there)
                            Ring, LastRun, Controls, ScheduledTaskSet, ScheduledRun
     jump.js                Jump (Cmd-K), openJump, go; fit, fitAction and fittingActions rank rows, found the threads, TIE the sections; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms; Settings pages come from settings.js `shownSettingsSections`; Settings and Scheduled tasks open through settings.js `openSettings` and schedule.js `openScheduled`
     usage.js               Usage, Mix, Days, ThreadUsage
-    inbox.js               Inbox, brief, InboxQuestion (questionName from markdown.js, one open at a time with QuestionAnswer from thread.js), FailedRun (a failure, with up to three linked lines and Dismiss), FinishedThread (one line per thread under the folded Finished), InboxRow, InboxWhen, RecapLine
+    inbox.js               Inbox, brief, InboxQuestion (questionName from markdown.js, one open at a time with QuestionAnswer from thread.js), FailedRun (a failure, with up to three linked lines and Dismiss), FinishedThread (one line per thread under the folded Finished), InboxRow, InboxWhen
     checkouts.js           CheckoutChoice (the picker's main or its own), CheckoutDetails (a thread's details); newThreadCheckout is in router.js
     thread-details.js      DetailsPage: threads as pieces (pieces, stateOf, URGENCY, PieceItem: your move first, the question under it, live branches visible, quiet branches folded), scheduled, then Settings and Usage folded, for a thread and a bot's home
     pi-sessions.js         PiSessionList, ImportPiSession (a new thread's Import a pi session), PiSource
-    recap.js               Recap tab: topicsOf, Topic, Page
     agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)
     icons.js               Icon, the stroke icons
     settings.js            Settings: `shownSettingsSections` is the page list shared with Jump; section search entries (`moduleFinds` skips hidden module rows), including House first (HouseName and renameHouse for the list's foot and the House page; checkoutCheck on open, shown by HouseVersion in version.js), Memory and Director model pages (modelPickerPage), Matrix (matrixPage: sign-in fields, what a mention asks, rooms and threads), and pendingSettings for the unsaved bar and Save or Save and restart
@@ -293,7 +290,6 @@ Where a feature lives:
 - Talk between threads: modules/send.js, server.js append and Admit, addressing.js resolveIn (tells the receiving agent how to reply), client/components/thread.js `Message`, client/components/run.js `Exchange`.
 - Models: client/components/composer.js pick/choose, client/components/model-picker.js, addressing.js resolveIn, server.js reconfigure.
 - Live work: server.js work, conversations.js liveOf and `agents/`, agent.js doing, client/components/run.js heardAgents and Turn.
-- Recaps: modules/recap.js (shown: catch-up and links as message addresses), client/components/recap.js, side.js. Dismissing a question calls questionDismissed from modules/inbox.js for both the thread and its parent.
 - Message addresses: client/address.js addressOf; thread-views.js messageAt and GET /api/messages/:id; send.js `threads({message})`; cli.js read; client/components/thread.js showMessage, followMessage, messageHref (timestamp links and Copy link) and the `?message=` link on load. The send section tells agents how to write links; markdown.js marks `/?thread=N` links so client/components/thread.js `MessageMarkdown` opens them in place.
 - Canvas: modules/canvas/, http.js upgrade, side.js.
 - Notes: modules/notes/ (the note only floats; float.js floatNote, closeNote), client/components/composer.js saveNote (Alt+Enter), client/components/house-layout.js `floating` (notes floating over the threads), client/components/thread.js and client/components/run.js LASTING for its row.
@@ -331,7 +327,7 @@ Build from these; a new panel, row or button takes its sibling's markup and clas
 - Popover rows: `ul.rows > li` ("One row across"); a row you press holds one `button.row`.
 - Model controls: client/components/model-picker.js `PickerRunner` folds, searches and expands each runner’s catalog; `PickerFoot` holds thinking, folder and checkout. app.css styles `.model-controls` and `.model-picker`; base.css styles the runner headings. Cmd-K, the @ and / list and the picker share list-keys.js `listKeys`.
 - Left aside: client/components/thread-list.js `ThreadList`, `.thread-list`, client/components/panel-toggle.js `ListToggle` (`button.list-toggle`, `body.list-shut`), the top row `menu:first-of-type`, the inbox `menu + menu`, `li > .row` (the open one `[aria-current]`), `.thread-family`, the foot `footer > button`.
-- Side column: `aside.side`, side.js `PageTabs`, `SideToggle` (a client/components/panel-toggle.js `PanelToggle`); `.thread-details`, `.recap`, `.canvas`, `.director`; client/components/bot.js `BotSettings`, `.bot`.
+- Side column: `aside.side`, side.js `PageTabs`, `SideToggle` (a client/components/panel-toggle.js `PanelToggle`); `.thread-details`, `.canvas`, `.director`; client/components/bot.js `BotSettings`, `.bot`.
 - Thread head: `h2.title > button.ghost.thread-name`, `.close`, the phone's `.app-bar` (router.js `backToList` and browser Back both return to the thread list or Inbox when opened from there); `.page-head` on list pages.
 - Message list: client/components/thread.js `Message` in `.thread > ul > li`, `.markdown`, `div.images`, `dialog.lightbox`, `li.cut`, `li.line`.
 - Quoting: client/components/quote.js, client/components/composer.js `appendQuote`, app.css `.quote-anchor`/`.quote`.

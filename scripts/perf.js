@@ -341,7 +341,6 @@ async function measure() {
 		[`thread ${big}`, `/api/threads/${big}`],
 		[`thread ${big} ?all`, `/api/threads/${big}?all`],
 		[`memory ${big}`, `/api/threads/${big}/memory?room=50`],
-		[`recap ${big}`, `/api/threads/${big}/recap`],
 		['search "the"', '/api/search?q=the'],
 		['search "decide"', '/api/search?q=decide'],
 	]

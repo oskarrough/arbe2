@@ -148,7 +148,7 @@ export function Thread(props) {
 			before.size === after.size &&
 			[...after].every(([key, ids]) => before.has(key) && sameItems(before.get(key), ids)),
 	})
-	/** Each message's position in the thread, from 0, as memory and the recap count them */
+	/** Each message's position in the thread, from 0, as memory counts them */
 	const positions = createMemo(() => new Map(messages().map((entry, at) => [entry.id, at])))
 	/** In a bot's home, the threads others asked it in: it's their one agent, and they started outside its family. A room has more than one. */
 	const askedHere = createMemo(
@@ -571,7 +571,7 @@ export function Thread(props) {
 			}
 		},
 	)
-	// After the effect above opens the thread at its end. A message asked for from a link, a search or a recap: everything before it loaded, the memory lines that hold it
+	// After the effect above opens the thread at its end. A message asked for from a link or a search: everything before it loaded, the memory lines that hold it
 	// unfolded, then its row, or a notice why there's none
 	createEffect(
 		() => {
@@ -1242,11 +1242,11 @@ const botColor = (name) => {
 }
 
 /** What message markdown links: threads by title, bots by name */
-export const links = { threadLink, botColor }
+const links = { threadLink, botColor }
 
 /** Each thread's list → what stops it following its bottom */
 const unfollow = new WeakMap()
-/** Scrolls a message's row into the middle of its thread and lights it a moment, as a recap link or search result does;
+/** Scrolls a message's row into the middle of its thread and lights it a moment, as a link or search result does;
  * the thread stops following its bottom, so rows still landing don't take it away */
 function reveal(row, behavior = /** @type {ScrollBehavior} */ ('smooth')) {
 	unfollow.get(row.parentElement)?.()
@@ -1350,7 +1350,6 @@ export function QuestionAnswer(props) {
 					</span>
 					asks you
 				</small>
-				${() => props.children}
 				<${Body} data=${data} />
 				<${Images} images=${() => data().images} />
 			</div>

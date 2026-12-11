@@ -4280,10 +4280,6 @@ svg.ring {
 	}
 }
 
-.recap .rows > li > svg.icon {
-	margin-inline: calc((var(--dot) - var(--icon)) / 2);
-}
-
 /* Inbox (inbox.js) */
 .thread.inbox {
 	--compose-height: 0px;
@@ -4426,12 +4422,6 @@ svg.ring {
 		.question-body {
 			max-height: min(28dvh, 18rem);
 			overflow-y: auto;
-		}
-
-		.recap-line {
-			margin: 0 0 var(--space-2);
-			font-size: var(--text-small);
-			line-height: var(--text-small-line);
 		}
 	}
 }

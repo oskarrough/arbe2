@@ -1,4 +1,4 @@
-/** A memory or recap model set without `@runner` runs on the thread agent's runner, rather than stopping the house. */
+/** A memory model set without `@runner` runs on the thread agent's runner, rather than stopping the house. */
 import { createModels } from '@earendil-works/pi-ai/models'
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import {
@@ -16,7 +16,7 @@ import {
 	until,
 } from './lib.js'
 
-await server({ MODULES: '+memory,+recap,-auto-title', MEMORY_MODEL: 'google/side-model' })
+await server({ MODULES: '+memory,-auto-title', MEMORY_MODEL: 'google/side-model' })
 check(true, 'the house starts with a memory model that names no runner')
 const script = fauxProvider({
 	provider: 'google',
@@ -25,9 +25,6 @@ const script = fauxProvider({
 script.setResponses(
 	Array.from({ length: 20 }, () => (context, _options, _state, model) => {
 		const side = model.id === 'side-model'
-		const first = text(context.messages[0])
-		if (first.startsWith('# Recap'))
-			return say(`- [ ] ${side ? 'side' : 'thread'} model wrote this.`)
 		if (text(context.messages.at(-1)).includes('<input>'))
 			return say(`oskar: Keep the gate locked, says the ${side ? 'side' : 'thread'} model.`)
 		return say('ok')
@@ -55,7 +52,4 @@ check(
 	"memory writes with that model on the agent's runner",
 	line?.text,
 )
-await api('GET', `/api/threads/${id}/recap?open`)
-const page = await until(async () => (await api('GET', `/api/threads/${id}/recap`)).json.page)
-check(page?.includes('side model'), "the recap is written with it on the agent's runner too", page)
 done()

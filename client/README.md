@@ -8,7 +8,7 @@ One file per thing, named with client.html's words: `feed.js` keeps the server's
 
 [model-picker.js](components/model-picker.js) shares the model and thinking controls between the composer and settings; each caller owns its choice. Settings use [panes.js](components/panes.js) to open a detail inside the same popup. The list stays mounted, keeping its draft and scroll; Back restores focus, and Escape goes back before closing.
 
-`side.js` keeps which page each thread's side column shows; `components/thread-details.js`, `components/recap.js` and the canvas module's `client.js` are its tabs, each in `components/panes.js`'s frame, the popovers' too. `components/agent-memory.js` scopes reads to the visible thread, so clearing it discards outstanding results.
+`side.js` keeps which page each thread's side column shows; `components/thread-details.js` and the canvas module's `client.js` are its tabs, each in `components/panes.js`'s frame, the popovers' too. `components/agent-memory.js` scopes reads to the visible thread, so clearing it discards outstanding results.
 
 ## The welcome page on a public site
 

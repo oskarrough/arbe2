@@ -8,7 +8,6 @@ import { Search } from '../../modules/search/client.js'
 import { Thread } from './thread.js'
 import { Canvas } from '../../modules/canvas/client.js'
 import { Notes } from '../../modules/notes/client.js'
-import { Recap } from './recap.js'
 import { onPhone, sideOf } from '../side.js'
 import { isOut, pinned } from '../../modules/notes/float.js'
 import { DetailsPage } from './thread-details.js'
@@ -19,7 +18,6 @@ import { Usage } from './usage.js'
 
 const SIDE_PAGES = {
 	canvas: Canvas,
-	recap: Recap,
 }
 
 export function System() {
@@ -141,7 +139,7 @@ function ListEdge() {
 	})
 }
 
-/** The side column's edges drag the same way, either side of it: the recap, details and canvas share its width. */
+/** The side column's edges drag the same way, either side of it: details and canvas share its width. */
 function SideEdge(props) {
 	const fit = (px) => Math.round(Math.min(Math.max(px, 224), innerWidth * 0.7))
 	const page = (el) => (props.after ? el.previousElementSibling : el.nextElementSibling)

@@ -1,6 +1,6 @@
 /**
- * The side column beside a thread: one page at a time, its siblings as tabs (the thread's details, and Recap, Canvas
- * when their modules are on). The thread's name opens it on Details; its tabs do the rest, on a phone too. The toggle
+ * The side column beside a thread: one page at a time, its siblings as tabs (the thread's details, and Canvas
+ * when its module is on). The thread's name opens it on Details; its tabs do the rest, on a phone too. The toggle
  * opens it on the page last used in that thread.
  */
 import html from '@solidjs/html'
@@ -16,7 +16,6 @@ phone.addEventListener('change', () => setOnPhone(phone.matches))
 
 const PAGES = [
 	{ key: 'details', label: 'Details' },
-	{ key: 'recap', label: 'Recap', title: 'Where this thread stands' },
 	{ key: 'canvas', label: 'Canvas', title: "This thread's canvas" },
 ]
 /** A thread's pages: its details always, the rest once it exists and their modules are on */

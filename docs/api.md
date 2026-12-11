@@ -33,7 +33,7 @@ A message its author takes back leaves a withdrawal entry (`arbe.withdrawal`, `{
 
 Every message carries `createdAt`, the ISO time the server wrote it; one brought in from a pi session keeps pi's time.
 
-A message's id is counted across the whole house, so it is the message's address: arbe writes it `thread/message`, like `141238/141700`, and takes the id alone or the page's link to it, `?thread=141238&message=141700`, as well. `GET /api/messages/:id` answers `{thread, title, entry}`, the message as the thread that wrote it shows it; `?thread=` asks for it as another thread shows it, as a fork shows its parent's messages from before it forked. The entry is shaped as a thread page's, but alone: `showName` and `to` say what they would with no message above it. One its author took back comes with only its author and `withdrawn: true`. A thread that doesn't show it is a 404 that names the thread that does, one that doesn't exist a 404 `Thread not found`, and an id that's no message a 404 `No message <id>`. A link is read by its numbers in the house you ask, whatever house it names. Agents open one with `threads({message})`, the CLI with `arbe read 141238/141700`, and the page's link opens its thread scrolled there. A recap names its messages by these links.
+A message's id is counted across the whole house, so it is the message's address: arbe writes it `thread/message`, like `141238/141700`, and takes the id alone or the page's link to it, `?thread=141238&message=141700`, as well. `GET /api/messages/:id` answers `{thread, title, entry}`, the message as the thread that wrote it shows it; `?thread=` asks for it as another thread shows it, as a fork shows its parent's messages from before it forked. The entry is shaped as a thread page's, but alone: `showName` and `to` say what they would with no message above it. One its author took back comes with only its author and `withdrawn: true`. A thread that doesn't show it is a 404 that names the thread that does, one that doesn't exist a 404 `Thread not found`, and an id that's no message a 404 `No message <id>`. A link is read by its numbers in the house you ask, whatever house it names. Agents open one with `threads({message})`, the CLI with `arbe read 141238/141700`, and the page's link opens its thread scrolled there.
 
 Every message returned by `GET /api/threads/:id` or the `/ws` feed arrives already shaped for the viewer asking:
 
@@ -49,7 +49,7 @@ With the `inbox` module on, the agent's `ask_person({body})` tool posts a messag
 
 With `notes` on, `GET /api/threads/:id/notes` and the feed's `notes/<id>` row give the pad's `text`, last editor `by`, time `at`, revision `rev`, and `mentions: [{id, title, state}]`. A mention names a thread by its quoted title (`@"its title"`) or links to a thread by number (`[title](/?thread=N)`). A numbered link also includes `link` (the original Markdown), and its `title` is the link text as written, even if the thread is renamed. Its state is `working`, `waiting` (on a person), `offline` (waiting on its runner), `failed`, `done` or `idle` (no outcome yet, or stopped). A thread's latest run outcome still counts after someone reads it; a change to the mentioned thread sends a feed update without changing the note's revision. `POST` to the same URL with `{text, base}` to merge an edit from `base`, or `{add, tick, edit, remove}` to change named lines. The pad also reports `lineEdits: [{by, at, rev, lines}]`: the last editor, time and revision of its current nonblank lines that have tracked edits, grouped by edit with zero-based line numbers. No earlier text or deleted lines are kept.
 
-Everything a page hears from the server comes over one versioned feed on `/ws`. Subscribe with `{"sub": "<view>", "after": <seq?>, "boot": "<boot?>"}`, unsubscribe with `{"unsub": "<view>"}`, or ask to catch up to a write's version with `{"sync": "<view>", "seq": <seq>}`. Views are `server`, `runners`, `bots`, `inbox`, `threads`, `archived`, `schedule`, `schedule/<id>`, `recap/<id>`, `memory/<id>?room=<n>`, `usage-limits`, `usage?since=<ms>&timeZone=<zone>`, `usage/<id>?since=<ms>`, `thread/<id>`, `agents/<id>`, `trail/<id>`, `events`, and your own `draft/<id>` and `draft/new`. The server sends ordered envelopes:
+Everything a page hears from the server comes over one versioned feed on `/ws`. Subscribe with `{"sub": "<view>", "after": <seq?>, "boot": "<boot?>"}`, unsubscribe with `{"unsub": "<view>"}`, or ask to catch up to a write's version with `{"sync": "<view>", "seq": <seq>}`. Views are `server`, `runners`, `bots`, `inbox`, `threads`, `archived`, `schedule`, `schedule/<id>`, `memory/<id>?room=<n>`, `usage-limits`, `usage?since=<ms>&timeZone=<zone>`, `usage/<id>?since=<ms>`, `thread/<id>`, `agents/<id>`, `trail/<id>`, `events`, and your own `draft/<id>` and `draft/new`. The server sends ordered envelopes:
 
 ```json
 {
@@ -255,22 +255,6 @@ A new bot starts with empty `instructions`; it writes its own with the `bot` too
 `learned` is a bot's second document, what its own work taught it. Its lines above a `---` line load after its instructions in every thread it's in; then the candidates below it seen most, the most recent first, up to 10 lines in all. Each save of either document is kept as a version, the last 30, and `restore` puts one back as a new save. An exact edit fails, changing nothing, when its `oldText` isn't in the document or is there more than once. A bot's own edits to `learned` must keep one `---` line and at most 10 lines and 1,000 characters above it; a person's needn't.
 
 `GET /api/server` gives `settings.sharedInstructions` as `{default, useDefault, own}`. The owner can change either `useDefault` or `own` with `POST /api/settings {sharedInstructions: {useDefault, own}}`; leave a field out to keep it. Agents read `default` if `useDefault` is on, then `own` if it isn't empty. The default text itself is read-only.
-
-With `recap` on:
-
-```
-GET    /api/threads/:id/recap       {page, through, writtenAt, writing}; `?open` says you're looking, which keeps it written
-POST   /api/threads/:id/recap {fresh?}   writes it now, from scratch with `fresh`, and answers once it's written
-```
-
-The `page` is a checklist of at most six lines, one per topic, newest last. A line is `- [x] ` for done or `- [ ] ` for open, a sentence, then the messages behind it as links to their addresses:
-
-```
-- [x] Settled on SQLite over Postgres for one machine [#203](/?thread=180&message=203)
-- [ ] Import still drops images from pi sessions [#341](/?thread=180&message=341) [#366](/?thread=180&message=366)
-```
-
-Dismissing a question updates the recap in its thread and the parent: while open, or when next opened. It never says whether something is running right now; a thread's `status` does.
 
 With `memory` on:
 

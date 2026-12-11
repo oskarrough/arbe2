@@ -1,7 +1,6 @@
 /** What needs you, open questions from `inbox` and unread failures from `threads`; then unread answers, folded under Finished. */
 import html from '@solidjs/html'
 import { createEffect, createSignal, For, Show, untrack } from 'solid-js'
-import { feedItem } from '../feed.js'
 import {
 	inboxQuestionKey,
 	inboxQuestions,
@@ -13,11 +12,9 @@ import {
 	titleOf,
 } from '../lists.js'
 import { current, openThread } from '../router.js'
-import { server } from '../server.js'
-import { followMessage, Lightbox, links, messageHref, QuestionAnswer } from './thread.js'
+import { followMessage, Lightbox, messageHref, QuestionAnswer } from './thread.js'
 import { lightboxes } from '../images.js'
-import { topicsOf } from './recap.js'
-import { inline, questionName } from '../markdown.js'
+import { questionName } from '../markdown.js'
 import { Notice, report } from './notice.js'
 import { Stamp } from '../time.js'
 import { Icon } from './icons.js'
@@ -232,11 +229,7 @@ function InboxQuestion(props) {
 				</button>
 			<//>
 			<${Show} when=${open}>
-				<${QuestionAnswer} item=${() => props.item}>
-					<${Show} when=${() => server().modules.includes('recap')}>
-						<${RecapLine} thread=${thread} />
-					<//>
-				<//>
+				<${QuestionAnswer} item=${() => props.item} />
 			<//>
 		</li>
 	`
@@ -298,19 +291,5 @@ function FailedRun(props) {
 				</button>
 			<//>
 		</li>
-	`
-}
-
-/** Where the thread stands, in one line: the recap's newest open topic, else its newest */
-function RecapLine(props) {
-	const page = feedItem(() => `recap/${props.thread}`)
-	const line = () => {
-		const topics = topicsOf(page()?.page ?? '')
-		return (topics.findLast((topic) => !topic.done) ?? topics.at(-1))?.text
-	}
-	return html`
-		<${Show} when=${line}>
-			<p class="mute recap-line" innerHTML=${() => inline(line(), links)}></p>
-		<//>
 	`
 }

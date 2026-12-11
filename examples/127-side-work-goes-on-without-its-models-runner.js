@@ -1,4 +1,4 @@
-/** Memory, recaps and titles whose set model's runner is offline are written by the model they'd use unset. */
+/** Memory and titles whose set model's runner is offline are written by the model they'd use unset. */
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import {
@@ -23,15 +23,13 @@ writeFileSync(
 	path.join(configDir, 'arbe.json'),
 	JSON.stringify({
 		memory: { model: 'echo/echo@away' },
-		recap: { model: 'echo/echo@away' },
 		'auto-title': { model: 'echo/echo@away' },
 	}),
 )
-await server({ MODULES: '+memory,+recap' })
+await server({ MODULES: '+memory' })
 await keyFor('away')
 await scriptedRunner('desk', ({ messages }) => {
 	const system = text(messages[0])
-	if (system.startsWith('# Recap')) return say('- [ ] Lock the orchard gate.')
 	if (system.startsWith('You are a title generator')) return say('Orchard gate')
 	if (text(messages.at(-1)).includes('<input>')) return say('oskar: Keep the orchard gate locked.')
 	return say('ok')
@@ -53,12 +51,5 @@ check(
 		(await linesOf(id)).some((line) => line.text.includes('orchard gate locked')),
 	),
 	'memory writes its lines',
-)
-await api('GET', `/api/threads/${id}/recap?open`)
-check(
-	await until(async () =>
-		(await api('GET', `/api/threads/${id}/recap`)).json.page?.includes('Lock the orchard gate'),
-	),
-	'the recap is written',
 )
 done()

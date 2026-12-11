@@ -50,11 +50,6 @@ const director = (request) => {
 		),
 	)
 }
-const recap = (request) => {
-	const [, at, who, said] =
-		[...text(request.messages.at(-1)).matchAll(/^\[(\d+)\] (\S+)[^:]*: (.*)$/gm)].at(-1) ?? []
-	return say(at ? `- [ ] ${who}: ${said.slice(0, 60)} [#${at}](#message-${at})` : '')
-}
 /** A message whose first line is "sleep <seconds>" holds the answer back that long, a turn that has shown nothing yet; stopping the run ends the wait */
 export const tryEcho = async (request, options) => {
 	const latest = request.messages.at(-1)
@@ -68,7 +63,6 @@ export const tryEcho = async (request, options) => {
 const reply = (request) => {
 	if (text(request.messages[0] ?? { content: '' }).startsWith('You choose who answers'))
 		return director(request)
-	if (text(request.messages[0] ?? { content: '' }).startsWith('# Recap')) return recap(request)
 	if (text(request.messages[0] ?? { content: '' }).startsWith('You are a title generator'))
 		return say('Echo title')
 	const latest = request.messages.at(-1)

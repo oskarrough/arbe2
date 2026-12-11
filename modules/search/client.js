@@ -1,7 +1,7 @@
 /**
  * Search: a field in the sidebar, and its results in the threads' place, the way the inbox opens. Every thread's
  * messages, archived ones included, best match first; each row shows its thread, who wrote it and when, and the words
- * around the match, and opens the thread scrolled to that message, lit as a recap link lights it.
+ * around the match, and opens the thread scrolled to that message and lights it.
  */
 import html from '@solidjs/html'
 import {
