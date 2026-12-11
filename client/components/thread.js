@@ -43,7 +43,9 @@ import {
 	loadEarlier,
 	pagers,
 	people,
+	keepFailed,
 	prependOlder,
+	retrySend,
 	sendMessage,
 	watchThread,
 } from '../messages.js'
@@ -1032,6 +1034,7 @@ function Message(props) {
 		entry().sending ? undefined : messageHref(props.thread, entry().id, columns())
 	const forkHere = busy(() => fork(props.thread, entry().id))
 	const withdraw = busy(() => api(`/api/threads/${props.thread}/withdraw`, { entry: entry().id }))
+	const retry = busy(() => retrySend(props.thread, data().key))
 	/** Its menu: the selection, else the whole message, quoted or copied, its fork, and its story */
 	const messageMenu = (element) => {
 		const text = selectedIn(element) || data().body || ''
@@ -1116,6 +1119,18 @@ function Message(props) {
 				<${Match} when=${() => row().voice === 'stopped'}>
 					<div class="links mute">${() => `stopped by ${shortLabel(data().author)}`}</div>
 				<//>
+			<//>
+			<${Show} when=${() => row().failed}>
+				<div class="links">
+					<button
+						class="ghost small"
+						title="Send it again"
+						disabled=${() => retry.state() === 'busy'}
+						onClick=${(_e) => retry()}
+					>
+						<${Busy} state=${retry.state}>retry<//>
+					</button>
+				</div>
 			<//>
 			<${Show} when=${() => row().picked && !row().pickedNobody}>
 				<div
@@ -1309,12 +1324,13 @@ export function QuestionAnswer(props) {
 			const to = askerOf(props.item)
 			if (!to || !body.trim()) return
 			if (last?.body !== body) last = { body, key: requestKey() }
-			// The box empties as the answer shows in the thread, and takes it back if it fails
+			// The box empties as the answer shows in the thread; a failed one comes back to it if it's still empty
 			setText('')
 			try {
 				await sendMessage(thread, last, { ...last, to: [to], re: [question.id], steer: true })
 			} catch (error) {
-				if (!text()) setText(body)
+				if (!text().trim()) setText(body)
+				else keepFailed(thread, last, { ...last, to: [to], re: [question.id], steer: true })
 				throw error
 			}
 		},

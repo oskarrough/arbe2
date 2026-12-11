@@ -25,7 +25,7 @@ import {
 import { api, subscribeView, url } from '../feed.js'
 import { colorOf } from '../hues.js'
 import { botAgent, bots, homeBot, runners, saveBot, threadOf, threadRows } from '../lists.js'
-import { entries, loadEarlier, people, sendMessage } from '../messages.js'
+import { entries, keepFailed, loadEarlier, people, sendMessage } from '../messages.js'
 import { createThread, current, openThread } from '../router.js'
 import { me, server } from '../server.js'
 import { agentTo, THINKING_LEVELS } from '../to.js'
@@ -253,58 +253,85 @@ export function Composer(props) {
 		}
 		let id = props.thread
 		const key = id ?? 'new'
-		// The saved draft stays as it is, pick and all, until the server has it; what was waiting to save goes with it
+		// What was waiting to save goes with the send, and comes back with it if it fails
 		const waiting = [...(saving.get(key)?.fields ?? [])]
 		cancelSave(key)
 		spent.add(sent)
-		// The box empties in the frame your message shows, not once the send settles: writes beside an action land with it.
-		// A new thread's message shows only once the thread opens, so its box keeps the text until then
-		onFlush(() =>
-			changeDraft(
-				(draft) => {
-					draft.sending = true
-					draft.key = sent
-					if (props.thread) Object.assign(draft, { text: '', images: [] })
-				},
-				key,
-				[],
-			),
-		)
 		// Sending ends your typing: the server ends it with the message too, and this stop outranks any beat still on its way
 		if (beat.thread) typed(beat.thread, '')
 		/** What's on its way, so a page closing before it lands saves it back under its key */
 		const going = { thread: key, key: sent, text: body }
 		sendingNow.add(going)
+		if (id) return sendInThread(id, { message, outgoing, waiting, going })
+		// A new thread's message shows only once the thread opens, so its box keeps the text, locked, until then.
+		// The box shows it's sending now, not once the send settles: writes beside an action land with it
+		onFlush(() =>
+			changeDraft(
+				(draft) => {
+					draft.sending = true
+					draft.key = sent
+				},
+				key,
+				[],
+			),
+		)
 		try {
-			if (id) await sendMessage(id, message, outgoing)
-			else
-				// A new thread and its first message are made in one step, under the draft's key
-				id = going.thread = await createThread(defaultTitle(body), outgoing)
+			// A new thread and its first message are made in one step, under the draft's key
+			id = going.thread = await createThread(defaultTitle(body), outgoing)
 			setCompose((store) => {
-				Object.assign(store.drafts[key], {
-					text: '',
-					images: [],
-					key: requestKey(),
-				})
+				Object.assign(store.drafts[key], { text: '', images: [], key: requestKey() })
 				delete store.drafts[key].restored
-				// A choice holds for one message, including the invitation that turns a solo thread into a group
-				if (props.thread) delete store.picks[key]
 			})
 			// A new thread's model stays for the next one, its bots don't
-			const kept = !props.thread && snapshot(pick(null))
+			const kept = snapshot(pick(null))
 			if (kept) putPick(null, kept.agent ? { ...kept, bots: [] } : null)
 		} catch (error) {
 			spent.delete(sent)
 			// Back in the box under its own key: if it landed after all, saving it says so and Send finds the first
-			changeDraft(
-				(draft) => Object.assign(draft, { text: body, images, restored: body }),
-				key,
-				waiting,
-			)
+			changeDraft((draft) => void (draft.restored = body), key, waiting)
 			report(error)
 		} finally {
 			sendingNow.delete(going)
 			changeDraft((draft) => void (draft.sending = false), key, [])
+		}
+	}
+	/**
+	 * In a thread, the box empties and takes a new key in the frame your message shows, so you can write the next one
+	 * while this one is on its way. A failed send comes back into the box if it's still empty, else stays on its row to retry.
+	 */
+	const sendInThread = async (id, { message, outgoing, waiting, going }) => {
+		const chosen = snapshot(pick(id))
+		onFlush(() => {
+			setCompose((store) => {
+				Object.assign(store.drafts[id], { text: '', images: [], key: requestKey() })
+				delete store.drafts[id].restored
+				// A choice holds for one message, including the invitation that turns a solo thread into a group
+				delete store.picks[id]
+			})
+			// The saved draft empties under the new key; a page closing before the send lands saves it back under its own
+			saveLater(id, ['text', 'images', 'pick'])
+		})
+		try {
+			await sendMessage(id, message, outgoing)
+		} catch (error) {
+			spent.delete(message.key)
+			const box = untrack(() => compose.drafts[id])
+			if (box && !box.text.trim() && !box.images.length) {
+				// Back in the box under its own key: if it landed after all, saving it says so and Send finds the first
+				setCompose((store) => {
+					Object.assign(store.drafts[id], {
+						text: message.body,
+						images: message.images ?? [],
+						key: message.key,
+						restored: message.body,
+					})
+					if (chosen) store.picks[id] = chosen
+				})
+				saveLater(id, [...new Set([...waiting, 'text', 'images', 'pick'])])
+			} else keepFailed(id, message, outgoing)
+			report(error)
+		} finally {
+			sendingNow.delete(going)
 		}
 	}
 	/** The bots the search matches, under the models */
@@ -843,8 +870,14 @@ const saveOnClose = (thread, body) => {
  * it landed, that save does nothing; if not, the reload finds the message back in the box.
  */
 addEventListener('pagehide', () => {
-	for (const thread of saving.keys()) save(thread, true)
-	for (const { thread, key, text } of sendingNow) saveOnClose(thread, { key, text, page })
+	// Unless something new was written in its box meanwhile, which is saved instead
+	const back = [...sendingNow].filter(({ thread }) => {
+		const draft = compose.drafts[thread]
+		return draft?.sending || !(draft?.text.trim() || draft?.images.length)
+	})
+	for (const thread of saving.keys())
+		if (!back.some((going) => going.thread === thread)) save(thread, true)
+	for (const { thread, key, text } of back) saveOnClose(thread, { key, text, page })
 })
 /**
  * A message went under this draft's key, from here or another device: what was sent leaves the box. Text typed here

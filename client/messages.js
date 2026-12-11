@@ -45,6 +45,7 @@ function pagedFeed(thread, publish = (write) => write()) {
 		const [window, setWindow] = createSignal(/** @type {any[]} */ ([]))
 		const [older, setOlder] = createSignal(/** @type {any[]} */ ([]))
 		const [sends, setSends] = createOptimisticStore(/** @type {any[]} */ ([]))
+		const [failed, setFailed] = createSignal(/** @type {any[]} */ ([]))
 		const store = createProjection(
 			() => {
 				const live = window()
@@ -55,13 +56,22 @@ function pagedFeed(thread, publish = (write) => write()) {
 						const at = entry.data?.key ? sentAt.get(entry.data.key) : undefined
 						return at === undefined ? entry : { ...entry, sentAt: at }
 					}),
-					...sends.filter((entry) => !landed.has(entry.data.key)),
+					...[...sends, ...failed()].filter((entry) => !landed.has(entry.data.key)),
 				]
 			},
 			/** @type {any[]} */ ([]),
 			{ key: 'id', shallow: true },
 		)
-		feed = { setWindow, setOlder, setSends, store, paged: false }
+		/** `queue`, the last send on its way, which the next one waits for so they reach the server in order */
+		feed = {
+			setWindow,
+			setOlder,
+			setSends,
+			setFailed,
+			store,
+			paged: false,
+			queue: Promise.resolve(),
+		}
 	})
 	pagedFeeds.set(thread, feed)
 	publish(() =>
@@ -129,13 +139,18 @@ const showSending = action(function* (thread, message, outgoing, answered) {
 			})
 		})
 	}
-	let receipt
+	let receipt, done
+	const before = feed.queue
+	feed.queue = new Promise((resolve) => (done = resolve))
 	try {
+		yield before
 		receipt = yield api(`/api/threads/${thread}/entries`, outgoing)
 	} catch (error) {
 		// Its row leaves now: while another send is on its way, Solid keeps a failed action's writes until that one settles
 		feed.setSends((list) => list.filter((entry) => entry.data.key !== message.key))
 		throw error
+	} finally {
+		done()
 	}
 	answered(receipt)
 	if (typeof receipt.seq === 'number') yield caughtUp(`thread/${thread}`, receipt.seq, receipt.boot)
@@ -144,6 +159,36 @@ const showSending = action(function* (thread, message, outgoing, answered) {
  * Your message shows the moment you send it, marked `sending`, until the thread's feed has the server's copy; this
  * answers with the server's receipt, which can come long before the feed, while the socket is down
  */
+/** A send that failed stays as a row of its own, marked `failed`, until you retry it */
+export function keepFailed(thread, message, outgoing) {
+	const feed = pagedFeed(thread)
+	feed.setFailed((list) => [
+		...list,
+		{
+			id: (feed.store.at(-1)?.id ?? 0) + 0.9,
+			sending: true,
+			sentAt: sentAt.get(message.key),
+			showName: false,
+			voice: 'mine',
+			clamp: true,
+			failed: true,
+			data: { author: me(), ...message },
+			outgoing,
+		},
+	])
+}
+/** Sends a failed row again under its key, so it posts once even if the first try landed after all */
+export function retrySend(thread, key) {
+	const feed = pagedFeed(thread)
+	const row = feed.store.find((entry) => entry.failed && entry.data.key === key)
+	if (!row) return Promise.resolve()
+	const { author: _author, ...message } = row.data
+	feed.setFailed((list) => list.filter((entry) => entry.data.key !== key))
+	return sendMessage(thread, message, row.outgoing).catch((error) => {
+		keepFailed(thread, message, row.outgoing)
+		throw error
+	})
+}
 export const sendMessage = (thread, message, outgoing) => {
 	pagedFeed(thread, onFlush)
 	return new Promise((resolve, reject) => {
