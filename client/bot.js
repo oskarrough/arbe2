@@ -11,7 +11,8 @@ import {
 } from 'solid-js'
 import { api, feedView, write } from './feed.js'
 import { colorOf, hueOf, hues, paint } from './hues.js'
-import { bots, familyOf, runners, saveBot, threadOf, threadRows } from './lists.js'
+import { bots, familyOf, runners, saveBot, threadOf, threadRows, titleOf } from './lists.js'
+import { messageHref, showMessage } from './thread.js'
 import { Fold } from './run.js'
 import { LINE, linesChanged, sideKey } from './version-lines.js'
 import { current, followThread, forgetBot, hrefOf, openThread, page } from './router.js'
@@ -230,6 +231,92 @@ function VersionRow(props) {
 	</li>`
 }
 
+const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
+
+/**
+ * One line of `learned`, read leniently: `- lesson · "quote" (who) · seen 3× · last 12-10 · 35817/252234`. A line
+ * without a lesson to show as such is plain text; `---` is the line what loads everywhere sits above.
+ */
+export function lessonOf(line) {
+	if (line.trim() === LINE) return { kind: 'line' }
+	const match = /^\s*[-*]\s+(.*)$/.exec(line)
+	if (!match) return { kind: 'plain', text: line }
+	const [lesson, ...parts] = match[1].split(' · ')
+	const found = { kind: 'lesson', text: lesson, quote: '', seen: 0, last: '', source: null }
+	for (const part of parts) {
+		const seen = /^seen (\d+)×$/.exec(part)
+		const last = /^last (\d\d)-(\d\d)$/.exec(part)
+		const source = /^(\d+)\/(\d+)\b/.exec(part)
+		if (/^["“]/.test(part)) found.quote = part
+		else if (seen) found.seen = Number(seen[1])
+		else if (last && MONTHS[Number(last[1]) - 1])
+			found.last = `${Number(last[2])} ${MONTHS[Number(last[1]) - 1]}`
+		else if (source) found.source = { thread: Number(source[1]), message: Number(source[2]) }
+		else found.text += ` · ${part}`
+	}
+	return found
+}
+
+/** What a bot learned as a list to read, each lesson with how often, when and where it came from; edit swaps in the raw text */
+function Learned(props) {
+	const [editing, setEditing] = createSignal(false)
+	const lessons = createMemo(() =>
+		(props.bot.learned ?? '')
+			.split('\n')
+			.filter((line) => line.trim())
+			.map(lessonOf),
+	)
+	return html`<${Show}
+		when=${() => !editing() && lessons().length}
+		fallback=${() =>
+			html`<${BotDocument}
+				bot=${() => props.bot}
+				doc="learned"
+				rows=${8}
+				focused=${editing()}
+				label="What the bot learned"
+				placeholder="Lines above a --- line load in every thread, then the candidates below it seen most, 10 in all"
+				onBlur=${(_e) => setEditing(false)}
+			/>`}
+	>
+		<ul class="learned">
+			<${For} each=${lessons}
+				>${(lesson) =>
+					lesson.kind === 'line'
+						? html`<li
+								class="line"
+								title="Lessons above load in every thread; below, the ones seen most"
+							>
+								<hr />
+							</li>`
+						: lesson.kind === 'plain'
+							? html`<li>${() => lesson.text}</li>`
+							: html`<li>
+									<span>${() => lesson.text}</span>
+									<small
+										>${() =>
+											[lesson.seen && `seen ${lesson.seen}×`, lesson.last && `last ${lesson.last}`]
+												.filter(Boolean)
+												.join(', ')}<${Show} when=${() => lesson.source}
+											>${() => (lesson.seen || lesson.last ? ' · ' : '')}<a
+												class="thread-link"
+												href=${() => messageHref(lesson.source.thread, lesson.source.message)}
+												title=${() => lesson.quote || undefined}
+												onClick=${(event) => {
+													event.preventDefault()
+													showMessage(lesson.source.thread, lesson.source.message)
+												}}
+												>${() => titleOf(lesson.source.thread)}</a
+											><//
+										></small
+									>
+								</li>`}<//
+			>
+		</ul>
+		<button type="button" class="ghost small" onClick=${(_e) => setEditing(true)}>edit</button>
+	<//>`
+}
+
 /** Dreams: a link to the bot's dreams thread and its nightly task there, or a button that starts them */
 function BotDreams(props) {
 	const tasks = feedView(() => (props.bot.dreams ? `schedule/${props.bot.dreams}` : null), {})
@@ -286,13 +373,7 @@ export function BotSettings(props) {
 			/>
 			<${Versions} bot=${() => props.bot} doc="instructions" />
 			<h3>Learned</h3>
-			<${BotDocument}
-				bot=${() => props.bot}
-				doc="learned"
-				rows=${5}
-				label="What the bot learned"
-				placeholder="Lines above a --- line load in every thread, then the candidates below it seen most, 10 in all"
-			/>
+			<${Learned} bot=${() => props.bot} />
 			<${Versions} bot=${() => props.bot} doc="learned" />
 			<${Show} when=${() => server().modules.includes('dreams')}>
 				<${BotDreams} bot=${() => props.bot} />

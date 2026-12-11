@@ -1893,6 +1893,36 @@ button.note-toggle {
 		}
 	}
 
+	/* What a bot learned, to read: each lesson, then how often, when and where from in a muted line */
+	.bot > ul.learned {
+		margin: 0 var(--space-2);
+		padding: 0;
+		list-style: none;
+
+		> li {
+			margin-block: var(--space-1);
+			font-size: var(--text-ui);
+			line-height: var(--text-ui-line);
+		}
+
+		> li > small {
+			display: block;
+			color: var(--mute);
+			font-size: var(--text-small);
+			line-height: var(--text-small-line);
+		}
+
+		> li.line > hr {
+			margin: var(--space-2) 0;
+			border: none;
+			border-top: 1px solid var(--line);
+		}
+
+		+ button {
+			margin-inline-start: var(--space-1);
+		}
+	}
+
 	/* What a bot gets: a muted lead and foot, then each section folded by who adds it, its text as it was sent. */
 	.prompt {
 		> p {
