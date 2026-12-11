@@ -109,8 +109,8 @@ const said = await promisify(execFile)(
 	{ cwd: checkout, env: { ...process.env, PATH } },
 ).catch((error) => error)
 check(
-	installs() === 3 && /runs a checkout.*pull it/.test(`${said.stdout}${said.stderr}`),
-	'arbe update installs first too, then says a checkout updates with a pull',
+	installs() === 3 && /on your checkout/.test(`${said.stdout}${said.stderr}`),
+	'arbe update installs first too, then sees to the checkout',
 	said.stderr,
 )
 

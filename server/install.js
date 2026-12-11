@@ -130,7 +130,12 @@ export function copyAt(root) {
 			stdio: ['ignore', 'pipe', 'ignore'],
 		}).trim()
 	} catch {}
-	return { commit, what: `the checkout at ${root}`, update: `pull the checkout at ${root}` }
+	return {
+		commit,
+		checkout: true,
+		what: `the checkout at ${root}`,
+		update: `pull the checkout at ${root}`,
+	}
 }
 /** A word as a shell takes it back */
 const quoted = (word) =>

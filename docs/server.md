@@ -134,9 +134,9 @@ order by answer.id desc;
 
 A global install updates itself: Update, in the list's foot, shows when it finds something newer (on main for the Bun install above, a release for npm and pnpm; npm doesn't note what it installed from, so its updates always follow releases). It fetches it with the package manager that installed it, then restarts into it; `arbe update` does the same from a terminal and says which commit came up. The server's own runner comes back with it, and runners started with the `curl … connect-runner` line follow on their own. A runner started with `arbe runner` from a global install of its own says when the server is newer: update that machine's copy (`bun update -g arbe`, or rerun the npm or pnpm install line), then start the runner again. The README's `npx …#semver:*` line fetches the newest release each time it starts arbe. The desktop app updates itself as [Releasing](releasing.md) describes.
 
-For a house running from a checkout, open Settings to check origin's main. Update fast-forwards and restarts a clean checkout on main; for other Git checkouts Settings gives you the pull command, and for jj checkouts it shows where you stand. `arbe update` only tells you how for a checkout.
+For a house running from a checkout, open Settings to check origin's main. Update fast-forwards and restarts a clean checkout on main; for other Git checkouts Settings gives you the pull command, and for jj checkouts it shows where you stand. `arbe update` never pulls a checkout: it restarts the house on the code on disk once that changed, and otherwise says there's nothing newer.
 
-The `arbe` in your terminal can be another copy than the house's, say a bun install beside a house run from a checkout. `arbe update` then says so, with both versions and the line that updates the terminal's copy, which it leaves for you to run. `arbe --version` says which copy and commit it is.
+`arbe update` (or `arbe upgrade`) starts with the `arbe` in your terminal, which can be another copy than the house's, say a bun install beside a house run from a checkout: it fetches the newest with the package manager that installed it, then sees to the house, one line each. A copy the Arbe app installed updates with its house; a checkout stays as it is on disk. `arbe --version` says which copy and commit it is.
 
 ## Thread checkouts
 

@@ -234,10 +234,11 @@ const commands = {
 		about: 'Threads, bots and tasks that use it follow, and a connected one keeps working.',
 	},
 	update: {
-		summary: 'Restart the house into its newest release',
+		aliases: ['upgrade'],
+		summary: 'Update arbe and restart the house onto the new code',
 		usage: 'arbe update',
 		about:
-			'For the owner. A global install takes the newest of what it was installed from; a checkout updates with a pull. A separate terminal copy stays as it is.',
+			'For the owner. This arbe updates with what installed it: bun, npm, pnpm or the Arbe app. Then the house: a release or a global install restarts into the newest, and a checkout restarts on the code on disk once it changed. A checkout is never pulled.',
 	},
 	backup: {
 		summary: 'Copy the store and settings into a new folder',

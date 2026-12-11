@@ -75,7 +75,12 @@ check(
 	JSON.stringify(looked),
 )
 const said = await update()
-check(said.includes(`now on ${after.slice(0, 7)}`), 'arbe update says which commit came up', said)
+const moved = `${before.slice(0, 7)} → ${after.slice(0, 7)}`
+check(
+	new RegExp(`^house +${moved} +restarted$`, 'm').test(said),
+	'arbe update says which commit came up',
+	said,
+)
 check(
 	readFileSync(path.join(bunHome, 'bin', 'bun.ran'), 'utf8') === `update -g arbe\n${bunHome}\n`,
 	'it updated with the bun that installed it, in its global folder',
@@ -101,7 +106,7 @@ check(
 )
 const npmSaid = await update()
 check(
-	npmSaid.includes(`now on ${after.slice(0, 7)}`) &&
+	npmSaid.includes(moved) &&
 		readFileSync(path.join(bin, 'npm.ran'), 'utf8').split('\n')[0] ===
 			`install -g --prefix ${prefix} --allow-git=all github:oskarrough/arbe2#semver:*`,
 	'and updates with npm, into the same prefix',
@@ -131,16 +136,14 @@ check(
 	'a command this arbe lacks names it, the commit it runs, and how to update it',
 	JSON.stringify(unknown),
 )
-const behind = await terminal('--server', base, 'update')
+writeFileSync(path.join(bunHome, 'bin', 'bun.ran'), '')
+const own = await terminal('--server', base, 'update')
 check(
-	behind.stdout?.includes(`a bun install from example/arbe#main, on ${before.slice(0, 7)}`) &&
-		behind.stdout.includes('leaves this terminal copy alone') &&
-		behind.stdout.includes(
-			`BUN_INSTALL=${bunHome} ${path.join(bunHome, 'bin', 'bun')} update -g arbe`,
-		) &&
-		readFileSync(path.join(viaBun, '.commit'), 'utf8').trim() === before,
-	"arbe update says when the terminal's arbe is another copy than the house's, and the line that updates it, without running it",
-	JSON.stringify(behind),
+	new RegExp(`^arbe +${moved} +updated with bun$`, 'm').test(own.stdout ?? '') &&
+		readFileSync(path.join(bunHome, 'bin', 'bun.ran'), 'utf8') === `update -g arbe\n${bunHome}\n` &&
+		/^house +on your checkout \(\w{7}\) +nothing new on disk$/m.test(own.stdout),
+	"arbe update updates the terminal's own arbe with the bun that installed it, and leaves a checkout's house alone when its code didn't change",
+	JSON.stringify(own),
 )
 await kill(srv)
 done()

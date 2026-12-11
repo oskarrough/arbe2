@@ -234,8 +234,8 @@ check(
 	runners,
 )
 check(
-	/the house runs a checkout.*: pull it to update/.test(await cli('update')),
-	'update on a checkout only says how to update',
+	/^nothing newer: .*the house on your checkout/m.test(await cli('update')),
+	"update on a checkout whose code didn't change says so in one line, and pulls nothing",
 )
 const asAgent = await promisify(execFile)(
 	process.execPath,

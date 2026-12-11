@@ -14,7 +14,7 @@ import path from 'node:path'
 import WebSocket from 'ws'
 import { renderUnicodeCompact } from 'uqr'
 import { serverFor, localServer, ownerKeyHere } from '../server/modules.js'
-import { copyAt, versionOf } from '../server/install.js'
+import { copyAt, fetchNewest, newestOf, versionOf } from '../server/install.js'
 import { helpFor } from './help.js'
 
 /** Bytes as a person reads them: 1.4 GB, 12 KB */
@@ -95,6 +95,35 @@ async function subscribe(view) {
 	await once(socket, 'open').catch(disconnected)
 	socket.send(JSON.stringify({ sub: view }))
 	return { socket, frames }
+}
+
+/**
+ * Asks the house for something that restarts it, and waits for it to answer again: what it answered, and `up`, what
+ * `upOf` reads from the house that came back. The socket closing is the restart starting.
+ */
+async function restartInto(ask, upOf) {
+	const socket = socketTo()
+	await once(socket, 'open').catch(disconnected)
+	const closed = once(socket, 'close')
+	const answer = await ask().catch((error) => {
+		socket.close()
+		throw error
+	})
+	if (!answer.restarts) {
+		socket.close()
+		return answer
+	}
+	// A restart that has to install packages first takes a while; one whose install failed never closes the socket
+	const late = sleep(11 * 60_000, undefined, { ref: false }).then(() => {
+		throw new Error("the house didn't restart; its log says why")
+	})
+	await Promise.race([closed, late])
+	for (let tries = 0; ; tries++) {
+		const now = await api('GET', '/api/server').catch(() => null)
+		if (now) return { ...answer, up: upOf(now, answer) }
+		if (tries === 240) throw new Error("the house isn't back after two minutes")
+		await sleep(500)
+	}
 }
 
 /** A name or id as jj takes a change id: whole, or the start of one alone among them. More than one is an error that lists them;
@@ -557,56 +586,108 @@ const commands = {
 		}
 	},
 	/**
-	 * The newest release, or for a global install the newest of what it was installed from, and the server restarted
-	 * into it; the socket closing is the restart starting
+	 * This terminal's arbe, updated with what installed it, then the house: a release or an install fetches its newest
+	 * and restarts into it, a checkout restarts on its code on disk once that changed, and is never pulled
 	 */
 	async update() {
-		const { release, commit, install } = await api('GET', '/api/server')
-		// This terminal's arbe can be another copy than the house's, with commands the house's has and it lacks. Two
-		// copies on one commit can't be told apart, so this only says what it sees, and never writes either
 		const mine = thisCopy()
-		const differs =
-			mine.release || release
-				? mine.release !== release
-				: Boolean(mine.commit && commit && mine.commit !== commit)
-		if (differs)
-			console.log(
-				`This terminal runs ${mine.what}, on ${versionOf(mine)}. The house is on ${versionOf({ release, commit })}.\narbe update leaves this terminal copy alone. To update it:\n  ${mine.update}`,
-			)
-		if (!release && !install)
-			return console.log(
-				`the house runs a checkout${commit ? `, on ${commit.slice(0, 7)}` : ''}: pull it to update`,
-			)
-		const brief = (version) => (release ? version : version.slice(0, 7))
-		const running = release ?? commit
-		console.log(
-			release
-				? `on ${release}; looking for a newer release…`
-				: `on ${install.tag ? `${install.tag} (${brief(commit)})` : brief(commit)}, from ${install.from}; fetching the newest with ${install.by}…`,
-		)
-		const socket = socketTo()
-		await once(socket, 'open').catch(disconnected)
-		const closed = once(socket, 'close')
-		const { staged, restarts } = await api('POST', '/api/update').catch((error) => {
-			socket.close()
+		const house = await api('GET', '/api/server').catch((error) => {
+			if (error.exitCode === 4 || error.message === 'fetch failed') return null
 			throw error
 		})
-		if (!staged) {
-			socket.close()
-			return console.log(`${brief(running)} is the newest there is`)
+		const short = (commit) => commit?.slice(0, 7) ?? 'an unknown commit'
+		const lines = []
+		let failed = false
+		let moved = false
+
+		if (mine.install) {
+			const found = await newestOf(mine.install).catch(() => null)
+			if (found && (!found.newest || found.newest === mine.commit))
+				lines.push(['arbe', short(mine.commit), `the newest from ${mine.install.from}`])
+			else {
+				const now = await fetchNewest(mine.install).catch((error) => {
+					failed = true
+					lines.push(['arbe', short(mine.commit), error.message])
+					return undefined
+				})
+				if (now === mine.commit)
+					lines.push(['arbe', short(mine.commit), `the newest from ${mine.install.from}`])
+				else if (now !== undefined) {
+					moved = true
+					lines.push([
+						'arbe',
+						`${short(mine.commit)} → ${short(now)}`,
+						`updated with ${mine.install.by}`,
+					])
+				}
+			}
+		} else if (mine.release) {
+			// The Arbe app's copy is its house's release, which the house's own update below swaps
+			if (!house?.release) lines.push(['arbe', mine.release, mine.update])
+		} else if (mine.checkout)
+			lines.push(['arbe', short(mine.commit), 'your checkout, as it is on disk'])
+		else lines.push(['arbe', short(mine.commit), mine.update])
+
+		// What the house did, or why it didn't, comes after what this arbe did, which already happened
+		const houseFailed = (error) => {
+			failed = true
+			lines.push(['house', errorLine(error)])
 		}
-		if (!restarts)
-			return console.log(`${brief(staged)} is ready; the server stopped, start it again to run it`)
-		console.log(`restarting into ${brief(staged)}…`)
-		await closed
-		for (let tries = 0; ; tries++) {
-			const now = await api('GET', '/api/server').catch(() => null)
-			const up = now && (release ? now.release : now.commit)
-			if (up === staged) return console.log(`now on ${brief(staged)}`)
-			if (now) throw new Error(`${brief(staged)} didn't come up; back on ${brief(up)}`)
-			if (tries === 240) throw new Error(`the server isn't back after two minutes`)
-			await sleep(500)
+		if (!house) lines.push(['house', 'not running', 'arbe start runs the new code'])
+		else if (house.release || house.install) {
+			const brief = (version) => (house.release ? version : short(version))
+			const running = house.release ?? house.commit
+			const came = await restartInto(
+				() => api('POST', '/api/update'),
+				(now, { staged }) => {
+					const up = house.release ? now.release : now.commit
+					if (up !== staged)
+						throw new Error(`${brief(staged)} didn't come up; back on ${brief(up)}`)
+					return up
+				},
+			).catch(houseFailed)
+			if (!came) {
+				// houseFailed said why
+			} else if (!came.staged)
+				lines.push([
+					'house',
+					brief(running),
+					house.release ? 'the newest release' : `the newest from ${house.install.from}`,
+				])
+			else if (!came.restarts) {
+				moved = true
+				lines.push([
+					'house',
+					`${brief(running)} → ${brief(came.staged)}`,
+					'stopped; start it again to run it',
+				])
+			} else {
+				moved = true
+				lines.push(['house', `${brief(running)} → ${brief(came.up)}`, 'restarted'])
+			}
+		} else if (!house.stale)
+			lines.push(['house', `on your checkout (${short(house.commit)})`, 'nothing new on disk'])
+		else {
+			const came = await restartInto(
+				() => api('POST', '/api/restart'),
+				(now) => now.commit,
+			).catch(houseFailed)
+			if (came) {
+				moved = true
+				lines.push(['house', `restarted on your checkout (${short(came.up)})`])
+			}
 		}
+
+		if (!moved && !failed && house) {
+			const said = lines.map(
+				([what, middle]) => `${what === 'house' ? 'the house' : what} ${middle}`,
+			)
+			return console.log(`nothing newer: ${said.join(', ')}`)
+		}
+		const width = Math.max(...lines.map(([, middle, end]) => (end ? middle.length : 0)))
+		for (const [what, middle, end] of lines)
+			console.log(`${what.padEnd(5)}  ${end ? `${middle.padEnd(width)}   ${end}` : middle}`)
+		if (failed) process.exitCode = 1
 	},
 	/** \`arbe runner ls\`, \`key\`, \`revoke\` and \`rename\`; \`arbe runner\` alone, or with flags, is the runner itself */
 	async runner() {

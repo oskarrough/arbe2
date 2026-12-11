@@ -28,8 +28,8 @@ const CLI_VALUES = [
 	'share',
 ]
 
-/** Short names for the commands typed most, as jj has them: `arbe h ls` is `arbe house ls` */
-const SHORT = { h: 'house', s: 'send', t: 'thread', r: 'read', w: 'wait' }
+/** Short names for the commands typed most, as jj has them (`arbe h ls` is `arbe house ls`), and other names habit types */
+const SHORT = { h: 'house', s: 'send', t: 'thread', r: 'read', w: 'wait', upgrade: 'update' }
 
 /** The command's own name in place of its short one, wherever it sits among the flags */
 function takeShort(args) {
