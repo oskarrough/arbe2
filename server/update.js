@@ -42,27 +42,22 @@ export async function gitHead(root, gitDir = resolveGitDir(root)) {
 		if (/^[0-9a-f]{40}$/i.test(head)) return head
 		const ref = /^ref:\s*(.+)$/.exec(head)?.[1]?.trim()
 		if (ref) {
-			const sha = (text) => (/^[0-9a-f]{40}$/i.test(text?.trim() ?? '') ? text.trim() : null)
-			const direct = sha(await readFile(path.join(gitDir, ref), 'utf8').catch(() => null))
+			const commitId = (text) => (/^[0-9a-f]{40}$/i.test(text?.trim() ?? '') ? text.trim() : null)
+			const direct = commitId(await readFile(path.join(gitDir, ref), 'utf8').catch(() => null))
 			if (direct) return direct
 			const common = await readFile(path.join(gitDir, 'commondir'), 'utf8').catch(() => null)
 			if (common) {
 				const shared = await readFile(path.resolve(gitDir, common.trim(), ref), 'utf8').catch(
 					() => null,
 				)
-				if (sha(shared)) return sha(shared)
+				const commit = commitId(shared)
+				if (commit) return commit
 			}
 		}
 	} catch {}
 	return (await runGitIn(root, ['rev-parse', 'HEAD']).catch(() => '')) || null
 }
 
-/**
- * An installed arbe, as the Arbe app keeps one, runs a release: a tag, named with its commit and notes in `.release`
- * beside bin.js. A newer one staged in the folder beside it, `<folder>.next`, takes over at the next restart, and the
- * one it replaced waits in `<folder>.old` until this one listens, for the Arbe app to go back to if it never does. A
- * checkout has neither and updates from its own files.
- */
 const readRelease = (dir) => {
 	try {
 		const { tag, at, notes } = JSON.parse(readFileSync(path.join(dir, '.release'), 'utf8'))
@@ -76,7 +71,8 @@ const readRelease = (dir) => {
 	}
 }
 
-/** Tracks releases, global installs, and git checkouts for self-update, commit history, and Settings status. */
+const releaseChanges = ({ notes, at }) => notes.map((subject) => ({ subject, at }))
+
 export async function createUpdate({
 	root,
 	startedCommit,
@@ -86,11 +82,10 @@ export async function createUpdate({
 	restartSoon,
 }) {
 	const gitDir = resolveGitDir(root)
-	const runGit = (args, timeout = 5000) => runGitIn(root, args, timeout)
+	const runGit = (args, timeout) => runGitIn(root, args, timeout)
 	/** git in the server's own folder; '' when it isn't a checkout, git is missing or the command fails */
 	const git = (...args) => runGit(args).catch(() => '')
 
-	/** The checkout's commits in `revisions`, newest first, as `{subject, at}` */
 	async function gitLog(...revisions) {
 		const log = await git('log', '--format=%cI%x09%s', ...revisions)
 		return (log ? log.split('\n') : []).map((line) => ({
@@ -101,19 +96,18 @@ export async function createUpdate({
 
 	const release = readRelease(root)
 	const nextDir = `${root}.next`
-	const staged = feed.source(release && readRelease(nextDir))
-	serverSources.push(staged)
+	const oldDir = `${root}.old`
+	const stagedRelease = feed.source(release && readRelease(nextDir))
+	serverSources.push(stagedRelease)
 	if (release) {
 		watchFiles(path.dirname(nextDir), (_event, name) => {
-			if (name === path.basename(nextDir)) staged.value = readRelease(nextDir)
+			if (name === path.basename(nextDir)) stagedRelease.value = readRelease(nextDir)
 		}).unref()
 	}
 
-	/**
-	 * The newest release into `<folder>.next`, through the house.sh this release came with: the Arbe app keeps its own arbe
-	 * in `<data>/arbe-desktop/arbe`, and the same script checks the signature and whether the app is new enough
-	 */
-	const stageNewest = () =>
+	// Use the desktop script to check the release signature and minimum app version.
+	/** @returns {Promise<void>} */
+	const stageRelease = () =>
 		new Promise((resolve, reject) =>
 			execFile(
 				'sh',
@@ -133,55 +127,50 @@ export async function createUpdate({
 								status: 502,
 							}),
 						)
-					staged.value = readRelease(nextDir)
-					resolve(staged.value)
+					stagedRelease.value = readRelease(nextDir)
+					resolve()
 				},
 			),
 		)
 
-	/** Puts the staged release where this one is, for the restart to start it; this one waits beside it to be deleted */
-	const takeStaged = () => {
-		if (!staged.value || readRelease(nextDir)?.tag !== staged.value.tag) return
-		rmSync(`${root}.old`, { recursive: true, force: true })
-		renameSync(root, `${root}.old`)
+	// Keep the previous release for the desktop app to restore if this one never listens.
+	const activateStagedRelease = () => {
+		if (!stagedRelease.value || readRelease(nextDir)?.tag !== stagedRelease.value.tag) return
+		rmSync(oldDir, { recursive: true, force: true })
+		renameSync(root, oldDir)
 		try {
 			renameSync(nextDir, root)
 		} catch (error) {
-			renameSync(`${root}.old`, root)
+			renameSync(oldDir, root)
 			throw error
 		}
-		console.log(`restart: from ${release.tag} to ${staged.value.tag}`)
+		console.log(`restart: from ${release.tag} to ${stagedRelease.value.tag}`)
 	}
 
 	const install = release ? null : findInstall(root)
-	/** The commit a global install's package manager fetched, for the next restart to run */
-	const fetched = feed.source(null)
-	/**
-	 * What the last look at a global install's source found: a newer commit, the release tag of the commit it runs, once
-	 * GitHub's tags say it's one, and its failure, null once one ended. Pages hear of it only when that changes, not every
-	 * minute; a page that shows when it looked asks for it
-	 */
-	const looked = feed.source({ newest: null, tag: null, error: undefined })
-	let lookedAt = 0
-	serverSources.push(fetched, looked)
+	const stagedCommit = feed.source(null)
+	// The feed changes only when the result does; the time of the last check lives outside it.
+	const installCheck = feed.source({ newest: null, tag: null, error: undefined })
+	let installCheckedAt = 0
+	serverSources.push(stagedCommit, installCheck)
 	if (install) {
-		const look = () =>
+		const checkInstall = () =>
 			newestOf(install).then(
 				(found) => {
-					lookedAt = Date.now()
-					looked.value = {
+					installCheckedAt = Date.now()
+					installCheck.value = {
 						newest: found.newest && found.newest !== install.commit ? found.newest : null,
 						tag: found.tag,
 						error: null,
 					}
 				},
 				(error) => {
-					lookedAt = Date.now()
-					looked.value = { ...looked.value, error: error.message }
+					installCheckedAt = Date.now()
+					installCheck.value = { ...installCheck.value, error: error.message }
 				},
 			)
-		look()
-		setInterval(look, 60_000).unref()
+		checkInstall()
+		setInterval(checkInstall, 60_000).unref()
 	}
 
 	const checkout =
@@ -207,15 +196,10 @@ export async function createUpdate({
 			}).unref()
 	}
 
-	/** The checkout's last check, for what an update brings */
-	let lastCheck = null
+	let checkoutCheck = null
 	/** Only a fresh fetch of main can tell Settings whether the checkout is current. */
 	async function checkCheckout() {
 		if (!checkout) return null
-		lastCheck = await standAgainstMain()
-		return lastCheck
-	}
-	async function standAgainstMain() {
 		try {
 			await runGit(
 				[
@@ -242,15 +226,16 @@ export async function createUpdate({
 				]),
 			])
 			const [ahead, behind] = counts.split(/\s+/).map(Number)
-			return {
+			checkoutCheck = {
 				ahead,
 				behind,
 				at: Date.now(),
 				canUpdate: branch === 'main' && !status && !ahead && behind > 0,
 			}
 		} catch {
-			return { error: "Couldn't check", at: Date.now() }
+			checkoutCheck = { error: "Couldn't check", at: Date.now() }
 		}
+		return checkoutCheck
 	}
 
 	/**
@@ -258,27 +243,26 @@ export async function createUpdate({
 	 * a checkout's commits since it started, up to main as its last check fetched it
 	 */
 	async function comingChanges() {
-		if (release)
-			return (staged.value?.notes ?? []).map((subject) => ({ subject, at: staged.value.at }))
+		if (release) return stagedRelease.value ? releaseChanges(stagedRelease.value) : []
 		if (install) {
-			const { newest } = looked.value
+			const { newest } = installCheck.value
 			return newest ? await commitsOf(install, newest, install.commit).catch(() => []) : []
 		}
 		if (!checkout || !startedCommit) return []
 		// Main's commits come only with an Update that can fast-forward to them; a restart brings just HEAD's
 		return gitLog(
 			'HEAD',
-			...(lastCheck?.canUpdate ? ['refs/remotes/origin/main'] : []),
+			...(checkoutCheck?.canUpdate ? ['refs/remotes/origin/main'] : []),
 			`^${startedCommit}`,
 		)
 	}
 
 	async function changes(since) {
-		if (release) return { commits: release.notes.map((subject) => ({ subject, at: release.at })) }
+		if (release) return { commits: releaseChanges(release) }
 		if (since !== null && !/^[\da-f]{7,40}$/.test(since)) return { commits: [] }
 		// An install has no git history; GitHub's, up to the newest, includes what an update brings
 		if (install) {
-			const head = looked.value.newest ?? install.commit
+			const head = installCheck.value.newest ?? install.commit
 			return { commits: await commitsOf(install, head, since).catch(() => []) }
 		}
 		return {
@@ -290,11 +274,11 @@ export async function createUpdate({
 		ownerOnly(req, 'Only the owner updates the server')
 		if (install) {
 			const now = await fetchNewest(install)
-			fetched.value = now === install.commit ? null : now
+			stagedCommit.value = now === install.commit ? null : now
 			return {
 				commit: install.commit,
-				staged: fetched.value,
-				...(fetched.value && restartSoon(`updating to ${fetched.value.slice(0, 7)}`)),
+				staged: stagedCommit.value,
+				...(stagedCommit.value && restartSoon(`updating to ${stagedCommit.value.slice(0, 7)}`)),
 			}
 		}
 		if (checkout) {
@@ -312,8 +296,8 @@ export async function createUpdate({
 					throw Object.assign(new Error("Couldn't fast-forward main"), { status: 409 })
 				},
 			)
-			const stagedCommit = await git('rev-parse', 'HEAD')
-			return { staged: stagedCommit, ...restartSoon(`updating to ${stagedCommit.slice(0, 7)}`) }
+			const head = await git('rev-parse', 'HEAD')
+			return { staged: head, ...restartSoon(`updating to ${head.slice(0, 7)}`) }
 		}
 		if (!release)
 			throw Object.assign(
@@ -324,52 +308,48 @@ export async function createUpdate({
 					status: 409,
 				},
 			)
-		await stageNewest()
+		await stageRelease()
 		return {
 			release: release.tag,
-			staged: staged.value?.tag ?? null,
-			...(staged.value && restartSoon(`updating to ${staged.value.tag}`)),
+			staged: stagedRelease.value?.tag ?? null,
+			...(stagedRelease.value && restartSoon(`updating to ${stagedRelease.value.tag}`)),
 		}
 	}
 
 	async function info() {
 		return {
-			/** The commit a global install or the server's checkout is on; null for a release */
 			commit: install?.commit ?? (await gitHead(root, gitDir)),
 			startedCommit: release || install ? null : startedCommit,
 			checkout,
 			release: release?.tag ?? null,
-			/** The newer release or commit its next restart runs */
-			staged: staged.value?.tag ?? fetched.value ?? null,
-			/**
-			 * A global install: which package manager installed it, from what, the release tag of the commit it runs if it's
-			 * one, the newer commit what it was installed from has, if any, and when it last looked and why that failed
-			 */
+			staged: stagedRelease.value?.tag ?? stagedCommit.value ?? null,
 			install: install && {
 				by: install.by,
 				from: install.from,
-				tag: looked.value.tag,
-				newest: looked.value.newest,
+				tag: installCheck.value.tag,
+				newest: installCheck.value.newest,
 				checked:
-					looked.value.error === undefined ? null : { at: lookedAt, error: looked.value.error },
+					installCheck.value.error === undefined
+						? null
+						: { at: installCheckedAt, error: installCheck.value.error },
 			},
 		}
 	}
 
 	const dropOldRelease = () => {
-		if (release) rmSync(`${root}.old`, { recursive: true, force: true })
+		if (release) rmSync(oldDir, { recursive: true, force: true })
 	}
 
 	return {
 		release,
 		install,
-		staged,
+		stagedRelease,
 		info,
 		changes,
 		comingChanges,
 		checkCheckout,
 		updateServer,
-		takeStaged,
+		activateStagedRelease,
 		dropOldRelease,
 	}
 }

@@ -298,10 +298,10 @@ export function createHouseSettings({
 		houseRunners.killSelf()
 		await Promise.all([stop, runnerExit])
 		try {
-			update.takeStaged()
+			update.activateStagedRelease()
 		} catch (error) {
 			console.error(
-				`restart: couldn't take up ${update.staged.value?.tag}; the same release starts again`,
+				`restart: couldn't take up ${update.stagedRelease.value?.tag}; the same release starts again`,
 				error,
 			)
 		}
