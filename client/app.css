@@ -3647,7 +3647,6 @@ svg.ring {
 	display: flex;
 	flex: 0 1 var(--side-width, var(--column-width));
 	flex-direction: column;
-	/* Narrower than its tabs need, it shows one page with a back arrow to the list of them. */
 	min-width: 14rem;
 	align-self: stretch;
 	overflow: hidden;
@@ -3681,32 +3680,6 @@ svg.ring {
 
 			> button {
 				flex: none;
-			}
-		}
-
-		/* Tabs that don't fit stay laid out, unseen, to measure when they would; the page's name and a way back stand in. */
-		> nav[aria-hidden] {
-			position: absolute;
-			visibility: hidden;
-			pointer-events: none;
-		}
-
-		> nav + div {
-			display: flex;
-			flex: 1;
-			align-items: center;
-			min-width: 0;
-			gap: var(--space-1);
-
-			&[hidden] {
-				display: none;
-			}
-
-			> h2 {
-				margin: 0;
-				overflow: hidden;
-				text-overflow: ellipsis;
-				white-space: nowrap;
 			}
 		}
 	}

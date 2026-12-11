@@ -10,7 +10,7 @@ import { Canvas } from '../modules/canvas/client.js'
 import { Notes } from '../modules/notes/client.js'
 import { Recap } from './recap.js'
 import { MessageStory } from './trail.js'
-import { onPhone, SidePages, sideOf } from './side.js'
+import { onPhone, sideOf } from './side.js'
 import { isOut, pinned } from '../modules/notes/float.js'
 import { DetailsPage } from './thread-details.js'
 import { ThreadList } from './thread-list.js'
@@ -22,7 +22,6 @@ const SIDE_PAGES = {
 	canvas: Canvas,
 	story: MessageStory,
 	recap: Recap,
-	list: SidePages,
 }
 
 export function System() {
