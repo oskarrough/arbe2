@@ -1,14 +1,6 @@
 /** `arbe house`: the houses on this machine, each its own server, store, settings and keys in a folder of its own */
 import { spawn } from 'node:child_process'
-import {
-	existsSync,
-	lstatSync,
-	mkdirSync,
-	readdirSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
@@ -19,7 +11,6 @@ import {
 	houseDir,
 	houseName,
 	housesDir,
-	ownerKeyHere,
 	whereHouse,
 	withHouseFolder,
 } from '../server/modules.js'
@@ -83,29 +74,6 @@ const everyHouse = () => [
 ]
 
 const houses = {
-	async create() {
-		if (!name) throw new Error('arbe house create <name>')
-		if (!houseName.test(name) || name === 'default')
-			throw new Error(`${name} can't be a house's name: lowercase letters, digits and dashes`)
-		const dir = houseDir(name)
-		if (existsSync(dir)) throw new Error(`there's a house called ${name} already, in ${tilde(dir)}`)
-		// Ports by tens from 3100, none another house keeps, so each keeps its own across restarts
-		const taken = new Set(
-			everyHouse().flatMap(({ store }) =>
-				Object.values(whereHouse(store)).filter(Number.isInteger),
-			),
-		)
-		let port = 3100
-		while (taken.has(port) || taken.has(port + 1) || !(await free(port)) || !(await free(port + 1)))
-			port += 10
-		mkdirSync(dir, { recursive: true, mode: 0o700 })
-		writeFileSync(path.join(dir, 'ports.json'), JSON.stringify({ port, servePort: port + 1 }))
-		console.log(`${name}  http://127.0.0.1:${port}  (serve ${port + 1})
-  folder   ${tilde(dir)}
-  share    give it its own Tailscale machine: https://github.com/oskarrough/arbe2/blob/main/docs/team-house.md
-
-Next: arbe start --house ${name}`)
-	},
 	async remove() {
 		if (!name || process.argv.length !== 5) throw new Error('arbe house remove <name>')
 		if (name === 'default') throw new Error("You can't remove this machine's first house")
@@ -159,45 +127,40 @@ Type ${name} to remove it:`)
 	},
 }
 
-/** The owner link `arbe invite` prints, which opens the house logged in as its owner */
-async function ownerLinkAt(server) {
-	const key = ownerKeyHere()
-	const local = `${server}/#key=${key}`
-	try {
-		const res = await fetch(`${server}/api/link`, {
-			method: 'POST',
-			headers: { authorization: `Bearer ${key}` },
-		})
-		return res.ok ? (await res.json()).link : local
-	} catch {
-		return local
-	}
-}
-
-/** `arbe start -d`: the house ARBE_HOUSE means, started in the background, once it says where it listens */
+/** `arbe start -d`: the house ARBE_HOUSE means, started in the background; what it says as it starts, from its log */
 async function startInBackground() {
 	const one = currentHouse()
 	const pid = serving(one.store)
 	if (pid) throw new Error(`${one.label} is up already, process ${pid}`)
 	const flags = process.argv.slice(3).filter((arg) => arg !== '-d' && arg !== '--detach')
 	const bin = path.join(import.meta.dirname, '..', 'bin.js')
+	const logFile = path.join(one.dir, 'arbe.log')
+	const from = existsSync(logFile) ? statSync(logFile).size : 0
 	const child = spawn(process.execPath, [bin, 'start', ...flags], {
 		detached: true,
 		stdio: 'ignore',
 		env: one.env,
 	})
 	child.unref()
-	// Up once it writes where it listens; a server that stops first left its reason in the log
-	const log = tilde(path.join(one.dir, 'arbe.log'))
+	const log = tilde(logFile)
 	const began = Date.now()
-	while (Date.now() - began < 30_000) {
+	while (Date.now() - began < 60_000) {
 		await sleep(200)
-		const where = whereHouse(one.store)
-		if (where.pid === child.pid)
-			return console.log(
-				`${one.label} is up at ${await ownerLinkAt(`http://127.0.0.1:${where.port}`)}  (process ${child.pid})`,
-			)
+		// Each line the server prints, after its time
+		const said = existsSync(logFile)
+			? readFileSync(logFile)
+					.subarray(from)
+					.toString()
+					.split('\n')
+					.map((line) => line.replace(/^\S+ /, ''))
+			: []
+		const end = said.findIndex((line) => line.startsWith('Let someone in'))
+		if (end >= 0) {
+			const start = said.findIndex((line) => /^\S+ {2}\S+:\/\//.test(line))
+			return console.log(said.slice(Math.max(start, 0), end + 1).join('\n'))
+		}
 		if (!alive(child.pid)) {
+			const where = whereHouse(one.store)
 			if (one.name !== 'default')
 				for (const port of [where.port, where.servePort])
 					if (port && !(await free(port)))
@@ -207,7 +170,7 @@ async function startInBackground() {
 			throw new Error(`${one.label} stopped as it started; see ${log}`)
 		}
 	}
-	throw new Error(`${one.label} hasn't come up in 30s; see ${log}`)
+	throw new Error(`${one.label} hasn't come up in a minute; see ${log}`)
 }
 
 /** `arbe stop`: the house ARBE_HOUSE means, as Ctrl-C would stop it; a thread's run is `arbe thread stop` */

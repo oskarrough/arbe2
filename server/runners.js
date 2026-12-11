@@ -342,13 +342,16 @@ export function createHouseRunners({
 		if (runner.version && runner.version !== bundle.version) runners.outdated(connection)
 		console.log(
 			[
-				`runner ${name} online`,
+				`  runner   ${name} online`,
 				tilde(runner.dir) + (runner.readOnly ? ' (read-only)' : ''),
 				runner.model || `no default model: ${runner.modelError || 'none set'}`,
 			].join(' · '),
 		)
+		if (name === lent?.name) selfOnline()
 	}
 
+	let selfOnline = (_value = undefined) => {}
+	/** Lends this machine as a runner, once it's online, gone, or 20s have passed */
 	async function connectSelf(url) {
 		if (flags['no-runner'] || lent) return
 		lent = true
@@ -379,6 +382,11 @@ export function createHouseRunners({
 		lent.stdout.on('data', (chunk) => process.stdout.write(chunk))
 		lent.stderr.on('data', (chunk) => process.stderr.write(chunk))
 		for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => lent.kill(signal))
+		await new Promise((resolve) => {
+			selfOnline = resolve
+			lent.once('exit', resolve)
+			setTimeout(resolve, 20_000).unref()
+		})
 	}
 
 	const watchSelfExit = () =>

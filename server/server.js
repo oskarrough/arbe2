@@ -63,7 +63,7 @@ import { requiredText, errorLine, scopedKey } from '../lib/util.js'
 import { ownerName } from '../lib/people.js'
 import { eventText, runnerEvent, inScope } from '../lib/events.js'
 import { modelError } from '../lib/model-errors.js'
-import { serveLine, unreachable } from '../lib/sharing.js'
+import { serveLine } from '../lib/sharing.js'
 import { serveImage } from './images.js'
 import { openImageStorage } from './image-store.js'
 import { watchVersion } from './version.js'
@@ -122,7 +122,7 @@ const startedCommit = await gitHead(root)
 // ── Start-up: store lock and port ─────────────────────────────────────────
 
 /** Secrets like TYPESAFE_API_KEY, if set there; a shell var still wins */
-const envFile = loadEnvFile()
+loadEnvFile()
 
 /** One store, whatever the port */
 const file = houseStore()
@@ -197,7 +197,7 @@ const { values: flags } = parseArgs({
 		'no-runner': { type: 'boolean', default: false },
 	},
 })
-/** A named house keeps the ports it had, which `arbe house create` picked; the machine's first starts at 3000 */
+/** A named house keeps the ports it had, picked when `arbe start --house` made it; the machine's first starts at 3000 */
 const assigned = houseDir() ? whereHouse() : undefined
 /** PORT, or where it was, or 3000, and up to the first free one; PORT=0 lets the system pick */
 let port = Number(assigned?.port ?? (process.env.PORT || 3000))
@@ -2955,22 +2955,19 @@ for (const host of process.env.HOST ? [process.env.HOST] : ['127.0.0.1', '::1'])
 						.map((net) => net.address)
 				: [host === '::1' ? '[::1]' : host]
 		// Keep listening on IPv6 localhost without printing a second local URL.
-		if (process.env.HOST || host !== '::1') {
-			// Where it listens, for the CLI and `arbe house ls`
-			writeFileSync(
-				path.join(path.dirname(file), 'ports.json'),
-				JSON.stringify({ port: listening.port, servePort, pid: process.pid }),
-			)
-			const urls = addresses.map(
-				(address) => `http://${address}:${listening.port}/#key=${ownerKey}`,
-			)
-			console.log(`arbe  ${urls.join('\n     ')}`)
-			console.log()
-			if (process.env.ARBE_HOUSE) say('house', process.env.ARBE_HOUSE)
-			say('config', tilde(settings.file))
-			say('data', tilde(file))
-			if (envFile) say('env', tilde(envFile))
-			say('serve', `http://127.0.0.1:${servePort}  (point tailscale serve here)`)
+		if (process.env.HOST === undefined && host === '::1') return
+		// Where it listens, for the CLI and `arbe house ls`
+		writeFileSync(
+			path.join(path.dirname(file), 'ports.json'),
+			JSON.stringify({ port: listening.port, servePort, pid: process.pid }),
+		)
+		const here = `http://${host === '0.0.0.0' ? '127.0.0.1' : addresses[0]}:${listening.port}`
+		void (async () => {
+			const { link } = await invites.ownerLink(here)
+			const data = path.dirname(file)
+			const config = path.dirname(settings.file)
+			console.log(`${process.env.ARBE_HOUSE || 'arbe'}  ${link}`)
+			say('folder', data === config ? tilde(data) : `${tilde(data)}, settings in ${tilde(config)}`)
 			if (hookPort)
 				say('hooks', `http://127.0.0.1:${hookPort}/hooks/<task-id>  (point tailscale funnel here)`)
 			const onNames = modules.map((module) => module.name)
@@ -2981,15 +2978,8 @@ for (const host of process.env.HOST ? [process.env.HOST] : ['127.0.0.1', '::1'])
 			const lines = onNames.length ? wrap(onNames) : ['none']
 			if (offNote) lines[lines.length - 1] = `${lines.at(-1)} ${offNote}`
 			say('modules', lines.join(',\n           '))
-			console.log()
-			void invites.ownerLink(`http://127.0.0.1:${listening.port}`).then(({ link, fix }) => {
-				if (!urls.includes(link)) say('open', link)
-				if (fix) say('reach', unreachable(fix, serveAt()))
-				if (!urls.includes(link) || fix) console.log()
-			})
-		}
-		houseRunners
-			.connectSelf(`http://${host === '0.0.0.0' ? '127.0.0.1' : addresses[0]}:${listening.port}`)
-			.catch((error) => console.error(error))
+			await houseRunners.connectSelf(here).catch((error) => console.error(error))
+			console.log('Let someone in: arbe invite NAME')
+		})()
 	})
 }

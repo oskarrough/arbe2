@@ -1,6 +1,6 @@
 /**
  * One machine runs several houses side by side, each with its own threads, owner key and port, and every arbe command
- * reaches the one `--house` names: `arbe house create` makes one, `arbe start -d` runs it in the background with the link that opens it and
+ * reaches the one `--house` names: `arbe start --house` makes one the first time, with `-d` runs it in the background, prints the link that opens it, and
  * `arbe stop` stops it, `arbe house ls` says which are up, and `arbe house remove` deletes a stopped named house.
  * Plain `arbe` starts nothing: it prints its help.
  */
@@ -61,27 +61,25 @@ check(
 	flagsAlone.stderr,
 )
 
-const created = await arbe('house', 'create', 'north')
+const missing = await arbe('thread', 'ls', '--house', 'north').catch((error) => error)
 check(
-	created.trim().endsWith('arbe start --house north'),
-	'creating a house ends with the command that starts it',
-	created,
+	missing.code === 1 && missing.stderr.includes('arbe start --house north'),
+	'a house nobody has started is missing, and the line that makes it is named',
+	missing.stderr,
 )
-await arbe('house', 'create', 'south')
-const refused = await arbe('house', 'create', 'north').catch((error) => error)
-check(refused.code === 1, 'a name is one house: creating it again is refused', refused.stdout)
-check(where('north').port !== where('south').port, 'each house keeps a port of its own')
-// Every suite's houses start from 3100, so with suites running side by side, move these two to random ports of their
-// own. A house won't start on a busy port, and another suite can hold the one picked, so pick again then.
 const key = (name) => readFileSync(path.join(tmp, 'arbe', 'houses', name, 'owner.key'), 'utf8')
-const startOnSparePorts = async (name, tries = 0) => {
-	const spare = 10000 + 2 * Math.floor(Math.random() * 10000)
-	const ports = { port: spare, servePort: spare + 1 }
-	writeFileSync(path.join(tmp, 'arbe', 'houses', name, 'ports.json'), JSON.stringify(ports))
+// Every suite's houses start from 3100, so with suites running side by side another can take the port picked before
+// this one listens: then move it to a random port of its own and start again.
+const startHouse = async (name, tries = 0) => {
 	const said = await arbe('start', '--house', name, '-d', '--no-runner').catch((error) => error)
-	if (typeof said === 'string') return { said, ...ports }
-	if (said.stderr?.includes('is in use') && tries < 3) return startOnSparePorts(name, tries + 1)
-	throw said
+	if (typeof said === 'string') return said
+	if (!said.stderr?.includes('is in use') || tries >= 3) throw said
+	const spare = 10000 + Math.floor(Math.random() * 20000)
+	writeFileSync(
+		path.join(tmp, 'arbe', 'houses', name, 'ports.json'),
+		JSON.stringify({ port: spare }),
+	)
+	return startHouse(name, tries + 1)
 }
 
 for (const name of ['north', 'south']) {
@@ -90,16 +88,17 @@ for (const name of ['north', 'south']) {
 		env.SERVE_PORT = String(where('north').servePort)
 		env.ARBE_SERVER = `http://127.0.0.1:${env.PORT}`
 	}
-	const { said, port, servePort } = await startOnSparePorts(name)
+	const said = await startHouse(name)
 	started.add(where(name).pid)
 	check(
-		said.includes(`${name} is up`) &&
-			said.includes(`http://127.0.0.1:${port}/#key=${key(name).trim()}`) &&
-			where(name).servePort === servePort,
-		`${name} starts in the background and prints the link that opens it as its owner`,
+		said.startsWith(`${name}  http://127.0.0.1:${where(name).port}/#key=${key(name).trim()}\n`) &&
+			said.includes(`\n  folder   ~/arbe/houses/${name}\n`) &&
+			said.trim().endsWith('Let someone in: arbe invite NAME'),
+		`starting ${name} makes it, in the background, and prints the link that opens it as its owner`,
 		said,
 	)
 }
+check(where('north').port !== where('south').port, 'each house keeps a port of its own')
 
 await arbe('send', '--house', 'north', '--to', 'nobody', '--no-wait', 'about the north')
 env.DB_PATH = path.join(tmp, 'arbe', 'houses', 'north', 'arbe.sqlite')

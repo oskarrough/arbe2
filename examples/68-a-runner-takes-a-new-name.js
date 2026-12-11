@@ -157,7 +157,7 @@ async function restartWithOwnRunner(name) {
 	await kill(house)
 	house = await server({ MODULES: '-auto-title,-memory', HOME: home }, { args: [] })
 	// The online line follows the handshake, even when Pi takes a while to start.
-	while (!house.printed.includes(`runner ${name} online`)) await once(house.stdout, 'data')
+	while (!house.printed.includes(`runner   ${name} online`)) await once(house.stdout, 'data')
 }
 const own = hostname()
 await restartWithOwnRunner(own)

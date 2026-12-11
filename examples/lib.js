@@ -172,13 +172,16 @@ export async function server(
 		throw error
 	})
 	if (printed === null) return server(env, { cwd, args, file, tries: tries + 1 })
-	const listening = Number(/arbe +http:\/\/127\.0\.0\.1:(\d+)/.exec(printed)?.[1])
+	const ports = JSON.parse(
+		readFileSync(path.join(path.dirname(env.DB_PATH ?? db), 'ports.json'), 'utf8'),
+	)
+	const listening = Number(ports.port)
 	if (port && listening !== port)
 		throw new Error(
 			`the server came back on ${listening}, not ${port}: something took its port meanwhile`,
 		)
 	port ||= listening
-	servePort ||= Number(/serve +http:\/\/127\.0\.0\.1:(\d+)/.exec(printed)?.[1])
+	servePort ||= Number(ports.servePort)
 	hookPort ||= Number(/hooks +http:\/\/127\.0\.0\.1:(\d+)/.exec(printed)?.[1])
 	base = `http://127.0.0.1:${port}`
 	owner ??= (await api('GET', '/api/server')).json.me

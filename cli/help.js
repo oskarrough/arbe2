@@ -98,7 +98,8 @@ const commands = {
 	start: {
 		summary: 'Start the house in this terminal',
 		usage: 'arbe start [flags]',
-		about: "Lends this folder to its agents as the house's own runner.",
+		about:
+			"Lends this folder to its agents as the house's own runner. With --house NAME, makes that house the first time.",
 		options: [
 			['--dir FOLDER', 'lend FOLDER instead; repeat for more'],
 			['--no-runner', 'lend no folder'],
@@ -165,12 +166,7 @@ const commands = {
 		summary: 'Manage the houses on this machine',
 		usage: 'arbe house [command]',
 		about:
-			'A machine can run several houses side by side, each with its own threads, settings, invites and runners. The first is the one `arbe start` starts; the others have names, and every command takes --house NAME to mean one.',
-	},
-	'house create': {
-		summary: 'Make a new house: its folder and two ports',
-		usage: 'arbe house create NAME',
-		about: 'NAME is lowercase letters, digits and dashes.',
+			'A machine can run several houses side by side, each with its own threads, settings, invites and runners. The first is the one `arbe start` starts; the others have names: `arbe start --house NAME` makes one the first time, and every command takes --house NAME to mean one.',
 	},
 	'house ls': {
 		aliases: ['l', 'list'],

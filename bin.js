@@ -84,7 +84,7 @@ async function refuseMissingHouse() {
 	const name = process.env.ARBE_HOUSE
 	// so the log below goes to the first house's folder, not a new one under the mistyped name
 	delete process.env.ARBE_HOUSE
-	throw new Error(`there's no house called ${name} here; arbe house create ${name} makes one`)
+	throw new Error(`there's no house called ${name} here; arbe start --house ${name} makes one`)
 }
 
 /**
@@ -133,7 +133,7 @@ async function main() {
 		console.log(`arbe ${versionOf(copy)}, ${copy.what}`)
 		return
 	}
-	if (process.env.ARBE_HOUSE && args[0] !== 'house') await refuseMissingHouse()
+	if (process.env.ARBE_HOUSE && !['house', 'start'].includes(args[0])) await refuseMissingHouse()
 
 	// Every start, the house's own after a crash or a restart included, and every command: a checkout brought up to a
 	// commit with a new package would otherwise stop on importing it
@@ -160,6 +160,7 @@ async function main() {
 	if (args[0] === 'start') {
 		const detach = startsDetached(args)
 		if (detach === null) return
+		await (await import('./server/modules.js')).makeHouse()
 		// The server reads its flags after `start`, which stays, so a restart starts it again the same way
 		return void (await import(detach ? './cli/house.js' : './server/server.js'))
 	}

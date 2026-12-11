@@ -33,11 +33,11 @@ Agents start in the folder you run arbe from. Add shortcuts with `--dir ~/sites 
 
 ## Who gets in
 
-[SECURITY.md](../SECURITY.md) says who gets in and what they can do. To let in your other devices and friends, point `tailscale serve` at the port the server prints marked `serve`, never the first one, then bring each of your devices in with the owner link and each friend with an invite, from Settings' Sharing, `arbe invite` and `arbe invite <name>`. The server prints the owner link under `open`: at the address your other devices reach, or on this machine's when nothing else reaches the house, with how to change that under `reach`. Your name is `owner` in arbe.json, or else your login on the server's machine.
+[SECURITY.md](../SECURITY.md) says who gets in and what they can do. To let in your other devices and friends, point `tailscale serve` at the house's Serve port, never the one in its link (`arbe invite` prints the line that does it until Serve is set up), then bring each of your devices in with the owner link and each friend with an invite, from Settings' Sharing, `arbe invite` and `arbe invite <name>`. The server's first line is the owner link: at the address your other devices reach, or on this machine's when nothing else reaches the house. Your name is `owner` in arbe.json, or else your login on the server's machine.
 
 ### Give the house a Tailscale Service name
 
-In the Tailscale admin console, define a Service (say `arbe`) on `tcp:443` and give the people who need it access to `svc:arbe` on that port. On the tagged device hosting the house, run the line below, replacing `3001` with the port arbe prints as `serve`. Never use the owner port.
+In the Tailscale admin console, define a Service (say `arbe`) on `tcp:443` and give the people who need it access to `svc:arbe` on that port. On the tagged device hosting the house, run the line below, replacing `3001` with the house's Serve port, `servePort` in the ports.json beside its store. Never use the owner port.
 
 ```sh
 tailscale serve --service=svc:arbe --https=443 http://127.0.0.1:3001
@@ -52,8 +52,7 @@ An owner link or runner command can use the Service name. A friend on another ta
 One machine can host several houses side by side, say one for each team you lend a machine to. Each has its own threads, settings, owner key, invites and runners, and none of them sees another. The house `arbe start` starts is the machine's first; the others have names.
 
 ```sh
-arbe house create team-a                 # its folder, and two ports it keeps
-arbe start --house team-a -d --no-runner # in the background; without -d, in this terminal
+arbe start --house team-a -d --no-runner # makes it the first time, with two ports it keeps; runs it in the background
 arbe house ls                            # which are up, where, and their folders
 arbe invite --house team-a               # you, into it as its owner
 arbe invite sam --house team-a           # and anyone else

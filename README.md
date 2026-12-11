@@ -45,9 +45,8 @@ Then `arbe start` starts the server, and `arbe invite` and the rest work from an
 Want a fresh house next to your main one, say for a side project or a team? Give it a name:
 
 ```shell
-arbe house create side      # makes its folder and picks its ports
-arbe start --house side -d  # starts it in the background, with this machine as its runner,
-                            # and prints the link that gets you in as its owner
+arbe start --house side -d  # makes it the first time, starts it in the background with this
+                            # machine as its runner, and prints the link that gets you in
 arbe house ls               # which houses are up, and where
 ```
 

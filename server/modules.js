@@ -1,6 +1,7 @@
 import {
 	existsSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
 	renameSync,
@@ -9,6 +10,7 @@ import {
 	writeFileSync,
 } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
+import net from 'node:net'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import os from 'node:os'
@@ -40,6 +42,34 @@ export function houseDir(name = process.env.ARBE_HOUSE) {
 	if (!houseName.test(name))
 		throw new Error(`${name} isn't a house name: lowercase letters, digits and dashes`)
 	return path.join(housesDir(), name)
+}
+
+/** The house ARBE_HOUSE names, made if it's missing: its folder, and two ports by tens from 3100 that no other house
+ * keeps and nothing listens on, so it keeps its own across restarts. A folder holding only settings gets its ports */
+export async function makeHouse() {
+	const dir = houseDir()
+	if (!dir || existsSync(path.join(dir, 'ports.json'))) return
+	const free = (port) =>
+		new Promise((resolve) => {
+			const probe = net.createServer().once('error', () => resolve(false))
+			probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)))
+		})
+	const folders = [
+		path.dirname(housesDir()),
+		...(existsSync(housesDir())
+			? readdirSync(housesDir()).map((name) => path.join(housesDir(), name))
+			: []),
+	]
+	const taken = new Set(
+		folders.flatMap((folder) =>
+			Object.values(whereHouse(path.join(folder, 'arbe.sqlite'))).filter(Number.isInteger),
+		),
+	)
+	let port = 3100
+	while (taken.has(port) || taken.has(port + 1) || !(await free(port)) || !(await free(port + 1)))
+		port += 10
+	mkdirSync(dir, { recursive: true, mode: 0o700 })
+	writeFileSync(path.join(dir, 'ports.json'), JSON.stringify({ port, servePort: port + 1 }))
 }
 
 /** Start and remove take turns changing a named house's folder, even when remove deletes the store's lock. */

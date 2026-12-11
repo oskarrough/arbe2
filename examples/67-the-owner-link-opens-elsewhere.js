@@ -1,5 +1,5 @@
 /** On a machine without a screen, the owner gets in from another device without editing a URL: `arbe invite`, and the
- * server as it starts, give the owner link at the address `tailscale serve` gives the house, a Tailscale Service's before the machine's, though invites keep to the machine's, or the localhost one and the command that
+ * server as it starts, give the owner link at the address `tailscale serve` gives the house, a Tailscale Service's before the machine's, though invites keep to the machine's, or the localhost one, and `arbe invite` the command that
  * makes one, with the step before it when Tailscale won't let this user change Serve */
 import { execFile } from 'node:child_process'
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -38,7 +38,7 @@ const cli = async (...args) =>
 		})
 	).stdout
 /** The owner link the server printed as it started, once it has */
-const said = (srv) => until(() => Promise.resolve(/^ +open +(.*)$/m.exec(srv.printed)?.[1]))
+const said = (srv) => until(() => Promise.resolve(/^arbe +(\S+)$/m.exec(srv.printed)?.[1]))
 
 let srv = await server(env)
 const ownerKey = readFileSync(path.join(path.dirname(db), 'owner.key'), 'utf8').trim()
@@ -50,12 +50,10 @@ const fix = `Run \`tailscale serve --bg ${servePort}\` here.`
 		'unserved, `arbe invite` gives the localhost link and the command that lets other devices in',
 		printed,
 	)
-	await until(() => Promise.resolve(/^ +reach /m.test(srv.printed)))
+	await until(() => Promise.resolve(srv.printed.includes('Let someone in')))
 	check(
-		srv.printed.startsWith(`arbe  ${base}/#key=${ownerKey}\n`) &&
-			!/^ +open /m.test(srv.printed) &&
-			/^ +reach +.*Run `tailscale serve/m.test(srv.printed),
-		'so does the server as it starts, the localhost link first',
+		(await said(srv)) === `${base}/#key=${ownerKey}` && !srv.printed.includes('tailscale serve'),
+		'the server prints the localhost link as it starts, and leaves Tailscale to `arbe invite`',
 		srv.printed,
 	)
 }

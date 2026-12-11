@@ -16,12 +16,13 @@ As the tailnet admin, open the admin console's Access controls, add the tag the 
 ## Per team
 
 ```sh
-arbe house create acme
+mkdir -p ~/.local/share/arbe/houses/acme
 echo '{ "address": "https://acme.<tailnet>.ts.net" }' > ~/.local/share/arbe/houses/acme/arbe.json
-arbe start --house acme -d --no-runner
+arbe start --house acme -d --no-runner   # makes the house around that setting
+cat ~/.local/share/arbe/houses/acme/ports.json
 ```
 
-Then its machine, a Tailscale node in a container, named after the house. Run the commands below, using the Serve port `house create` printed. The tailnet admin opens the sign-in link that `tailscale up` prints:
+Then its machine, a Tailscale node in a container, named after the house. Run the commands below, using the `servePort` from ports.json. The tailnet admin opens the sign-in link that `tailscale up` prints:
 
 ```sh
 docker run -d --name arbe-acme --restart unless-stopped --network host -v arbe-acme-tailscale:/var/lib/tailscale \
