@@ -386,7 +386,7 @@ const Admit = defineTask({
 			)
 			const held = pending.map(({ id }) => id)
 			if (!held.length) return rt.commit(() => finished('completed', { held }), ctx)
-			await beforeRun?.(threadId, agent, rt.signal)
+			const checkoutNote = await beforeRun?.(threadId, agent, rt.signal)
 			const mine = await Promise.all(
 				pending.map((entry) => skillCommand(row, entry, agent, rt.signal)),
 			)
@@ -415,7 +415,7 @@ const Admit = defineTask({
 					: words
 			}
 			const told = catchUp ? await catchUp(threadId, mine, agent, say) : mine.map(say).join('\n\n')
-			const text = [note, joined, told].filter(Boolean).join('\n\n')
+			const text = [note, joined, told, checkoutNote].filter(Boolean).join('\n\n')
 			const images = mine.flatMap((entry) => entry.data.images ?? [])
 			const content = images.length ? [...(text ? [{ type: 'text', text }] : []), ...images] : text
 			const handle = await rt.conversation(agent, ctx)
@@ -2237,6 +2237,7 @@ Object.assign(hooks, {
 	openQuestions,
 	withdrawn,
 	ownCheckout,
+	checkoutHolding: hook('checkoutHolding'),
 	archiving,
 	remembers,
 	unanswered,

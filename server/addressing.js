@@ -113,7 +113,13 @@ export function createAddressing({
 	}
 
 	/** `prefer`, a provider in use, takes a model id that several providers on the runner offer */
-	async function resolveTo(to, signal, useDefaultThinking = true, prefer = undefined) {
+	async function resolveTo(
+		to,
+		signal,
+		useDefaultThinking = true,
+		prefer = undefined,
+		checkoutThread = undefined,
+	) {
 		const { botAt, botAgent } = hooks
 		if (typeof to === 'string') to = agentTo(to)
 		// A bot by its home, as a pick made before a rename holds it, else by name; what `to` leaves out, it runs as now
@@ -148,13 +154,20 @@ export function createAddressing({
 		if (clean.thinking) clean.thinking = await clamped(clean, clean.thinking)
 		if (bot) Object.assign(clean, { name: bot.name, home: bot.home })
 		const cwd = cwdOf(runner, clean)
-		// A folder someone names is checked on the spot; one an agent already works in is checked when it runs
+		// A folder someone names is checked on the spot unless the thread can recreate it before the run.
 		if (clean.dir && runners.isOnline(name)) {
 			const found = await remoteEnv(runners, name, runner.dir).exists(cwd, {
 				...context,
 				abortSignal: signal,
 			})
-			if (found.ok && !found.value)
+			if (
+				found.ok &&
+				!found.value &&
+				!(
+					checkoutThread !== undefined &&
+					(await hooks.checkoutHolding?.(checkoutThread, name, cwd))?.[1]?.kind === 'jj'
+				)
+			)
 				throw new Error(
 					`${clean.name ? `${clean.name}'s folder` : 'The folder'} ${onRunner(runner, cwd)} doesn't exist on ${name}`,
 				)
@@ -223,6 +236,7 @@ export function createAddressing({
 			signal,
 			!agent?.thinking,
 			prefer ?? agent?.model?.split('/')[0],
+			key === AGENT && agent ? threadId : undefined,
 		)
 		if (!agent) return resolved
 		// The agent is there already, so this switches it from this message on. What the ask leaves out stays as it was:

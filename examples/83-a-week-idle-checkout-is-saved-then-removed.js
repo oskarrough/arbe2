@@ -1,6 +1,6 @@
 /** A checkout pruning keeps for uncommitted changes or commits no remote has is saved under a local bookmark
  * `archived/<thread>` once its thread has been idle for more than a week, then removed; the next message makes it again
- * at what was saved. Every other reason to keep it still does, a bookmark by that name holding other work included, and
+ * from main. Every other reason to keep it still does, a bookmark by that name holding other work included, and
  * the bookmark only moves forward. A dry run lists what it would archive and changes nothing. The house's clock is moved forward by a file it reads. */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
@@ -160,17 +160,20 @@ check(
 	'its trail says which bookmark holds the work',
 )
 
-await api('POST', `/api/threads/${dirty}/entries`, { body: 'shell pwd && cat draft.txt' })
+await api('POST', `/api/threads/${dirty}/entries`, {
+	body: 'shell pwd && test ! -e draft.txt && echo fresh && exit',
+})
 const back = await said(dirty, 2)
 check(
-	back.includes(paths[dirty]) && back.includes('draft'),
-	'the next message makes it again at what was saved',
+	back.includes(paths[dirty]) && back.includes('fresh'),
+	'the next message makes it again from main, leaving the save under its bookmark',
 	back,
 )
+await until(async () => ((await checkout(dirty)).state === 'removed' ? true : null), 30_000)
 
 const first = saved(dirty)
 await api('POST', `/api/threads/${dirty}/entries`, {
-	body: 'shell echo more >> draft.txt && echo more',
+	body: `shell jj new archived/${dirty} && echo more >> draft.txt && echo more && exit`,
 })
 await said(dirty, 3)
 await until(async () => ((await checkout(dirty)).state === 'made' ? true : null), 30_000)

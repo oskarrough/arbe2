@@ -1,5 +1,5 @@
 /** The house prunes checkouts as it starts and daily, and the owner can too: an archived thread's goes once everything
- * in it is pushed, scratch in `.work/` and all, and comes back at its tip when the thread, or a fork of it, carries on.
+ * in it is pushed, scratch in `.work/` and all, and comes back from main when the thread, or a fork of it, carries on.
  * One with commits no remote has, a merge, ignored files, or a folder that is no longer that workspace stays, saying
  * why, as does an active thread's. A dry run changes nothing, jj's record included, and nobody else may prune. */
 import { execFileSync } from 'node:child_process'
@@ -173,9 +173,9 @@ await api('POST', `/api/threads/${fork}/entries`, { body: 'write your notes' })
 const forked = await said(fork, 2)
 check(
 	existsSync(path.join(paths[unpushed], 'notes.md')) &&
-		existsSync(path.join(paths[unpushed], 'draft.txt')) &&
+		!existsSync(path.join(paths[unpushed], 'draft.txt')) &&
 		(await checkout(unpushed)).state === 'made',
-	'a fork of a pruned thread makes its checkout again at its tip',
+	'a fork of a pruned thread makes its checkout again from main, not the pushed branch',
 	forked,
 )
 

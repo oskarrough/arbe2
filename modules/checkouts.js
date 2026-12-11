@@ -2,7 +2,7 @@
  * Lets a thread work in its own checkout of its folder's repo instead of the main one: a jj workspace, or a git worktree
  * on a branch of its own, made on its runner before its agent first runs, and removed when the thread is archived if
  * nothing in it is uncommitted and no open thread works in it. One pruning looks after goes as soon as a run ends if
- * everything in it is pushed, and comes back at its tip with the next. Each lives in
+ * everything in it is pushed, and comes back from main with the next. Each lives in
  * `$XDG_DATA_HOME/arbe/checkouts/<repo>/<thread>-<title>` on the runner.
  */
 import { realpathSync } from 'node:fs'
@@ -41,14 +41,25 @@ if [ ! -e "$DEST/node_modules" ] && [ ! -L "$DEST/node_modules" ] &&
 	(cd "$DEST" && CI=1 pnpm --config.manage-package-manager-versions=false install --offline --frozen-lockfile --ignore-scripts --ignore-pnpmfile) >&2 || :
 fi`
 
-/** Makes the checkout at $DEST unless it's there, again at $REV once it was removed, and prints where it started */
+/** Makes the checkout at $DEST unless it's there, and prints where it started */
 const MAKE = {
 	jj: String.raw`set -e
-if [ ! -d "$DEST" ]; then
+if [ ! -e "$DEST" ] && [ ! -L "$DEST" ]; then
 	mkdir -p "$(dirname "$DEST")"
+	# A folder removed outside arbe can leave its workspace registered. Forget only our name and path.
+	if [ -n "$AGAIN" ]; then
+		workspaces=$(jj --ignore-working-copy workspace list -T 'name ++ "\t" ++ root ++ "\n"')
+		if grep -Fxq -- "$NAME"$'\t'"$DEST" <<< "$workspaces"; then jj workspace forget "$NAME" >&2; fi
+		gitdir=$(jj git root)
+		worktrees=$(git --git-dir "$gitdir" worktree list --porcelain)
+		if grep -Fxq -- "worktree $DEST" <<< "$worktrees" && [ ! -e "$DEST" ] && [ ! -L "$DEST" ]; then
+			git --git-dir "$gitdir" worktree remove --force -- "$DEST" >&2
+		fi
+	fi
 	# The nearest immutable ancestor can be behind main@origin if the main checkout is stale.
-	jj workspace add --name "$NAME" -r "${'$'}{REV:-coalesce(present(main@origin), heads(::@ & immutable()))}" "$DEST" >&2
+	jj workspace add --name "$NAME" -r 'coalesce(present(main@origin), heads(::@ & immutable()))' "$DEST" >&2
 fi
+[ -d "$DEST" ]
 ${PACKAGES}
 cd "$DEST"
 jj log --no-graph -r @- -n 1 -T 'commit_id.short(12) ++ " " ++ description.first_line()'`,
@@ -402,7 +413,7 @@ export function server(core) {
 
 	/**
 	 * Before a thread's agent runs: the checkout it works in, its own or a fork's source's, made if it's planned, or made
-	 * again if archiving or pruning removed it, once a removal under way has ended
+	 * again if its folder is missing, once a removal under way has ended
 	 */
 	async function beforeRun(threadId, agent, signal) {
 		const row = await core.thread(threadId)
@@ -422,13 +433,22 @@ export function server(core) {
 				}
 			doc = await core.snapshot(Checkout, owner)
 		}
-		if (doc?.state !== 'removed' && !(doc?.state === 'planned' && owner === threadId)) return
-		const again = doc.state === 'removed'
+		if (!doc || doc.state === 'removing' || (doc.state === 'planned' && owner !== threadId)) return
+		const again = doc.state !== 'planned'
+		if (doc.state === 'made' || doc.state === 'kept') {
+			if (doc.kind !== 'jj') return
+			const found = await remoteEnv(core.runners, doc.runner, doc.main).exists(doc.path, {
+				...BACKGROUND_CONTEXT,
+				abortSignal: signal,
+			})
+			if (found.ok !== true) throw new Error(found.error.message)
+			if (found.value) return
+		}
 		const [parent] = await run(
 			doc.runner,
 			doc.main,
 			MAKE[doc.kind],
-			{ DEST: doc.path, NAME: doc.name, BRANCH: doc.branch, REV: again ? doc.tip : '' },
+			{ DEST: doc.path, NAME: doc.name, BRANCH: doc.branch, AGAIN: again ? '1' : '' },
 			signal,
 		)
 		await core.commit(async (tx) => {
@@ -436,12 +456,14 @@ export function server(core) {
 			if (now.state !== doc.state) return
 			now.state = 'made'
 			now.note = ''
-			if (!again) now.parent = parent
+			now.parent = parent
 			await core.trailed(tx, owner, undefined, 'checkout-made', {
 				path: doc.path,
-				...(again ? { tip: doc.tip } : { parent }),
+				...(again ? { tip: parent.split(' ')[0] } : { parent }),
 			})
 		})
+		if (again && doc.kind === 'jj')
+			return '[Your checkout was recreated. Any unpushed edits are gone.]'
 	}
 
 	const notPrunable = async (threadId) =>
@@ -817,6 +839,7 @@ export function server(core) {
 	return {
 		serve,
 		ownCheckout,
+		checkoutHolding,
 		beforeRun,
 		async archiving(tx, id) {
 			const doc = await tx.doc(Checkout, id)
@@ -840,7 +863,7 @@ export function server(core) {
 		},
 		/**
 		 * Once a thread's work has ended: its own checkout, if pruning looks after it, is pruned now if it's clean and
-		 * pushed, and made again at its tip when the thread carries on
+		 * pushed, and made again from main when the thread carries on
 		 */
 		async ended(threadId) {
 			const doc = await core.snapshot(Checkout, threadId)

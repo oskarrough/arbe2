@@ -1,7 +1,7 @@
-/** A checkout pruning looks after goes the moment its thread's run ends if everything in it is pushed, and comes back
- * at its tip with the next message; one with uncommitted changes stays, quietly. Archived just then, it still goes. */
+/** A clean checkout goes when the run ends and comes back from main with the next message, even an inbox reply.
+ * One with uncommitted changes stays, quietly; if its folder disappears, the agent is told on its next run. */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import {
 	answered,
@@ -14,6 +14,7 @@ import {
 	runner,
 	server,
 	until,
+	view,
 } from './lib.js'
 
 const git = (...args) =>
@@ -41,7 +42,10 @@ await runner('here')
 const to = { runner: 'here', model: 'echo/try', dir: repo }
 const own = async (title, body) =>
 	(await api('POST', '/api/threads', { title, body, to, checkout: 'own' })).json.id
-const said = async (id, count = 1) => answers(await answered(id, count)).at(-1)?.data.body ?? ''
+const said = async (id, count = 1) => {
+	const thread = await answered(id, count)
+	return thread ? (answers(thread).at(-1)?.data.body ?? '') : ''
+}
 const checkout = async (id) => (await api('GET', `/api/threads/${id}/checkouts`)).json
 const settled = (id, state) =>
 	until(async () => ((await checkout(id)).state === state ? true : null), 30_000)
@@ -55,12 +59,38 @@ check(
 	JSON.stringify(await checkout(reader)),
 )
 
-await api('POST', `/api/threads/${reader}/entries`, { body: 'shell pwd && cat notes.txt' })
+writeFileSync(`${dir}/notes.txt`, 'new from main\n')
+git('commit', '-qam', 'New notes')
+git('push', '-q', origin, 'main')
+execFileSync('jj', ['git', 'fetch'], { cwd: repo, stdio: 'pipe' })
+await api('POST', `/api/threads/${reader}/entries`, { body: 'shell pwd && cat notes.txt && exit' })
 const back = await said(reader, 2)
 check(
-	back.includes(at) && back.includes('hello') && (await checkout(reader)).state !== 'planned',
-	'its next message makes it again at its tip',
+	back.includes(at) && back.includes('new from main'),
+	'its next message recreates the same folder from main@origin',
 	back,
+)
+
+const asker = await own('Asker', 'ask Which colour?')
+const removed = await settled(asker, 'removed')
+const { path: askedAt } = await checkout(asker)
+const { entries, agents } = await view(asker)
+const question = entries.find((entry) => entry.data.waitingOnPerson)
+check(
+	question && removed && !existsSync(askedAt),
+	'a checkout can go while its thread waits for an answer',
+	JSON.stringify(entries),
+)
+const reply = await api('POST', `/api/threads/${asker}/entries`, {
+	body: 'Blue',
+	to: [agents[0].to],
+	re: [question?.id],
+	steer: true,
+})
+check(
+	reply.status < 300 && (await said(asker)).includes('Blue'),
+	'an answer to its inbox question wakes the thread',
+	JSON.stringify(reply),
 )
 
 const writer = await own('Writer', 'shell echo draft > draft.txt && echo wrote')
@@ -84,6 +114,21 @@ check(
 		!steps.includes('checkout-kept'),
 	'one with uncommitted changes stays as it was, saying nothing',
 	JSON.stringify({ kept, steps }),
+)
+
+rmSync(kept.path, { recursive: true })
+await api('POST', `/api/threads/${writer}/entries`, {
+	body: 'shell pwd && cat notes.txt && test ! -e draft.txt && echo fresh && exit',
+})
+const rewritten = await said(writer, 2)
+const { conversation } = (await view(writer)).agents[0]
+const history = (await api('GET', `/api/conversations/${conversation}`)).json
+check(
+	rewritten.includes(kept.path) &&
+		rewritten.includes('new from main\nfresh') &&
+		JSON.stringify(history).includes('Your checkout was recreated. Any unpushed edits are gone.'),
+	'a missing checkout is recreated even if its old workspace is still registered, and the agent is told',
+	rewritten,
 )
 
 // Archived as its run ends, while pruning looks: pruning keeps a commit no remote has, archiving removes it anyway
