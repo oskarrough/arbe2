@@ -37,12 +37,12 @@
 		"README.md"
 	],
 	"dependencies": {
-		"@earendil-works/chord": "^1.8.0",
-		"@earendil-works/pi-ai": "^1.8.0",
-		"@earendil-works/pi-codemode": "^1.8.0",
-		"@earendil-works/pi-coding-agent": "^1.8.0",
-		"@earendil-works/pi-durable": "^1.8.0",
-		"@earendil-works/pi-schema": "^1.8.0",
+		"@earendil-works/chord": "^1.9.0",
+		"@earendil-works/pi-ai": "^1.9.0",
+		"@earendil-works/pi-codemode": "^1.9.0",
+		"@earendil-works/pi-coding-agent": "^1.9.0",
+		"@earendil-works/pi-durable": "^1.9.0",
+		"@earendil-works/pi-schema": "^1.9.0",
 		"@sentry/node": "11.24.0",
 		"@solidjs/html": "2.0.1",
 		"@solidjs/signals": "2.0.3",
