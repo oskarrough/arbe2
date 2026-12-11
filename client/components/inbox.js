@@ -20,7 +20,6 @@ import { Stamp } from '../time.js'
 import { Icon } from './icons.js'
 import { Dot } from './dot.js'
 
-const [openQuestionKey, setOpenQuestionKey] = createSignal(null)
 /** Whether Finished is open; it stays open between visits while you catch up, and folds again once it's empty */
 const [catchingUp, setCatchingUp] = createSignal(false)
 
@@ -202,33 +201,16 @@ function InboxQuestion(props) {
 	const thread = untrack(() => props.item.thread)
 	const id = untrack(() => props.item.question.id)
 	const data = () => props.item.question.data
-	const name = () => questionName(data().body) || 'A question'
-	const key = untrack(() => inboxQuestionKey(props.item))
-	const open = () => openQuestionKey() === key
 	return html`
-		<li
-			class=${() => ({ mail: true, waits: true, open: open() })}
-			data-thread=${thread}
-			data-question=${id}
-		>
+		<li class="mail waits" data-thread=${thread} data-question=${id}>
 			<${InboxRow}
 				thread=${thread}
 				message=${id}
 				state="waiting"
 				data=${data}
-				preview=${() => (open() ? null : name())}
-			>
-				<button
-					type="button"
-					class="small"
-					aria-label=${() => `${open() ? 'Close' : 'Read'}: ${name()}`}
-					aria-expanded=${() => String(open())}
-					onClick=${() => setOpenQuestionKey((was) => (was === key ? null : key))}
-				>
-					${() => (open() ? 'Close' : 'Read')}
-				</button>
-			<//>
-			<${QuestionAnswer} item=${() => props.item} folded=${() => !open()} />
+				preview=${() => questionName(data().body) || 'A question'}
+			/>
+			<${QuestionAnswer} item=${() => props.item} folded=${true} />
 		</li>
 	`
 }

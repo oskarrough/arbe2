@@ -4329,11 +4329,6 @@ svg.ring {
 		&:is(.waits, .failed) .thread-link {
 			font-weight: 600;
 		}
-
-		&.open {
-			background: var(--tint);
-			border-radius: var(--radius-small);
-		}
 	}
 
 	.inbox-row {
@@ -4416,16 +4411,9 @@ svg.ring {
 
 	.question-detail {
 		padding: 0 var(--space-3) var(--space-3);
-		max-height: 46dvh;
-		overflow-y: auto;
-
-		.question-body {
-			max-height: min(28dvh, 18rem);
-			overflow-y: auto;
-		}
 	}
 
-	/* A folded question keeps its reply field: one quiet line that grows, with its buttons, once you write in it */
+	/* An Inbox question's reply field: one quiet line that grows, with its buttons, once you write in it */
 	.question-detail.folded form.question-answer {
 		margin-top: 0;
 
