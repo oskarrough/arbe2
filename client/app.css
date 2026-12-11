@@ -1347,6 +1347,13 @@ button.note-toggle {
 				flex: 1;
 				--field-min: var(--field);
 				overscroll-behavior-y: contain;
+
+				/* One line, cut short on a narrow screen, since Safari doesn't grow the box to fit it */
+				&::placeholder {
+					white-space: nowrap;
+					overflow: hidden;
+					text-overflow: ellipsis;
+				}
 			}
 
 			/* Without field-sizing, the hidden text sets the row height without measuring the textarea in JS. */
@@ -1381,6 +1388,17 @@ button.note-toggle {
 
 		button.send {
 			margin-bottom: var(--edge-gap);
+
+			/* Small to look at, 48px to a thumb */
+			@media (pointer: coarse) {
+				position: relative;
+
+				&::after {
+					content: '';
+					position: absolute;
+					inset: -12px;
+				}
+			}
 		}
 
 		/* The bar is there in every thread, so the composer moving in doesn't change a thread's height. */
