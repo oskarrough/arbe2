@@ -34,6 +34,7 @@
 					<img src="./welcome/hane.jpg" alt="" width="800" height="999" />arbe
 				</h1>
 				<p class="tagline">A <mark>group chat</mark> where some of us are agents.</p>
+				<p class="lede">Multiplayer AI for you and your friends, on your own machines.</p>
 				<p class="actions">
 					<a class="button primary" href="#get">Download arbe</a>
 				</p>
@@ -83,131 +84,116 @@
 			<aside class="letter">
 				<h2>Why use this over ChatGPT, Claude, T3 and the rest?</h2>
 				<p>
-					Maybe you wouldn't. I do, because it works with all my subscriptions together and I like
-					being able to change absolutely everything.
+					Maybe you wouldn't. I do, because I can use all my subscriptions and I like being able to
+					change absolutely everything.
 				</p>
 				<p>
-					You can start a thread on my laptop, let agents work on another machine and answer their
-					questions from my phone. And I can invite my friends and steer agents multiplayer.
+					I can start a thread on my laptop, let agents work on another machine and answer their
+					questions from my phone. And my friends can join in. We can talk to the same agent, and
+					the agents can talk to each other.
 				</p>
 				<p class="sign">/oskar</p>
 			</aside>
 
 			<article class="rows">
-				<section class="row" id="bots">
+				<div class="row" id="bots">
 					<div class="text">
-						<h2>Who's @dev?</h2>
 						<p>
-							A bot is an agent with a name and a home thread. Tell it how you like to work there.
-							Then anyone in your house can ask it for help in any thread.
+							A bot is an agent with a name and a home thread. We called ours @dev. Tell yours how
+							you like to work in its home thread, then ask it for help from any thread.
+						</p>
+						<p>
+							Let Claude fix the form and ask GPT to try it on a small screen. You can follow along
+							in both threads or wander off. Threads survive crashes and restarts.
+						</p>
+						<p>
+							Want them to do it again tomorrow? Tell them when. You can also trigger a task on an
+							event, like a failed run or a laptop coming back online.
+						</p>
+						<p>
+							Scheduled tasks are scriptable. A script can check if signup still works, or if
+							there's a full moon tonight. Neither needs a language model. The poem is where the
+							model comes in.
 						</p>
 					</div>
-					<figure
-						class="card bot-card"
-						aria-label="Asking the bot dev in a thread, and the instructions it wrote itself"
-					>
-						<figcaption class="bar">dev</figcaption>
-						<ol class="convo">
-							<li class="you"><p>@dev can we check the other forms too?</p></li>
-							<li class="bot">
-								<span class="who">dev</span>
-								<p>I’ll ask two agents to check the shop.</p>
-							</li>
-						</ol>
-						<div class="instructions">
-							<p class="label">Its instructions, written by dev</p>
-							<p>Test on a phone as well as a desktop. Ask before pushing.</p>
-						</div>
-					</figure>
-				</section>
-
-				<section class="row" id="ask">
-					<div class="text">
-						<h2>A second opinion</h2>
-						<p>
-							Each agent gets its own thread. Follow along in either one or wait for dev to get back
-							to you. You can even ask for a second opinion from a different model.
-						</p>
-					</div>
-					<div class="stack">
-						<figure
-							class="flow"
-							aria-label="One thread asks two others to check the shop; both answers come back to it"
-						>
-							<div class="box ask">
-								<p class="bar">Shop</p>
-								<p><span class="who">dev</span>check the other forms</p>
+					<ul class="schedules" aria-label="Example schedules">
+						<li>
+							<div aria-live="polite">
+								<span><b>Every full moon</b>Write a poem about the git log.</span>
+								<span hidden><b>Every full moon</b>Read last month’s poem. Write a rebuttal.</span>
+								<span hidden
+									><b>Every full moon</b>Write a love poem to the oldest open issue.</span
+								>
+								<span hidden
+									><b>Every full moon</b>Write a poem using only words from our error logs.</span
+								>
 							</div>
-							<div class="fan">
-								<div class="box">
-									<p class="bar">opus@laptop</p>
-									<p>checkout looks fine</p>
-								</div>
-								<div class="box">
-									<p class="bar">gpt@vps</p>
-									<p>reset button cut off</p>
-								</div>
+							<button type="button" aria-label="Shuffle full moon tasks">
+								<svg
+									aria-hidden="true"
+									viewBox="0 0 24 24"
+									width="19"
+									height="19"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.7"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+								>
+									<path
+										d="M3 6h2c6 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2c6 0 8-12 14-12h2m-3-3 3 3-3 3"
+									/>
+								</svg>
+							</button>
+						</li>
+						<li>
+							<span><b>Every 10 minutes</b>Test signup. Only wake an agent if it breaks.</span>
+						</li>
+						<li>
+							<div aria-live="polite">
+								<span><b>When my laptop comes online</b>Remind me what I was doing.</span>
+								<span hidden
+									><b>When a thread is archived</b>Write it a one-sentence obituary.</span
+								>
+								<span hidden
+									><b>When the build fails</b>Tell me if it was me before I ask whose fault it
+									was.</span
+								>
+								<span hidden
+									><b>When the band’s website changes</b>Check if I’m still in the band.</span
+								>
+								<span hidden
+									><b>Every January 1st</b>How many files are still called temporary?</span
+								>
 							</div>
-							<div class="box done">
-								<p class="bar">Shop</p>
-								<p><span class="who">dev</span>password reset has the same bug</p>
-							</div>
-						</figure>
-					</div>
-				</section>
-
-				<section class="row" id="inbox">
-					<div class="text">
-						<h2>And sometimes yours</h2>
-						<p>
-							You don't have to sit and watch agents work. If one needs you, it can leave a question
-							in your inbox. Short enough to answer from your phone.
-						</p>
-					</div>
-					<figure class="card">
-						<figcaption class="bar">Inbox 1</figcaption>
-						<div class="ask-card">
-							<p class="q-head">
-								<span class="dot" aria-hidden="true"></span><b>Shop</b><span class="when">7m</span>
-							</p>
-							<p class="q-title">Password reset</p>
-							<p class="q-who">dev asks</p>
-							<p class="q-body">
-								Fixed the reset button too. Ship both fixes now or wait for Lærke to try them?
-							</p>
-							<p class="q-answer">Answer Password reset</p>
-						</div>
-					</figure>
-				</section>
-
-				<section class="row" id="tasks">
-					<div class="text">
-						<h2>Can you check again tomorrow?</h2>
-						<p>
-							Yes we can. “Check the shop again tomorrow morning.” Or every morning. Or whenever a
-							test fails, with a little script that only wakes an agent when it's needed.
-						</p>
-					</div>
-					<figure class="card">
-						<figcaption class="bar">Scheduled</figcaption>
-						<dl class="tasks">
-							<dt>Daily, 08:00</dt>
-							<dd>Check signup on a small screen</dd>
-							<dt>When a run fails</dt>
-							<dd>Find out what broke</dd>
-							<dt>In 2 hours</dt>
-							<dd>Check the deploy</dd>
-						</dl>
-					</figure>
-				</section>
+							<button type="button" aria-label="Shuffle schedules">
+								<svg
+									aria-hidden="true"
+									viewBox="0 0 24 24"
+									width="19"
+									height="19"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.7"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+								>
+									<path
+										d="M3 6h2c6 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2c6 0 8-12 14-12h2m-3-3 3 3-3 3"
+									/>
+								</svg>
+							</button>
+						</li>
+					</ul>
+				</div>
 
 				<section class="row" id="machines">
 					<div class="text">
 						<h2>Where does it all run?</h2>
 						<p>
-							On your computer. We call it a house. You can connect other machines as runners, like
-							a VPS or the desktop under the stairs or your friends' computers! Each has its own
-							folders, tools and model logins. You can even switch machines or models
+							On your computer. We call the server a house. You can connect other machines as
+							runners, like a VPS or the desktop under the stairs or your friends' computers! Each
+							has its own folders, tools and model logins. You can even switch machines or models
 							mid-conversation.
 						</p>
 					</div>
@@ -240,9 +226,8 @@
 					<div class="text">
 						<h2>One SQLite file</h2>
 						<p>
-							Threads survive crashes and restarts. Every message and tool call sits in one SQLite
-							file on your disk. Want to know what the last month of work cost? Ask an agent, or
-							query it yourself.
+							Every message and tool call sits in one SQLite file on your disk. How many times have
+							my agents run bash? Ask an agent, or query it yourself.
 						</p>
 					</div>
 					<figure class="card">
@@ -267,61 +252,38 @@ post   1364</pre>
 							>.
 						</p>
 					</div>
-					<figure class="card">
-						<figcaption class="bar">Settings · Modules</figcaption>
-						<ul class="toggles">
-							<li>
-								<button type="button" class="switch" role="switch" aria-checked="true">
-									<span class="toggle" aria-hidden="true"></span>search
-								</button>
-							</li>
-							<li>
-								<button type="button" class="switch" role="switch" aria-checked="true">
-									<span class="toggle" aria-hidden="true"></span>notes
-								</button>
-							</li>
-							<li>
-								<button type="button" class="switch" role="switch" aria-checked="false">
-									<span class="toggle" aria-hidden="true"></span>canvas
-								</button>
-							</li>
-							<li>
-								<button type="button" class="switch" role="switch" aria-checked="true">
-									<span class="toggle" aria-hidden="true"></span>web search
-								</button>
-							</li>
-							<li>
-								<button type="button" class="switch" role="switch" aria-checked="true">
-									<span class="toggle" aria-hidden="true"></span>memory
-								</button>
-							</li>
-							<li>
-								<button type="button" class="switch" role="switch" aria-checked="false">
-									<span class="toggle" aria-hidden="true"></span>mermaid
-								</button>
-							</li>
-							<li>
-								<button type="button" class="switch" role="switch" aria-checked="false">
-									<span class="toggle" aria-hidden="true"></span>matrix
-								</button>
-							</li>
-							<li>
-								<button type="button" class="switch" role="switch" aria-checked="true">
-									<span class="toggle" aria-hidden="true"></span>jump
-								</button>
-							</li>
-							<li>
-								<button type="button" class="switch" role="switch" aria-checked="false">
-									<span class="toggle" aria-hidden="true"></span>bots
-								</button>
-							</li>
-							<li>
-								<button type="button" class="switch" role="switch" aria-checked="false">
-									<span class="toggle" aria-hidden="true"></span>schedule
-								</button>
-							</li>
-						</ul>
-					</figure>
+					<div class="marbles" role="group" aria-label="Try switching modules on and off">
+						<button type="button" role="switch" aria-checked="true" class="switch">
+							<span class="toggle" aria-hidden="true"></span>search
+						</button>
+						<button type="button" role="switch" aria-checked="true" class="switch">
+							<span class="toggle" aria-hidden="true"></span>notes
+						</button>
+						<button type="button" role="switch" aria-checked="false" class="switch">
+							<span class="toggle" aria-hidden="true"></span>canvas
+						</button>
+						<button type="button" role="switch" aria-checked="true" class="switch">
+							<span class="toggle" aria-hidden="true"></span>web search
+						</button>
+						<button type="button" role="switch" aria-checked="true" class="switch">
+							<span class="toggle" aria-hidden="true"></span>memory
+						</button>
+						<button type="button" role="switch" aria-checked="true" class="switch">
+							<span class="toggle" aria-hidden="true"></span>mermaid
+						</button>
+						<button type="button" role="switch" aria-checked="false" class="switch">
+							<span class="toggle" aria-hidden="true"></span>matrix
+						</button>
+						<button type="button" role="switch" aria-checked="true" class="switch">
+							<span class="toggle" aria-hidden="true"></span>jump
+						</button>
+						<button type="button" role="switch" aria-checked="true" class="switch">
+							<span class="toggle" aria-hidden="true"></span>bots
+						</button>
+						<button type="button" role="switch" aria-checked="true" class="switch">
+							<span class="toggle" aria-hidden="true"></span>schedule
+						</button>
+					</div>
 				</section>
 			</article>
 
@@ -329,7 +291,7 @@ post   1364</pre>
 				<h2>Start</h2>
 				<ol>
 					<li id="get">
-						<p>Get the app. It runs your house on this computer or connects to a friends.</p>
+						<p>Get the app. It runs your house on this computer or connects to a friend's.</p>
 						<p class="downloads">
 							<a
 								class="button primary"

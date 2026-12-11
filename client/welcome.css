@@ -667,18 +667,17 @@ body.welcome {
 	}
 
 	/* The house above, its runners below, each joined to it by a line. */
-	.machines .fan .box::after {
-		display: none;
-	}
-
 	.machines {
-		.ask::after {
-			content: '';
-			position: absolute;
-			top: 100%;
-			left: 50%;
+		.fan .box::after {
+			display: none;
+		}
+
+		.fan .box::before {
+			bottom: calc(100% + 1px);
+		}
+
+		.fan .box:not(:nth-child(2))::before {
 			block-size: calc(var(--space-5) / 2);
-			border-left: 1px solid var(--edge);
 		}
 
 		.fan {
@@ -966,4 +965,65 @@ body.welcome {
 .install {
 	color: var(--quiet);
 	color: var(--mute);
+}
+
+body.welcome .marbles {
+	position: relative;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+	justify-items: center;
+	row-gap: 18px;
+	padding-block: 10px;
+
+	.switch {
+		width: 116px;
+		height: 40px;
+		cursor: grab;
+		touch-action: none;
+		user-select: none;
+
+		&:active {
+			cursor: grabbing;
+		}
+	}
+}
+
+body.welcome .schedules {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: var(--text-ui);
+	li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+		padding-block: var(--space-3);
+		&:first-child {
+			padding-top: 0;
+		}
+		& + li {
+			border-top: 1px solid var(--rule);
+		}
+	}
+	b {
+		display: block;
+		font-weight: 500;
+		color: var(--lavender-ink);
+	}
+	button {
+		all: unset;
+		flex: none;
+		width: 40px;
+		height: 40px;
+		text-align: center;
+		border-radius: 50%;
+		cursor: pointer;
+		color: var(--quiet);
+		font-size: 24px;
+		&:hover,
+		&:focus-visible {
+			background: var(--lavender);
+		}
+	}
 }

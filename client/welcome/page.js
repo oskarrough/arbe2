@@ -312,3 +312,136 @@ for (const toggle of document.querySelectorAll('.toggles .switch'))
 	toggle.addEventListener('click', () =>
 		toggle.setAttribute('aria-checked', String(toggle.getAttribute('aria-checked') !== 'true')),
 	)
+
+const floor = document.querySelector('.marbles')
+if (floor) {
+	const marbles = [...floor.querySelectorAll('button')].map((button) => ({
+		button,
+		left: 0,
+		top: 0,
+		vx: 0,
+		vy: 0,
+	}))
+	let held = null
+	let frame = 0
+	let switchWidth = 0
+	let switchHeight = 0
+	let settling = 0
+	let width = 0
+	let height = 0
+
+	function roll() {
+		frame = 0
+		let moving = false
+		for (const [index, ball] of marbles.entries()) {
+			ball.left += ball.vx
+			ball.top += ball.vy
+			for (const other of marbles.slice(0, index)) {
+				const dx = ball.left - other.left
+				const dy = ball.top - other.top
+				const across = switchWidth - Math.abs(dx)
+				const down = switchHeight - Math.abs(dy)
+				if (across <= 0 || down <= 0) continue
+				const normalX = across < down ? Math.sign(dx) || 1 : 0
+				const normalY = across < down ? 0 : Math.sign(dy) || 1
+				const overlap = Math.min(across, down)
+				const share = ball === held ? 0 : other === held ? 1 : 0.5
+				ball.left += normalX * overlap * share
+				ball.top += normalY * overlap * share
+				other.left -= normalX * overlap * (1 - share)
+				other.top -= normalY * overlap * (1 - share)
+				const impulse =
+					Math.max(0, (other.vx - ball.vx) * normalX + (other.vy - ball.vy) * normalY) * 0.88
+				if (ball !== held) {
+					ball.vx += impulse * normalX
+					ball.vy += impulse * normalY
+				}
+				if (other !== held) {
+					other.vx -= impulse * normalX
+					other.vy -= impulse * normalY
+				}
+				if (overlap > 0.5 && !held && settling > 0) moving = true
+			}
+		}
+		for (const ball of marbles) {
+			if (ball.left < 0 || ball.left > width) ball.vx *= -0.7
+			if (ball.top < 0 || ball.top > height) ball.vy *= -0.7
+			ball.left = Math.max(0, Math.min(width, ball.left))
+			ball.top = Math.max(0, Math.min(height, ball.top))
+			ball.vx *= 0.94
+			ball.vy *= 0.94
+			if (Math.hypot(ball.vx, ball.vy) > 0.12) moving = true
+			else ball.vx = ball.vy = 0
+			ball.button.style.translate = `${ball.left - ball.button.offsetLeft}px ${ball.top - ball.button.offsetTop}px`
+		}
+		settling--
+		if (moving) frame = requestAnimationFrame(roll)
+	}
+
+	new ResizeObserver(() => {
+		switchWidth = marbles[0].button.offsetWidth
+		switchHeight = marbles[0].button.offsetHeight
+		settling = 24
+		width = floor.clientWidth - switchWidth
+		height = floor.clientHeight - switchHeight
+		for (const ball of marbles) {
+			ball.left = ball.button.offsetLeft + Math.random() * 48 - 24
+			ball.top = ball.button.offsetTop + Math.random() * 46 - 23
+		}
+		if (!frame) roll()
+	}).observe(floor)
+
+	for (const ball of marbles) {
+		const { button } = ball
+		button.style.rotate = `${Math.random() * 10 - 5}deg`
+		let dragged = false
+		let lastX, lastY, lastTime, speedX, speedY
+		button.onpointerdown = (event) => {
+			if (held || event.button !== 0) return
+			held = ball
+			dragged = false
+			lastX = event.clientX
+			lastY = event.clientY
+			lastTime = event.timeStamp
+			ball.vx = ball.vy = 0
+			button.setPointerCapture(event.pointerId)
+		}
+		button.onpointermove = (event) => {
+			if (!button.hasPointerCapture(event.pointerId)) return
+			const dx = event.clientX - lastX
+			const dy = event.clientY - lastY
+			if (!dragged && Math.hypot(dx, dy) < 5) return
+			dragged = true
+			const scale = 16 / Math.max(8, event.timeStamp - lastTime, Math.hypot(dx, dy) / 2)
+			speedX = dx * scale
+			speedY = dy * scale
+			ball.left += dx
+			ball.top += dy
+			lastX = event.clientX
+			lastY = event.clientY
+			lastTime = event.timeStamp
+			if (!frame) roll()
+		}
+		button.onlostpointercapture = (event) => {
+			held = null
+			settling = 24
+			if (!frame) frame = requestAnimationFrame(roll)
+			if (!dragged || still.matches || event.timeStamp - lastTime > 80) return
+			ball.vx = speedX
+			ball.vy = speedY
+		}
+		button.onclick = (event) => {
+			if (!dragged || !event.detail)
+				button.setAttribute('aria-checked', String(button.getAttribute('aria-checked') !== 'true'))
+		}
+	}
+}
+
+for (const button of document.querySelectorAll('.schedules button')) {
+	const choices = [...button.parentElement.querySelectorAll('span')]
+	button.addEventListener('click', () => {
+		const alternatives = choices.filter((choice) => choice.hidden)
+		for (const choice of choices) choice.hidden = true
+		alternatives[Math.floor(Math.random() * alternatives.length)].hidden = false
+	})
+}
