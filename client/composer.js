@@ -253,16 +253,18 @@ export function Composer(props) {
 		}
 		let id = props.thread
 		const key = id ?? 'new'
-		// The draft stays in the box as it is, pick and all, until the server has it; what was waiting to save goes with it
+		// The saved draft stays as it is, pick and all, until the server has it; what was waiting to save goes with it
 		const waiting = [...(saving.get(key)?.fields ?? [])]
 		cancelSave(key)
 		spent.add(sent)
-		// The box shows it's sending now, not once the send settles: writes beside an action land with it
+		// The box empties in the frame your message shows, not once the send settles: writes beside an action land with it.
+		// A new thread's message shows only once the thread opens, so its box keeps the text until then
 		onFlush(() =>
 			changeDraft(
 				(draft) => {
 					draft.sending = true
 					draft.key = sent
+					if (props.thread) Object.assign(draft, { text: '', images: [] })
 				},
 				key,
 				[],
@@ -293,8 +295,12 @@ export function Composer(props) {
 			if (kept) putPick(null, kept.agent ? { ...kept, bots: [] } : null)
 		} catch (error) {
 			spent.delete(sent)
-			// Still in the box under its own key: if it landed after all, saving it says so and Send finds the first
-			changeDraft((draft) => void (draft.restored = body), key, waiting)
+			// Back in the box under its own key: if it landed after all, saving it says so and Send finds the first
+			changeDraft(
+				(draft) => Object.assign(draft, { text: body, images, restored: body }),
+				key,
+				waiting,
+			)
 			report(error)
 		} finally {
 			sendingNow.delete(going)

@@ -1309,7 +1309,14 @@ export function QuestionAnswer(props) {
 			const to = askerOf(props.item)
 			if (!to || !body.trim()) return
 			if (last?.body !== body) last = { body, key: requestKey() }
-			await sendMessage(thread, last, { ...last, to: [to], re: [question.id], steer: true })
+			// The box empties as the answer shows in the thread, and takes it back if it fails
+			setText('')
+			try {
+				await sendMessage(thread, last, { ...last, to: [to], re: [question.id], steer: true })
+			} catch (error) {
+				if (!text()) setText(body)
+				throw error
+			}
 		},
 		{ onError: (error) => report(error, from) },
 	)
