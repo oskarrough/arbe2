@@ -185,7 +185,7 @@ process.on('exit', () => Number(readFileSync(lock, 'utf8')) === process.pid && r
 const startupStop = () => process.exit(0)
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, startupStop)
 
-// Seed Search only for a new house. A second DB_PATH can share the first house's settings.
+// Seed module switches only for a new house. A second DB_PATH can share the first house's settings.
 const newHouse = !existsSync(file) && !existsSync(path.join(dataDir(), 'arbe.sqlite'))
 convertStore(file)
 const modulesRenamed = renameModules()
@@ -2101,7 +2101,7 @@ const [defaults, settings, storedInvites] = await Promise.all([
 ])
 convertSharedInstructions(settings)
 if (newHouse && settings.config.modules === undefined) {
-	settings.config.modules = ['+search']
+	settings.config.modules = ['+search', '+thread-status']
 	writeFileSync(settings.file, `${JSON.stringify(settings.config, null, '\t')}\n`, { mode: 0o600 })
 }
 core.config = settings.config
