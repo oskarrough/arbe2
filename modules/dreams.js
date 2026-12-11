@@ -138,7 +138,7 @@ export const shown =
  * shorter excerpts, then as many as fit at the shortest. A dream reads nothing else, so an item is never cut to its
  * address alone. `{text, delivered}`: how many items made it; the rest wait for the next dream.
  */
-export function fitted(head, items, tail) {
+export function fitGatePost(head, items, tail) {
 	const post = (lines) => [head, ...lines, ...tail].join('\n')
 	for (const length of [EXCERPT, 300]) {
 		const text = post(items.map((item) => item(length)))
@@ -153,7 +153,7 @@ export function fitted(head, items, tail) {
 	return { text: post(lines), delivered: lines.length }
 }
 
-export function rules({ instructions = '', learned = '' }, today = new Date()) {
+export function dreamPrompt({ instructions = '', learned = '' }, today = new Date()) {
 	const { loaded } = learnedParts(learned)
 	const load = instructions.length + loaded.length
 	const day = today.toISOString().slice(5, 10)
@@ -310,7 +310,7 @@ export function server(core) {
 				keep.push(...batch.filter(Boolean))
 			}
 			if (!keep.length && !failed.length) return answer(last, '')
-			const { text, delivered } = fitted(
+			const { text, delivered } = fitGatePost(
 				`People wrote ${night.length} messages in the threads you answered in${night.length >= NIGHT ? ', and more wait for the next dream' : ''}; the screen kept ${keep.length}.`,
 				keep.map((one) => one.item),
 				failed.length
@@ -407,7 +407,7 @@ export function server(core) {
 		key: 'dreams',
 		render: async (input) => {
 			const bot = await dreamingBot(input.conversationId).catch(() => undefined)
-			return bot && rules(bot)
+			return bot && dreamPrompt(bot)
 		},
 	}
 

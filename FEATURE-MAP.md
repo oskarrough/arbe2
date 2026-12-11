@@ -106,7 +106,7 @@ modules/                 one file each, or a folder with its server.js and clien
                          Learned: learnedParts, loadedOf (what loads on every turn), fill, checkLearned; numbered in dreams.js labels lessons in the gate and prompt
                          Versions: changedDocuments (edited or restore), requireCutsOnly (dream edits), saveVersion, versionHistory (what the bot tool shows)
   dreams.js              dreams: /api/dreams and the dreams tool (setDreams, scheduleDream); GATE (stored task script), dream_gate (messagePage, failedRuns,
-                         screenMessage classifies with questionsFor and SCREEN/REPEATS/KEEP, fitted sizes the gate post and the resume cursor); rules is the dream prompt (diary and learned edits)
+                         screenMessage classifies with questionsFor and SCREEN/REPEATS/KEEP, fitGatePost sizes the gate post); dreamPrompt tells the bot how to keep its diary and edit its learned
   context.js             AGENTS.md, skills and cwd from the runner; expand, skillCommand
   director.js            the `direct` hook and Pick task: directing, picks, typing, beatOf, typingIn, sent, Nudge,
                          pick, decide, covers, turns, botTurns, section; off, settle: leftover picks once it's off
