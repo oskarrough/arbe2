@@ -73,8 +73,9 @@ const usage = `arbe [--server url | --house name] <command>
   uninvite <name>  take the invite back: its key opens nothing from the next request
   invites          who holds an invite
   checkouts prune  with checkouts on, prune now as the house does daily: remove its jj checkouts of threads
-                   archived or idle a week, unless something in them is on no remote, and list each one kept
-                   and why; --dry-run removes nothing and estimates, erring on kept
+                   archived or idle a day, unless something in them is on no remote; after a week idle, save
+                   that under a local bookmark archived/<thread> and remove it anyway. List each one kept and
+                   why; --dry-run changes nothing and estimates
   backup <folder>  copy the store and arbe.json into a new folder on the house's machine, safe while it
                    runs, readable only by you; no owner key, runner keys or .env. To restore, see the README
   import <runner> [session]
@@ -602,7 +603,7 @@ const commands = {
 	},
 	async checkouts() {
 		if (rest[0] !== 'prune') throw new Error('arbe checkouts prune [--dry-run]')
-		const { removed, kept, counts } = await api('POST', '/api/checkouts', {
+		const { removed, archived, kept, counts } = await api('POST', '/api/checkouts', {
 			prune: true,
 			dryRun: flags['dry-run'] === true,
 		})
@@ -610,8 +611,11 @@ const commands = {
 		for (const one of kept) console.log(`kept ${name(one)}: ${one.why}`)
 		const verb = flags['dry-run'] ? 'would remove' : 'removed'
 		for (const one of removed) console.log(`${verb} ${name(one)}`)
+		const saves = flags['dry-run'] ? 'would archive' : 'archived'
+		for (const one of archived)
+			console.log(`${saves} ${name(one)} under ${one.bookmark}${one.tip ? ` at ${one.tip}` : ''}`)
 		console.log(
-			`${counts.removed} ${verb}, ${counts.kept} kept${flags['dry-run'] ? ' (an estimate: a file touched since jj last looked counts as changed)' : ''}`,
+			`${counts.removed} ${verb}, ${counts.archived} ${saves}, ${counts.kept} kept${flags['dry-run'] ? ' (an estimate: a file touched since jj last looked counts as changed)' : ''}`,
 		)
 	},
 	async backup() {

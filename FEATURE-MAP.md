@@ -154,7 +154,7 @@ modules/                 one file each, or a folder with its server.js and clien
                          in, read-only, its authorizer), query, schema; serve, the `house` tool
   usage.js, usage/       ledger.js: build, entryStored, spent, settle (compactions), priceRows (list price vs billed), house and thread (usage totals and feeds)
                          limits.js: snapshot, limitsLine and limitsOut (send.js `send` says a model's subscription shows 0% left); sources.js: runner, providers and windowOf for CLI limits; client.js: Limits
-  checkouts.js           a thread's own checkout: Checkout doc, DETECT, PACKAGES, MAKE, REMOVE, ownCheckout (before the thread), checkoutHolding and beforeRun (a fork's too; waits out a removal); PRUNE, notPrunable, pruneScope, prune and pruneDaily (start), ended (prunes as a run ends) for POST /api/checkouts `{prune}` and `arbe checkouts prune` (cli.js)
+  checkouts.js           a thread's own checkout: Checkout doc, DETECT, PACKAGES, MAKE, REMOVE, ownCheckout (before the thread), checkoutHolding and beforeRun (a fork's too; waits out a removal); PRUNE (`$ARCHIVE` saves a week-idle checkout under `archived/<thread>`), notPrunable, savesUnder, pruneScope, prune and pruneDaily (start), ended (prunes as a run ends) for POST /api/checkouts `{prune}` and `arbe checkouts prune` (cli.js)
                          (in Admit, before its agent runs), Remove task (archiving; workingIn keeps one a fork uses), the
                          `checkout/` feed; serve. `checkout: "own"` on a new thread is commands.js checkoutOf
   pi-sessions.js         threads as pi session files (follow, sync, push, writePiSession on the runner) and back (bring,
