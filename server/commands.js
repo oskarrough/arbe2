@@ -62,6 +62,9 @@ function mayAsk(to) {
 		throw new Error('A thread has one agent: ask one model here, plus any bots')
 }
 
+/** Whether a thread's tools are changes, `+name` and `-name`, rather than the only names it may use */
+const isChangeList = (tools) => tools.every((tool) => /^[+-]/.test(tool))
+
 /** A pick as the composer keeps it, `{agent, bots}`: any small object, or null */
 function pickOf(pick) {
 	if (pick === null) return null
@@ -116,6 +119,21 @@ export function createCommands({
 	DELIVERY,
 	getHooks,
 }) {
+	/** The name of the bot whose home thread `id` is, if any */
+	const homeOwner = async (id) => ((await getHooks().homesOf?.()) ?? {})[id]
+
+	const registered = () =>
+		registry
+			.snapshot()
+			.tools()
+			.map(({ tool }) => tool)
+
+	/** A draft whose message went out under `key` empties, so it never comes back; `fields` are what else it loses */
+	const emptySent = (draft, key, fields = {}) => {
+		Object.assign(draft, { key: '', text: '', images: [], sent: key }, fields)
+		delete draft.page
+	}
+
 	const usedFor = (saved, requestId, command) => {
 		if (saved && saved.command !== command)
 			throw new Error(`requestId ${requestId} was used for ${saved.command}`)
@@ -149,11 +167,10 @@ export function createCommands({
 	/** The known bots a message's opening @s ask that aren't members of the thread: each answers as a visitor, without
 	 * joining. Never in a bot's home, which is hers alone. */
 	async function invited(id, body) {
-		const { homesOf, botNames } = getHooks()
-		if (((await homesOf?.()) ?? {})[id]) return []
+		if (await homeOwner(id)) return []
 		const { agents } = await thread(id)
 		const bots = await Promise.all(
-			summoned(body, (await botNames?.()) ?? []).map((name) => whom(id, name)),
+			summoned(body, (await getHooks().botNames?.()) ?? []).map((name) => whom(id, name)),
 		)
 		return bots.filter((bot) => !agents[bot.home] || agents[bot.home].visiting)
 	}
@@ -275,10 +292,7 @@ export function createCommands({
 				visitors,
 				'to' in input ? to.filter((one) => one.name).map(keyed) : [],
 			)
-			if (draft && draft.key === input.key) {
-				Object.assign(draft, { key: '', text: '', images: [], pick: null, sent: input.key })
-				delete draft.page
-			}
+			if (draft && draft.key === input.key) emptySent(draft, input.key, { pick: null })
 			return sent
 		})
 		return answerOf(result)
@@ -370,7 +384,8 @@ export function createCommands({
 	 */
 	async function moveAgent(threadId, input) {
 		const runner = requiredText(input.runner, 'runner')
-		const { agents } = await conversation(threadId).then(() => thread(threadId))
+		await conversation(threadId)
+		const { agents } = await thread(threadId)
 		const key = Object.keys(agents).find((one) => agents[one].conversation === input.conversation)
 		if (!key)
 			throw Object.assign(new Error(`No agent ${input.conversation} in thread ${threadId}`), {
@@ -468,14 +483,8 @@ export function createCommands({
 		if (tools === null || tools === undefined) return null
 		if (!Array.isArray(tools) || !tools.length || tools.some((tool) => typeof tool !== 'string'))
 			throw new Error('tools is a list of tool names')
-		const names = new Set(
-			registry
-				.snapshot()
-				.tools()
-				.map(({ tool }) => tool.name),
-		)
-		const changes = tools.filter((tool) => /^[+-]/.test(tool))
-		if (changes.length && changes.length < tools.length)
+		const names = new Set(registered().map((tool) => tool.name))
+		if (!isChangeList(tools) && tools.some((tool) => /^[+-]/.test(tool)))
 			throw new Error('tool names cannot be mixed with +name or -name entries')
 		const unknown = tools
 			.map((tool) => tool.replace(/^[+-]/, ''))
@@ -488,12 +497,8 @@ export function createCommands({
 	/** What Pi Durable takes for a thread's tools */
 	function toolsOf(tools) {
 		if (!tools) return null
-		const all = registry
-			.snapshot()
-			.tools()
-			.map(({ tool }) => tool)
-		const named = (list) => all.filter((tool) => list.includes(tool.name))
-		return tools.every((tool) => /^[+-]/.test(tool))
+		const named = (list) => registered().filter((tool) => list.includes(tool.name))
+		return isChangeList(tools)
 			? { remove: named(tools.filter((tool) => tool.startsWith('-')).map((tool) => tool.slice(1))) }
 			: named(tools)
 	}
@@ -501,15 +506,11 @@ export function createCommands({
 	/** Only what both lists allow */
 	function narrower(one, other) {
 		if (!one || !other) return one ?? other
-		const changes = (list) => list.every((tool) => /^[+-]/.test(tool))
-		if (changes(one) && changes(other))
+		if (isChangeList(one) && isChangeList(other))
 			return [...new Set([...one, ...other].filter((tool) => tool.startsWith('-')))]
-		const all = registry
-			.snapshot()
-			.tools()
-			.map(({ tool }) => tool.name)
+		const all = registered().map((tool) => tool.name)
 		const allows = (list) =>
-			changes(list) ? all.filter((name) => !list.includes(`-${name}`)) : list
+			isChangeList(list) ? all.filter((name) => !list.includes(`-${name}`)) : list
 		return allows(one).filter((name) => allows(other).includes(name))
 	}
 
@@ -520,6 +521,15 @@ export function createCommands({
 		return homeId && homeId !== threadId
 			? narrower(tools, (await tx.doc(Thread, homeId)).tools)
 			: tools
+	}
+
+	/** Gives the agent under `key` the tools it may use now, and the instructions that say which it lacks */
+	async function retool(tx, threadId, key, agent) {
+		const allowed = await toolsFor(tx, threadId, key)
+		await configure(tx, agent, {
+			tools: toolsOf(allowed),
+			instructions: instructions(key, threadId, allowed),
+		})
 	}
 
 	/**
@@ -536,11 +546,12 @@ export function createCommands({
 		title = requiredText(title, 'title')
 		tools = toolList(tools)
 		const requestId = scopedKey('create thread', key)
-		if ('body' in first || 'images' in first) {
+		const posting = 'body' in first || 'images' in first
+		if (posting) {
 			const saved = await receipt(requestId, 'create thread')
 			if (saved) return saved.result
 		}
-		const message = ('body' in first || 'images' in first) && person && written(first)
+		const message = posting && person && written(first)
 		const visitors = message
 			? await Promise.all(
 					summoned(message.body, (await getHooks().botNames?.()) ?? []).map((name) =>
@@ -585,10 +596,8 @@ export function createCommands({
 				{ steer: first.steer === true },
 			)
 			await seat(tx, id, new Set(), visitors.map(keyed))
-			if (draft && draft.key === key) {
-				Object.assign(draft, { key: '', text: '', images: [], sent: key })
-				delete draft.page
-			}
+			// Its pick stays, for the next new thread
+			if (draft && draft.key === key) emptySent(draft, key)
 			return { id, ...result }
 		})
 	}
@@ -655,7 +664,7 @@ export function createCommands({
 	async function setTitle(id, { title, key }) {
 		await conversation(id)
 		title = requiredText(title, 'title')
-		const bot = ((await getHooks().homesOf?.()) ?? {})[id]
+		const bot = await homeOwner(id)
 		if (bot) throw new Error(`Thread ${id} is ${bot}'s home; it shows ${bot}'s name`)
 		return once(scopedKey(`title ${id}`, key), `title ${id}`, (tx) => setTitleIn(tx, id, title))
 	}
@@ -664,21 +673,15 @@ export function createCommands({
 		await conversation(id)
 		tools = toolList(tools)
 		// A bot's home sets what the bot may use in every thread it's in
-		const bot = ((await getHooks().homesOf?.()) ?? {})[id]
-		const ids = bot ? threadIds() : [id]
+		const ids = (await homeOwner(id)) ? threadIds() : [id]
 		return commit(async (tx) => {
 			const row = await tx.doc(Thread, id)
 			row.tools = tools
 			for (const threadId of ids) {
 				const { agents } = await tx.doc(Thread, threadId)
-				for (const [key, { conversation: agentConv }] of Object.entries(agents)) {
-					if (threadId !== id && key !== String(id)) continue
-					const allowed = await toolsFor(tx, threadId, key)
-					await configure(tx, agentConv, {
-						tools: toolsOf(allowed),
-						instructions: instructions(key, threadId, allowed),
-					})
-				}
+				for (const [key, agent] of Object.entries(agents))
+					if (threadId === id || key === String(id))
+						await retool(tx, threadId, key, agent.conversation)
 			}
 			await trailed(tx, id, undefined, 'tools', { tools })
 			return { tools }
@@ -762,11 +765,7 @@ export function createCommands({
 					const row = {}
 					for (const { key, answer, position } of forked) {
 						row[key] = await newAgent(tx, forkId, position, answer)
-						const allowed = await toolsFor(tx, forkId, key)
-						await configure(tx, row[key].conversation, {
-							tools: toolsOf(allowed),
-							instructions: instructions(key, forkId, allowed),
-						})
+						await retool(tx, forkId, key, row[key].conversation)
 					}
 					for (const { key, to } of freshAgents) {
 						row[key] = await newAgent(tx, forkId, { after: 0 })
@@ -867,7 +866,6 @@ export function createCommands({
 		withdraw,
 		startThread,
 		createThread,
-		toolList,
 		toolsOf,
 		toolsFor,
 		heldNow,

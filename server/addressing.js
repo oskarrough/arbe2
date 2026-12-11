@@ -185,16 +185,9 @@ export function createAddressing({
 		const agent = tx ? await tx.doc(AgentDoc, id) : await harness.snapshot(AgentDoc, id, context)
 		const runner = agent?.model?.provider?.match(/^runner:(.+)$/)?.[1]
 		if (!runner) return null
-		const runnersKnown = tx ? await tx.doc(Runners) : (all ?? (await known()))
-		const settings = {
-			runner,
-			model: agent.model.modelId,
-			thinking: agent.thinkingLevel,
-			folder: agent.cwd,
-		}
 		return placedTo(
-			settings,
-			runnersKnown,
+			{ runner, model: agent.model.modelId, thinking: agent.thinkingLevel, folder: agent.cwd },
+			tx ? await tx.doc(Runners) : (all ?? (await known())),
 			await whoIs(key ?? (await home(id))?.key, undefined, tx),
 		)
 	}
@@ -208,20 +201,21 @@ export function createAddressing({
 		const [, at, rest] = (typeof to === 'string' && to.match(/^(\d+)(?:\/(.+))?$/)) || []
 		if (at && Number(at) !== threadId) throw new Error(`${to} is in thread ${at}, not ${threadId}`)
 		const text = at ? (rest ?? AGENT) : to
+		const isText = typeof text === 'string'
 		const agents = threadId !== undefined ? (await thread(threadId))?.agents : undefined
 		// A bot asked by name runs as the bot is now, so changing its runner or model reaches the threads it's already in
-		const bot = typeof text === 'string' && !/[@=]/.test(text) && (await botAgent?.(text))
+		const bot = isText && !/[@=]/.test(text) && (await botAgent?.(text))
 		// Its agent here may run on another model, as a bot's in its dreams does
 		const here = bot && agents?.[String(bot.home)]
 		if (here) return address(await botAt(bot.home, here.conversation), signal)
 		if (bot) return address(bot, signal)
-		if (typeof text === 'string' && agents?.[text]) return agentOf(agents[text].conversation, text)
+		if (isText && agents?.[text]) return agentOf(agents[text].conversation, text)
 		// A forgotten bot's agent stays where it was, under the name it had
-		const labels = typeof text === 'string' && agents ? ((await botLabels?.()) ?? {}) : {}
+		const labels = isText && agents ? ((await botLabels?.()) ?? {}) : {}
 		const kept = Object.keys(agents ?? {}).find((key) => labels[key] === text)
 		if (kept) return agentOf(agents[kept].conversation, kept)
 		if (text === AGENT) throw new Error(`Thread ${threadId} has no agent yet`)
-		const asked = typeof text === 'string' ? agentTo(text) : text
+		const asked = isText ? agentTo(text) : text
 		const key = asked?.name === undefined ? AGENT : (await botAgent?.(asked.name))?.home
 		const agent = key && agents?.[key] ? await agentOf(agents[key].conversation, key) : null
 		const resolved = await address(
@@ -260,15 +254,5 @@ export function createAddressing({
 			)
 		).filter(Boolean)
 
-	return {
-		address,
-		nearest,
-		addresses,
-		whom,
-		modelOn,
-		agentOf,
-		whoIs,
-		askable,
-		agentsHere,
-	}
+	return { address, addresses, whom, agentOf, whoIs, askable, agentsHere }
 }
