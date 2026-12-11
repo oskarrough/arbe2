@@ -761,8 +761,6 @@ const moved = {
 	runners: 'runner ls',
 	key: 'runner key',
 	revoke: 'runner revoke',
-	link: 'invite',
-	invites: 'invite ls',
 	uninvite: 'invite rm',
 	threads: 'thread ls',
 }
