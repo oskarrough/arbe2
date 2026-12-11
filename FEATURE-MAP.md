@@ -38,7 +38,7 @@ server/
     harnessSettings, provide          Pi's settings; a runner's models as Pi's provider
     httpRoutes, moduleHttpRoutes      the HTTP route table and the house-wide and per-thread routes each module's `serve` adds
     threadMatch, place, movedFamilies   which rows a commit updates on the `threads`, `archived` and `thread/<id>` feeds, including open families split or joined by archiving
-  convert.js             convertStore: startup Pi schema check (PI_SCHEMA_CONVERTED) and one-time SQLite conversions before the store opens; applyStoreConversion owns the backup and transaction; convertCheckoutRunners consumes an owner-proven, row-scoped repair without changing `user_version`
+  convert.js             convertStore: startup Pi schema check (PI_SCHEMA_CONVERTED) and one-time SQLite conversions before the store opens; applyStoreConversion makes the backup and owns the transaction; convertCheckoutRunners repairs old names only for registered JJ workspaces of this house’s own runner in its own repo
                          for convertEventScripts, convertMentionsOnly and convertThinking; convertSharedInstructions backs up and converts arbe.json separately
   auth.js                createAuth, sha256, origin, loopback, loopbackHost: owner.key, cookies and bearer keys, invite key index (indexInviteKeys), whoSent, senderForKey, answersTo, fromAgent/agentPeer, ownerOnly, newKey
   invites.js             createInvites: GET/POST/DELETE /api/invites (listInvites, invite, uninvite), inviteMessage/inviteSharing/saveShare; POST /api/link uses reachableAt, the startup banner uses ownerLink, and modules use houseAddress; servedAt, serveFix and tailscaleMachine query Tailscale through tailscaleJson
