@@ -12,9 +12,9 @@ import {
 	titleOf,
 } from '../lists.js'
 import { current, openThread } from '../router.js'
-import { followMessage, Lightbox, messageHref, QuestionAnswer } from './thread.js'
+import { followMessage, Lightbox, messageHref, MessageMarkdown, QuestionAnswer } from './thread.js'
 import { lightboxes } from '../images.js'
-import { questionName } from '../markdown.js'
+import { questionName, questionRest } from '../markdown.js'
 import { Notice, report } from './notice.js'
 import { Stamp } from '../time.js'
 import { Icon } from './icons.js'
@@ -209,7 +209,13 @@ function InboxQuestion(props) {
 				state="waiting"
 				data=${data}
 				preview=${() => questionName(data().body) || 'A question'}
-			/>
+			>
+				<${Show} when=${() => questionRest(data().body)}>
+					<div class="question-rest">
+						<${MessageMarkdown} text=${() => questionRest(data().body)} />
+					</div>
+				<//>
+			<//>
 			<${QuestionAnswer} item=${() => props.item} folded=${true} />
 		</li>
 	`

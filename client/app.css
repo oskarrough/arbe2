@@ -4372,6 +4372,22 @@ svg.ring {
 			color: var(--mute);
 		}
 
+		/* A question's lines below its name, above the row's link so their own links work */
+		> .question-rest {
+			position: relative;
+			grid-column: 2 / -1;
+			color: var(--mute);
+			white-space: normal;
+
+			.markdown > :first-child {
+				margin-top: 0;
+			}
+
+			.markdown > :last-child {
+				margin-bottom: 0;
+			}
+		}
+
 		&:has(> button) > :is(.preview, .answer-lines) {
 			grid-column-end: 3;
 		}

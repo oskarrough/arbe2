@@ -249,7 +249,7 @@ client/                  the web client, Solid 2, no build (README.md there)
                            Ring, LastRun, Controls, ScheduledTaskSet, ScheduledRun
     jump.js                Jump (Cmd-K), openJump, go; fit, fitAction and fittingActions rank rows, found the threads, TIE the sections; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms; Settings pages come from settings.js `shownSettingsSections`; Settings and Scheduled tasks open through settings.js `openSettings` and schedule.js `openScheduled`
     usage.js               Usage, Mix, Days, ThreadUsage
-    inbox.js               Inbox, brief, InboxQuestion (questionName from markdown.js, its reply field always shown by a folded QuestionAnswer from thread.js), FailedRun (a failure, with up to three linked lines and Dismiss), FinishedThread (one line per thread under the folded Finished), InboxRow, InboxWhen
+    inbox.js               Inbox, brief, InboxQuestion (questionName and questionRest, its whole text, from markdown.js; its reply field always shown by a folded QuestionAnswer from thread.js), FailedRun (a failure, with up to three linked lines and Dismiss), FinishedThread (one line per thread under the folded Finished), InboxRow, InboxWhen
     checkouts.js           CheckoutChoice (the picker's main or its own), CheckoutDetails (a thread's details); newThreadCheckout is in router.js
     thread-details.js      DetailsPage: threads as pieces (pieces, stateOf, URGENCY, PieceItem: your move first, the question under it, live branches visible, quiet branches folded), scheduled, then Settings and Usage folded, for a thread and a bot's home
     pi-sessions.js         PiSessionList, ImportPiSession (a new thread's Import a pi session), PiSource

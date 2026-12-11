@@ -134,6 +134,9 @@ export const excerpt = (body = '') =>
 		.replace(/\s+/g, ' ')
 		.trim()
 
+/** What a question says after its name, as markdown */
+export const questionRest = (body) => nameAt(body).rest
+
 /** A question's name, its first line of words, as plain words without the markdown around them */
 export function questionName(body) {
 	const line = nameAt(body)
