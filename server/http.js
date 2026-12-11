@@ -135,9 +135,10 @@ export function createHttp({
 		}
 		if (readOnly) {
 			const answer = (type, body) => sendFile(req, res, type, body)
+			const welcome = /^\/(welcome2?)(?:\.html)?$/.exec(url.pathname)
 			if (
 				url.pathname === '/' ||
-				url.pathname === '/welcome' ||
+				welcome ||
 				(/\.(js|css)$/.test(url.pathname) && url.pathname !== '/runner/updater.js')
 			)
 				res.setHeader('Cache-Control', 'no-cache')
@@ -148,14 +149,13 @@ export function createHttp({
 					'text/html; charset=utf-8',
 					await readFile(new URL('../client/client.html', import.meta.url)),
 				)
-			if (url.pathname === '/welcome')
+			if (welcome)
 				return answer(
 					'text/html; charset=utf-8',
 					// On a public site the page stands alone; here it links back to the house
-					(await readFile(new URL('../client/welcome.html', import.meta.url), 'utf8')).replace(
-						' hidden data-house',
-						'',
-					),
+					(
+						await readFile(new URL(`../client/${welcome[1]}.html`, import.meta.url), 'utf8')
+					).replace(' hidden data-house', ''),
 				)
 			if (url.pathname.startsWith('/packages/')) return servePackage(req, res, url.pathname)
 			const file = await clientFile(url.pathname)

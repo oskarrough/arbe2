@@ -388,7 +388,24 @@ It writes as whoever the server takes it for: on the server's machine, the owner
 
 `arbe new` (also `arbe thread new`, `arbe t n`) starts a thread. Without `--to`, its agent works in the shell's folder, on a runner on the same machine, never a box, since the same path elsewhere is another folder: an online one first, then the one offering the deepest folder that holds the shell's. A runner's folders are shortcuts, not fences, so one on this machine can start there even if it doesn't list it. The model is that runner's default, the one `pi` would start with there. With `--to`, a runner on this machine still works in the shell's folder, and one elsewhere in its own default, unless `--dir` says otherwise. Opening @s ask those bots instead, as in the page. stderr says whom it asked and where; with no runner on this machine and no `--to`, it says so and starts nothing.
 
-`arbe send THREAD MESSAGE` sends to a thread that exists; a missing one is an error that points at `arbe new`, never a new thread. Both print the thread's link on stdout first, then the answers as they land; progress and errors go to stderr. `--no-wait` returns after the link. With `--json` they print a receipt instead and don't wait. See [Send work from a script](../README.md#send-work-from-a-script) for JSON lines, deadlines and exit codes.
+`arbe send THREAD MESSAGE` sends to a thread that exists; a missing one is an error that points at `arbe new`, never a new thread. Both print the thread's link on stdout first, then the answers as they land; progress and errors go to stderr. `--no-wait` returns after the link. With `--json` they print a receipt instead and don't wait. See [Send work from a script](#send-work-from-a-script) for JSON lines, deadlines and exit codes.
+
+### Send work from a script
+
+On a house with a runner called `desk`, this script sends work, prints the thread link, then waits up to ten minutes for the answer:
+
+```bash
+set -eo pipefail
+sent=$(arbe new --json --to desk 'Reply with just the word ready.')
+jq -r '.link' <<<"$sent"
+arbe wait "$(jq -r '.thread' <<<"$sent")" --for 10m --json | jq -r '.data.body'
+```
+
+`new --json` and `send --json` return immediately with `thread`, `link` and `address`. Pass the address (`thread/message`) to `arbe read --json` to read exactly what you sent. `read --json` and `wait --json` print one message per line as `{id, data}`, with the author in `data.author` and text in `data.body`.
+
+If the agent delegates, `arbe wait 3` can return while its workers are still busy. With thread 3 open, `arbe wait 3 --under` waits until thread 3 and every open thread below it have stopped, then prints only thread 3's answers.
+
+These, and every other command that talks to the house, exit 0 on success, 3 for a missing thread, message or runner, and 4 if the house is unreachable or refuses access. `wait --for` exits 124 when time runs out; the work continues. Without `--for`, it waits indefinitely. Other errors exit 1.
 
 `arbe --help` has the rest.
 

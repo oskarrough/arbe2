@@ -168,7 +168,7 @@ desktop/                 the Arbe app, a Go app on mygo (main.go, tray.go, prelo
 client/                  the web client, Solid 2, no build (README.md there)
   browser-modules.d.ts   type declarations for CDN imports (tldraw, diff)
   client.html            the app's page; starts the client and offers Reload if its modules fail to load
-  welcome.html, welcome.css, welcome/   the welcome page at /welcome and its screenshots: no scripts, so client/ is also the public site (cloudflare.config.ts, .assetsignore, _redirects)
+  welcome.html, welcome2.html, welcome.css, welcome/   the welcome page at /welcome, its draft at /welcome2 and its screenshots: no scripts, so client/ is also the public site (cloudflare.config.ts, .assetsignore, _redirects)
   client.js              root: the app's bar (on a phone, its title pill and titleMenu), the system under it, and what opens over them
   feed.js                api, write (retry ServerUnreachable on reconnect), connectSocket (resume /ws views; stop reconnecting on 401), restart and restarting (reload once it’s back); in-memory views: applyFrame, subscribeView (with heard), requestView, viewStore, feedView, feedItem, caughtUp
   server.js              the `server` view: server, behind, changes, me, isOwner, isPerson
