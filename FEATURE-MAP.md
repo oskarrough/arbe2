@@ -102,12 +102,11 @@ modules/                 one file each, or a folder with its server.js and clien
                          progress and its `backlog/` feed (what's left to write, the pace in `paces`)
   bots.js                bots: their doc, `bot` tool, /api/bots (serve, change, remove, botKey, write; `?asked` reads core.opening;
                          `?versions=<name>&doc=` versionsOf), answeredAt, posted, homesOf, botAgent, botAt, names, botOf, botInstructions,
-                         botLearned, botThreads, volatility, withoutProject; documents: Versions, keep, texts, edited, capped, learnedParts,
-                         fill, history; dreamsThread, botRecord, rewritesItselfIn (the bot tool in its home or dreams)
-  dreams.js              dreams: /api/dreams and the dreams tool (list, dreamsFor, start, started), GATE (the dream task's script) calling dream_gate (page,
-                         failedRuns; SCREEN, REPEATS, KEEP through questionsFor, kept, repeated; shown, fitted), rules (what a dream
-                         does: the section, only in a bot's dreams thread; dreamer), DREAMS_TOOLS; core.scheduledTasks is schedule's
-                         create, edit, cancel, list
+                         botLearned, botThreads, volatility, withoutProject; dreamsThread, botRecord, rewritesItselfIn
+                         Learned: learnedParts, loadedOf (what loads on every turn), fill, checkLearned; numbered in dreams.js labels lessons in the gate and prompt
+                         Versions: changedDocuments (edited or restore), requireCutsOnly (dream edits), saveVersion, versionHistory (what the bot tool shows)
+  dreams.js              dreams: /api/dreams and the dreams tool (setDreams, scheduleDream); GATE (stored task script), dream_gate (messagePage, failedRuns,
+                         screenMessage classifies with questionsFor and SCREEN/REPEATS/KEEP, fitted sizes the gate post and the resume cursor); rules is the dream prompt (diary and learned edits)
   context.js             AGENTS.md, skills and cwd from the runner; expand, skillCommand
   director.js            the `direct` hook and Pick task: directing, picks, typing, beatOf, typingIn, sent, Nudge,
                          pick, decide, covers, turns, botTurns, section; off, settle: leftover picks once it's off
@@ -220,7 +219,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   model-picker.js        model search, thinking and folder: ModelPicker, matches, fromRunner, metered, Metered; LogIn under a runner with no model login
   runner.js              Runners (Settings' page: what a runner is for, each runner, revoke), ConnectRunner (the commands carry the house's reachable address, or say how to get one; Commands, under the new runner's row, and the In a Docker box tick that adds --docker); Stranded, runnersWith
   bot.js                 BotSettings, Versions and lineDiff (a version against the next, line by line, as version-lines.js counts it), Learned and lessonOf (learned as a list; edit for the raw text), Prompt (See what the bot or agent gets), ForgetBot, NewBot, botThreads, BotItem (its menu is thread-list.js threadMenu), BotCard
-  version-lines.js       sided, linesChanged: what changed between two versions of a bot's document, shared by modules/bots.js history and bot.js
+  version-lines.js       sided, linesChanged: what changed between two versions of a bot's document, shared by modules/bots.js versionHistory and bot.js
   thread-list.js         ThreadList, Inbox toggle, creatingBot, threadMenu,
                          sidebarThreads (open threads with no open parent, excluding bot homes), archivedTitles (parent labels), ArchivedPage; ThreadItem is shared with thread-details.js PieceItem,
                          ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder), GetApp (the desktop download)

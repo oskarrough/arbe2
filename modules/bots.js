@@ -1,17 +1,4 @@
-/**
- * A bot is one agent in many threads: a home thread, which is its id, a name, the agent it joins as, two documents, and
- * the hue it's shown in if someone picked one. Its name is a label: renaming it changes that one field.
- *
- * Its documents: `instructions`, who it is, and `learned`, what its work taught it. Lines of `learned` above its `---`
- * line load into every thread it answers in after its instructions, and the candidates below it seen most fill the rest
- * of LEARNED.lines (loadedOf). Agents
- * change either with exact edits, as they edit files, and an agent's edit keeps what loads small: LEARNED lines and
- * characters at most. Every save of either is a version, kept in its home (Versions), the last VERSIONS of each, and any
- * of them can be put back.
- *
- * With dreams on, a bot can have a thread of its own under its home, `dreams`, where it answers as itself and rewrites
- * itself as in its home.
- */
+/** A bot's home thread is its id. A rename changes only its label. */
 import { createHash } from 'node:crypto'
 import { arr, bool, num, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineDoc, defineExtension, defineTool } from '@earendil-works/pi-durable'
@@ -29,7 +16,6 @@ const Bots = defineDoc({
 	initial: () => ({}),
 })
 
-/** Each of a bot's documents' saves, newest last, kept in its home */
 const Versions = defineDoc({
 	kind: 'arbe.bot-versions',
 	version: 1,
@@ -40,56 +26,49 @@ const Versions = defineDoc({
 	/** @returns {Record<'instructions' | 'learned', {n: number, text: string, by: string, at: string}[]>} */
 	initial: () => ({ instructions: [], learned: [] }),
 })
-const VERSIONS = 30
+const VERSION_LIMIT = 30
 export const DOCS = ['instructions', 'learned']
 export { LINE }
-/** What an agent's edit leaves to load above the line at most; the whole document, candidates too, takes MOST */
 export const LEARNED = { lines: 10, characters: 1000 }
-const MOST = 8000
+const LEARNED_CHARACTERS = 8000
+const nonblankLines = (text) => text.split('\n').filter((line) => line.trim())
 
-/** `learned` as what loads, above its line, and the candidates below; without a line all of it loads */
 export function learnedParts(text = '') {
 	const lines = text.split('\n')
-	const at = lines.findIndex((line) => line.trim() === LINE)
-	if (at < 0) return { loaded: text.trim(), candidates: '', line: false }
+	const divider = lines.findIndex((line) => line.trim() === LINE)
+	if (divider < 0) return { loaded: text.trim(), candidates: '', line: false }
 	return {
-		loaded: lines.slice(0, at).join('\n').trim(),
+		loaded: lines.slice(0, divider).join('\n').trim(),
 		candidates: lines
-			.slice(at + 1)
+			.slice(divider + 1)
 			.join('\n')
 			.trim(),
 		line: true,
 	}
 }
-/**
- * What of `learned` loads into every turn: every line above its line, then the candidates seen most, the most recent
- * first among equals, up to LEARNED.lines in all. A line says how often and when as `seen 3×` and `last 12-10`; one that
- * doesn't counts as seen once, long ago. Replayed on Arbe's real week, this loaded lessons that covered 30% of the
- * corrections that came later, against 16% for its last ten corrections word for word and 18% for the line alone.
- */
+
+/** In the week replay, ranking candidates by count then date covered 30% of later corrections, versus 18% with only
+ * lines above the divider. Ties keep document order; a person's longer edit still loads every line above the divider. */
 export function loadedOf(text = '') {
 	const { loaded, candidates } = learnedParts(text)
-	const pinned = loaded.split('\n').filter((line) => line.trim())
-	const ranked = candidates
-		.split('\n')
-		.filter((line) => line.trim())
-		.map((line, at) => ({
+	const pinned = nonblankLines(loaded)
+	const ranked = nonblankLines(candidates)
+		.map((line) => ({
 			line,
-			at,
 			seen: Number(/seen (\d+)×/.exec(line)?.[1] ?? 1),
 			last: /last (\d\d-\d\d)/.exec(line)?.[1] ?? '',
 		}))
-		.sort((a, b) => b.seen - a.seen || b.last.localeCompare(a.last) || a.at - b.at)
-		.map(({ line }) => line)
-	return [...pinned, ...ranked.slice(0, Math.max(0, LEARNED.lines - pinned.length))].join('\n')
+		.sort((left, right) => right.seen - left.seen || right.last.localeCompare(left.last))
+	return pinned
+		.concat(ranked.slice(0, Math.max(0, LEARNED.lines - pinned.length)).map(({ line }) => line))
+		.join('\n')
 }
-/** How full what loads is, as an agent reads it */
-export const fill = (text) => {
-	const { loaded } = learnedParts(text)
-	const pinned = loaded ? loaded.split('\n').filter((line) => line.trim()).length : 0
-	const loads = loadedOf(text)
-		.split('\n')
-		.filter((line) => line.trim()).length
+
+export function fill(text) {
+	const { loaded, candidates } = learnedParts(text)
+	const pinned = nonblankLines(loaded).length
+	const loads =
+		pinned + Math.min(Math.max(0, LEARNED.lines - pinned), nonblankLines(candidates).length)
 	return `${pinned}/${LEARNED.lines} lines, ${loaded.length.toLocaleString('en')}/${LEARNED.characters.toLocaleString('en')} characters above the line; ${loads} lines load`
 }
 
@@ -123,7 +102,7 @@ export function edited(text, edits, doc) {
 }
 
 /** Refuses instructions a dream changed by more than cutting: each line left is a line, or part of one, it had */
-function onlyCut(before, after) {
+function requireCutsOnly(before, after) {
 	const had = before.split('\n')
 	const added = after
 		.split('\n')
@@ -133,17 +112,22 @@ function onlyCut(before, after) {
 			`A dream only cuts from your instructions, never adds: "${added.slice(0, 80)}" isn't there now. Stage a lesson in your learned instead`,
 		)
 }
-/** Refuses an agent's `learned` that would load more than LEARNED, or lost its line */
-function capped(text) {
-	if (text.length > MOST)
-		throw new Error(`Your learned holds at most ${MOST} characters, candidates too`)
+/** Human edits have only the whole-document limit. */
+function checkLearned(text, byAgent) {
+	if (text.length > LEARNED_CHARACTERS)
+		throw new Error(
+			byAgent
+				? `Your learned holds at most ${LEARNED_CHARACTERS} characters, candidates too`
+				: `learned holds at most ${LEARNED_CHARACTERS} characters`,
+		)
+	if (!byAgent) return
 	const lines = text.split('\n').filter((line) => line.trim() === LINE).length
 	if (lines !== 1)
 		throw new Error(
 			`Your learned keeps exactly one ${LINE} line: what's above it loads everywhere, what's below doesn't`,
 		)
 	const { loaded } = learnedParts(text)
-	const count = loaded.split('\n').filter((line) => line.trim()).length
+	const count = nonblankLines(loaded).length
 	if (count > LEARNED.lines || loaded.length > LEARNED.characters)
 		throw new Error(
 			`Above the line is full (${count}/${LEARNED.lines} lines, ${loaded.length}/${LEARNED.characters} characters): merge or replace a line there instead of adding one, or keep it below`,
@@ -299,7 +283,12 @@ export function server(core) {
 	}
 
 	/** Each document's new text from `asked`, worked out from the bot's texts now and its versions */
-	async function texts(tx, home, now, { instructions, append, learned, doc, edits, restore }) {
+	async function changedDocuments(
+		tx,
+		home,
+		now,
+		{ instructions, append, learned, doc, edits, restore },
+	) {
 		const next = {}
 		if (instructions !== undefined) next.instructions = instructions
 		if (append)
@@ -316,11 +305,11 @@ export function server(core) {
 	}
 
 	/** Keeps `text` as `doc`'s newest version; its first save keeps the text from before versions too */
-	async function keep(tx, home, doc, before, text, by) {
+	async function saveVersion(tx, home, doc, before, text, by) {
 		const versions = (await tx.doc(Versions, home))[doc]
 		if (!versions.length && before) versions.push({ n: 1, text: before, by: '', at: '' })
 		versions.push({ n: (versions.at(-1)?.n ?? 0) + 1, text, by, at: new Date().toISOString() })
-		versions.splice(0, Math.max(0, versions.length - VERSIONS))
+		versions.splice(0, Math.max(0, versions.length - VERSION_LIMIT))
 	}
 
 	/**
@@ -341,12 +330,10 @@ export function server(core) {
 			changed.push('name')
 		}
 		const bot = home && all[home]
-		const next = await texts(tx, home, bot || {}, asked)
-		if (agent && next.learned !== undefined) capped(next.learned)
+		const next = await changedDocuments(tx, home, bot || {}, asked)
+		if (next.learned !== undefined) checkLearned(next.learned, agent)
 		if (agent && bot?.dreams === where && next.instructions !== undefined)
-			onlyCut(bot.instructions ?? '', next.instructions)
-		if ((next.learned ?? '').length > MOST)
-			throw new Error(`learned holds at most ${MOST} characters`)
+			requireCutsOnly(bot.instructions ?? '', next.instructions)
 		if (!bot) {
 			if (!to) throw new Error(`${name} is new: say what it runs as, to: model@runner`)
 			// Hands off: a bot leads, and hands the work itself to threads of their own
@@ -354,7 +341,7 @@ export function server(core) {
 			all[home] = { name, to, instructions: next.instructions ?? '', creator: by }
 			if (next.learned) all[home].learned = next.learned
 			for (const doc of DOCS)
-				if (all[home][doc]) await keep(tx, home, doc, '', all[home][doc], agent ?? by)
+				if (all[home][doc]) await saveVersion(tx, home, doc, '', all[home][doc], agent ?? by)
 			await core.trailed(tx, home, undefined, 'bot-created', {
 				bot: name,
 				to: writtenTo({ ...to, name: undefined }),
@@ -366,7 +353,7 @@ export function server(core) {
 			}
 			for (const doc of DOCS)
 				if (next[doc] !== undefined && next[doc] !== (bot[doc] ?? '')) {
-					await keep(tx, home, doc, bot[doc] ?? '', next[doc], agent ?? by)
+					await saveVersion(tx, home, doc, bot[doc] ?? '', next[doc], agent ?? by)
 					bot[doc] = next[doc]
 					changed.push(doc)
 				}
@@ -446,26 +433,25 @@ export function server(core) {
 		const versions = (await core.snapshot(Versions, home))?.[doc] ?? []
 		return versions.toReversed()
 	}
-	/** Each version as what it added and took away from the one before, a line each, as the bot's page shows it (version-lines.js); in learned, on which side */
-	const history = (versions) =>
+	/** Each version as what it added and took away from the one before, as the bot's page shows it (version-lines.js). */
+	const versionHistory = (versions) =>
 		versions
-			.map((version, at) => {
-				const { added, removed } = linesChanged(versions[at - 1]?.text ?? '', version.text)
-				const shown = (sign) => (key) => {
-					const [side, line] = key.split('\u0000')
-					const where = version.text.split('\n').some((one) => one.trim() === LINE)
-						? `${side}: `
-						: ''
-					return `  ${sign} ${where}${line}`
-				}
-				const lines = [...added.map(shown('+')), ...removed.map(shown('-'))]
+			.map((version, index) => {
 				const who = version.at
 					? `${version.by}, ${version.at.slice(0, 16).replace('T', ' ')}`
 					: 'from before versions'
-				const said = lines.length ? lines.join('\n') : '  counts only'
-				return `${version.n} (${who})${at ? `\n${said}` : ''}`
+				const title = `${version.n} (${who})`
+				const older = versions[index + 1]
+				if (!older) return title
+				const { added, removed } = linesChanged(older.text, version.text)
+				const hasDivider = version.text.split('\n').some((line) => line.trim() === LINE)
+				const shown = (sign) => (key) => {
+					const [side, line] = key.split('\u0000')
+					return `  ${sign} ${hasDivider ? `${side}: ` : ''}${line}`
+				}
+				const lines = [...added.map(shown('+')), ...removed.map(shown('-'))]
+				return `${title}\n${lines.join('\n') || '  counts only'}`
 			})
-			.toReversed()
 			.join('\n')
 
 	/**
@@ -590,13 +576,13 @@ export function server(core) {
 				throw new Error('Only a bot can, in its home thread or its dreams')
 			if (args.history) {
 				const doc = args.doc ?? 'instructions'
-				const versions = (await versionsOf(at.name, doc)).toReversed()
+				const versions = await versionsOf(at.name, doc)
 				return {
 					output: [
 						{
 							type: 'text',
 							text: versions.length
-								? `Your ${doc}'s versions, newest first:\n${history(versions)}`
+								? `Your ${doc}'s versions, newest first:\n${versionHistory(versions)}`
 								: `Your ${doc} has no saved versions yet.`,
 						},
 					],
@@ -689,7 +675,7 @@ export function server(core) {
 				)
 		},
 	}
-	/** What loads of its learned, above the line; empty rather than gone, so it keeps its place */
+	/** Empty rather than gone, so the section keeps its place */
 	const botLearned = {
 		key: 'bot-learned',
 		render: async (input) => {

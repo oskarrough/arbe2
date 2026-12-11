@@ -1,27 +1,12 @@
-/**
- * Dreams: each night a bot looks back at what people told it, keeps what should last in its learned document, and
- * writes a diary entry in "<name>'s dreams", a thread of its own under its home. Off by default; it needs bots,
- * schedule and script on, and TYPESAFE_API_KEY in the house's environment for the classifier the gate screens with.
- *
- * Turning a bot's dreams on (POST /api/dreams {bot, at}) makes that thread once and sets one task there by the clock,
- * whose script (GATE) only calls `dream_gate`. The gate settles without a model turn whether there's anything to dream
- * about: SQL finds what people wrote since the last dream in the threads the bot answered in, by its home, so a rename
- * changes nothing, each with the bot's answer before it; Jev, TypeSafe's classifier, judges each one (SCREEN), code keeps
- * those past KEEP's thresholds, and for each kept one Jev says which line of the bot's learned it repeats, if any, so a
- * lesson seen again is counted, not written twice. A person's message is the only evidence it hands on: an agent's
- * claim, the bot's own included, never is. Nothing kept, nothing posted. Turned off, the module's tool goes, so a task
- * left behind fails its script and pauses, sending nothing anywhere.
- *
- * The dream reads only what the gate posted: its dreams thread takes away the tools that read or reach other threads.
- * What it does is `rules`, this module's section, which only a bot in its own dreams thread reads.
- */
+/** The scheduled script screens people's messages by bot home, so renames don't lose evidence. A quiet night costs no
+ * agent turn. Dreams need bots, schedule and script, and TYPESAFE_API_KEY for the classifier. With dreams off,
+ * an existing task can't call dream_gate and pauses without posting. */
 import { bool, num, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { LEARNED, LINE, fill, learnedParts } from './bots.js'
 
 export const on = false
 
-/** What a dream task says; what it does is the section */
 export const DREAM =
 	'Dream: look back at what the script found beside this, and keep what should last.'
 /** The dream task's script: the gate's work is `dream_gate`'s, so a change to it reaches every task already set */
@@ -33,7 +18,7 @@ keep({ after, failedAfter })
 if (found) post(found)`
 /** The tools a dreams thread takes away besides Hands off: a dream reads only what its gate posted */
 export const DREAMS_TOOLS = ['-write', '-edit', '-bash', '-threads', '-send']
-const AT = '04:30'
+const DREAM_TIME = '04:30'
 /** What loads into every turn, instructions and learned above its line together, at most, before a dream prunes first */
 const BUDGET = 3000
 
@@ -89,7 +74,6 @@ const EXCERPT = 600
 const SHORTEST = 150
 const ANSWERED = 200
 
-/** SCREEN with a person's and the bot's names in */
 export const filled = (value, person, bot) =>
 	typeof value === 'string'
 		? value.replaceAll('{person}', person).replaceAll('{bot}', bot)
@@ -106,7 +90,6 @@ export function numbered(learned = '') {
 	return lines
 }
 
-/** The questions for one message: SCREEN, and REPEATS when there are learned lines to repeat */
 export function questionsFor(person, bot, learned) {
 	const lines = numbered(learned)
 	return {
@@ -131,7 +114,6 @@ export function kept({ correction, rule, praise }) {
 	if (correction.probability >= KEEP.unsure) return ['maybe a correction', correction.probability]
 	return undefined
 }
-/** The learned line a kept message repeats, from Jev's answer, or nothing */
 export const repeated = ({ repeats }) =>
 	repeats && repeats.choice !== 'none' && repeats.probabilities[repeats.choice] >= KEEP.repeats
 		? repeats.choice
@@ -157,20 +139,20 @@ export const shown =
  * address alone. `{text, delivered}`: how many items made it; the rest wait for the next dream.
  */
 export function fitted(head, items, tail) {
-	const fits = (lines) => JSON.stringify([head, ...lines, ...tail].join('\n')).length <= POST
-	for (const length of [EXCERPT, 300, SHORTEST]) {
-		const lines = items.map((item) => item(length))
-		if (fits(lines)) return { text: [head, ...lines, ...tail].join('\n'), delivered: items.length }
+	const post = (lines) => [head, ...lines, ...tail].join('\n')
+	for (const length of [EXCERPT, 300]) {
+		const text = post(items.map((item) => item(length)))
+		if (JSON.stringify(text).length <= POST) return { text, delivered: items.length }
 	}
 	const lines = []
 	for (const item of items) {
-		if (!fits([...lines, item(SHORTEST)])) break
-		lines.push(item(SHORTEST))
+		const line = item(SHORTEST)
+		if (JSON.stringify(post([...lines, line])).length > POST) break
+		lines.push(line)
 	}
-	return { text: [head, ...lines, ...tail].join('\n'), delivered: lines.length }
+	return { text: post(lines), delivered: lines.length }
 }
 
-/** What a dream does, for a bot with these documents; `today` dates what it stages */
 export function rules({ instructions = '', learned = '' }, today = new Date()) {
 	const { loaded } = learnedParts(learned)
 	const load = instructions.length + loaded.length
@@ -201,17 +183,14 @@ export function rules({ instructions = '', learned = '' }, today = new Date()) {
 export function server(core) {
 	const needs = ['bots', 'schedule', 'script'].filter((name) => !core.modulesOn.includes(name))
 
-	/** The bot whose own dreams thread a conversation is in, or an error saying who may */
-	async function dreamer(conversationId, what) {
+	async function dreamingBot(conversationId) {
 		const at = await core.home(conversationId)
 		const bot = at && /^\d+$/.test(at.key) && (await core.botRecord(Number(at.key)))
-		if (!bot || bot.dreams !== at.thread)
-			throw new Error(`Only a bot's dream, in its own dreams thread, can ${what}`)
-		return { ...bot, home: Number(at.key) }
+		return bot && bot.dreams === at.thread ? bot : undefined
 	}
 
 	/** People's messages since `after` in the threads the bot answered in, a page, with its answer before each */
-	const page = (bot, after, since) =>
+	const messagePage = (bot, after, since, limit) =>
 		core.exact((all) =>
 			all(
 				`with mine as (select a.conversation_id from arbe_agents a where a.key = ?),
@@ -223,12 +202,13 @@ export function server(core) {
 						and r.conversation_id in (select * from mine) order by b.id desc limit 1) as before
 				from arbe_messages m where m.kind = 'said' and not m.withdrawn and m.id > ? and m.at > ?
 					and m.thread_id in (select * from worked)
-				order by m.id limit ${PAGE}`,
+				order by m.id limit ?`,
 				String(bot.home),
 				since,
 				bot.dreams,
 				after,
 				since,
+				limit,
 			),
 		)
 	/** The bot's runs that failed after run `after`, and since `since` */
@@ -245,12 +225,38 @@ export function server(core) {
 				bot.dreams,
 			),
 		)
-	/** When message `id` was written */
-	const sinceOf = async (id) =>
-		(await core.exact((all) => all('select at from arbe_messages where id = ?', id)))[0]?.at ??
-		new Date(Date.now() - 864e5).toISOString()
+	const messageTime = async (id) =>
+		(await core.exact((all) => all('select at from arbe_messages where id = ?', id)))[0]?.at
 	const newest = async (table) =>
 		(await core.exact((all) => all(`select max(id) as id from ${table}`)))[0]?.id ?? 0
+
+	async function screenMessage(row, bot, jev, signal) {
+		const result = await core.models.classify(
+			jev,
+			{
+				state: {
+					[`what ${bot.name} said before`]: row.before || '(nothing yet)',
+					[`what ${row.author} then wrote`]: row.body,
+				},
+				questions: questionsFor(row.author, bot.name, bot.learned),
+			},
+			{ signal },
+		)
+		if (result.stopReason !== 'stop')
+			throw new Error(`The classifier failed on message ${row.id}: ${result.errorMessage}`)
+		const kind = kept(result.answers)
+		if (!kind) return undefined
+		return {
+			id: row.id,
+			item: shown({
+				...row,
+				address: `${row.thread_id}/${row.id}`,
+				kind,
+				repeats: repeated(result.answers),
+				bot: bot.name,
+			}),
+		}
+	}
 
 	const gateTool = defineTool({
 		name: 'dream_gate',
@@ -266,19 +272,20 @@ export function server(core) {
 		deferred: true,
 		replay: 'safe',
 		execute: async ({ after, failedAfter }, api, context) => {
-			const bot = await dreamer(api.conversationId, 'call the gate')
+			const bot = await dreamingBot(api.conversationId)
+			if (!bot) throw new Error("Only a bot's dream, in its own dreams thread, can call the gate")
 			// The first night reads the day before it; later ones, from the last message the gate read
 			const since =
-				after === undefined ? new Date(Date.now() - 864e5).toISOString() : await sinceOf(after)
-			const read = []
+				(after === undefined ? undefined : await messageTime(after)) ??
+				new Date(Date.now() - 864e5).toISOString()
+			const night = []
 			let cursor = after ?? 0
-			while (read.length < NIGHT) {
-				const rows = await page(bot, cursor, since)
-				read.push(...rows)
+			while (night.length < NIGHT) {
+				const rows = await messagePage(bot, cursor, since, Math.min(PAGE, NIGHT - night.length))
+				night.push(...rows)
 				if (rows.length < PAGE) break
 				cursor = rows.at(-1).id
 			}
-			const night = read.slice(0, NIGHT)
 			const failed = await failedRuns(bot, failedAfter, since)
 			const told = failed.at(-1)?.id ?? failedAfter ?? (await newest('arbe_runs'))
 			const answer = (next, found) => ({
@@ -293,47 +300,18 @@ export function server(core) {
 			if (!night.length && !failed.length) return answer(last, '')
 			const jev = core.models.getModelOfType('classifier', 'typesafe', JEV)
 			if (!jev) throw new Error('No classifier to screen with')
-			const judged = []
-			for (let at = 0; at < night.length; at += 4)
-				judged.push(
-					...(await Promise.all(
-						night.slice(at, at + 4).map(async (row) => {
-							const result = await core.models.classify(
-								jev,
-								{
-									state: {
-										[`what ${bot.name} said before`]: row.before || '(nothing yet)',
-										[`what ${row.author} then wrote`]: row.body,
-									},
-									questions: questionsFor(row.author, bot.name, bot.learned),
-								},
-								{ signal: context.abortSignal },
-							)
-							if (result.stopReason !== 'stop')
-								throw new Error(
-									`The classifier failed on message ${row.id}: ${result.errorMessage}`,
-								)
-							const kind = kept(result.answers)
-							if (!kind) return undefined
-							return {
-								id: row.id,
-								item: shown({
-									address: `${row.thread_id}/${row.id}`,
-									kind,
-									repeats: repeated(result.answers),
-									author: row.author,
-									body: row.body,
-									before: row.before,
-									bot: bot.name,
-								}),
-							}
-						}),
-					)),
+			const keep = []
+			for (let index = 0; index < night.length; index += 4) {
+				const batch = await Promise.all(
+					night
+						.slice(index, index + 4)
+						.map((row) => screenMessage(row, bot, jev, context.abortSignal)),
 				)
-			const keep = judged.filter(Boolean)
+				keep.push(...batch.filter(Boolean))
+			}
 			if (!keep.length && !failed.length) return answer(last, '')
 			const { text, delivered } = fitted(
-				`People wrote ${night.length} messages in the threads you answered in${read.length >= NIGHT ? ', and more wait for the next dream' : ''}; the screen kept ${keep.length}.`,
+				`People wrote ${night.length} messages in the threads you answered in${night.length >= NIGHT ? ', and more wait for the next dream' : ''}; the screen kept ${keep.length}.`,
 				keep.map((one) => one.item),
 				failed.length
 					? [
@@ -347,11 +325,9 @@ export function server(core) {
 		},
 	})
 
-	/** The dream tasks in a bot's dreams thread */
-	const dreamsIn = async (thread) =>
+	const dreamTasks = async (thread) =>
 		(await core.scheduledTasks().list(thread)).filter((task) => task.instructions === DREAM)
 
-	/** Every bot whose dreams thread has been made: its name, thread and dream tasks */
 	async function list() {
 		const homes = await core.homes()
 		const all = await Promise.all(Object.keys(homes).map((home) => core.botRecord(Number(home))))
@@ -361,26 +337,17 @@ export function server(core) {
 				.map(async (bot) => ({
 					bot: bot.name,
 					thread: bot.dreams,
-					tasks: await dreamsIn(bot.dreams),
+					tasks: await dreamTasks(bot.dreams),
 				})),
 		)
 	}
 
-	/** Each bot's starts in turn, so two at once leave it one task */
-	const starting = new Map()
-	const start = (name, at, by, model) => {
-		const next = (starting.get(name) ?? Promise.resolve())
-			.catch(() => {})
-			.then(() => started(name, at, by, model))
-		starting.set(name, next)
-		return next
-	}
 	/** Dreams nightly at `at`, on `model` if given: its thread made if it's new; its task moved to `at` if it has one */
-	async function started(name, at, by, model) {
+	async function scheduleDream(name, at, by, model) {
 		if (needs.length) throw new Error(`Dreams need ${needs.join(', ')} on`)
 		const thread = await core.dreamsThread(name, DREAMS_TOOLS, model)
 		const tasks = core.scheduledTasks()
-		const [task, ...extra] = await dreamsIn(thread)
+		const [task, ...extra] = await dreamTasks(thread)
 		for (const one of extra) await tasks.cancel(thread, one.id)
 		if (task) {
 			await tasks.edit(thread, task.id, { times: [at], script: GATE })
@@ -393,14 +360,13 @@ export function server(core) {
 		return { bot: name, thread, task: id }
 	}
 
-	/** An agent starts, moves or stops a bot's dreams for a person, as the page's button does */
 	const dreamsTool = defineTool({
 		name: 'dreams',
 		description:
 			"Have a bot dream nightly: at `at` it reads what people wrote to it that day and rewrites its learned, in '<name>'s dreams' under its home. Again moves it; `stop` ends it.",
 		parameters: obj({
 			bot: str({ description: "The bot's name" }),
-			at: opt(str({ description: `When each night, like 05:00; ${AT} if left out` })),
+			at: opt(str({ description: `When each night, like 05:00; ${DREAM_TIME} if left out` })),
 			model: opt(
 				str({ description: "What it dreams on, a model@runner; the bot's own if left out" }),
 			),
@@ -408,30 +374,39 @@ export function server(core) {
 		}),
 		deferred: true,
 		replay: 'safe',
-		execute: async ({ bot: name, at, model, stop }, api) => {
+		execute: async (input, api) => {
 			const by = (await core.home(api.conversationId))?.name ?? 'agent'
-			const done = await dreamsFor({ bot: name, at, model, stop }, by)
+			const done = await setDreams(input, by)
 			return { output: [{ type: 'text', text: JSON.stringify(done) }] }
 		},
 	})
 
-	async function dreamsFor(body, by) {
+	// Concurrent starts for one bot must leave only one task.
+	const starting = new Map()
+	async function setDreams(body, by) {
 		const bot = await core.botAgent(body.bot)
 		if (!bot) throw Object.assign(new Error(`No bot ${body.bot}`), { status: 404 })
 		if (body.stop) {
 			const { dreams } = await core.botRecord(bot.home)
-			for (const task of dreams ? await dreamsIn(dreams) : [])
+			for (const task of dreams ? await dreamTasks(dreams) : [])
 				await core.scheduledTasks().cancel(dreams, task.id)
 			return { bot: bot.name, stopped: true }
 		}
-		return start(bot.name, body.at ?? AT, by, body.model)
+		const next = (starting.get(bot.name) ?? Promise.resolve())
+			.catch(() => {})
+			.then(() => scheduleDream(bot.name, body.at ?? DREAM_TIME, by, body.model))
+		starting.set(bot.name, next)
+		try {
+			return await next
+		} finally {
+			if (starting.get(bot.name) === next) starting.delete(bot.name)
+		}
 	}
 
-	/** What a dream does, for a bot in its own dreams thread only */
 	const section = {
 		key: 'dreams',
 		render: async (input) => {
-			const bot = await dreamer(input.conversationId, '').catch(() => undefined)
+			const bot = await dreamingBot(input.conversationId).catch(() => undefined)
 			return bot && rules(bot)
 		},
 	}
@@ -449,7 +424,7 @@ export function server(core) {
 		async serve(threadId, _query, body, user) {
 			if (threadId !== undefined) throw new Error('Dreams are at /api/dreams')
 			if (body === undefined) return list()
-			return dreamsFor(body, user)
+			return setDreams(body, user)
 		},
 	}
 }
