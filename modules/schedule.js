@@ -49,7 +49,7 @@
 import { createHash } from 'node:crypto'
 import { arr, bool, num, obj, opt, str, unknown } from '@earendil-works/pi-schema'
 import { defineExtension, defineSignal, defineTask, defineTool } from '@earendil-works/pi-durable'
-import { AGENT, storedAgentKey, storedTo, writtenTo } from '../client/to.js'
+import { AGENT, agentKeyFor, writtenTo } from '../client/to.js'
 import { background, collect, finished } from '../lib/durable.js'
 import { eventText, inScope, runnerEvent } from '../lib/events.js'
 import { defaultTitle } from '../client/title.js'
@@ -750,9 +750,7 @@ export function server(core) {
 			{ direct: asked.direct, unlessPaused: asked.solo, fired },
 		)
 		// Whom it asked, by conversation, which a rename doesn't change
-		const to = asked.to
-			.map((one) => row.agents[storedAgentKey(storedTo(one))]?.conversation)
-			.filter(Boolean)
+		const to = asked.to.map((one) => row.agents[agentKeyFor(one)]?.conversation).filter(Boolean)
 		return { thread: threadId, entry, to }
 	}
 

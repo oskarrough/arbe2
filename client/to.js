@@ -37,3 +37,5 @@ export const AGENT = 'agent'
 export const storedTo = (to) => (to.home ? String(to.home) : writtenTo(to))
 /** The key among a thread's agents of one a message asks, as stored: any with an `@` is the thread's agent */
 export const storedAgentKey = (stored) => (stored.includes('@') ? AGENT : stored)
+/** The key among a thread's agents of one a `to` asks: a bot's home, or the thread's agent */
+export const agentKeyFor = (to) => storedAgentKey(storedTo(to))

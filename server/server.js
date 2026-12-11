@@ -56,10 +56,10 @@ import {
 import { messageText } from '../client/message-text.js'
 import { EVENTS } from '../client/events.js'
 import { marked } from 'marked'
-import { AGENT, writtenTo, storedTo, storedAgentKey } from '../client/to.js'
+import { AGENT, writtenTo, storedTo, storedAgentKey, agentKeyFor } from '../client/to.js'
 import { authorConversation, firstLine, said, byAgent, MENTIONS_ONLY } from '../lib/messages.js'
 import { collect, firstIn, finished } from '../lib/durable.js'
-import { requiredText, errorLine } from '../lib/util.js'
+import { requiredText, errorLine, scopedKey } from '../lib/util.js'
 import { ownerName } from '../lib/people.js'
 import { eventText, runnerEvent, inScope } from '../lib/events.js'
 import { modelError } from '../lib/model-errors.js'
@@ -79,7 +79,9 @@ import { createHttp, createSockets, readJson, startHookListener } from './http.j
 import { createConversations } from './conversations.js'
 import { createThreadViews } from './thread-views.js'
 import { createAddressing, folder, offered, placedTo } from './addressing.js'
-import { createCommands, draftOf, keyed, NEW, scopedKey, shownDraft } from './commands.js'
+import { createCommands } from './commands.js'
+import { createDrafts, draftOf, NEW, shownDraft } from './drafts.js'
+import { createTools } from './tools.js'
 import { createRunners, remoteEnv, runnerBundle, runnerProvider } from '../runner/protocol.js'
 
 /** The folder arbe is in, with bin.js at its top */
@@ -1134,7 +1136,7 @@ async function send(tx, threadId, message, options = {}) {
 	/** A bot that opens a thread joins it after its first message, which it has said and so never reads back */
 	if (options.opener) {
 		const row = await tx.doc(Thread, threadId)
-		const key = keyed(options.opener)
+		const key = agentKeyFor(options.opener)
 		row.agents[key] = await newAgent(tx, threadId, { after: entry.entry })
 		await setUp(tx, row.agents[key].conversation, threadId, options.opener)
 	}
@@ -1212,7 +1214,7 @@ async function append(
 async function ask(tx, row, threadId, upTo, to, { steer, behind }) {
 	let turn
 	for (const one of to) {
-		const key = keyed(one)
+		const key = agentKeyFor(one)
 		if (!row.agents[key]) {
 			row.agents[key] = await newAgent(tx, threadId, { after: 0 })
 			await setUp(tx, row.agents[key].conversation, threadId, one)
@@ -1264,7 +1266,7 @@ async function route(
 		if (row.mentionsOnly && to.length) [to, picked] = [[], MENTIONS_ONLY]
 	}
 	const behind = {}
-	for (const key of to.map(keyed))
+	for (const key of to.map(agentKeyFor))
 		if (row.agents[key]) behind[key] = await waits(tx, threadId, row.agents[key])
 	await tx.appendEntry(threadId, {
 		kind: ROUTE,
@@ -1349,7 +1351,7 @@ const ranAs = (to, cwd) => ({
 
 /** @param {To} to */
 const setUp = async (tx, conversation, threadId, to) => {
-	const key = keyed(to)
+	const key = agentKeyFor(to)
 	const tools = await toolsFor(tx, threadId, key)
 	const cwd = folder((await tx.doc(Runners))[to.runner], to)
 	const rewrites = key === String(threadId) || (await rewritesItselfIn?.(tx, key, threadId))
@@ -1368,14 +1370,6 @@ const setUp = async (tx, conversation, threadId, to) => {
 	})
 }
 
-/** The bot tool, which only a bot in its home or its dreams is offered; none with bots off */
-const botTool = () =>
-	registry
-		.snapshot()
-		.tools()
-		.map(({ tool }) => tool)
-		.filter((tool) => tool.name === 'bot')
-
 const SHARED_INSTRUCTIONS_SECTION = 'shared-instructions'
 const DEFAULT_SHARED_INSTRUCTIONS =
 	"Talk like a person in a chat with friends: lead with the answer, maybe a reaction or a reason, and stop. Say what happens, active and concrete, the way you'd say it out loud, one point per sentence: \"it's fixed, you'll have it tomorrow\", not \"the fix takes effect with the next release\". Plain beats polished: keep people's own words and some roughness. Everyone here already sees the thread, tool calls and posts; say only what's new. React to what was said, not a summary of it; add the thing they didn't see, and point at the detail that gives it away. When someone's frustrated, skip the jokes and just help; when you got it wrong, say what you'll do next, and don't defend it. No headings, bold or bullets unless asked for a list, no offers to do more, and no ids or mechanics unless someone asks or must act on them. A problem gets its cause and its fix, not the story of how it happened. If you can check something, check it; if you can't, say you're guessing.\nWhen you hand work to another thread, keep the brief short: Outcome (what changes), Done when (what proves it worked), Appetite (how much it’s worth), and Hand back (what to send back).\nAdd Why and No-gos only when they matter, and a solution only if it’s already known. Give the outcome, not the steps, and don’t repeat the receiver’s own rules."
@@ -1393,17 +1387,11 @@ const instructions = (key, threadId, tools) => {
 Restarting or updating the house and changing its settings are the owner's alone: no agent can, a child thread's included. ${modules.some((module) => module.name === 'inbox') ? 'Ask the owner with ask_person.' : 'Ask the owner.'}`
 }
 
-/** The tools a thread's list takes away: those a change list removes, or those an allow list leaves out */
-function withheld(tools) {
-	if (!tools) return []
-	if (tools.every((tool) => /^[+-]/.test(tool)))
-		return tools.filter((tool) => tool.startsWith('-')).map((tool) => tool.slice(1))
-	return registry
-		.snapshot()
-		.tools()
-		.map(({ tool }) => tool.name)
-		.filter((name) => !name.startsWith('pi.') && name !== 'bot' && !tools.includes(name))
-}
+const { toolList, toolsOf, withheld, botTool, toolsFor, retool } = createTools({
+	registry,
+	Thread,
+	instructions,
+})
 
 /**
  * The key in `row`, a thread's doc, of the agent that wrote a message: the one with the conversation it was written from,
@@ -1768,14 +1756,10 @@ const {
 	seat,
 	sendEntry,
 	questionsAnswered,
-	draftIn,
-	saveDraft,
 	moveAgent,
 	withdraw,
 	startThread,
 	createThread,
-	toolsOf,
-	toolsFor,
 	heldNow,
 	setTitle,
 	setTitleIn,
@@ -1791,7 +1775,8 @@ const {
 	harness,
 	commit,
 	models,
-	registry,
+	toolList,
+	retool,
 	runners,
 	thread,
 	threadIds,
@@ -1809,7 +1794,6 @@ const {
 	reconfigure,
 	newAgent,
 	setUp,
-	instructions,
 	routed,
 	fresh,
 	ownAnswer,
@@ -1832,6 +1816,8 @@ const {
 	DELIVERY,
 	getHooks: () => ({ direct, homesOf, botNames, openQuestions, withdrawn, ownCheckout, archiving }),
 })
+
+const { draftIn, saveDraft } = createDrafts({ harness, commit, conversation, Draft, Receipts })
 
 // ── Feed: one versioned stream per socket ────────────────────────────────
 

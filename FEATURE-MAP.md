@@ -48,13 +48,15 @@ server/
   conversations.js       createConversations: `agents/<id>` feed (agentRows, agentRow, liveOf, followLive, cutOf, cutRow, covers, shortened, visible), wholeEntry (GET /api/conversations/:id?entry=), conversationView and promptOf (GET /api/conversations/:id/prompt)
   thread-views.js        createThreadViews, answerStatus: threadList, threadRows, threadRow, unreadOf, listFacts/factsOf, status, threadStates, latestRun, authors, opening, shapeMessages, windowOf, threadPage, threadView, messageAt, trail and newest
   addressing.js          createAddressing, offered, folder, placedTo: address, whom, modelOn, nearest, agentOf, whoIs, askable and agentsHere (resolving whom a message asks on which runner, model, thinking and folder)
-  commands.js            createCommands, scopedKey, draftOf, NEW, shownDraft: receipt/once, recipients/seat, sendEntry, draftIn/saveDraft, moveAgent/askAgain, withdraw, createThread/startThread/checkoutOf, forkThread/positionInFork, setTitle/setTitleIn, setTools/toolList/toolsOf/toolsFor/retool (a thread's tools reaching its agents), setMentionsOnly, compact/compactingAt, archiveIn/archiveThread and markRead
+  commands.js            createCommands: receipt/once, recipients (opening @s, the director, then `to`)/seat, sendEntry, moveAgent/askAgain, withdraw, createThread/startThread/checkoutOf, forkThread/positionInFork, setTitle/setTitleIn, setTools, setMentionsOnly, compact/compactingAt, archiveIn/archiveThread and markRead
+  drafts.js              createDrafts, draftOf, NEW, shownDraft, emptySent, sendScope: draftIn/saveDraft, a person's draft per thread
+  tools.js               createTools: a thread's tools; toolList (checks a list), toolsOf (what Pi takes), toolsFor (narrowed by a bot's home), withheld (what instructions say is missing), botTool and retool (a thread's tools reaching its agents)
   sql-tables.js          the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild
                          and FACTS); createSqlTables: told of every commit from when Pi opens, exact for rows once the worker has applied every commit the read started with, stop, serve (GET /api/read, ?check, POST {rebuild})
   feed.js                createFeed: versioned /ws views, subscriptions, row deltas, replay and eviction; `source` and `sourceMap`, state no commit carries, whose writes reread the views that list them in `sources` (a map's entry, just its row)
-  images.js              addressed, serveImage: image URLs and dimensions in thread pages, cached bytes at GET /api/threads/:id/images/:entry-:n
+  images.js              addressed, serveImage, imageList (a post's images, checked): image URLs and dimensions in thread pages, cached bytes at GET /api/threads/:id/images/:entry-:n
   image-store.js         openImageStorage: one payload per identical image in Pi entries; withImages restores them for Pi's reads and replay
   version.js             watchVersion: the client version and whether server code changed since startup
   update.js              gitHead, createUpdate: self-update, release staging, global install polling, checkout checks (POST /api/checkout/check, POST /api/update) and commit history (GET /api/changes and GET /api/changes/coming)
@@ -90,7 +92,7 @@ lib/
   side-models.js         smallModel/smallModels, configuredModel, addressOnline and complete for side work
   model-errors.js        modelError: login, credit and other model failures
   director-times.js      directorTimes: validate director settings and convert seconds to milliseconds
-  util.js                requiredText and errorLine
+  util.js                requiredText, errorLine and scopedKey (a request key namespaced by its scope)
 modules/                 one file each, or a folder with its server.js and client.js; a client half is served at /modules/<name>/; docs/building-modules.md says how to build one
   send.js                `send` and `threads` tools: resolveThread by id or title; answeredQuestions and reply for
                          cross-thread answers; ownCheckout, openMessage by address, readAgentWork in its conversation
@@ -211,7 +213,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     piKey                pi's keys: Shift+Tab cycleThinking, Ctrl/Cmd+P cycleModel (shortList), Ctrl/Cmd+L opens the picker
     PickerBot            bots in the picker
   folder.js              homeShort shows the runner’s home as ~ in paths
-  to.js                  writtenTo, exactTo, storedTo and storedAgentKey; agentTo: reads a typed agent (a word alone is a runner), for the house, CLI and page alike
+  to.js                  writtenTo, exactTo, storedTo, storedAgentKey and agentKeyFor; agentTo: reads a typed agent (a word alone is a runner), for the house, CLI and page alike
   message-text.js        messageText: a pi message's text ('' for Claude Code's `(no content)`), for the runner, house and page alike
   agent.js               agent labels and live work: doing, shownTo, formatAgent, modelWord, lastToolCall, liveOf, modelsOf
   login.js               LogIn: a runner's Log in to a model dialog, providers then one login's steps (sign-in link, device code, prompts); `logins` makes pickers ask again

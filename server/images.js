@@ -1,4 +1,5 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
+import { IMAGE_BYTES } from './http.js'
 
 /**
  * A message as a page gets it: each image by its address and size instead of its bytes, so the browser fetches it
@@ -108,4 +109,20 @@ export async function serveImage(handle, url, res) {
 		'Content-Security-Policy': 'sandbox',
 	})
 	res.end(bytes)
+}
+
+/** Images as pi's ImageContent, which models take inline; the composer shrinks them to fit */
+export function imageList(images) {
+	if (images === undefined || images === null) return null
+	const fits = (image) =>
+		image?.type === 'image' &&
+		/^image\/[\w.+-]+$/.test(image.mimeType) &&
+		typeof image.data === 'string' &&
+		image.data.length <= IMAGE_BYTES &&
+		/^[A-Za-z0-9+/]+={0,2}$/.test(image.data)
+	if (!Array.isArray(images) || images.length > 8 || !images.every(fits))
+		throw new Error("images is a list of up to 8 of pi's ImageContent, base64, 4.5 MB each")
+	return images.length
+		? images.map(({ mimeType, data }) => ({ type: /** @type {const} */ ('image'), mimeType, data }))
+		: null
 }

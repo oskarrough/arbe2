@@ -1,53 +1,14 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
-import { configure, InboxDoc } from '@earendil-works/pi-durable'
+import { InboxDoc } from '@earendil-works/pi-durable'
 import { byAgent, MENTIONS_ONLY, summoned } from '../lib/messages.js'
 import { collect, firstIn } from '../lib/durable.js'
-import { requiredText } from '../lib/util.js'
-import { storedAgentKey, storedTo } from '../client/to.js'
-import { IMAGE_BYTES } from './http.js'
-
-/**
- * A caller's own key, namespaced by its scope so two scopes' keys never share a receipt: a message's `post {id}/{key}`
- * is reused by a retry or Matrix's event id; a hook's `hook {task}/{digest}` is its own; a thread's `create thread/{key}` by nothing else.
- */
-export function scopedKey(scope, key) {
-	if (key === undefined) return undefined
-	if (typeof key !== 'string' || !key || key.length > 100)
-		throw new Error('key must be a string of 1 to 100 characters')
-	return `${scope}/${key}`
-}
-
-const sendScope = (id) => `post ${id}`
-
-/** A person's draft in a thread, or `new`, the one for a thread they haven't started yet */
-export const draftOf = (id, person) => `${id}/${person}`
-export const NEW = 'new'
-/** Where a draft's key is spent: posting its message, or for the new-thread draft, creating the thread */
-const spentUnder = (id, key) => scopedKey(id === NEW ? 'create thread' : sendScope(id), key)
-/** A draft as its pages take it: null once it holds nothing */
-export const shownDraft = ({ key, text, images, pick }) =>
-	text || images.length || pick ? JSON.parse(JSON.stringify({ key, text, images, pick })) : null
+import { requiredText, scopedKey } from '../lib/util.js'
+import { agentKeyFor } from '../client/to.js'
+import { draftOf, emptySent, NEW, sendScope } from './drafts.js'
+import { imageList } from './images.js'
 
 /** A post's answer as soon as its message is saved: with `direct`, the director's pick for it comes after, as its route */
 const answerOf = ({ pick, ...result }) => (pick ? { ...result, direct: true } : result)
-
-export const keyed = (to) => storedAgentKey(storedTo(to))
-
-/** Images as pi's ImageContent, which models take inline; the composer shrinks them to fit */
-function imageList(images) {
-	if (images === undefined || images === null) return null
-	const fits = (image) =>
-		image?.type === 'image' &&
-		/^image\/[\w.+-]+$/.test(image.mimeType) &&
-		typeof image.data === 'string' &&
-		image.data.length <= IMAGE_BYTES &&
-		/^[A-Za-z0-9+/]+={0,2}$/.test(image.data)
-	if (!Array.isArray(images) || images.length > 8 || !images.every(fits))
-		throw new Error("images is a list of up to 8 of pi's ImageContent, base64, 4.5 MB each")
-	return images.length
-		? images.map(({ mimeType, data }) => ({ type: /** @type {const} */ ('image'), mimeType, data }))
-		: null
-}
 
 /** A message as it was sent: its images and its body */
 function written(input) {
@@ -62,23 +23,13 @@ function mayAsk(to) {
 		throw new Error('A thread has one agent: ask one model here, plus any bots')
 }
 
-/** Whether a thread's tools are changes, `+name` and `-name`, rather than the only names it may use */
-const isChangeList = (tools) => tools.every((tool) => /^[+-]/.test(tool))
-
-/** A pick as the composer keeps it, `{agent, bots}`: any small object, or null */
-function pickOf(pick) {
-	if (pick === null) return null
-	if (typeof pick !== 'object' || Array.isArray(pick) || JSON.stringify(pick).length > 10000)
-		throw new Error('pick is an object of at most 10 kB, or null')
-	return pick
-}
-
-/** Thread mutation commands: sending, drafts, withdrawal, creating, forking, moving agents, tools, title, compaction, archive, read. */
+/** Thread mutation commands: sending, withdrawal, creating, forking, moving agents, tools, title, compaction, archive, read. */
 export function createCommands({
 	harness,
 	commit,
 	models,
-	registry,
+	toolList,
+	retool,
 	runners,
 	thread,
 	threadIds,
@@ -96,7 +47,6 @@ export function createCommands({
 	reconfigure,
 	newAgent,
 	setUp,
-	instructions,
 	routed,
 	fresh,
 	ownAnswer,
@@ -121,18 +71,6 @@ export function createCommands({
 }) {
 	/** The name of the bot whose home thread `id` is, if any */
 	const homeOwner = async (id) => ((await getHooks().homesOf?.()) ?? {})[id]
-
-	const registered = () =>
-		registry
-			.snapshot()
-			.tools()
-			.map(({ tool }) => tool)
-
-	/** A draft whose message went out under `key` empties, so it never comes back; `fields` are what else it loses */
-	const emptySent = (draft, key, fields = {}) => {
-		Object.assign(draft, { key: '', text: '', images: [], sent: key }, fields)
-		delete draft.page
-	}
 
 	const usedFor = (saved, requestId, command) => {
 		if (saved && saved.command !== command)
@@ -175,48 +113,44 @@ export function createCommands({
 		return bots.filter((bot) => !agents[bot.home] || agents[bot.home].visiting)
 	}
 
-	async function decide(
+	/**
+	 * Whom a message asks: the bots its opening @s name, the director's pick, then an explicit recipient. Only solo chats
+	 * reuse the last recipient. `direct` means the director picks once the message is saved: send it with `{direct}`.
+	 * `visitors` are the bots its @s ask that aren't members, by their keys.
+	 */
+	async function recipients(
 		id,
 		message,
-		joining,
 		{ explicit, fallback = () => lastAsked(id), director = true } = {},
 	) {
-		const { direct } = getHooks()
+		const joining = director ? await invited(id, message.body) : []
+		const chosen = (picked) => ({ ...picked, visitors: joining.map(agentKeyFor) })
 		const and = (to) => [
 			...to,
 			...joining.filter((bot) => !to.some((one) => one.home === bot.home)),
 		]
-		const directed = director && (await direct?.(id, message, explicit === undefined))
-		if (directed?.mention) return { ...directed, to: and(directed.to) }
+		const directed = director && (await getHooks().direct?.(id, message, explicit === undefined))
+		if (directed?.mention) return chosen({ ...directed, to: and(directed.to) })
 		// Mentions-only: only @mentions and named recipients get an answer
 		if (director && !explicit && !joining.length && (await thread(id)).mentionsOnly)
-			return { to: [], picked: MENTIONS_ONLY }
+			return chosen({ to: [], picked: MENTIONS_ONLY })
 		// Naming a bot that isn't here asks it, so the message isn't free for the director to pick for
-		if (directed?.direct) return joining.length ? { to: joining } : { to: [], direct: true }
-		if (directed) return { ...directed, to: and(directed.to) }
+		if (directed?.direct) return chosen(joining.length ? { to: joining } : { to: [], direct: true })
+		if (directed) return chosen({ ...directed, to: and(directed.to) })
 		// Opening @s ask those bots alone, whomever `to` names, as they would a member
-		if (joining.length) return { to: joining }
-		if (explicit) return { to: await explicit() }
+		if (joining.length) return chosen({ to: joining })
+		if (explicit) return chosen({ to: await explicit() })
 		if (director) {
 			const here = await agentsHere(id)
 			if (here.length > 1) {
 				const agent = here.find((one) => !one.name)
-				return {
+				return chosen({
 					to: agent ? [agent] : [],
 					picked: `Pick failed: the director is unavailable. ${agent ? "The thread's agent answers." : 'No thread agent to answer; @mention a bot.'}`,
-				}
+				})
 			}
 		}
-		return { to: await fallback(), solo: director && !explicit }
-	}
-
-	/**
-	 * The director first, then an explicit recipient. Only solo chats reuse the last recipient. `direct`
-	 * means the director picks once the message is saved: send it with `{direct}`.
-	 */
-	async function recipients(id, message, options = {}) {
-		const joining = options.director === false ? [] : await invited(id, message.body)
-		return { ...(await decide(id, message, joining, options)), visitors: joining.map(keyed) }
+		return chosen({ to: await fallback(), solo: director && !explicit })
 	}
 
 	/**
@@ -290,48 +224,12 @@ export function createCommands({
 				id,
 				before,
 				visitors,
-				'to' in input ? to.filter((one) => one.name).map(keyed) : [],
+				'to' in input ? to.filter((one) => one.name).map(agentKeyFor) : [],
 			)
 			if (draft && draft.key === input.key) emptySent(draft, input.key, { pick: null })
 			return sent
 		})
 		return answerOf(result)
-	}
-
-	/** The asker's draft in a thread, or with `new` the one for their next thread */
-	async function draftIn(id, person) {
-		if (id !== NEW) await conversation(id)
-		const draft = await harness.snapshot(Draft, draftOf(id, person), context)
-		return { draft: draft ? shownDraft(draft) : null }
-	}
-
-	/**
-	 * Saves what a person is writing as they type: the fields given replace those kept, under the draft's `key`. A save
-	 * under a key whose message was already sent changes nothing and says `sent`, so a late save never brings it back.
-	 * Their pages hear it on `draft/<id>`; `page` names the one that saved, which ignores its own.
-	 */
-	async function saveDraft(id, person, input) {
-		if (id !== NEW) await conversation(id)
-		if (input.key === undefined)
-			throw new Error('key is required: the key its message will be posted with')
-		const sentKey = spentUnder(id, input.key)
-		if ('text' in input && (typeof input.text !== 'string' || input.text.length > 100000))
-			throw new Error('text is a string of at most 100,000 characters')
-		const changes = {
-			...('text' in input && { text: input.text }),
-			...('images' in input && { images: imageList(input.images) ?? [] }),
-			...('pick' in input && { pick: pickOf(input.pick) }),
-		}
-		const page = typeof input.page === 'string' ? input.page.slice(0, 100) : undefined
-		return commit(async (tx) => {
-			if ((await tx.doc(Receipts, sentKey, null)).receipt) return { draft: null, sent: true }
-			const draft = await tx.doc(Draft, draftOf(id, person), null)
-			Object.assign(draft, changes, { key: input.key })
-			delete draft.sent
-			if (page) draft.page = page
-			else delete draft.page
-			return { draft: shownDraft(draft) }
-		})
 	}
 
 	/**
@@ -478,60 +376,6 @@ export function createCommands({
 		return { at, place: await ownCheckout(to[at]) }
 	}
 
-	/** A thread's tools, as `pi --tools` takes them */
-	function toolList(tools) {
-		if (tools === null || tools === undefined) return null
-		if (!Array.isArray(tools) || !tools.length || tools.some((tool) => typeof tool !== 'string'))
-			throw new Error('tools is a list of tool names')
-		const names = new Set(registered().map((tool) => tool.name))
-		if (!isChangeList(tools) && tools.some((tool) => /^[+-]/.test(tool)))
-			throw new Error('tool names cannot be mixed with +name or -name entries')
-		const unknown = tools
-			.map((tool) => tool.replace(/^[+-]/, ''))
-			.filter((tool) => !names.has(tool))
-		if (unknown.length)
-			throw new Error(`No tool ${unknown.join(', ')}; there are ${[...names].join(', ')}`)
-		return tools
-	}
-
-	/** What Pi Durable takes for a thread's tools */
-	function toolsOf(tools) {
-		if (!tools) return null
-		const named = (list) => registered().filter((tool) => list.includes(tool.name))
-		return isChangeList(tools)
-			? { remove: named(tools.filter((tool) => tool.startsWith('-')).map((tool) => tool.slice(1))) }
-			: named(tools)
-	}
-
-	/** Only what both lists allow */
-	function narrower(one, other) {
-		if (!one || !other) return one ?? other
-		if (isChangeList(one) && isChangeList(other))
-			return [...new Set([...one, ...other].filter((tool) => tool.startsWith('-')))]
-		const all = registered().map((tool) => tool.name)
-		const allows = (list) =>
-			isChangeList(list) ? all.filter((name) => !list.includes(`-${name}`)) : list
-		return allows(one).filter((name) => allows(other).includes(name))
-	}
-
-	/** What an agent in a thread may use: the thread's tools, narrowed for a bot by its home's */
-	async function toolsFor(tx, threadId, key) {
-		const { tools } = await tx.doc(Thread, threadId)
-		const homeId = /^\d+$/.test(key) && Number(key)
-		return homeId && homeId !== threadId
-			? narrower(tools, (await tx.doc(Thread, homeId)).tools)
-			: tools
-	}
-
-	/** Gives the agent under `key` the tools it may use now, and the instructions that say which it lacks */
-	async function retool(tx, threadId, key, agent) {
-		const allowed = await toolsFor(tx, threadId, key)
-		await configure(tx, agent, {
-			tools: toolsOf(allowed),
-			instructions: instructions(key, threadId, allowed),
-		})
-	}
-
 	/**
 	 * A thread, and with a `body` its first message, in one commit: never a thread without the message it was made for.
 	 * The message asks whom `to` names, or only the bots its opening @s name, a model in `to` then becoming the thread's agent
@@ -579,8 +423,8 @@ export function createCommands({
 			if (visitors.length)
 				for (const one of named.filter((item) => !item.name)) {
 					const { agents } = await tx.doc(Thread, id)
-					agents[keyed(one)] = await newAgent(tx, id, { after: 0 })
-					await setUp(tx, agents[keyed(one)].conversation, id, one)
+					agents[agentKeyFor(one)] = await newAgent(tx, id, { after: 0 })
+					await setUp(tx, agents[agentKeyFor(one)].conversation, id, one)
 				}
 			const { images, body } = message
 			const result = await send(
@@ -595,7 +439,7 @@ export function createCommands({
 				},
 				{ steer: first.steer === true },
 			)
-			await seat(tx, id, new Set(), visitors.map(keyed))
+			await seat(tx, id, new Set(), visitors.map(agentKeyFor))
 			// Its pick stays, for the next new thread
 			if (draft && draft.key === key) emptySent(draft, key)
 			return { id, ...result }
@@ -860,14 +704,10 @@ export function createCommands({
 		seat,
 		sendEntry,
 		questionsAnswered,
-		draftIn,
-		saveDraft,
 		moveAgent,
 		withdraw,
 		startThread,
 		createThread,
-		toolsOf,
-		toolsFor,
 		heldNow,
 		setTitle,
 		setTitleIn,
