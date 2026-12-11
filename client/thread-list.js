@@ -51,6 +51,7 @@ import { addressOf } from './address.js'
 import { followMessage, messageHref } from './thread.js'
 import { openPicker } from './composer.js'
 import { excerpt, questionName } from './markdown.js'
+import { onKey } from './keys.js'
 
 /** Whether New bot's name field shows at the top of the bots; jump.js opens it too */
 const [creatingBot, setCreatingBot] = createSignal(false)
@@ -58,6 +59,14 @@ const [creatingBot, setCreatingBot] = createSignal(false)
 /** Whether the Archived page has the list's place; New bot from Jump leaves it */
 const [archivedPage, setArchivedPage] = createSignal(false)
 export { setCreatingBot, setArchivedPage }
+
+/** What the sidebar's New does: open a new thread and its agent picker */
+const startNewThread = (beside) => {
+	const shown = columns().filter((id) => id !== null)
+	openThread(null, beside && current() ? { beside: shown } : {})
+	requestAnimationFrame(() => openPicker())
+}
+onKey('new', () => startNewThread(false))
 
 export function ThreadList() {
 	const newestQuestion = createMemo(() => questionName(inboxQuestions[0]?.question.data.body))
@@ -88,12 +97,8 @@ export function ThreadList() {
 						label="New"
 						title="New thread"
 						current=${() => page().kind === 'threads' && !current()}
-						onPick=${(event) => {
-							// Ctrl or Cmd puts the new thread beside every pane open now, as it does a thread
-							const shown = columns().filter((id) => id !== null)
-							openThread(null, besideKey(event) && current() ? { beside: shown } : {})
-							requestAnimationFrame(() => openPicker())
-						}}
+						// Ctrl or Cmd puts the new thread beside every pane open now, as it does a thread
+						onPick=${(event) => startNewThread(besideKey(event))}
 					/>
 				</menu>
 				<${Show} when=${sidebarReady}>

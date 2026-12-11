@@ -1,5 +1,5 @@
 /**
- * Keybindings: the four actions with a key, what each is bound to in this browser, and Settings → Keybindings to
+ * Keybindings: the actions with a key, what each is bound to in this browser, and Settings → Keybindings to
  * change them. A key without Cmd or Ctrl, like `[`, never fires while you type in a field; one with it fires anywhere.
  * Kept per browser, like the theme: a key is a keyboard's and a layout's, and a Mac and a PC want different ones.
  */
@@ -11,6 +11,7 @@ const mac = /Mac|iPhone|iPad/.test(navigator.platform)
 
 /** The actions that take a key, their defaults, and the module each needs on */
 const KEYED = [
+	{ name: 'new', label: 'New thread', keys: ['Mod+Shift+o'] },
 	{ name: 'list', label: 'Show or hide the sidebar', keys: ['['] },
 	{ name: 'side', label: 'Show or hide the side panel', keys: [']'] },
 	{ name: 'search', label: 'Search messages', keys: ['/'], module: 'search' },
