@@ -37,9 +37,9 @@ export function createCommands({
 	latestMessage,
 	lastAsked,
 	agentsHere,
-	addresses,
-	whom,
-	address,
+	resolveEach,
+	resolveIn,
+	resolveTo,
 	agentOf,
 	send,
 	append,
@@ -67,10 +67,10 @@ export function createCommands({
 	WITHDRAWAL,
 	WITHDRAWN,
 	DELIVERY,
-	getHooks,
+	hooks,
 }) {
 	/** The name of the bot whose home thread `id` is, if any */
-	const homeOwner = async (id) => ((await getHooks().homesOf?.()) ?? {})[id]
+	const homeOwner = async (id) => ((await hooks.homesOf?.()) ?? {})[id]
 
 	const usedFor = (saved, requestId, command) => {
 		if (saved && saved.command !== command)
@@ -108,7 +108,7 @@ export function createCommands({
 		if (await homeOwner(id)) return []
 		const { agents } = await thread(id)
 		const bots = await Promise.all(
-			summoned(body, (await getHooks().botNames?.()) ?? []).map((name) => whom(id, name)),
+			summoned(body, (await hooks.botNames?.()) ?? []).map((name) => resolveIn(id, name)),
 		)
 		return bots.filter((bot) => !agents[bot.home] || agents[bot.home].visiting)
 	}
@@ -129,7 +129,7 @@ export function createCommands({
 			...to,
 			...joining.filter((bot) => !to.some((one) => one.home === bot.home)),
 		]
-		const directed = director && (await getHooks().direct?.(id, message, explicit === undefined))
+		const directed = director && (await hooks.direct?.(id, message, explicit === undefined))
 		if (directed?.mention) return chosen({ ...directed, to: and(directed.to) })
 		// Mentions-only: only @mentions and named recipients get an answer
 		if (director && !explicit && !joining.length && (await thread(id)).mentionsOnly)
@@ -170,7 +170,7 @@ export function createCommands({
 		if (re === undefined) return undefined
 		if (!Array.isArray(re) || !re.length || !re.every(Number.isSafeInteger))
 			throw new Error('re is the ids of the questions it answers')
-		const open = new Set((await getHooks().openQuestions?.(id))?.map((entry) => entry.id))
+		const open = new Set((await hooks.openQuestions?.(id))?.map((entry) => entry.id))
 		for (const asked of re)
 			if (!open.has(asked)) throw new Error(`Question ${asked} isn't open in this thread`)
 		return [...new Set(re)]
@@ -197,7 +197,7 @@ export function createCommands({
 		const { to, picked, direct, solo, visitors } = await recipients(
 			id,
 			{ author, body },
-			{ explicit: 'to' in input ? () => addresses(input.to, id) : undefined },
+			{ explicit: 'to' in input ? () => resolveEach(input.to, id) : undefined },
 		)
 		mayAsk(to)
 		const re = await answering(id, input.re)
@@ -290,7 +290,7 @@ export function createCommands({
 				status: 404,
 			})
 		const { dir: _, ...was } = await agentOf(agents[key].conversation, key)
-		const to = await address({ ...was, runner }, undefined, !was.thinking)
+		const to = await resolveTo({ ...was, runner }, undefined, !was.thinking)
 		await commit(async (tx) =>
 			reconfigure(tx, (await tx.doc(Thread, threadId)).agents[key], to, threadId),
 		)
@@ -347,7 +347,7 @@ export function createCommands({
 			row.unpicked = (row.unpicked ?? []).filter((id) => id !== messageId)
 			await tx.appendEntry(threadId, { kind: WITHDRAWAL, data: { message: messageId } })
 			await trailed(tx, threadId, messageId, 'withdrawn')
-			for (const hook of getHooks().withdrawn) await hook(tx, threadId, messageId)
+			for (const hook of hooks.withdrawn) await hook(tx, threadId, messageId)
 			return { withdrawn: messageId }
 		})
 	}
@@ -366,7 +366,7 @@ export function createCommands({
 
 	/** With `checkout: 'own'`, what puts the thread's agent, among `to`, in a checkout of its own: the checkouts module's */
 	async function checkoutOf(checkout, to, message) {
-		const { ownCheckout } = getHooks()
+		const { ownCheckout } = hooks
 		if (checkout === undefined || checkout === 'main') return undefined
 		if (checkout !== 'own') throw new Error("checkout is 'main' or 'own'")
 		if (!ownCheckout) throw new Error('A checkout of its own needs the checkouts module on')
@@ -398,13 +398,13 @@ export function createCommands({
 		const message = posting && person && written(first)
 		const visitors = message
 			? await Promise.all(
-					summoned(message.body, (await getHooks().botNames?.()) ?? []).map((name) =>
-						whom(undefined, name),
+					summoned(message.body, (await hooks.botNames?.()) ?? []).map((name) =>
+						resolveIn(undefined, name),
 					),
 				)
 			: []
 		const named = message
-			? [...(await addresses(first.to ?? null, undefined)), ...visitors].filter(
+			? [...(await resolveEach(first.to ?? null, undefined)), ...visitors].filter(
 					(one, at, all) => !one.name || all.findIndex((other) => other.name === one.name) === at,
 				)
 			: []
@@ -669,7 +669,7 @@ export function createCommands({
 
 	/** Archives a thread inside the commit `tx`, ending what modules keep running in it; one may refuse by throwing */
 	async function archiveIn(tx, id) {
-		for (const hook of getHooks().archiving) await hook(tx, id)
+		for (const hook of hooks.archiving) await hook(tx, id)
 		const row = await tx.doc(Thread, id)
 		if (!row.hidden) await trailed(tx, id, undefined, 'archived')
 		row.hidden = true

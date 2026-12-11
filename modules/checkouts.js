@@ -147,7 +147,7 @@ export function server(core) {
 		const runner = (await core.known())[to.runner]
 		if (!core.runners.isOnline(to.runner))
 			throw new Error(`${to.runner} is offline; a thread's own checkout is made there as it starts`)
-		const folder = core.folder(runner, to)
+		const folder = core.cwdOf(runner, to)
 		const repo = await repoOf(to.runner, folder, signal)
 		if (!repo)
 			throw new Error(`${folder} is in no jj or git repo, so it has no checkouts of its own`)
@@ -176,7 +176,7 @@ export function server(core) {
 		const row = await core.thread(threadId)
 		if (row.agents[AGENT]?.conversation !== agent) return
 		const to = await core.agentOf(agent, AGENT)
-		if (to?.runner !== doc.runner || core.folder((await core.known())[to.runner], to) !== doc.cwd)
+		if (to?.runner !== doc.runner || core.cwdOf((await core.known())[to.runner], to) !== doc.cwd)
 			return
 		const again = doc.state === 'removed'
 		const [parent] = await run(
@@ -295,7 +295,7 @@ export function server(core) {
 		const runner = name && (await core.known())[name]
 		if (!runner) throw new Error(`No runner named ${name}`)
 		if (!core.runners.isOnline(name)) return { kind: null }
-		const repo = await repoOf(name, core.folder(runner, { dir: query.get('dir') ?? '' }))
+		const repo = await repoOf(name, core.cwdOf(runner, { dir: query.get('dir') ?? '' }))
 		return { kind: repo?.kind ?? null }
 	}
 

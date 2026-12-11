@@ -267,9 +267,9 @@ export function server(core) {
 		)
 			throw new Error('color is a hue from 0 to 360, or null for the one it would have')
 		if (to !== undefined) {
-			const { name: _, ...agent } = await core.address(to)
+			const { name: _, ...agent } = await core.resolveTo(to)
 			// Kept whole, so it stays the same folder when its runner starts in another
-			if (agent.dir) agent.dir = core.folder((await core.known())[agent.runner], agent)
+			if (agent.dir) agent.dir = core.cwdOf((await core.known())[agent.runner], agent)
 			to = agent
 		}
 		return {
@@ -535,7 +535,7 @@ export function server(core) {
 	const homesOf = async (tx) =>
 		Object.fromEntries(Object.entries(await bots(tx)).map(([home, bot]) => [home, bot.name]))
 	/** Every bot's name by its home, a forgotten one's too */
-	const names = async (tx) =>
+	const botLabels = async (tx) =>
 		Object.fromEntries(Object.entries(await stored(tx)).map(([home, bot]) => [home, bot.name]))
 
 	const bot = defineTool({
@@ -752,7 +752,7 @@ export function server(core) {
 		instructionsOf,
 		botNames,
 		homesOf,
-		names,
+		botLabels,
 		dreamsThread,
 		botRecord,
 		rewritesItselfIn,

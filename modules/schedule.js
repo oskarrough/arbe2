@@ -620,10 +620,10 @@ export function server(core) {
 	 */
 	async function whomToAsk(threadId, input, signal) {
 		if (input.conversation !== undefined) return {}
-		if (input.to !== undefined) return { to: [await core.address(input.to, signal)] }
+		if (input.to !== undefined) return { to: [await core.resolveTo(input.to, signal)] }
 		if (input.bot !== undefined) {
 			const name = (await core.homes())[threadId]
-			return name ? { to: [await core.whom(threadId, name, signal)] } : null
+			return name ? { to: [await core.resolveIn(threadId, name, signal)] } : null
 		}
 		const row = await core.thread(threadId)
 		const keys = input.recipients ?? Object.keys(row.agents ?? {})
@@ -632,7 +632,7 @@ export function server(core) {
 				keys.map((key) =>
 					row.agents?.[key]
 						? core.askable(key, row.agents[key].conversation)
-						: core.whom(threadId, key, signal).catch(() => null),
+						: core.resolveIn(threadId, key, signal).catch(() => null),
 				),
 			)
 		).filter(Boolean)
@@ -1276,7 +1276,7 @@ export function server(core) {
 			await core.conversation(threadId)
 			return { threadId, input: await recipientsOf(body, threadId) }
 		}
-		return { threadId: undefined, input: { to: await core.address(body.to) } }
+		return { threadId: undefined, input: { to: await core.resolveTo(body.to) } }
 	}
 
 	/** Makes a task where `where` says, starting a thread for one that starts a new one each run */
@@ -1375,7 +1375,7 @@ export function server(core) {
 					: `A task on ${OUTSIDE[was.schedule.on]} keeps listening for that; schedule a new one for anything else`,
 			)
 		const to =
-			body.to !== undefined && was.to !== undefined ? await core.address(body.to) : undefined
+			body.to !== undefined && was.to !== undefined ? await core.resolveTo(body.to) : undefined
 		const recipients =
 			was.bot === undefined && was.to === undefined && was.conversation === undefined
 				? (await recipientsOf(body, record.conversationId)).recipients

@@ -514,14 +514,14 @@ export function server(core) {
 		// The house's address as a phone on the tailnet opens it, when it has one
 		const house = key ? null : await core.houseAddress()
 		const ask = async () => {
-			if (bot) return [await core.whom(undefined, bot)]
+			if (bot) return [await core.resolveIn(undefined, bot)]
 			const last = key ? await core.lastAsked(bridge.threads[key].thread) : []
 			if (last.length) return last
 			if (!(await core.botAgent(chosen)))
 				throw new Error(
 					`There's no bot named ${chosen} in this house; pick one in Settings → Matrix`,
 				)
-			return [await core.whom(undefined, chosen)]
+			return [await core.resolveIn(undefined, chosen)]
 		}
 		const asked = await ask()
 		// A Matrix thread this room doesn't hold is no thread to answer in: the message starts its own

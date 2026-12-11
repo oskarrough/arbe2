@@ -47,7 +47,7 @@ server/
   http.js                createHttp, createSockets, startHookListener, readJson, respond, IMAGE_BYTES: static client files, /packages/*, ETag sendFile, handleRequest, POST /api/me, owner/Serve HTTP listeners, the separate POST /hooks/:id webhook listener, WebSocket upgrades (upgrade) for /ws browser feeds, runner connections and module `connect` sockets, plus closeGuestSockets
   conversations.js       createConversations: `agents/<id>` feed (agentRows, agentRow, liveOf, followLive, cutOf, cutRow, covers, shortened, visible), wholeEntry (GET /api/conversations/:id?entry=), conversationView and promptOf (GET /api/conversations/:id/prompt)
   thread-views.js        createThreadViews, answerStatus: threadList, threadRows, threadRow, unreadOf, listFacts/factsOf, status, threadStates, latestRun, authors, opening, shapeMessages, windowOf, threadPage, threadView, messageAt, trail and newest
-  addressing.js          createAddressing, offered, folder, placedTo: address, whom, modelOn, nearest, agentOf, whoIs, askable and agentsHere (resolving whom a message asks on which runner, model, thinking and folder)
+  addressing.js          createAddressing, offered, cwdOf, placedTo: resolveTo (a `to` on its runner), resolveIn (a `to` in a thread: `12`, `12/ada`, a bot, a member, or a switch), resolveEach, resolveModel, nearestModels, agentOf, whoIs, askable and agentsHere (resolving whom a message asks on which runner, model, thinking and folder); module hooks reach it through server.js `hooks`
   commands.js            createCommands: receipt/once, recipients (opening @s, the director, then `to`)/seat, sendEntry, moveAgent/askAgain, withdraw, createThread/startThread/checkoutOf, forkThread/positionInFork, setTitle/setTitleIn, setTools, setMentionsOnly, compact/compactingAt, archiveIn/archiveThread and markRead
   drafts.js              createDrafts, draftOf, NEW, shownDraft, emptySent, sendScope: draftIn/saveDraft, a person's draft per thread
   tools.js               createTools: a thread's tools; toolList (checks a list), toolsOf (what Pi takes), toolsFor (narrowed by a bot's home), withheld (what instructions say is missing), botTool and retool (a thread's tools reaching its agents)
@@ -285,8 +285,8 @@ examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 onl
 
 Where a feature lives:
 
-- Talk between threads: modules/send.js, server.js append and Admit, addressing.js whom (tells the receiving agent how to reply), thread.js `Message`, run.js `Exchange`.
-- Models: composer.js pick/choose, model-picker.js, addressing.js whom, server.js reconfigure.
+- Talk between threads: modules/send.js, server.js append and Admit, addressing.js resolveIn (tells the receiving agent how to reply), thread.js `Message`, run.js `Exchange`.
+- Models: composer.js pick/choose, model-picker.js, addressing.js resolveIn, server.js reconfigure.
 - Live work: server.js work, conversations.js liveOf and `agents/`, agent.js doing, run.js heardAgents and Turn.
 - Recaps: modules/recap.js (shown: catch-up and links as message addresses), client recap.js, side.js. Dismissing a question calls questionDismissed from modules/inbox.js for both the thread and its parent.
 - Message addresses: client/address.js addressOf; thread-views.js messageAt and GET /api/messages/:id; send.js `threads({message})`; cli.js read; client thread.js showMessage, followMessage, messageHref (timestamp links and Copy link) and the `?message=` link on load. The send section tells agents how to write links; markdown.js marks `/?thread=N` links so thread.js `MessageMarkdown` opens them in place.

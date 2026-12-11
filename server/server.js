@@ -78,7 +78,7 @@ import { createHouseSettings, LIVE_SETTINGS } from './settings.js'
 import { createHttp, createSockets, readJson, startHookListener } from './http.js'
 import { createConversations } from './conversations.js'
 import { createThreadViews } from './thread-views.js'
-import { createAddressing, folder, offered, placedTo } from './addressing.js'
+import { createAddressing, cwdOf, offered, placedTo } from './addressing.js'
 import { createCommands } from './commands.js'
 import { createDrafts, draftOf, NEW, shownDraft } from './drafts.js'
 import { createTools } from './tools.js'
@@ -934,18 +934,23 @@ const tilde = (dir) => (dir?.startsWith(os.homedir()) ? `~${dir.slice(os.homedir
 
 // ── Addressing: whom a message asks ───────────────────────────────────────
 
-const { address, addresses, whom, agentOf, whoIs, askable, agentsHere } = createAddressing({
-	runners,
-	keys,
-	known,
-	commit,
-	harness,
-	Runners,
-	provide,
-	thread,
-	home,
-	getHooks: () => ({ botAt, botAgent, homesOf, botLabels }),
-})
+/** The modules' hooks the server's parts call, filled in once modules load; each part reads it when it runs */
+const hooks = {}
+
+const { resolveTo, resolveEach, resolveIn, agentOf, whoIs, askable, agentsHere } = createAddressing(
+	{
+		runners,
+		keys,
+		known,
+		commit,
+		harness,
+		Runners,
+		provide,
+		thread,
+		home,
+		hooks,
+	},
+)
 
 // ── Live work and statuses ────────────────────────────────────────────────
 
@@ -1103,7 +1108,7 @@ async function lastAsked(id) {
 		names.map(async (name) => {
 			const key = memberKey(row, name)
 			if (row.agents[key]) return askable(key, row.agents[key].conversation)
-			return /^\d+$/.test(name) ? botAt?.(name) : whom(id, name)
+			return /^\d+$/.test(name) ? botAt?.(name) : resolveIn(id, name)
 		}),
 	)
 }
@@ -1309,7 +1314,7 @@ const fresh = ({ kind, data }) =>
  */
 async function reconfigure(tx, recipient, to, threadId) {
 	const now = await tx.doc(AgentDoc, recipient.conversation)
-	const cwd = folder((await tx.doc(Runners))[to.runner], to)
+	const cwd = cwdOf((await tx.doc(Runners))[to.runner], to)
 	const model = { provider: `runner:${to.runner}`, modelId: to.model }
 	const moved = now.model?.provider !== model.provider || now.cwd !== cwd
 	const remodelled = moved || now.model?.modelId !== model.modelId
@@ -1353,7 +1358,7 @@ const ranAs = (to, cwd) => ({
 const setUp = async (tx, conversation, threadId, to) => {
 	const key = agentKeyFor(to)
 	const tools = await toolsFor(tx, threadId, key)
-	const cwd = folder((await tx.doc(Runners))[to.runner], to)
+	const cwd = cwdOf((await tx.doc(Runners))[to.runner], to)
 	const rewrites = key === String(threadId) || (await rewritesItselfIn?.(tx, key, threadId))
 	await trailed(tx, threadId, undefined, 'joined', {
 		agent: writtenTo(to),
@@ -1784,9 +1789,9 @@ const {
 	latestMessage,
 	lastAsked,
 	agentsHere,
-	addresses,
-	whom,
-	address,
+	resolveEach,
+	resolveIn,
+	resolveTo,
 	agentOf,
 	send,
 	append,
@@ -1814,7 +1819,7 @@ const {
 	WITHDRAWAL,
 	WITHDRAWN,
 	DELIVERY,
-	getHooks: () => ({ direct, homesOf, botNames, openQuestions, withdrawn, ownCheckout, archiving }),
+	hooks,
 })
 
 const { draftIn, saveDraft } = createDrafts({ harness, commit, conversation, Draft, Receipts })
@@ -1943,7 +1948,7 @@ const {
 	withRoute,
 	KIND,
 	TRAIL,
-	getHooks: () => ({ homesOf, botLabels, botNames, remembers, unanswered }),
+	hooks,
 })
 
 const core = {
@@ -1977,9 +1982,9 @@ const core = {
 	models,
 	runners,
 	known,
-	folder,
-	address,
-	whom,
+	cwdOf,
+	resolveTo,
+	resolveIn,
 	agentOf,
 	shown,
 	agentsHere,
@@ -2188,7 +2193,7 @@ const reply = hook('reply')
 const catchUp = hook('catchUp')
 const botAgent = hook('botAgent')
 const botAt = hook('botAt')
-const botLabels = hook('names')
+const botLabels = hook('botLabels')
 const instructionsOf = hook('instructionsOf')
 const botNames = hook('botNames')
 const homesOf = hook('homesOf')
@@ -2213,6 +2218,20 @@ core.ownCheckout = ownCheckout
 /** The auto-title module's: a title an agent gave a thread it started, or its opening line when it gave none */
 core.agentTitled = hook('agentTitled')
 const beforeRun = hook('beforeRun')
+Object.assign(hooks, {
+	botAt,
+	botAgent,
+	homesOf,
+	botLabels,
+	botNames,
+	direct,
+	openQuestions,
+	withdrawn,
+	ownCheckout,
+	archiving,
+	remembers,
+	unanswered,
+})
 
 // ── HTTP: input and routes ──��─────────────────────────────────────────────
 

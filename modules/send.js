@@ -126,7 +126,7 @@ export function server(core) {
 			// A model id several providers offer is asked of this agent's own provider, so the bill stays where it is
 			const prefer = (await agentOf(api.conversationId, key))?.model?.split('/')[0]
 			const askBots = (bots) =>
-				Promise.all(Array.from(bots, (bot) => core.whom(undefined, bot, signal)))
+				Promise.all(Array.from(bots, (bot) => core.resolveIn(undefined, bot, signal)))
 			const memberAgent = key !== AGENT && row?.agents[key]
 			const member = Boolean(memberAgent && !memberAgent.visiting)
 			// A bot opening a group chat joins it. A side question to one bot or a model asks from home.
@@ -168,7 +168,7 @@ export function server(core) {
 									: async () =>
 											args.to === 'nobody'
 												? []
-												: [await core.whom(thread, args.to, signal, prefer)],
+												: [await core.resolveIn(thread, args.to, signal, prefer)],
 							fallback: async () => {
 								if (asker) return [asker]
 								const last = (await core.lastAsked(thread)).filter(Boolean)

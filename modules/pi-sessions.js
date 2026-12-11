@@ -57,7 +57,7 @@ export async function server(core) {
 		const to = await core.agentOf(conversation)
 		const runner = to && (await core.known())[to.runner]
 		if (!runner) return
-		const cwd = core.folder(runner, to)
+		const cwd = core.cwdOf(runner, to)
 		const where = `${to.runner} ${cwd}`
 		// The conversation's own session identity, a UUID that pi uses the same way; a fork has a fresh one
 		state.session ??= await core.commit(
@@ -164,7 +164,7 @@ export async function server(core) {
 		const runner = name && (await core.known())[name]
 		if (!runner) throw new Error(`No runner named ${name}`)
 		if (!core.runners.isOnline(name)) throw new Error(`${name} is offline`)
-		return { name, cwd: core.folder(runner, { dir }) }
+		return { name, cwd: core.cwdOf(runner, { dir }) }
 	}
 
 	async function bring({ runner, dir, session, title }, by) {
@@ -179,12 +179,12 @@ export async function server(core) {
 		if (!first) throw new Error('That session has no messages to bring')
 		const asked = { runner: name, dir: cwd }
 		const to = await core
-			.address({
+			.resolveTo({
 				...asked,
 				model: read.model && `${read.model.provider}/${read.model.modelId}`,
 				thinking: read.thinking,
 			})
-			.catch(() => core.address(asked))
+			.catch(() => core.resolveTo(asked))
 		const label = writtenTo(to)
 		const heading = title?.trim() || read.name || defaultTitle(textOf(first.content))
 		const thread = await core.commit(async (tx) => {

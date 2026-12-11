@@ -18,7 +18,7 @@ export const offered = (runner) => [
 ]
 
 /** `dir` is relative to the runner's first folder, or any path on its machine, `~` included: the folders it offers are only shortcuts */
-export const folder = (runner, to) => {
+export const cwdOf = (runner, to) => {
 	const dir = to.dir || '.'
 	const home = dir === '~' || dir.startsWith('~/') ? runner.home : undefined
 	return path.resolve(runner.dir, home ? path.join(home, dir.slice(1)) : dir)
@@ -50,11 +50,11 @@ export function createAddressing({
 	provide,
 	thread,
 	home,
-	getHooks,
+	hooks,
 }) {
 	/** The online runners' models most like `asked`, for an address that names none of them; a runner that offers
 	 * none is asked what it's logged in for */
-	async function nearest(asked) {
+	async function nearestModels(asked) {
 		const online = Object.entries(await known()).filter(([name]) => runners.isOnline(name))
 		const lists = await Promise.all(
 			online.map(async ([name, runner]) => {
@@ -84,7 +84,7 @@ export function createAddressing({
 	}
 
 	/** What `pi --model asked` makes of it on the runner, kept with its models */
-	async function modelOn(name, runner, asked, signal, useDefaultThinking, prefer) {
+	async function resolveModel(name, runner, asked, signal, useDefaultThinking, prefer) {
 		// A model by its own name, as an agent is written, is `prefer`'s if it has run that, else the one model of that
 		// id it has run; with `prefer` an online runner says whether another provider offers it too
 		const ids = Object.keys(runner.models ?? {}).filter((ref) => ref.split('/').pop() === asked)
@@ -113,8 +113,8 @@ export function createAddressing({
 	}
 
 	/** `prefer`, a provider in use, takes a model id that several providers on the runner offer */
-	async function address(to, signal, useDefaultThinking = true, prefer = undefined) {
-		const { botAt, botAgent } = getHooks()
+	async function resolveTo(to, signal, useDefaultThinking = true, prefer = undefined) {
+		const { botAt, botAgent } = hooks
 		if (typeof to === 'string') to = agentTo(to)
 		// A bot by its home, as a pick made before a rename holds it, else by name; what `to` leaves out, it runs as now
 		const bot =
@@ -128,13 +128,13 @@ export function createAddressing({
 		if (bot) to = { ...bot, ...to }
 		const name = requiredText(to?.runner, 'to.runner')
 		if (!(await keys())[name])
-			throw new Error(`No runner named ${name}${await nearest(to.model || name)}`)
+			throw new Error(`No runner named ${name}${await nearestModels(to.model || name)}`)
 		const runner = (await known())[name]
 		if (!runner) throw new Error(`${name} hasn't connected yet`)
 		/** @type {any} */
 		const clean = {
 			runner: name,
-			...(await modelOn(
+			...(await resolveModel(
 				name,
 				runner,
 				typeof to.model === 'string' ? to.model.trim() : '',
@@ -147,7 +147,7 @@ export function createAddressing({
 			if (typeof to[key] === 'string' && to[key].trim()) clean[key] = to[key].trim()
 		if (clean.thinking) clean.thinking = await clamped(clean, clean.thinking)
 		if (bot) Object.assign(clean, { name: bot.name, home: bot.home })
-		const cwd = folder(runner, clean)
+		const cwd = cwdOf(runner, clean)
 		// A folder someone names is checked on the spot; one an agent already works in is checked when it runs
 		if (clean.dir && runners.isOnline(name)) {
 			const found = await remoteEnv(runners, name, runner.dir).exists(cwd, {
@@ -168,7 +168,7 @@ export function createAddressing({
 	async function whoIs(key, names = undefined, tx = undefined) {
 		if (!key || key === AGENT) return {}
 		if (!/^\d+$/.test(key)) return { name: key, forgotten: true }
-		const { homesOf, botLabels } = getHooks()
+		const { homesOf, botLabels } = hooks
 		const { live = {}, all = {} } = names ?? {
 			live: await homesOf?.(tx),
 			all: await botLabels?.(tx),
@@ -196,8 +196,8 @@ export function createAddressing({
 	 * `12` is thread 12's agent and `12/ada` a bot there; a runner named only digits is `@12`. A model id several
 	 * providers offer is `prefer`'s, the asking agent's provider, else the provider of the agent it switches.
 	 */
-	async function whom(threadId, to, signal, prefer = undefined) {
-		const { botAgent, botAt, botLabels } = getHooks()
+	async function resolveIn(threadId, to, signal, prefer = undefined) {
+		const { botAgent, botAt, botLabels } = hooks
 		const [, at, rest] = (typeof to === 'string' && to.match(/^(\d+)(?:\/(.+))?$/)) || []
 		if (at && Number(at) !== threadId) throw new Error(`${to} is in thread ${at}, not ${threadId}`)
 		const text = at ? (rest ?? AGENT) : to
@@ -207,8 +207,8 @@ export function createAddressing({
 		const bot = isText && !/[@=]/.test(text) && (await botAgent?.(text))
 		// Its agent here may run on another model, as a bot's in its dreams does
 		const here = bot && agents?.[String(bot.home)]
-		if (here) return address(await botAt(bot.home, here.conversation), signal)
-		if (bot) return address(bot, signal)
+		if (here) return resolveTo(await botAt(bot.home, here.conversation), signal)
+		if (bot) return resolveTo(bot, signal)
 		if (isText && agents?.[text]) return agentOf(agents[text].conversation, text)
 		// A forgotten bot's agent stays where it was, under the name it had
 		const labels = isText && agents ? ((await botLabels?.()) ?? {}) : {}
@@ -218,7 +218,7 @@ export function createAddressing({
 		const asked = isText ? agentTo(text) : text
 		const key = asked?.name === undefined ? AGENT : (await botAgent?.(asked.name))?.home
 		const agent = key && agents?.[key] ? await agentOf(agents[key].conversation, key) : null
-		const resolved = await address(
+		const resolved = await resolveTo(
 			asked,
 			signal,
 			!agent?.thinking,
@@ -237,12 +237,12 @@ export function createAddressing({
 		return { ...model, ...(level ? { thinking: level } : {}), ...(into ? { dir: into } : {}) }
 	}
 
-	const addresses = (to, threadId) =>
-		Promise.all((to === null ? [] : [to].flat()).map((one) => whom(threadId, one)))
+	const resolveEach = (to, threadId) =>
+		Promise.all((to === null ? [] : [to].flat()).map((one) => resolveIn(threadId, one)))
 
 	/** Whom asking an agent asks: a bot as it is now, which may be another runner or model than its agent here; else the agent */
 	const askable = async (key, conversation) =>
-		(key !== AGENT && (await getHooks().botAt?.(key, conversation))) || agentOf(conversation, key)
+		(key !== AGENT && (await hooks.botAt?.(key, conversation))) || agentOf(conversation, key)
 
 	/** A thread's members as asking them asks them: bots as they are now, by their homes; no visitors */
 	const agentsHere = async (threadId) =>
@@ -254,5 +254,5 @@ export function createAddressing({
 			)
 		).filter(Boolean)
 
-	return { address, addresses, whom, agentOf, whoIs, askable, agentsHere }
+	return { resolveTo, resolveEach, resolveIn, agentOf, whoIs, askable, agentsHere }
 }

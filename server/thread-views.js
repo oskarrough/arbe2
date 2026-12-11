@@ -46,7 +46,7 @@ export function createThreadViews({
 	withRoute,
 	KIND,
 	TRAIL,
-	getHooks,
+	hooks,
 }) {
 	/** People only, as the server names them: a bot speaking in its own room writes with no agent's mark, and older stores
 	 * hold names anyone could claim */
@@ -61,7 +61,7 @@ export function createThreadViews({
 	function listFacts(all, id = undefined) {
 		const params = id === undefined ? [] : [id]
 		const where = id === undefined ? '' : 'where thread_id = ?'
-		const waiting = new Set(getHooks().unanswered?.(all, id))
+		const waiting = new Set(hooks.unanswered?.(all, id))
 		const rows = new Map(
 			all(
 				`select facts.*, (select kind = 'error' from arbe_messages where id = facts.said) as failed
@@ -199,7 +199,7 @@ export function createThreadViews({
 
 	/** On a list, every thread shares the same runner settings and bot names. */
 	async function threadRow(id, reader, doc, busy, runnersKnown = undefined, names = undefined) {
-		const { homesOf, botLabels, remembers } = getHooks()
+		const { homesOf, botLabels, remembers } = hooks
 		const { reads, hidden, picks: __, trail: ___, ...row } = doc
 		names ??= { live: (await homesOf?.()) ?? {}, all: (await botLabels?.()) ?? {} }
 		const threadFacts = await factsOf(id)
@@ -233,7 +233,7 @@ export function createThreadViews({
 
 	/** `[id, row]` for each of `ids`, the row null for a thread the list doesn't show: the open ones, or the archived */
 	const threadRows = async (ids, reader, archived = false) => {
-		const { homesOf, botLabels } = getHooks()
+		const { homesOf, botLabels } = hooks
 		const [jobs, homes, runnersKnown, labels] = await Promise.all([
 			work(new Set(ids)),
 			homesOf?.() ?? {},
@@ -290,7 +290,7 @@ export function createThreadViews({
 	 */
 	async function shapeMessages(threadId, list, viewer, { seed = undefined, row = undefined } = {}) {
 		if (!list.length) return []
-		const { botNames, homesOf, botLabels } = getHooks()
+		const { botNames, homesOf, botLabels } = hooks
 		row ??= await thread(threadId)
 		const botSet = new Set((await botNames?.()) ?? [])
 		const homes = (await homesOf?.()) ?? {}
