@@ -121,9 +121,10 @@ export function createInvites({
 	const ownerLink = async (here) => {
 		const { machine, service } = await servedAt()
 		const address = settings.config.address || (service ?? machine ?? onNetwork(here))
-		return address
-			? { link: `${address}/#key=${ownerKey}`, fix: null }
-			: { link: null, fix: await serveFix() }
+		return {
+			link: `${address ?? here}/#key=${ownerKey}`,
+			fix: address ? null : await serveFix(),
+		}
 	}
 
 	const houseAddress = async () => {

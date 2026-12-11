@@ -1,5 +1,5 @@
-/** On a machine without a screen, the owner gets in from another device without editing a URL: `arbe link`, and the
- * server as it starts, give the owner link at the address `tailscale serve` gives the house, a Tailscale Service's before the machine's, though invites keep to the machine's, or the command that
+/** On a machine without a screen, the owner gets in from another device without editing a URL: `arbe invite`, and the
+ * server as it starts, give the owner link at the address `tailscale serve` gives the house, a Tailscale Service's before the machine's, though invites keep to the machine's, or the localhost one and the command that
  * makes one, with the step before it when Tailscale won't let this user change Serve */
 import { execFile } from 'node:child_process'
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -37,28 +37,33 @@ const cli = async (...args) =>
 			timeout: 8000,
 		})
 	).stdout
-/** What the server printed for another device, once it has */
-const said = (srv) =>
-	until(() => Promise.resolve(/^ +(?:open|reach) +(.*)$/m.exec(srv.printed)?.[1]))
+/** The owner link the server printed as it started, once it has */
+const said = (srv) => until(() => Promise.resolve(/^ +open +(.*)$/m.exec(srv.printed)?.[1]))
 
 let srv = await server(env)
 const ownerKey = readFileSync(path.join(path.dirname(db), 'owner.key'), 'utf8').trim()
 const fix = `Run \`tailscale serve --bg ${servePort}\` here.`
 {
-	const printed = await cli('link')
+	const printed = await cli('invite')
 	check(
 		printed.startsWith(`${base}/#key=${ownerKey}\n`) && printed.includes(fix),
-		'unserved, `arbe link` gives the localhost link and the command that lets other devices in',
+		'unserved, `arbe invite` gives the localhost link and the command that lets other devices in',
 		printed,
 	)
-	const line = await said(srv)
-	check(line?.endsWith(fix) && !line.includes('#key='), 'so does the server as it starts', line)
+	await until(() => Promise.resolve(/^ +reach /m.test(srv.printed)))
+	check(
+		srv.printed.startsWith(`arbe  ${base}/#key=${ownerKey}\n`) &&
+			!/^ +open /m.test(srv.printed) &&
+			/^ +reach +.*Run `tailscale serve/m.test(srv.printed),
+		'so does the server as it starts, the localhost link first',
+		srv.printed,
+	)
 }
 
 // On Linux only root and the operator change Serve; anyone else's `tailscale serve` is refused
 if (process.platform === 'linux' && process.getuid?.() !== 0) {
 	operator('')
-	const printed = await cli('link')
+	const printed = await cli('invite')
 	check(
 		printed.includes(
 			`Tailscale lets only root and its operator change Serve: run \`sudo tailscale set --operator=$USER\` once, then \`tailscale serve --bg ${servePort}\`.`,
@@ -79,9 +84,9 @@ writeFileSync(
 	}),
 )
 check(
-	(await cli('link')) ===
+	(await cli('invite')) ===
 		`https://box.tail1.ts.net/#key=${ownerKey}\nOn this machine: ${base}/#key=${ownerKey}\n`,
-	'served, `arbe link` gives the link at Serve’s address, then the localhost one',
+	'served, `arbe invite` gives the link at Serve’s address, then the localhost one',
 )
 
 // A Tailscale Service proxying to the house has a name of its own, which the owner's devices on its tailnet open, but
@@ -95,9 +100,9 @@ writeFileSync(
 	JSON.stringify({ Services: { 'svc:arbe': web('arbe.tail1.ts.net') } }),
 )
 check(
-	(await cli('link')) ===
+	(await cli('invite')) ===
 		`https://arbe.tail1.ts.net/#key=${ownerKey}\nOn this machine: ${base}/#key=${ownerKey}\n`,
-	'served through a Tailscale Service, `arbe link` gives the link at the Service’s address',
+	'served through a Tailscale Service, `arbe invite` gives the link at the Service’s address',
 )
 {
 	const printed = await cli('invite', 'sam')
@@ -105,7 +110,7 @@ check(
 		printed.includes(
 			`friends on other tailnets can’t reach a Service. Run \`tailscale serve --bg ${servePort}\` here`,
 		) && !printed.includes('#key='),
-		'with only a Service, `arbe invite` says friends on other tailnets can’t reach it, and how to serve the machine',
+		'with only a Service, `arbe invite NAME` says friends on other tailnets can’t reach it, and how to serve the machine',
 		printed,
 	)
 }
@@ -118,8 +123,8 @@ writeFileSync(
 	}),
 )
 check(
-	(await cli('link')).startsWith(`https://arbe.tail1.ts.net/#key=${ownerKey}\n`),
-	'served both ways, `arbe link` still opens the Service',
+	(await cli('invite')).startsWith(`https://arbe.tail1.ts.net/#key=${ownerKey}\n`),
+	'served both ways, `arbe invite` still opens the Service',
 )
 {
 	const printed = await cli('invite', 'sam')

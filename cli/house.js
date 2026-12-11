@@ -19,6 +19,7 @@ import {
 	houseDir,
 	houseName,
 	housesDir,
+	ownerKeyHere,
 	whereHouse,
 	withHouseFolder,
 } from '../server/modules.js'
@@ -101,9 +102,9 @@ const houses = {
 		writeFileSync(path.join(dir, 'ports.json'), JSON.stringify({ port, servePort: port + 1 }))
 		console.log(`${name}  http://127.0.0.1:${port}  (serve ${port + 1})
   folder   ${tilde(dir)}
-  start    arbe start --house ${name} --no-runner, with -d for the background
-  then     arbe link --house ${name} brings you in
-  share    give it its own Tailscale machine: https://github.com/oskarrough/arbe2/blob/main/docs/team-house.md`)
+  share    give it its own Tailscale machine: https://github.com/oskarrough/arbe2/blob/main/docs/team-house.md
+
+Next: arbe start --house ${name}`)
 	},
 	async remove() {
 		if (!name || process.argv.length !== 5) throw new Error('arbe house remove <name>')
@@ -158,6 +159,21 @@ Type ${name} to remove it:`)
 	},
 }
 
+/** The owner link `arbe invite` prints, which opens the house logged in as its owner */
+async function ownerLinkAt(server) {
+	const key = ownerKeyHere()
+	const local = `${server}/#key=${key}`
+	try {
+		const res = await fetch(`${server}/api/link`, {
+			method: 'POST',
+			headers: { authorization: `Bearer ${key}` },
+		})
+		return res.ok ? (await res.json()).link : local
+	} catch {
+		return local
+	}
+}
+
 /** `arbe start -d`: the house ARBE_HOUSE means, started in the background, once it says where it listens */
 async function startInBackground() {
 	const one = currentHouse()
@@ -179,7 +195,7 @@ async function startInBackground() {
 		const where = whereHouse(one.store)
 		if (where.pid === child.pid)
 			return console.log(
-				`${one.label} is up at http://127.0.0.1:${where.port}, process ${child.pid}`,
+				`${one.label} is up at ${await ownerLinkAt(`http://127.0.0.1:${where.port}`)}  (process ${child.pid})`,
 			)
 		if (!alive(child.pid)) {
 			if (one.name !== 'default')

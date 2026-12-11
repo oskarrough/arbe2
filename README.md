@@ -35,7 +35,7 @@ curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.
 npx --engine-strict --allow-git=all 'github:oskarrough/arbe2#semver:*' start
 ```
 
-Then `arbe start` starts the server, and `arbe link`, `arbe invite` and the rest work from any folder.
+Then `arbe start` starts the server, and `arbe invite` and the rest work from any folder.
 
 > [!IMPORTANT]
 > Arbe requires the [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) installed where your runners are. That's how we access inference. You connect your pi to what you want, and arbe uses it.
@@ -46,8 +46,8 @@ Want a fresh house next to your main one, say for a side project or a team? Give
 
 ```shell
 arbe house create side      # makes its folder and picks its ports
-arbe start --house side -d  # starts it in the background, with this machine as its runner
-arbe link --house side      # prints the link that gets you in as its owner
+arbe start --house side -d  # starts it in the background, with this machine as its runner,
+                            # and prints the link that gets you in as its owner
 arbe house ls               # which houses are up, and where
 ```
 

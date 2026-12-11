@@ -2961,7 +2961,9 @@ for (const host of process.env.HOST ? [process.env.HOST] : ['127.0.0.1', '::1'])
 				path.join(path.dirname(file), 'ports.json'),
 				JSON.stringify({ port: listening.port, servePort, pid: process.pid }),
 			)
-			const urls = addresses.map((address) => `http://${address}:${listening.port}`)
+			const urls = addresses.map(
+				(address) => `http://${address}:${listening.port}/#key=${ownerKey}`,
+			)
 			console.log(`arbe  ${urls.join('\n     ')}`)
 			console.log()
 			if (process.env.ARBE_HOUSE) say('house', process.env.ARBE_HOUSE)
@@ -2981,9 +2983,9 @@ for (const host of process.env.HOST ? [process.env.HOST] : ['127.0.0.1', '::1'])
 			say('modules', lines.join(',\n           '))
 			console.log()
 			void invites.ownerLink(`http://127.0.0.1:${listening.port}`).then(({ link, fix }) => {
-				if (link) say('open', link)
-				else say('reach', unreachable(fix, serveAt()))
-				console.log()
+				if (!urls.includes(link)) say('open', link)
+				if (fix) say('reach', unreachable(fix, serveAt()))
+				if (!urls.includes(link) || fix) console.log()
 			})
 		}
 		houseRunners

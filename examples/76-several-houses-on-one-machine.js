@@ -1,6 +1,6 @@
 /**
  * One machine runs several houses side by side, each with its own threads, owner key and port, and every arbe command
- * reaches the one `--house` names: `arbe house create` makes one, `arbe start -d` runs it in the background and
+ * reaches the one `--house` names: `arbe house create` makes one, `arbe start -d` runs it in the background with the link that opens it and
  * `arbe stop` stops it, `arbe house ls` says which are up, and `arbe house remove` deletes a stopped named house.
  * Plain `arbe` starts nothing: it prints its help.
  */
@@ -61,13 +61,19 @@ check(
 	flagsAlone.stderr,
 )
 
-await arbe('house', 'create', 'north')
+const created = await arbe('house', 'create', 'north')
+check(
+	created.trim().endsWith('arbe start --house north'),
+	'creating a house ends with the command that starts it',
+	created,
+)
 await arbe('house', 'create', 'south')
 const refused = await arbe('house', 'create', 'north').catch((error) => error)
 check(refused.code === 1, 'a name is one house: creating it again is refused', refused.stdout)
 check(where('north').port !== where('south').port, 'each house keeps a port of its own')
 // Every suite's houses start from 3100, so with suites running side by side, move these two to random ports of their
 // own. A house won't start on a busy port, and another suite can hold the one picked, so pick again then.
+const key = (name) => readFileSync(path.join(tmp, 'arbe', 'houses', name, 'owner.key'), 'utf8')
 const startOnSparePorts = async (name, tries = 0) => {
 	const spare = 10000 + 2 * Math.floor(Math.random() * 10000)
 	const ports = { port: spare, servePort: spare + 1 }
@@ -87,9 +93,10 @@ for (const name of ['north', 'south']) {
 	const { said, port, servePort } = await startOnSparePorts(name)
 	started.add(where(name).pid)
 	check(
-		said.includes(`${name} is up at http://127.0.0.1:${port}`) &&
+		said.includes(`${name} is up`) &&
+			said.includes(`http://127.0.0.1:${port}/#key=${key(name).trim()}`) &&
 			where(name).servePort === servePort,
-		`${name} starts in the background`,
+		`${name} starts in the background and prints the link that opens it as its owner`,
 		said,
 	)
 }
@@ -104,9 +111,8 @@ check(
 	"a thread in one house isn't in the other",
 	`${north}\n${south}`,
 )
-const key = (name) => readFileSync(path.join(tmp, 'arbe', 'houses', name, 'owner.key'), 'utf8')
 check(key('north') !== key('south'), 'each house has its own owner key')
-const link = await arbe('link', '--house', 'south')
+const link = await arbe('invite', '--house', 'south')
 check(
 	link.includes(`http://127.0.0.1:${where('south').port}/#key=${key('south').trim()}`),
 	"the owner link is the named house's own",

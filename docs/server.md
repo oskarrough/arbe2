@@ -33,7 +33,7 @@ Agents start in the folder you run arbe from. Add shortcuts with `--dir ~/sites 
 
 ## Who gets in
 
-[SECURITY.md](../SECURITY.md) says who gets in and what they can do. To let in your other devices and friends, point `tailscale serve` at the port the server prints marked `serve`, never the first one, then bring each of your devices in with the owner link and each friend with an invite, from Settings' Sharing or `arbe link` and `arbe invite`. On the server’s own machine, open the first URL it prints. If another device can reach the house, the server prints the owner link for that device under `open`. Otherwise it prints how to make the house reachable under `reach`. Your name is `owner` in arbe.json, or else your login on the server's machine.
+[SECURITY.md](../SECURITY.md) says who gets in and what they can do. To let in your other devices and friends, point `tailscale serve` at the port the server prints marked `serve`, never the first one, then bring each of your devices in with the owner link and each friend with an invite, from Settings' Sharing, `arbe invite` and `arbe invite <name>`. The server prints the owner link under `open`: at the address your other devices reach, or on this machine's when nothing else reaches the house, with how to change that under `reach`. Your name is `owner` in arbe.json, or else your login on the server's machine.
 
 ### Give the house a Tailscale Service name
 
@@ -55,7 +55,7 @@ One machine can host several houses side by side, say one for each team you lend
 arbe house create team-a                 # its folder, and two ports it keeps
 arbe start --house team-a -d --no-runner # in the background; without -d, in this terminal
 arbe house ls                            # which are up, where, and their folders
-arbe link --house team-a                 # you, into it as its owner
+arbe invite --house team-a               # you, into it as its owner
 arbe invite sam --house team-a           # and anyone else
 arbe stop --house team-a
 ```
