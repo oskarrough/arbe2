@@ -1044,10 +1044,7 @@ function Message(props) {
 	const retry = busy(() => retrySend(props.thread, data().key))
 	/** The director's pick says why only from the menu, unless it went wrong: then it shows by itself */
 	const [pickShown, setPickShown] = createSignal(false)
-	const pickWentWrong = () =>
-		!!row().picked &&
-		!row().pickedNobody &&
-		(!data().to?.length || PICK_WENT_WRONG.test(row().picked))
+	const pickWentWrong = () => PICK_WENT_WRONG.test(row().picked ?? '')
 	/** Its menu: the selection, else the whole message, quoted or copied, and its fork */
 	const messageMenu = (element) => {
 		const text = selectedIn(element) || data().body || ''
