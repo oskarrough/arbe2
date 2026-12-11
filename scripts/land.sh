@@ -17,11 +17,21 @@ check_hold() {
   [[ -z "$hold" || "$hold" == false ]] || stop 'sprint hold (arbe.land-hold).'
 }
 
+from_checkout=false
+if [[ ${1-} == --from-checkout ]]; then
+  from_checkout=true
+  shift
+  [[ $# == 1 && $1 =~ ^[a-z0-9]+$ ]] || stop 'usage: pnpm land --from-checkout <commit-id>'
+fi
 [[ $# -le 1 && ${1-@-} =~ ^(@-|[a-z0-9]+)$ ]] || stop 'usage: pnpm land [commit-id]'
 workspace=$(land_jj workspace root)
-# Any workspace but the repo's main one, which is Oskar's checkout: a .work/<name> or a thread's own checkout
-[[ "$workspace" == "$(pwd -P)" && -f .jj/repo ]] ||
-  stop "run from the root of your own jj workspace (.work/<name> or a thread's own checkout), not the main checkout."
+if $from_checkout; then
+  [[ "$workspace" == "$(pwd -P)" && "$workspace" -ef "$HOME/sites/arbe2" && -d .jj/repo ]] ||
+    stop 'run --from-checkout from the root of Oskar’s checkout.'
+else
+  [[ "$workspace" == "$(pwd -P)" && -f .jj/repo ]] ||
+    stop "run from the root of your own jj workspace (.work/<name> or a thread's own checkout), not the main checkout."
+fi
 check_hold
 [[ -n $(commits '@ & empty() ~ (conflicts() | merges())') ]] || stop 'the working copy must be clean.'
 tip=$(commits 'exactly(@-, 1)')
@@ -37,6 +47,9 @@ for attempt in 1 2 3; do
   members=$(commits "$stack")
   [[ -n "$members" ]] || stop 'there are no commits to land.'
   root=$(commits "exactly(roots($stack), 1)")
+  if $from_checkout && [[ "$root" != "$tip" || $(commits "$tip-") != "$base" ]]; then
+    stop 'the checkout commit must be a single commit directly on main@origin; nothing rebased.'
+  fi
   unusable=$(commits "$stack & (empty() | conflicts() | merges())")
   [[ -z "$unusable" ]] || stop 'the stack has an empty commit, a conflict or a merge.'
   descendants=$(commits "$root:: ~ ($stack | @)")
@@ -49,11 +62,14 @@ for attempt in 1 2 3; do
   sideways=$(commits "main ~ ::$base")
   [[ -z "$sideways" ]] || stop 'local main has changes not on main@origin.'
 
-  land_jj rebase -s "$root" -o "$base"
-  tip=$(commits 'exactly(@-, 1)')
+  if ! $from_checkout; then
+    land_jj rebase -s "$root" -o "$base"
+    tip=$(commits 'exactly(@-, 1)')
+  fi
   unusable=$(commits "($base..$tip | @) & conflicts() | ($base..$tip) & empty()")
-  [[ -z "$unusable" ]] || stop 'the rebase left a conflict or an empty commit.'
-  working_copy=$(commits '@')
+  [[ -z "$unusable" ]] || stop 'the stack or working copy has a conflict, or a commit is empty.'
+  working_copy=$(commits "@ & empty() & children($tip)")
+  [[ -n "$working_copy" ]] || stop 'the working copy changed before the check.'
   pnpm check || stop 'pnpm check failed.'
   checked_copy=$(commits '@')
   [[ "$checked_copy" == "$working_copy" ]] || stop 'pnpm check edited the working copy; review and commit those edits before landing.'

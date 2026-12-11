@@ -264,7 +264,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   app.css                layout by component: Thread list and family rows includes the sidebar Inbox toggle and foot; Thread and transcript includes question rows (`.question`, `.question-detail`), turns and the composer; Inbox has its own question detail (`.question-detail`)
                          Popovers, sections and Settings covers the Settings frame and lists; House, Runners, Sharing, Matrix and What changed follow it; Phone layout and Desktop window hold the app-wide overrides
 scripts/
-  land.sh               `pnpm land`: check and push your finished workspace commits, then bring Oskar’s checkout onto main@origin
+  land.sh               `pnpm land`: check and push your finished workspace commits (or one of Oskar’s via `--from-checkout`), then bring Oskar’s checkout onto main@origin
   rebase-checkout-onto-main.sh `pnpm rebase-checkout-onto-main`: bring Oskar’s working copy onto main@origin, recovering stale edits and listing conflicts
   echo.js                echo/try scripted model responses
   try.js                 scratch server with a real runner, using echo/try; each detached house has its own log and stop command, and no provider keys reach it
