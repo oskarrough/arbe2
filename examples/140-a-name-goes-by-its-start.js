@@ -14,7 +14,7 @@ const invited = async () => (await api('GET', '/api/invites')).json.invites.map(
 await server()
 await inviteKey('samantha')
 await inviteKey('sammy')
-const shared = await cli('uninvite', 'sam')
+const shared = await cli('invite', 'rm', 'sam')
 check(
 	shared.code === 1 &&
 		shared.stderr.includes('samantha') &&
@@ -23,7 +23,7 @@ check(
 	'a start two invites share is an error naming both, and takes neither back',
 	JSON.stringify(shared),
 )
-const taken = await cli('uninvite', 'sama')
+const taken = await cli('invite', 'rm', 'sama')
 check(
 	taken.stdout === "samantha's invite is taken back\n" && (await invited()).join() === 'sammy',
 	'an invite goes by the start of its name',

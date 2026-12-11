@@ -51,7 +51,7 @@ Then `exit`, and run the same line without `--login`. `arbe link --house acme` b
 1. In Machines, share `acme` with her. She accepts it in her own tailnet, without leaving it. If she's also a member of yours, suspend her there first, or the share lands in your tailnet and she can't reach the house.
 2. `arbe invite alice --house acme`, and send her the message it prints. Its link is hers alone.
 
-`arbe invites --house acme` lists who holds one. To take someone out, unshare the machine and `arbe uninvite alice --house acme`.
+`arbe invite ls --house acme` lists who holds one. To take someone out, unshare the machine and `arbe invite rm alice --house acme`.
 
 ## What the team can and can't reach
 

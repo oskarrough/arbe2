@@ -77,7 +77,7 @@ if (args.help) {
 	console.log(`arbe runner [options]
 
   On the server's machine, \`arbe runner\` alone connects this folder, named after it.
-  Elsewhere, \`arbe key <name>\` on the server's machine prints the line to run here.
+  Elsewhere, \`arbe runner key <name>\` on the server's machine prints the line to run here.
   Once it connects, \`arbe runner --name <name>\` alone starts it again with the same
   --server, --dir and --docker; a flag you give replaces the one it remembers.
 
@@ -93,7 +93,7 @@ if (args.help) {
   --key-file file   read the saved key here instead of ~/.config/arbe/key.<name>
   -h, --help        print these options
 
-  arbe runner rename <old> <new> calls a runner something else; a connected one keeps working.`)
+  arbe runner ls, key <name>, revoke <name> and rename <old> <new> manage the house's runners.`)
 	process.exit(0)
 }
 const startDir = path.resolve(args.dir?.[0] ?? process.cwd())
@@ -244,7 +244,7 @@ async function mint() {
 	}).catch(() => undefined)
 	if (!res?.ok)
 		stop(
-			`${name} needs a key. Add it under Runners on the house's page, or on the server's machine run\n  arbe key ${name}\nthen run the line it prints here.`,
+			`${name} needs a key. Add it under Runners on the house's page, or on the server's machine run\n  arbe runner key ${name}\nthen run the line it prints here.`,
 		)
 	args.key = (await res.json()).key
 	saveKey()
@@ -706,7 +706,7 @@ async function connect() {
 				return mint().then(connect)
 			}
 			stop(
-				`${reason}. On the server's machine run\n  arbe key ${name}\nthen run the line it prints here.`,
+				`${reason}. On the server's machine run\n  arbe runner key ${name}\nthen run the line it prints here.`,
 			)
 		}
 		// Another process holds the name

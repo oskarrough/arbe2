@@ -227,10 +227,10 @@ check(
 	behind.slice(0, 300),
 )
 
-const runners = await cli('runners')
+const runners = await cli('runner', 'ls')
 check(
 	runners.includes('laptop online') && runners.includes('desk online'),
-	'runners lists both',
+	'runner ls lists both',
 	runners,
 )
 check(

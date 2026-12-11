@@ -9,7 +9,7 @@ import { sha256 } from './auth.js'
 /** Finds bun or Node, then hands over to the updater, which keeps the runner up to date with this server */
 /** Its first two lines are how the Arbe app knows arbe, before it sends the owner key (desktop main.go arbeSays) */
 export const runnerScript = (server) => `#!/bin/sh
-# Connects a machine without arbe to the arbe server at ${server}, with a key from \`arbe key laptop\` there:
+# Connects a machine without arbe to the arbe server at ${server}, with a key from \`arbe runner key laptop\` there:
 #   curl -fsSL ${server}/connect-runner | ARBE_KEY=air_… sh -s -- --dir ~/code [--name laptop] [--read-only] [--no-update]
 set -e
 if command -v bun >/dev/null 2>&1; then

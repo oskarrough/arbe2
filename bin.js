@@ -58,7 +58,7 @@ async function printHelp() {
   stop             stop it, as Ctrl-C would
   link             the link that opens the house on your other devices
   house (h)        more houses on this machine: create, ls, remove
-  runner           connect this machine to a house
+  runner           connect this machine to a house; runner ls, key, revoke, rename
 
   send (s)         send a message and print the answers as they land
   thread (t)       start a thread whose agent works in this folder; thread stop N
@@ -67,8 +67,7 @@ async function printHelp() {
   wait (w)         wait until a thread's agents are done, then print their answers
   trail, events    what happened in a thread; what happens in the house from now
 
-  runners          every runner, its machine and models; key, revoke and runner rename
-  invite           let someone in; uninvite, invites
+  invite           let someone in; invite ls, rm
   update           restart the house into its newest release
   backup, checkouts prune, import
   --version        this copy's version and where it came from
@@ -164,7 +163,8 @@ async function main() {
 		// The server reads its flags after `start`, which stays, so a restart starts it again the same way
 		return void (await import(detach ? './cli/house.js' : './server/server.js'))
 	}
-	if (args[0] === 'runner' && args[1] !== 'rename') {
+	// \`arbe runner\` alone or with flags is the runner; with a verb, the CLI's \`runner ls\`, \`key\`, \`revoke\` or \`rename\`
+	if (args[0] === 'runner' && (args[1] === undefined || args[1].startsWith('-'))) {
 		process.argv.splice(2, 1)
 		return void (await import('./runner/runner.js'))
 	}

@@ -50,14 +50,17 @@ const usage = `arbe [--server url | --house name] <command>
                    --json as for read; --for 10m stops waiting after ten minutes, not the work
                    (90s, 5m, 1h30m or 2d; at most 24d)
 
-  runners          every runner holding a key: online, offline, outdated or updating, its machine,
-                   runner version and models. An outdated runner updates itself once it's idle
   update           the owner: fetch the newest release, or on a global install the newest of
                    what it was installed from, restart into it and say which one came up.
                    A checkout updates with a pull. A separate terminal copy stays as it is
-  key <name>       a new key for the runner of that name, replacing its old one, and the line that
+  runner ls (l, list)
+                   every runner holding a key: online, offline, outdated or updating, its machine,
+                   runner version and models. An outdated runner updates itself once it's idle
+  runner key <name>
+                   a new key for the runner of that name, replacing its old one, and the line that
                    connects it; the name is yours to pick, and threads address that machine by it
-  revoke <runner>  take its key away: it goes offline and leaves the list
+  runner revoke (rm) <runner>
+                   take its key away: it goes offline and leaves the list
   runner rename <old> <new>
                    call a runner something else: threads, bots and tasks that use it follow, and
                    a connected one keeps working under the new name
@@ -68,8 +71,10 @@ const usage = `arbe [--server url | --house name] <command>
                    keeps the Tailscale share link for every invite after. Inviting again replaces the
                    key. Invites are the only way in besides your own key. --qr adds their link as a
                    QR code
-  uninvite <name>  take the invite back: its key opens nothing from the next request
-  invites          who holds an invite
+  invite ls (l, list)
+                   who holds an invite
+  invite remove (rm) <name>
+                   take the invite back: its key opens nothing from the next request
   checkouts prune  with checkouts on, prune now as the house does daily: remove its jj checkouts of threads
                    archived or idle a day, unless something in them is on no remote; after a week idle, save
                    that under a local bookmark archived/<thread> and remove it anyway. List each one kept and
@@ -513,24 +518,6 @@ const commands = {
 			socket.close()
 		}
 	},
-	async runners() {
-		for (const runner of await api('GET', '/api/runners')) {
-			const state = [
-				runner.updating ? 'updating' : runner.online ? 'online' : 'offline',
-				runner.outdated && !runner.updating && 'outdated',
-				runner.busy && `busy in ${runner.busy}`,
-			]
-				.filter(Boolean)
-				.join(', ')
-			console.log(
-				!runner.dir
-					? `${runner.name} waiting for it to dial in`
-					: `${runner.name} ${state}  on ${runner.host || 'an unknown machine'}  runner ${runner.version || 'unknown'}  ${runner.dir}${runner.readOnly ? ' (read-only)' : ''}  default ${runner.model || `none${runner.modelError ? `: ${runner.modelError}` : ''}`}`,
-			)
-			for (const folder of (runner.folders ?? []).slice(1)) console.log(`  folder ${folder}`)
-			for (const model of runner.offers) console.log(`  ${model}@${runner.name}`)
-		}
-	},
 	/**
 	 * The newest release, or for a global install the newest of what it was installed from, and the server restarted
 	 * into it; the socket closing is the restart starting
@@ -583,35 +570,55 @@ const commands = {
 			await sleep(500)
 		}
 	},
-	async key() {
-		const name = rest[0]
-		if (!name)
-			throw new Error(
-				'arbe key <name>: name the runner, as threads will address it, like\n  arbe key laptop',
-			)
-		const had = (await api('GET', '/api/runners')).find((runner) => runner.name === name)
-		const { arbe, connect } = await api('POST', '/api/runners', { name })
-		const heading = had
-			? `A new key for ${name}${had.online ? ', which is cut off until it runs this' : ''}; the old one stops working.`
-			: `A key for ${name}.`
-		console.log(
-			`${heading} In the folder agents should use, run:\n  ${arbe}\nor, without arbe there:\n  ${connect}`,
-		)
-	},
+	/** \`arbe runner ls\`, \`key\`, \`revoke\` and \`rename\`; \`arbe runner\` alone, or with flags, is the runner itself */
 	async runner() {
-		const [verb, typed, to] = rest
+		const verb = { l: 'ls', list: 'ls', rm: 'revoke' }[rest[0]] ?? rest[0]
+		if (verb === 'ls') {
+			for (const runner of await api('GET', '/api/runners')) {
+				const state = [
+					runner.updating ? 'updating' : runner.online ? 'online' : 'offline',
+					runner.outdated && !runner.updating && 'outdated',
+					runner.busy && `busy in ${runner.busy}`,
+				]
+					.filter(Boolean)
+					.join(', ')
+				console.log(
+					!runner.dir
+						? `${runner.name} waiting for it to dial in`
+						: `${runner.name} ${state}  on ${runner.host || 'an unknown machine'}  runner ${runner.version || 'unknown'}  ${runner.dir}${runner.readOnly ? ' (read-only)' : ''}  default ${runner.model || `none${runner.modelError ? `: ${runner.modelError}` : ''}`}`,
+				)
+				for (const folder of (runner.folders ?? []).slice(1)) console.log(`  folder ${folder}`)
+				for (const model of runner.offers) console.log(`  ${model}@${runner.name}`)
+			}
+			return
+		}
+		if (verb === 'key') {
+			const name = rest[1]
+			if (!name)
+				throw new Error(
+					'arbe runner key <name>: name the runner, as threads will address it, like\n  arbe runner key laptop',
+				)
+			const had = (await api('GET', '/api/runners')).find((runner) => runner.name === name)
+			const { arbe, connect } = await api('POST', '/api/runners', { name })
+			const heading = had
+				? `A new key for ${name}${had.online ? ', which is cut off until it runs this' : ''}; the old one stops working.`
+				: `A key for ${name}.`
+			console.log(
+				`${heading} In the folder agents should use, run:\n  ${arbe}\nor, without arbe there:\n  ${connect}`,
+			)
+			return
+		}
+		if (verb === 'revoke') {
+			const name = await runnerRef(rest[1] ?? '')
+			await api('DELETE', `/api/runners/${encodeURIComponent(name)}`)
+			return console.log(`${name} revoked`)
+		}
+		const [, typed, to] = rest
 		if (verb !== 'rename' || !typed || !to)
-			throw new Error('arbe runner rename <old> <new>, like\n  arbe runner rename osk1 hetzner')
+			throw new Error('arbe runner ls, key <name>, revoke <name> or rename <old> <new>')
 		const from = await runnerRef(typed)
-		await api('POST', `/api/runners/${encodeURIComponent(from)}/rename`, {
-			name: to,
-		})
+		await api('POST', `/api/runners/${encodeURIComponent(from)}/rename`, { name: to })
 		console.log(`${from} is ${to} now`)
-	},
-	async revoke() {
-		const name = await runnerRef(rest[0] ?? '')
-		await api('DELETE', `/api/runners/${encodeURIComponent(name)}`)
-		console.log(`${name} revoked`)
 	},
 	/** The owner's key in a link's fragment, at the address another device opens: the page trades it for a cookie and
 	 * drops it. Localhost's below it, or what to run when nothing else reaches the house */
@@ -625,7 +632,24 @@ const commands = {
 	},
 	/** The message the owner sends a friend: join the machine on Tailscale, then open the invite link; `--share` keeps
 	 * the Tailscale share link for every invite after. Unreachable, the step that fixes it instead. */
+	/** \`arbe invite <name>\`, or \`invite ls\` and \`invite rm <name>\` */
 	async invite() {
+		const verb = { l: 'ls', list: 'ls', rm: 'remove' }[rest[0]] ?? rest[0]
+		if (verb === 'ls') {
+			const { invites } = await api('GET', '/api/invites')
+			for (const { name, at } of invites) console.log(`  ${name}  invited ${minute(at)}`)
+			return
+		}
+		if (verb === 'remove') {
+			const { invites } = rest[1] ? await api('GET', '/api/invites') : { invites: [] }
+			const name = unique(
+				rest[1] ?? '',
+				invites.map((invite) => invite.name),
+				'invites',
+			)
+			await api('DELETE', `/api/invites/${encodeURIComponent(name)}`)
+			return console.log(`${name}'s invite is taken back`)
+		}
 		const name = rest[0]
 		if (!name)
 			throw new Error('arbe invite <name>: who you invite, as their messages will be signed')
@@ -645,16 +669,6 @@ const commands = {
 			console.log(
 				`\nSo they can reach this machine, share it in Tailscale at ${machine}, then add its reusable link once with \`arbe invite ${name} --share <link>\`.`,
 			)
-	},
-	async uninvite() {
-		const { invites } = rest[0] ? await api('GET', '/api/invites') : { invites: [] }
-		const name = unique(
-			rest[0] ?? '',
-			invites.map((invite) => invite.name),
-			'invites',
-		)
-		await api('DELETE', `/api/invites/${encodeURIComponent(name)}`)
-		console.log(`${name}'s invite is taken back`)
 	},
 	async checkouts() {
 		if (rest[0] !== 'prune') throw new Error('arbe checkouts prune [--dry-run]')
@@ -680,10 +694,6 @@ const commands = {
 		})
 		for (const { file, bytes } of files) console.log(`wrote ${file} (${size(bytes)})`)
 		console.log(`in ${(ms / 1000).toFixed(1)} s`)
-	},
-	async invites() {
-		const { invites } = await api('GET', '/api/invites')
-		for (const { name, at } of invites) console.log(`  ${name}  invited ${minute(at)}`)
 	},
 	async import() {
 		if (!rest[0]) throw new Error('import from which runner?')
@@ -722,6 +732,18 @@ const commands = {
 if (flags.help) {
 	console.log(helpFor(command))
 	process.exit(0)
+}
+/** Commands that became another's verb, so an old habit or an agent's old notes find the new name */
+const moved = {
+	runners: 'runner ls',
+	key: 'runner key',
+	revoke: 'runner revoke',
+	invites: 'invite ls',
+	uninvite: 'invite rm',
+}
+if (Object.hasOwn(moved, command)) {
+	console.error(`arbe ${command} is arbe ${moved[command]} now`)
+	process.exit(1)
 }
 if (!Object.hasOwn(commands, command)) {
 	const mine = thisCopy()

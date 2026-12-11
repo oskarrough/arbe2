@@ -28,7 +28,7 @@ Ctrl+C stops the box and removes its container. The volume, with its logins, sta
 
 ## What it doesn't keep out
 
-The box can reach the internet, your LAN and your tailnet. Its agents can read the runner key inside it. That key opens nothing in the house, but someone holding it could connect as `box` while the real one is offline; `arbe key box` gives it a fresh one, its line still ending in `--docker`.
+The box can reach the internet, your LAN and your tailnet. Its agents can read the runner key inside it. That key opens nothing in the house, but someone holding it could connect as `box` while the real one is offline; `arbe runner key box` gives it a fresh one, its line still ending in `--docker`.
 
 The folders you name are writable from the box, so code an agent plants there, a git hook, an `.envrc`, a package script, runs as you the next time you use the folder. `--docker` refuses your home folder, and any folder holding arbe's own, where the owner key lives.
 

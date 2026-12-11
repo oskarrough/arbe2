@@ -291,7 +291,11 @@ const nokey = await runner('stray', {
 const out = []
 nokey.stdout.on('data', (d) => out.push(String(d)))
 check((await exited(nokey)) === 1, 'a runner without a key is turned away, and stops')
-check(out.join('').includes('arbe key stray'), 'and is told how to get one', JSON.stringify(out))
+check(
+	out.join('').includes('arbe runner key stray'),
+	'and is told how to get one',
+	JSON.stringify(out),
+)
 const thief = await dial('laptop', 'air_guessed')
 check(thief.code === 4001, 'a wrong key is turned away', JSON.stringify(thief))
 check(await runnerOnline('laptop'), 'and the real laptop stays online: nobody can take its name')

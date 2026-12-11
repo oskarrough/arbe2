@@ -15,7 +15,7 @@ Arbe has no accounts and no hosted platform. You run it yourself, as the desktop
 Only invited people, and you:
 
 - You, the owner, on the server's own machine, or anywhere with the owner key. The desktop app and the CLI on the server's machine send it for you, `ARBE_OWNER_KEY` carries it elsewhere, and `arbe link`, or Open on another device in Settings' Sharing, gives a link that brings a browser in with it, or a QR code of it to scan with `--qr` or the QR button.
-- Anyone holding an invite key, as the name on it. `arbe invite sam` gives sam a key, in the message you send them, `arbe uninvite sam` takes it back, `arbe invites` lists them. To let Sam scan their link, use `arbe invite sam --qr` or the QR button next to Copy message in Sharing. The code admits whoever scans it as Sam.
+- Anyone holding an invite key, as the name on it. `arbe invite sam` gives sam a key, in the message you send them, `arbe invite rm sam` takes it back, `arbe invite ls` lists them. To let Sam scan their link, use `arbe invite sam --qr` or the QR button next to Copy message in Sharing. The code admits whoever scans it as Sam.
 
 Tailscale is how they reach the house, not how they get in: share the machine in Tailscale so they can reach it, then send the invite link so they can enter. Give the house Tailscale's share link once, in Settings' Sharing or with `arbe invite sam --share <link>`, and every invite's message carries both, in that order. A tailnet login alone opens nothing, yours included.
 
