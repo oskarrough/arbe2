@@ -13,7 +13,20 @@ if (Number(process.versions.node.split('.')[0]) < 24) {
 const { parseArgs } = await import('node:util')
 
 /** The CLI's options that take a value, so `--title runner send hi` still reads as the CLI's `send` */
-const CLI_VALUES = ['server', 'thread', 'to', 'thinking', 'dir', 'title', 'last', 'after', 'for']
+const CLI_VALUES = [
+	'server',
+	'thread',
+	'to',
+	'thinking',
+	'dir',
+	'title',
+	'last',
+	'after',
+	'for',
+	'under',
+	'message',
+	'share',
+]
 
 /** Short names for the commands typed most, as jj has them: `arbe h ls` is `arbe house ls` */
 const SHORT = { h: 'house', s: 'send', t: 'thread', r: 'read', w: 'wait' }
@@ -48,39 +61,18 @@ async function takeHouse(args) {
 	process.argv.splice(2, Infinity, ...args)
 }
 
-async function printHelp() {
+/** \`arbe --help\`, \`arbe help send\` or \`arbe send --help\`: that command's help, or the list of them */
+async function printHelp(words) {
 	const { houseUrl } = await import('./server/modules.js')
-	console.log(`arbe [--house name | --server url] <command>
-
-  start            start the house in this terminal, lending this folder as its runner
-                   --dir a --dir b agents work in these instead, --no-runner lends none,
-                   -d runs it in the background, logging to arbe.log beside its store
-  stop             stop it, as Ctrl-C would
-  link             the link that opens the house on your other devices
-  house (h)        more houses on this machine: create, ls, remove
-  runner           connect this machine to a house; runner ls, key, revoke, rename
-
-  send (s)         send a message and print the answers as they land
-  thread (t)       start a thread whose agent works in this folder; thread stop N
-  threads          every thread, with its status and agents
-  read (r)         a thread's messages, or one message whole
-  wait (w)         wait until a thread's agents are done, then print their answers
-  trail, events    what happened in a thread; what happens in the house from now
-
-  invite           let someone in; invite ls, rm
-  update           restart the house into its newest release
-  backup, checkouts prune, import
-  --version        this copy's version and where it came from
-
-Runners and invites go by the start of their names, pi sessions of their ids, as jj takes
-a change id. \`arbe <command> --help\` gives its flags.
-
---house <name>, or ARBE_HOUSE, means that house rather than the machine's first. Threads and
-the log live in $XDG_DATA_HOME/arbe (~/.local/share/arbe), settings and runner keys in
-$XDG_CONFIG_HOME/arbe (~/.config/arbe); a named house keeps both in arbe/houses/<name> there.
-docs/server.md has the server's settings.
-
-House: ${process.env.ARBE_SERVER ? `${process.env.ARBE_SERVER} (ARBE_SERVER)` : `${process.env.ARBE_HOUSE || "this machine's first"}, ${houseUrl()}`}`)
+	const { helpFor } = await import('./cli/help.js')
+	console.log(
+		helpFor(
+			words,
+			process.env.ARBE_SERVER
+				? `${process.env.ARBE_SERVER} (ARBE_SERVER)`
+				: `${process.env.ARBE_HOUSE || "this machine's first"}, ${houseUrl()}`,
+		),
+	)
 }
 
 /** A mistyped ARBE_HOUSE stops here, before anything is made under its name */
@@ -125,8 +117,16 @@ async function main() {
 		args.push('start')
 		process.argv.push('start')
 	}
-	if (!args.length || args[0] === '--help' || args[0] === '-h' || args[0] === 'help')
-		return printHelp()
+	if (!args.length || args[0] === 'help') return printHelp(args.slice(1))
+	if (args.includes('--help') || args.includes('-h'))
+		return printHelp(
+			parseArgs({
+				args,
+				strict: false,
+				allowPositionals: true,
+				options: Object.fromEntries(CLI_VALUES.map((name) => [name, { type: 'string' }])),
+			}).positionals,
+		)
 	if (args[0] === '--version' || args[0] === '-v') {
 		const { copyAt, versionOf } = await import('./server/install.js')
 		const copy = copyAt(import.meta.dirname)

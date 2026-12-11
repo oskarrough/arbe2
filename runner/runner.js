@@ -74,26 +74,7 @@ const { values: args } = (() => {
 	}
 })()
 if (args.help) {
-	console.log(`arbe runner [options]
-
-  On the server's machine, \`arbe runner\` alone connects this folder, named after it.
-  Elsewhere, \`arbe runner key <name>\` on the server's machine prints the line to run here.
-  Once it connects, \`arbe runner --name <name>\` alone starts it again with the same
-  --server, --dir and --docker; a flag you give replaces the one it remembers.
-
-  --server url      server to dial (ARBE_SERVER, else this machine's house, --house's or its first)
-  --name name       runner's name, how threads address it (this folder's name)
-  --dir folder      folder threads start in (current folder); repeat to suggest more
-  --discover-dirs   offer git and jj checkouts beneath the folders
-  --read-only       refuse writes and commands
-  --docker          run in a Docker box that sees only these folders, with its own logins;
-                    --no-docker runs it here again
-  --login           with --docker, open a shell in the box to sign in to its models
-  --key key         runner key (else the one saved for its name, then ARBE_KEY)
-  --key-file file   read the saved key here instead of ~/.config/arbe/key.<name>
-  -h, --help        print these options
-
-  arbe runner ls, key <name>, revoke <name> and rename <old> <new> manage the house's runners.`)
+	console.log((await import('../cli/help.js')).helpFor(['runner']))
 	process.exit(0)
 }
 const startDir = path.resolve(args.dir?.[0] ?? process.cwd())

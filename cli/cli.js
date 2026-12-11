@@ -15,90 +15,7 @@ import WebSocket from 'ws'
 import { renderUnicodeCompact } from 'uqr'
 import { serverFor, localServer, ownerKeyHere } from '../server/modules.js'
 import { copyAt, versionOf } from '../server/install.js'
-
-const usage = `arbe [--server url | --house name] <command>
-
-  You write as whoever the server takes you for: the owner on its own machine, by the key beside its
-  store, your login through tailscale serve, or the owner anywhere with ARBE_OWNER_KEY set to the key
-  \`link\` shows.
-
-  send <message>   send to a new thread, or --thread N, and print the answers as they land
-                   --to agent    model@runner, a runner, a bot's name, or nobody; repeat for bots
-                                 (left out: whom the thread last asked)
-                   --thinking t  how hard they think: off, minimal, low, medium, high, xhigh, max
-                   --dir d       a folder inside the runner's
-                                 --thinking and --dir require a model@runner, not a bot's name
-                   --title t     the new thread's title (the message's start by default)
-                   --steer       join the answer being written
-                   --no-wait     send and return
-                   --json        return immediately with {thread, link, address} for the sent message
-  thread <message> start a thread whose agent works in this shell's folder, and print its link.
-                   It runs on a runner on this machine, outside a box, on that runner's default model;
-                   opening @s ask those bots instead, as in the page
-  thread stop <N>  stop thread N's agents
-  threads          every thread, with its status and agents; --under N shows why the open threads
-                   below N are waiting, working, or done (thread-status module)
-  read <thread>    a thread's newest 50 messages, or its --last N, those --after id, or --all;
-                   read <thread/message>, a message's number alone or its link: that message whole
-                   --json prints one {id, data} per message (data.author and data.body)
-  trail <thread>   what happened in it, step by step, or only to one --message id
-  events           what happens in the house from now, one line each, until Ctrl-C: a run failing, an
-                   agent answering, a thread made or archived, a question asked or answered, a runner
-                   coming online or going offline; --thread N in one thread, --under N in it and every
-                   thread below it, --json one object a line
-  wait <thread>    wait until its agents are done, then print the answers to the latest ask, or all --after id
-                   --json as for read; --for 10m stops waiting after ten minutes, not the work
-                   (90s, 5m, 1h30m or 2d; at most 24d)
-
-  update           the owner: fetch the newest release, or on a global install the newest of
-                   what it was installed from, restart into it and say which one came up.
-                   A checkout updates with a pull. A separate terminal copy stays as it is
-  runner ls (l, list)
-                   every runner holding a key: online, offline, outdated or updating, its machine,
-                   runner version and models. An outdated runner updates itself once it's idle
-  runner key <name>
-                   a new key for the runner of that name, replacing its old one, and the line that
-                   connects it; the name is yours to pick, and threads address that machine by it
-  runner revoke (rm) <runner>
-                   take its key away: it goes offline and leaves the list
-  runner rename <old> <new>
-                   call a runner something else: threads, bots and tasks that use it follow, and
-                   a connected one keeps working under the new name
-  link             on the house's machine: a link that brings a browser on another device in as the owner;
-                   --qr prints it as a QR code to scan with a phone
-  invite <name>    a key with their name on it, and the message to send them: join this machine on
-                   Tailscale, then open the link that brings their browser in as them. --share <link>
-                   keeps the Tailscale share link for every invite after. Inviting again replaces the
-                   key. Invites are the only way in besides your own key. --qr adds their link as a
-                   QR code
-  invite ls (l, list)
-                   who holds an invite
-  invite remove (rm) <name>
-                   take the invite back: its key opens nothing from the next request
-  checkouts prune  with checkouts on, prune now as the house does at startup and daily: remove clean, pushed
-                   jj checkouts whose threads aren't working; after a week idle, save changes under a local
-                   bookmark archived/<thread> and remove the folder. List each one kept and
-                   why; --dry-run changes nothing and estimates
-  backup <folder>  copy the store and arbe.json into a new folder on the house's machine, safe while it
-                   runs, readable only by you; no owner key, runner keys or .env. To restore, see the README
-  import <runner> [session]
-                   with pi-sessions on: list the pi sessions in the runner's folder (--dir for another),
-                   or start a new thread from one, by id or path, and print "thread N"; --title names it
-
-  Every command exits 0 on success, 3 for a missing thread, message or runner, 4 if the house cannot
-  be reached or refuses access, and wait 124 when --for expires; other errors exit 1`
-
-/** \`arbe <command> --help\`: that command's lines of the usage, and the exit codes; the whole of it for anything else */
-function helpFor(name) {
-	const lines = usage.split('\n')
-	const starts = (line) => /^ {2}[a-z]/.test(line)
-	const own = lines.flatMap((line, at) => {
-		if (line.split(/\s+/)[1] !== name || !starts(line)) return []
-		const end = lines.findIndex((next, after) => after > at && (starts(next) || !next.trim()))
-		return lines.slice(at, end < 0 ? undefined : end)
-	})
-	return own.length ? `${own.join('\n')}\n\n${lines.slice(-2).join('\n')}` : usage
-}
+import { helpFor } from './help.js'
 
 /** Bytes as a person reads them: 1.4 GB, 12 KB */
 const size = (bytes) => {
@@ -148,6 +65,7 @@ const {
 	message: { type: 'string' },
 	under: { type: 'string' },
 	json: { type: 'boolean' },
+	quiet: { type: 'boolean', short: 'q' },
 	share: { type: 'string' },
 	qr: { type: 'boolean' },
 	'dry-run': { type: 'boolean' },
@@ -196,6 +114,84 @@ function threadNumber(value, error) {
 	const id = Number(String(value ?? '').replace(/^#/, ''))
 	if (!Number.isSafeInteger(id) || id < 1) throw new Error(error)
 	return id
+}
+
+/** A thread's code: its number scrambled reversibly over 32 bits, so neighbours look unrelated, and spelled in hex
+ * with the letters reversed from z, as jj spells a change id. Computed, never stored */
+const letters = 'zyxwvutsrqponmlk'
+/** The inverse of an odd number modulo 2^32, by Newton's iteration */
+const inverse = (odd) => {
+	let at = odd
+	for (let step = 0; step < 5; step++) at = Math.imul(at, 2 - Math.imul(odd, at))
+	return at
+}
+const MIX = [0x9e3779b1, 0x85ebca6b]
+const UNMIX = MIX.map(inverse)
+const codeOf = (id) => {
+	let mixed = Math.imul(id, MIX[0])
+	mixed ^= mixed >>> 16
+	mixed = Math.imul(mixed, MIX[1])
+	mixed ^= mixed >>> 16
+	return [...(mixed >>> 0).toString(16).padStart(8, '0')]
+		.map((digit) => letters[Number.parseInt(digit, 16)])
+		.join('')
+}
+const idOfCode = (code) => {
+	let mixed = Number.parseInt(
+		[...code].map((letter) => letters.indexOf(letter).toString(16)).join(''),
+		16,
+	)
+	mixed ^= mixed >>> 16
+	mixed = Math.imul(mixed, UNMIX[1])
+	mixed ^= mixed >>> 16
+	return Math.imul(mixed, UNMIX[0]) >>> 0
+}
+/** The house's open threads, then its archived ones, each read once */
+let open, archived
+const openThreads = () => (open ??= api('GET', '/api/threads'))
+const archivedThreads = () => (archived ??= api('GET', '/api/threads/archived'))
+/** How much of a code tells it apart from the others, as jj bolds a change id's start */
+function uniqueLength(code, codes) {
+	for (let length = 1; length < code.length; length++)
+		if (codes.filter((other) => other.startsWith(code.slice(0, length))).length === 1) return length
+	return code.length
+}
+const color = process.stdout.isTTY && !process.env.NO_COLOR
+/** A code with the start that picks it out in bold and the rest dim, on a terminal */
+const shownCode = (code, codes) => {
+	const length = uniqueLength(code, codes)
+	return color
+		? `\u001b[1m${code.slice(0, length)}\u001b[22m\u001b[2m${code.slice(length)}\u001b[22m`
+		: code
+}
+
+/** A thread by its number or the start of its code: among the open threads, else the archived ones. More than one is an
+ * error that lists them */
+async function threadRef(value, missing) {
+	const typed = String(value ?? '').replace(/^#/, '')
+	if (/^\d+$/.test(typed)) return threadNumber(typed, missing)
+	if (!typed) throw new Error(missing)
+	if (!/^[k-z]{1,8}$/.test(typed))
+		throw new Error(`${value} is neither a thread's number nor the start of its code`)
+	if (typed.length === 8) return idOfCode(typed)
+	for (const threads of [openThreads, archivedThreads]) {
+		const matches = (await threads()).filter((one) => codeOf(one.id).startsWith(typed))
+		if (matches.length === 1) return matches[0].id
+		if (matches.length > 1)
+			throw new Error(
+				`${typed} could be any of ${matches.length} threads: ${matches
+					.slice(0, 5)
+					.map((one) => `${codeOf(one.id)} (${one.id})`)
+					.join(', ')}${matches.length > 5 ? ', …' : ''}`,
+			)
+	}
+	throw withExit(new Error(`No thread's code starts with ${typed}`), 3)
+}
+
+/** Each row as a JSON line, its name alone with -q, or as \`line\` writes it */
+function list(rows, name, line) {
+	for (const row of rows)
+		console.log(flags.json ? JSON.stringify(row) : flags.quiet ? name(row) : line(row))
 }
 
 /** A runner by its name, or the start of one */
@@ -283,7 +279,7 @@ async function send() {
 					title: flags.title ?? defaultTitle(body),
 				})
 			).id
-		: threadNumber(flags.thread, '--thread needs a thread number')
+		: await threadRef(flags.thread, '--thread needs a thread')
 	const seen = (await api('GET', `/api/threads/${id}?last=1`)).entries.at(-1)?.id ?? 0
 	const to = flags.to && (flags.to.includes('nobody') ? null : flags.to.map(parseTo))
 	// Subscribed before sending, so even an immediate answer can't slip between sending and waiting
@@ -362,22 +358,12 @@ async function send() {
 	}
 }
 
-/** `arbe thread`: a launcher, not a chat. Only a runner on this machine outside a box, so a path can't mean another
+/** `arbe thread new`: a launcher, not a chat. Only a runner on this machine outside a box, so a path can't mean another
  * machine's folder: online first, then the one offering the deepest folder that holds this shell's. Its agent runs
  * on the runner's default model, as `pi` would there; opening @s ask those bots, as in the page */
-async function thread() {
-	// `arbe thread stop 12`, and nothing more: that thread's run. Anything else starts a thread
-	if (
-		rest[0] === 'stop' &&
-		rest.length <= 2 &&
-		(rest[1] === undefined || /^#?\d+$/.test(rest[1]))
-	) {
-		const id = threadNumber(rest[1], 'arbe thread stop <N>: which thread?')
-		await api('POST', `/api/threads/${id}/stop`)
-		return console.log(`thread ${id} stopped`)
-	}
-	const body = rest.join(' ')
-	if (!body) throw new Error('start with what?')
+async function startHere(words) {
+	const body = words.join(' ')
+	if (!body) throw new Error('arbe thread new MESSAGE: start with what?')
 	const here = process.cwd()
 	const inside = (folder) =>
 		here === folder || here.startsWith(folder.endsWith('/') ? folder : `${folder}/`)
@@ -405,6 +391,51 @@ async function thread() {
 	console.log(threadLink(id))
 }
 
+/** `arbe thread ls`: the open threads with the newest messages first, the newest 20 unless --all, which adds the archived */
+async function listThreads() {
+	if (flags.under !== undefined) {
+		const under = await threadRef(flags.under, '--under needs a thread')
+		const { modules } = await api('GET', '/api/server')
+		if (!modules.includes('thread-status'))
+			throw new Error('Turn on thread-status in Settings → Modules on this house')
+		for (const row of await api('GET', `/api/threads/${under}/thread-status`))
+			console.log(statusLine(row))
+		return
+	}
+	const newest = (one, other) => (other.latest ?? other.id) - (one.latest ?? one.id)
+	const open = [...(await openThreads())].sort(newest)
+	const gone = flags.all ? [...(await archivedThreads())].sort(newest) : []
+	const shown = flags.all ? [...open, ...gone] : open.slice(0, 20)
+	const openCodes = open.map((one) => codeOf(one.id))
+	const everyCode = [...openCodes, ...gone.map((one) => codeOf(one.id))]
+	const width = Math.max(0, ...shown.map((one) => String(one.id).length))
+	list(
+		shown.map((one) => ({ code: codeOf(one.id), ...one })),
+		(one) => one.id,
+		(one) =>
+			`${shownCode(one.code, one.archived ? everyCode : openCodes)}  ${String(one.id).padStart(width)}  ${(one.archived ? 'archived' : one.status).padEnd(8)}  ${one.title}${one.agents.length ? `  ${one.agents.map((agent) => agent.name).join(', ')}` : ''}`,
+	)
+	if (shown.length < open.length && !flags.json && !flags.quiet)
+		console.error(`${open.length - shown.length} more open; --all lists every thread`)
+}
+
+/** `arbe thread new`, `ls` and `stop` */
+async function thread() {
+	const verb = { n: 'new', l: 'ls', list: 'ls' }[rest[0]] ?? rest[0]
+	if (verb === 'new') return startHere(rest.slice(1))
+	if (verb === 'ls') return listThreads()
+	if (verb === 'stop') {
+		const id = await threadRef(rest[1], 'arbe thread stop THREAD: which thread?')
+		await api('POST', `/api/threads/${id}/stop`)
+		return console.log(`thread ${id} stopped`)
+	}
+	throw new Error(
+		rest[0]
+			? `arbe thread has no command ${rest[0]}: new MESSAGE, ls or stop THREAD. See arbe thread --help.`
+			: 'arbe thread new MESSAGE, ls or stop THREAD. See arbe thread --help.',
+	)
+}
+
 /** The newest message in a thread that asked someone, or 0 */
 async function lastAsk(id) {
 	for (let last = 50; ; last *= 2) {
@@ -418,21 +449,6 @@ async function lastAsk(id) {
 const commands = {
 	send,
 	thread,
-	async threads() {
-		if (flags.under !== undefined) {
-			const under = threadNumber(flags.under, '--under needs a thread number')
-			const { modules } = await api('GET', '/api/server')
-			if (!modules.includes('thread-status'))
-				throw new Error('Turn on thread-status in Settings → Modules on this house')
-			for (const row of await api('GET', `/api/threads/${under}/thread-status`))
-				console.log(statusLine(row))
-			return
-		}
-		for (const thread of await api('GET', '/api/threads'))
-			console.log(
-				`#${thread.id} ${thread.title}  ${thread.status}${thread.agents.length ? `  ${thread.agents.map((agent) => agent.name).join(', ')}` : ''}${thread.parent ? `  child of #${thread.parent}` : ''}`,
-			)
-	},
 	async read() {
 		const address = addressOf(rest[0] ?? '')
 		/** A message whole, by its address; a number alone is a thread's when one has it, ids being the house's */
@@ -447,7 +463,7 @@ const commands = {
 			show(entry)
 		}
 		if (address && (address.thread || !/^#?\d+$/.test(rest[0]))) return readMessage()
-		const id = threadNumber(rest[0], 'read which thread?')
+		const id = await threadRef(rest[0], 'read which thread?')
 		const query = [
 			flags.after !== undefined && `after=${Number(flags.after)}`,
 			flags.last !== undefined && `last=${Number(flags.last)}`,
@@ -463,7 +479,7 @@ const commands = {
 	},
 	async trail() {
 		const message = flags.message === undefined ? '' : `?entry=${Number(flags.message)}`
-		const id = threadNumber(rest[0], 'trail needs a thread number')
+		const id = await threadRef(rest[0], 'trail needs a thread')
 		for (const step of await api('GET', `/api/threads/${id}/trail${message}`))
 			console.log(
 				`${new Date(step.at).toLocaleTimeString()}  ${step.entry === undefined ? '' : `#${step.entry} `}${step.text}`,
@@ -472,9 +488,9 @@ const commands = {
 	/** Each event as it lands; the feed's first frame is what it kept from before, which isn't news here */
 	async events() {
 		const scope = flags.thread
-			? `?thread=${threadNumber(flags.thread, '--thread needs a thread number')}`
+			? `?thread=${await threadRef(flags.thread, '--thread needs a thread')}`
 			: flags.under
-				? `?under=${threadNumber(flags.under, '--under needs a thread number')}`
+				? `?under=${await threadRef(flags.under, '--under needs a thread')}`
 				: ''
 		const view = `events${scope}`
 		const { frames } = await subscribe(view)
@@ -496,7 +512,7 @@ const commands = {
 		disconnected(new Error('Server disconnected'))
 	},
 	async wait() {
-		const id = threadNumber(rest[0], 'wait needs a thread number')
+		const id = await threadRef(rest[0], 'wait needs a thread')
 		let deadline
 		if (flags.for !== undefined) {
 			const ms = duration(flags.for, '--for')
@@ -574,7 +590,9 @@ const commands = {
 	async runner() {
 		const verb = { l: 'ls', list: 'ls', rm: 'revoke' }[rest[0]] ?? rest[0]
 		if (verb === 'ls') {
-			for (const runner of await api('GET', '/api/runners')) {
+			const runners = await api('GET', '/api/runners')
+			if (flags.json || flags.quiet) return list(runners, (runner) => runner.name)
+			for (const runner of runners) {
 				const state = [
 					runner.updating ? 'updating' : runner.online ? 'online' : 'offline',
 					runner.outdated && !runner.updating && 'outdated',
@@ -637,8 +655,11 @@ const commands = {
 		const verb = { l: 'ls', list: 'ls', rm: 'remove' }[rest[0]] ?? rest[0]
 		if (verb === 'ls') {
 			const { invites } = await api('GET', '/api/invites')
-			for (const { name, at } of invites) console.log(`  ${name}  invited ${minute(at)}`)
-			return
+			return list(
+				invites,
+				(invite) => invite.name,
+				(invite) => `${invite.name}  invited ${minute(invite.at)}`,
+			)
 		}
 		if (verb === 'remove') {
 			const { invites } = rest[1] ? await api('GET', '/api/invites') : { invites: [] }
@@ -712,13 +733,13 @@ const commands = {
 						'pi sessions',
 					)
 				: rest[1]
-		if (!session) {
-			for (const found of await sessions())
-				console.log(
+		if (!session)
+			return list(
+				await sessions(),
+				(found) => found.id,
+				(found) =>
 					`${found.id}  ${minute(found.modified)}  ${found.messageCount} messages  ${found.name ?? found.firstMessage.slice(0, 60)}`,
-				)
-			return
-		}
+			)
 		const { id } = await api('POST', '/api/pi-sessions', {
 			runner,
 			session,
@@ -729,8 +750,8 @@ const commands = {
 	},
 }
 
-if (flags.help) {
-	console.log(helpFor(command))
+if (flags.help || command === 'help') {
+	console.log(helpFor(command === 'help' ? rest : [command, ...rest]))
 	process.exit(0)
 }
 /** Commands that became another's verb, so an old habit or an agent's old notes find the new name */
@@ -740,6 +761,7 @@ const moved = {
 	revoke: 'runner revoke',
 	invites: 'invite ls',
 	uninvite: 'invite rm',
+	threads: 'thread ls',
 }
 if (Object.hasOwn(moved, command)) {
 	console.error(`arbe ${command} is arbe ${moved[command]} now`)

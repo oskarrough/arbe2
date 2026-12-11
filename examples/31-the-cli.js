@@ -73,11 +73,11 @@ for (const [folder, what] of [
 // Auto-title would rename the threads this lists by name
 await server({ MODULES: '-auto-title' })
 mkdirSync(`${dir}/review`)
-/** `arbe thread` from a folder, as typed in a shell there */
+/** `arbe thread new` from a folder, as typed in a shell there */
 const launch = (folder, ...words) =>
 	promisify(execFile)(
 		process.execPath,
-		[path.join(repo, 'bin.js'), '--server', base, 'thread', ...words],
+		[path.join(repo, 'bin.js'), '--server', base, 'thread', 'new', ...words],
 		{
 			cwd: folder,
 			timeout: 8000,
@@ -180,10 +180,10 @@ check(/one agent/.test(both), 'two models in one message are refused: a thread h
 const again = await cli('send', '--thread', id, 'and again')
 check(/#\d+ echo:off@laptop\n/.test(again), 'no --to asks whom the thread last asked', again)
 
-const threads = await cli('threads')
+const threads = await cli('t', 'l')
 check(
-	threads.includes(`#${id} hello`) && threads.includes('echo:off@laptop'),
-	'threads lists it with its agents',
+	new RegExp(`^[k-z]{8}  +${id}  \\w+ +hello  echo:off@laptop$`, 'm').test(threads),
+	'thread ls lists it by code and number, with its agents',
 	threads,
 )
 const whole = (await view(id)).entries
@@ -319,7 +319,7 @@ check(
 )
 const unreached = await promisify(execFile)(
 	process.execPath,
-	['bin.js', '--server', 'http://127.0.0.1:9', 'threads'],
+	['bin.js', '--server', 'http://127.0.0.1:9', 'thread', 'ls'],
 	{ cwd: repo, timeout: 8000 },
 ).catch((error) => error)
 check(

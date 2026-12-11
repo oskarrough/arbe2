@@ -1,0 +1,333 @@
+/** `arbe --help` and every command's own: what it does, how to call it, its options */
+
+const globals = [
+	['--house NAME', 'use the house called NAME on this machine (or ARBE_HOUSE)'],
+	['--server URL', 'use the house at URL (or ARBE_SERVER)'],
+]
+
+const quiet = (what) => ['-q, --quiet', `print ${what} only, one per line`]
+
+/** Each command by its full words: its summary, how it's called, what more it needs saying, its options and verbs */
+const commands = {
+	send: {
+		aliases: ['s'],
+		summary: 'Send a message and print the answers as they land',
+		usage: 'arbe send MESSAGE [flags]',
+		about:
+			'Sends to a new thread, or to THREAD with --thread, and waits for the answers. A new thread prints "thread N" first.',
+		options: [
+			['--thread THREAD', 'send to this thread instead of a new one'],
+			[
+				'--to WHO',
+				"ask model@runner, a runner, a bot's name, or nobody; repeat for bots (default: whom the thread last asked)",
+			],
+			[
+				'--thinking LEVEL',
+				'how hard a model@runner thinks: off, minimal, low, medium, high, xhigh, max',
+			],
+			['--dir FOLDER', "a model@runner's folder, inside its runner's"],
+			['--title TITLE', "the new thread's title (default: the message's start)"],
+			['--steer', 'join the answer being written'],
+			['--no-wait', 'send and return'],
+			['--json', 'return at once with {thread, link, address} for the sent message'],
+		],
+	},
+	thread: {
+		aliases: ['t'],
+		summary: 'Start, list and stop threads',
+		usage: 'arbe thread [command] [flags]',
+		about:
+			'A thread goes by its number or by the start of its code, the letters `arbe thread ls` shows in bold. A start several codes share is an error that names them.',
+	},
+	'thread new': {
+		aliases: ['n'],
+		summary: 'Start a thread whose agent works in this folder',
+		usage: 'arbe thread new MESSAGE [flags]',
+		about:
+			"Prints the thread's link and carries on in the browser. Its agent runs on a runner on this machine, outside a box, on that runner's default model. Opening @s ask those bots instead, as in the page.",
+		options: [['--title TITLE', "the thread's title (default: the message's start)"]],
+	},
+	'thread ls': {
+		aliases: ['l', 'list'],
+		summary: 'List threads',
+		usage: 'arbe thread ls [flags]',
+		about:
+			'The 20 open threads with the newest messages, newest first: code, number, status, title and agents.',
+		options: [
+			['--all', 'every thread, archived ones included'],
+			[
+				'--under THREAD',
+				'why each open thread below THREAD is waiting, working or done (thread-status module)',
+			],
+			['--json', 'print each thread as a JSON line'],
+			quiet('thread numbers'),
+		],
+	},
+	'thread stop': {
+		summary: "Stop a thread's agents",
+		usage: 'arbe thread stop THREAD',
+	},
+	read: {
+		aliases: ['r'],
+		summary: "Print a thread's messages, or one message whole",
+		usage: 'arbe read THREAD [flags]\n  arbe read MESSAGE',
+		about:
+			"Prints the thread's newest 50 messages. MESSAGE is thread/message, a message's number alone, or its link.",
+		options: [
+			['--last N', 'its newest N messages'],
+			['--after ID', 'the messages after message ID'],
+			['--all', 'every message'],
+			['--json', 'print each message as a JSON line {id, data}'],
+		],
+	},
+	wait: {
+		aliases: ['w'],
+		summary: "Wait until a thread's agents are done, then print their answers",
+		usage: 'arbe wait THREAD [flags]',
+		about:
+			'Prints what came after the newest message that asked someone. A question left open for a person ends the wait.',
+		options: [
+			['--after ID', 'print everything after message ID instead'],
+			[
+				'--for TIME',
+				'stop waiting after TIME, like 90s, 5m, 1h30m or 2d, and exit 124; not the work',
+			],
+			['--json', 'print each message as a JSON line {id, data}'],
+		],
+	},
+	start: {
+		summary: 'Start the house in this terminal',
+		usage: 'arbe start [flags]',
+		about: "Lends this folder to its agents as the house's own runner.",
+		options: [
+			['--dir FOLDER', 'lend FOLDER instead; repeat for more'],
+			['--no-runner', 'lend no folder'],
+			['-d, --detach', 'run in the background, logging to arbe.log beside its store'],
+		],
+	},
+	link: {
+		summary: 'Print the link that opens the house on your other devices',
+		usage: 'arbe link [flags]',
+		about: "Run on the house's machine. The link brings a browser in as the owner.",
+		options: [['--qr', 'print it as a QR code to scan with a phone']],
+	},
+	trail: {
+		summary: 'Show what happened in a thread, step by step',
+		usage: 'arbe trail THREAD [flags]',
+		options: [['--message ID', 'only what happened to message ID']],
+	},
+	events: {
+		summary: 'Print what happens in the house, until Ctrl-C',
+		usage: 'arbe events [flags]',
+		about:
+			'One line each: a run failing, an agent answering, a thread made or archived, a question asked or answered, a runner coming online or going offline.',
+		options: [
+			['--thread THREAD', 'only in THREAD'],
+			['--under THREAD', 'in THREAD and every thread below it'],
+			['--json', 'print each event as a JSON line'],
+		],
+	},
+	import: {
+		summary: 'Start a thread from a pi session',
+		usage: 'arbe import RUNNER [SESSION] [flags]',
+		about:
+			'With the pi-sessions module on. Without SESSION, lists the pi sessions in the runner\'s folder. SESSION is a path, an id, or the start of one; prints "thread N".',
+		options: [
+			['--dir FOLDER', 'look in FOLDER instead'],
+			['--title TITLE', "the new thread's title"],
+			['--json', 'print each session as a JSON line'],
+			quiet('session ids'),
+		],
+	},
+	stop: {
+		summary: 'Stop the house, as Ctrl-C would',
+		usage: 'arbe stop',
+		about: 'To stop a thread, `arbe thread stop THREAD`.',
+	},
+	house: {
+		aliases: ['h'],
+		summary: 'Manage the houses on this machine',
+		usage: 'arbe house [command]',
+		about:
+			'A machine can run several houses side by side, each with its own threads, settings, invites and runners. The first is the one `arbe start` starts; the others have names, and every command takes --house NAME to mean one.',
+	},
+	'house create': {
+		summary: 'Make a new house: its folder and two ports',
+		usage: 'arbe house create NAME',
+		about: 'NAME is lowercase letters, digits and dashes.',
+	},
+	'house ls': {
+		aliases: ['l', 'list'],
+		summary: 'List the houses here: whether each is up, where, and its folder',
+		usage: 'arbe house ls [flags]',
+		options: [['--json', 'print each house as a JSON line'], quiet('names')],
+	},
+	'house remove': {
+		aliases: ['rm'],
+		summary: 'Permanently delete a stopped named house, after you confirm',
+		usage: 'arbe house remove NAME',
+	},
+	runner: {
+		summary: "Connect this machine to a house, or manage the house's runners",
+		usage: 'arbe runner [flags]\n  arbe runner [command]',
+		about:
+			"On the house's machine, `arbe runner` alone connects this folder, named after it. Elsewhere, `arbe runner key NAME` on the house's machine prints the line to run here. Once it connects, `arbe runner --name NAME` alone starts it again with the same --server, --dir and --docker; a flag you give replaces the one it remembers.",
+		options: [
+			['--name NAME', "the runner's name, how threads address it (default: this folder's)"],
+			['--dir FOLDER', 'the folder threads start in (default: this one); repeat to suggest more'],
+			['--discover-dirs', 'offer git and jj checkouts beneath the folders'],
+			['--read-only', 'refuse writes and commands'],
+			[
+				'--docker',
+				'run in a Docker box that sees only these folders, with its own logins; --no-docker runs it here again',
+			],
+			['--login', 'with --docker, open a shell in the box to sign in to its models'],
+			['--key KEY', 'the runner key (default: the one saved for its name, then ARBE_KEY)'],
+			['--key-file FILE', 'read the saved key here instead of ~/.config/arbe/key.NAME'],
+		],
+	},
+	'runner ls': {
+		aliases: ['l', 'list'],
+		summary: 'List the runners holding a key',
+		usage: 'arbe runner ls [flags]',
+		about:
+			"Each one online, offline, outdated or updating, its machine, version and models. An outdated runner updates itself once it's idle.",
+		options: [['--json', 'print each runner as a JSON line'], quiet('names')],
+	},
+	'runner key': {
+		summary: 'Make a key for a runner, and the line that connects it',
+		usage: 'arbe runner key NAME',
+		about:
+			"A new key replaces the runner's old one. The name is yours to pick; threads address that machine by it.",
+	},
+	'runner revoke': {
+		aliases: ['rm'],
+		summary: "Take a runner's key away",
+		usage: 'arbe runner revoke RUNNER',
+		about: 'It goes offline and leaves the list. RUNNER is its name or the start of it.',
+	},
+	'runner rename': {
+		summary: 'Call a runner something else',
+		usage: 'arbe runner rename RUNNER NEW',
+		about: 'Threads, bots and tasks that use it follow, and a connected one keeps working.',
+	},
+	invite: {
+		summary: 'Let someone in, or list and take back invites',
+		usage: 'arbe invite NAME [flags]\n  arbe invite [command]',
+		about:
+			'Makes a key with their name on it and the message to send them: join this machine on Tailscale, then open the link that brings their browser in as them. Inviting again replaces the key.',
+		options: [
+			['--share LINK', 'keep this Tailscale share link for every invite after'],
+			['--qr', 'add their link as a QR code'],
+		],
+	},
+	'invite ls': {
+		aliases: ['l', 'list'],
+		summary: 'List who holds an invite',
+		usage: 'arbe invite ls [flags]',
+		options: [['--json', 'print each invite as a JSON line'], quiet('names')],
+	},
+	'invite remove': {
+		aliases: ['rm'],
+		summary: 'Take an invite back',
+		usage: 'arbe invite remove NAME',
+		about: 'Its key opens nothing from the next request. NAME is theirs or the start of it.',
+	},
+	update: {
+		summary: 'Restart the house into its newest release',
+		usage: 'arbe update',
+		about:
+			'For the owner. A global install takes the newest of what it was installed from; a checkout updates with a pull. A separate terminal copy stays as it is.',
+	},
+	backup: {
+		summary: 'Copy the store and settings into a new folder',
+		usage: 'arbe backup FOLDER',
+		about:
+			"On the house's machine, safe while it runs, readable only by you. No owner key, runner keys or .env. To restore, see the README.",
+	},
+	checkouts: {
+		summary: "Prune threads' finished checkouts now",
+		usage: 'arbe checkouts prune [flags]',
+		about:
+			"With checkouts on, as the house does at startup and daily: removes clean, pushed checkouts whose threads aren't working; after a week idle, saves changes under a bookmark archived/THREAD first. Lists each one kept and why.",
+		options: [['--dry-run', 'change nothing and estimate']],
+	},
+	help: {
+		summary: 'Help about any command',
+		usage: 'arbe help [command]',
+	},
+}
+
+/** @type {[string, string[]][]} */
+const groups = [
+	['Common commands', ['send', 'thread', 'read', 'wait', 'start', 'link']],
+	['Threads', ['trail', 'events', 'import']],
+	['House', ['stop', 'house', 'runner', 'invite', 'update', 'backup', 'checkouts']],
+	['Other', ['help']],
+]
+
+/** Rows of two columns, the first padded to the widest */
+const columns = (rows) => {
+	const width = Math.max(...rows.map(([left]) => left.length))
+	return rows.map(([left, right]) => `  ${left.padEnd(width)}  ${right}`).join('\n')
+}
+/** Options as rex lines them up: a long flag without a short one leaves the short one's room */
+const optionRows = (options) =>
+	columns(options.map(([flags, text]) => [flags.startsWith('--') ? `    ${flags}` : flags, text]))
+const named = (words) => [words.split(' ').at(-1), ...(commands[words].aliases ?? [])].join(', ')
+
+/** A command's full words from what was typed, short names and aliases included, or null */
+export function commandOf(typed) {
+	const [first, second] = typed
+	const top = Object.keys(commands).find(
+		(words) =>
+			!words.includes(' ') && (words === first || commands[words].aliases?.includes(first)),
+	)
+	if (!top) return null
+	const verb = Object.keys(commands).find(
+		(words) =>
+			words.startsWith(`${top} `) &&
+			(words.endsWith(` ${second}`) || commands[words].aliases?.includes(second)),
+	)
+	return verb ?? top
+}
+
+/** `arbe <command> --help`, or the whole list for none */
+export function helpFor(typed = [], house = '') {
+	const words = commandOf(typed)
+	if (!words)
+		return `Agents in threads, from a browser or this terminal.
+
+Usage:
+  arbe [command] [flags]
+
+${groups
+	.map(
+		([heading, names]) =>
+			`${heading}:\n${columns(names.map((words) => [named(words), commands[words].summary]))}`,
+	)
+	.join('\n\n')}
+
+Options:
+${optionRows([...globals, ['-h, --help', 'help for arbe'], ['-v, --version', "this copy's version and where it came from"]])}
+
+A thread goes by its number or the start of its code; a runner or invite by the start of its
+name, a pi session of its id. \`arbe COMMAND --help\` gives a command's options.
+
+Every command exits 0 on success, 3 for a missing thread, message or runner, 4 if the house
+can't be reached or refuses access, 124 when wait --for runs out, and 1 for anything else.
+${house ? `\nHouse: ${house}` : ''}`.trimEnd()
+	const command = commands[words]
+	const verbs = Object.keys(commands).filter((other) => other.startsWith(`${words} `))
+	return [
+		command.summary,
+		command.about,
+		`Usage:\n  ${command.usage}`,
+		verbs.length &&
+			`Commands:\n${columns(verbs.map((verb) => [named(verb), commands[verb].summary]))}`,
+		`Options:\n${optionRows([...(command.options ?? []), ['-h, --help', `help for ${words.split(' ').at(-1)}`]])}`,
+		`Global options:\n${optionRows(globals)}`,
+	]
+		.filter(Boolean)
+		.join('\n\n')
+}

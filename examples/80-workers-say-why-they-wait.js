@@ -138,7 +138,8 @@ const cli = await promisify(execFile)(process.execPath, [
 	'bin.js',
 	'--server',
 	base,
-	'threads',
+	'thread',
+	'ls',
 	'--under',
 	String(lead),
 ])

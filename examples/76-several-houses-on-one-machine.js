@@ -97,8 +97,8 @@ for (const name of ['north', 'south']) {
 await arbe('send', '--house', 'north', '--to', 'nobody', '--no-wait', 'about the north')
 env.DB_PATH = path.join(tmp, 'arbe', 'houses', 'north', 'arbe.sqlite')
 env.ARBE_AGENT_OF = env.ARBE_SERVER
-const north = await arbe('threads', '--house', 'north')
-const south = await arbe('threads', '--house', 'south')
+const north = await arbe('thread', 'ls', '--house', 'north')
+const south = await arbe('thread', 'ls', '--house', 'south')
 check(
 	north.includes('about the north') && !south.includes('about the north'),
 	"a thread in one house isn't in the other",
@@ -166,7 +166,7 @@ check(
 await arbe('start', '-d', '--no-runner', '--house', 'north')
 started.add(where('north').pid)
 check(
-	(await arbe('threads', '--house', 'north')).includes('about the north'),
+	(await arbe('thread', 'ls', '--house', 'north')).includes('about the north'),
 	'a house started again has its threads, on the port it kept',
 )
 await arbe('stop', '--house', 'north')

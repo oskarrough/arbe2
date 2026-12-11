@@ -23,17 +23,7 @@ import {
 	withHouseFolder,
 } from '../server/modules.js'
 import { errorLine } from '../lib/util.js'
-
-const usage = `arbe house <command>
-
-  A machine can run several houses side by side, each with its own threads, settings, invites and
-  runners. The first is the one \`arbe start\` starts; the others have names. Every arbe command
-  takes --house <name>, or ARBE_HOUSE, to mean that one: \`arbe start --house team-a -d\` starts it
-  in the background, \`arbe link --house team-a\` brings you in, \`arbe stop --house team-a\` stops it.
-
-  create <name>       a new house: its folder, and the two ports it keeps (lowercase, digits, dashes)
-  remove (rm) <name>  permanently delete a stopped named house, after confirming
-  ls (l, list)        every house here: whether it's up, where, and its folder`
+import { helpFor } from './help.js'
 
 const [verb, typed, name] = process.argv.slice(2)
 /** Short names, as jj has them: `arbe h l` is `arbe house ls` */
@@ -151,11 +141,18 @@ Type ${name} to remove it:`)
 		console.log(`${name} not removed`)
 	},
 	async ls() {
+		const json = process.argv.includes('--json')
+		const quiet = process.argv.includes('-q') || process.argv.includes('--quiet')
 		for (const one of everyHouse()) {
 			const { port } = whereHouse(one.store)
-			const pid = serving(one.store)
+			const up = Boolean(serving(one.store))
+			const link = port ? `http://127.0.0.1:${port}` : ''
 			console.log(
-				`${one.name.padEnd(16)} ${(pid ? 'up' : 'down').padEnd(5)} ${(port ? `http://127.0.0.1:${port}` : '').padEnd(23)} ${tilde(one.dir)}`,
+				json
+					? JSON.stringify({ name: one.name, up, link, dir: one.dir })
+					: quiet
+						? one.name
+						: `${one.name.padEnd(16)} ${(up ? 'up' : 'down').padEnd(5)} ${link.padEnd(23)} ${tilde(one.dir)}`,
 			)
 		}
 	},
@@ -199,8 +196,6 @@ async function startInBackground() {
 
 /** `arbe stop`: the house ARBE_HOUSE means, as Ctrl-C would stop it; a thread's run is `arbe thread stop` */
 async function stop() {
-	if (command === '--help' || command === '-h')
-		return console.log('arbe stop [--house name]   stop the house, as Ctrl-C would')
 	if (command !== undefined)
 		throw new Error(
 			`arbe stop stops the house and takes nothing more but --house${/^#?\d+$/.test(command) ? `; to stop thread ${command.replace('#', '')}'s run: arbe thread stop ${command.replace('#', '')}` : ''}`,
@@ -223,7 +218,7 @@ const run =
 	(Object.hasOwn(verbs, verb) ? verbs[verb] : undefined) ??
 	(Object.hasOwn(houses, command) ? houses[command] : undefined)
 if (!run) {
-	console.log(usage)
+	console.log(helpFor(['house']))
 	if (command && !['--help', '-h'].includes(command)) process.exitCode = 1
 } else
 	await run().catch((error) => {
