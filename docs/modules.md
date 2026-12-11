@@ -21,7 +21,7 @@ What arbe does beyond threads and runners. Each is a module; you can switch any 
 - agents render self-contained interactive HTML pages inline in threads with `html_render` (inline HTML or a `.html` file on their runner), themed to the house in a sandboxed frame whose buttons can put text into your composer with `window.arbe.draft` (`html`, off by default)
 - move threads to and from pi (`pi-sessions`, off by default)
 - a thread can work in a checkout of its own instead of its folder, so two threads edit one repo without seeing each other's changes (`checkouts`, off by default)
-- search every thread's messages, archived ones included, to find where something was said or decided, from the sidebar or an agent's `search` tool (`search`, off by default)
+- search every thread's messages, archived ones included, to find where something was said or decided, from the sidebar or an agent's `search` tool (`search`, on in new houses)
 - Cmd-K or Ctrl-K jumps to any thread, archived ones included, any bot, or an action like New thread or Settings, by typing a few letters; with `search` on, matching messages show under them (`jump`, off by default)
 - see the tokens each thread and the whole house spent, and what they'd cost at list price (`usage`, off by default)
 - ask the house about itself, how long threads took, where they waited, which runs failed, what a thread cost and how many tool calls it made, in an agent's `house` tool or through the API, read-only over arbe's own tables (`house`, off by default)

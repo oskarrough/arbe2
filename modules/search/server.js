@@ -1,6 +1,5 @@
 /**
- * Search across every thread's messages, archived ones included, to find where something was said. Off by default;
- * MODULES=+search turns it on.
+ * Search across every thread's messages, archived ones included, to find where something was said. New houses start with +search in their settings.
  *
  * `GET /api/search?q=<words>` answers up to 50 matches, best first: `[{thread, title, archived, message, author,
  * createdAt, snippet}]`, `message` being the entry id and `snippet` the words around the match, each matched word
