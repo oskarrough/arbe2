@@ -65,6 +65,7 @@ export function CheckoutDetails(props) {
 		const { state, note, branch, tip } = checkout()
 		if (state === 'planned') return 'Made when its agent first runs.'
 		if (state === 'removing') return 'Being removed, now the thread is archived.'
+		if (state === 'removed' && note) return `Removed; ${note}. Its next message makes it afresh.`
 		if (state === 'removed')
 			return `Removed when archived; ${branch ? `branch ${branch}` : tip ? `its commits, up to ${tip},` : 'its commits'} kept. Its next message makes it again.`
 		if (state === 'kept') return `Kept when archived: ${note}.`

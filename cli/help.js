@@ -249,7 +249,7 @@ const commands = {
 		summary: "Prune threads' finished checkouts now",
 		usage: 'arbe checkouts prune [flags]',
 		about:
-			"With checkouts on, as the house does at startup and daily: removes clean, pushed checkouts whose threads aren't working; after a week idle, saves changes under a bookmark archived/THREAD first. Lists each one kept and why.",
+			"With checkouts on, as the house does at startup and daily: removes clean, pushed checkouts whose threads aren't working; once a thread is archived or a day idle, removes its checkout with uncommitted or unpushed work too, its commits left in jj. Lists each one kept and why.",
 		options: [['--dry-run', 'change nothing and estimate']],
 	},
 	help: {

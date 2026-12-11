@@ -199,7 +199,7 @@ What changes about the thread itself is a step too, with no `entry`, so its past
 - `renamed` `{from, to}`, `archived`, `unarchived`, `mentions-only` `{mentionsOnly}`, `tools` `{tools}`
 - `joined`, `changed` `{agent, conversation, model, thinking?, runner, folder}`: an agent's first message here, and each time it moves to another model, runner or folder; `conversation` is the same through every change and rename
 - `bot-created` `{bot, to}`, `bot-changed` `{bot, changed, from?, to?, instructions?}`, `bot-forgotten` `{bot}`, in the bot's home: `changed` lists `name`, `agent` or `instructions`, with the old name as `from`, what it runs as now as `to`, and its instructions whole
-- `checkout-made` `{path, parent}` or `{path, tip}` when made again, `checkout-removed` `{path, branch}`, `{path, tip}` or `{path, tip, archived}` with the bookmark pruning saved its work under, `checkout-kept` `{path, why}`: a thread's own checkout, with `checkouts` on
+- `checkout-made` `{path, parent}` or `{path, tip}` when made again, `checkout-removed` `{path, branch}`, `{path, tip}` or `{path, discarded}` with the last commit holding the work pruning let go, `checkout-kept` `{path, why}`: a thread's own checkout, with `checkouts` on
 - `scheduled` `{task, by, schedule, instructions}`, `edited` `{task, changed, …}` with what the edit set, `task-paused` `{task, note?}`, `task-resumed`, `cancelled`, and `ended` `{task, why}`: a scheduled task's life, beside its `fired` and `skipped`
 
 These begin with the version that writes them: a thread made before has no `created`, and its first such step is its first change since.
@@ -224,7 +224,7 @@ GET    /api/pi-sessions?runner=name&dir=folder   pi sessions there
 POST   /api/pi-sessions {runner, dir?, session, title?}   brings one in by id or path: {id}
 GET    /api/threads/:id/pi-sessions           {from}, null unless the thread came from pi
 GET    /api/checkouts?runner=name&dir=folder  {kind}: jj, git, or null outside a repo
-POST   /api/checkouts {prune, dryRun}          the owner: prune now, as the house does daily (docs/modules.md), or with dryRun estimate it, erring on kept; waits, then {removed, archived, kept, counts}, each {thread, path, why}, one archived {thread, path, bookmark, tip}
+POST   /api/checkouts {prune, dryRun}          the owner: prune now, as the house does daily (docs/modules.md), or with dryRun estimate it, erring on kept; waits, then {removed, discarded, kept, counts}, each {thread, path, why}, one discarded {thread, path, dirty, unpushed, commit}
 GET    /api/threads/:id/checkouts             its own checkout {state, kind, path, parent, branch, note, …}, or null; the feed's `checkout/<id>` too
 GET    /api/threads/:id/canvas                {shapes, tldraw}; its socket at the same path takes ?sessionId=…
 POST   /api/threads/:id/canvas                {actions} edits shapes, {look} reads them, {seen} reports the viewer’s selection and view

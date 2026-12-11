@@ -2,7 +2,8 @@
  * Lets a thread work in its own checkout of its folder's repo instead of the main one: a jj workspace, or a git worktree
  * on a branch of its own, made on its runner before its agent first runs, and removed when the thread is archived if
  * nothing in it is uncommitted and no open thread works in it. One pruning looks after goes as soon as a run ends if
- * everything in it is pushed, and comes back from main with the next. Each lives in
+ * everything in it is pushed, and comes back from main with the next; a day idle or archived, it goes with its
+ * uncommitted or unpushed work too. Each lives in
  * `$XDG_DATA_HOME/arbe/checkouts/<repo>/<thread>-<title>` on the runner.
  */
 import { realpathSync } from 'node:fs'
@@ -93,22 +94,23 @@ echo "removed $tip"`,
 }
 
 /**
- * Like REMOVE.jj, for a checkout pruned because its thread is idle or archived, and stricter, since a thread may come
- * back to it. It removes only a folder in its repo's checkouts folder that the repo lists as workspace $NAME at that
- * path, with nothing in it but what a remote has: no uncommitted changes, no commit missing from every remote, and no
- * ignored file besides node_modules and `.work/`, which installs and scratch fill. Any command failing stops it before
- * the removal, as does another workspace inside it, a merge or a bookmark on its working copy, whose tip alone wouldn't make it again. With $CHECK
- * set it changes nothing, jj's record of the folder included, and says `removable <tip>`; else `removed <tip>`, or why
- * it stayed: `gone` for no folder and no workspace by its name, `elsewhere`, `stale`, `nested <count>`, `dirty <count>`, `merge <parents>`, `unpushed <count>`, `named`, or
- * `ignored <count> <first names>`.
+ * Like REMOVE.jj, for a checkout pruned while its thread isn't working, and stricter, since a thread may come back to
+ * it. It removes only a folder in its repo's checkouts folder that the repo lists as workspace $NAME at that path, with
+ * nothing in it but what a remote has: no uncommitted changes, no commit missing from every remote, no merge or
+ * bookmark on its working copy, whose tip alone wouldn't make it again, no file jj didn't record but one it ignores,
+ * as scratch usually is, or one in node_modules, and no sparse working copy. Each workspace of the repo inside it must pass
+ * the same checks on its own, and goes with it; any other repo inside it keeps it. Any command failing stops it before
+ * the removal. With $CHECK set it changes nothing, jj's record of the folder included, and says `removable <tip>`;
+ * else `removed <tip>`, or why it stayed: `gone` for no folder and no workspace by its name, `elsewhere`, `stale`,
+ * `sparse`, `dirty <count>`, `merge <parents>`, `unpushed <count>`, `named`, `unrecorded <count> <first names>`, `repo <folder>`,
+ * or `inside <folder>\t<why>` for a workspace inside it that stays.
  *
- * $ARCHIVE names a bookmark to save what's dirty or unpushed under instead of keeping it for that, past every other
- * check: the working copy, or its parent if that's empty, becomes the parent of a new empty one, so no later edit
- * rewrites it, and the bookmark is created there or moved forward to it in one jj operation, then read back:
- * `saved <commit> <dirty> <unpushed>`, the folder left for FINISH; with $CHECK `archivable <dirty> <unpushed>`. A
- * bookmark already elsewhere is `taken <bookmark>`, one that didn't read back `unsaved <bookmark>`.
+ * $DISCARD lets the folder go despite uncommitted changes or commits on no remote, never a workspace inside it that
+ * has them: jj records the working copy first and keeps every commit, the last with work in it said as
+ * `discarded <commit> <dirty> <unpushed>`; with $CHECK `discardable <dirty> <unpushed>`.
  */
 const PRUNE = String.raw`set -euo pipefail
+shopt -s inherit_errexit
 # A dry run reads at jj's one current operation, so divergent ones fail it instead of being merged by a new one
 if [ -n "${'$'}{CHECK:-}" ]; then jj() { command jj --at-op=@ "$@"; }; fi
 lists=$(mktemp -d)
@@ -127,182 +129,169 @@ if [ -L "$DEST" ] || [ "$(cd "$DEST" && pwd -P)" != "$DEST" ] || [ -z "$root" ] 
 fi
 dest=$DEST
 store=$(cd "$MAIN/.jj/repo" && pwd -P)
-if [ -L "$dest/.jj" ] || [ ! -d "$dest/.jj" ] || [ -L "$dest/.jj/repo" ] || [ ! -f "$dest/.jj/repo" ] ||
-	[ "$(cd "$dest/.jj" && cd "$(cat repo)" 2>/dev/null && pwd -P || :)" != "$store" ]; then
-	echo stale; exit 0
-fi
-(cd "$dest" && jj --ignore-working-copy workspace list -T 'if(current_workspace, name ++ "\0")') > "$lists/current"
-[ "$(tr -d '\0' < "$lists/current")" = "$NAME" ] || { echo stale; exit 0; }
-[ "$(cd "$dest" && jj --ignore-working-copy workspace root)" = "$dest" ] || { echo stale; exit 0; }
+# Whether the folder $1 is workspace $2 of this repo, rooted there, with no link on the way
+is_workspace() {
+	[ ! -L "$1" ] && [ -d "$1" ] && [ "$(cd "$1" && pwd -P)" = "$1" ] || return 1
+	[ ! -L "$1/.jj" ] && [ -d "$1/.jj" ] && [ ! -L "$1/.jj/repo" ] && [ -f "$1/.jj/repo" ] || return 1
+	[ "$(cd "$1/.jj" && cd "$(cat repo)" 2>/dev/null && pwd -P || :)" = "$store" ] || return 1
+	[ "$(cd "$1" && jj --ignore-working-copy workspace list -T 'if(current_workspace, name ++ "\0")' | tr -d '\0')" = "$2" ] || return 1
+	[ "$(cd "$1" && jj --ignore-working-copy workspace root)" = "$1" ]
+}
+is_workspace "$dest" "$NAME" || { echo stale; exit 0; }
+# The repo's other workspaces inside this one, by the path it lists or the one that resolves to
 jj -R "$MAIN" --ignore-working-copy workspace list -T 'name ++ "\0" ++ root ++ "\0"' > "$lists/workspaces"
 registered=
-nested=0
+: > "$lists/inner"
 while IFS= read -r -d '' name && IFS= read -r -d '' at; do
-	at=$(cd "$at" 2>/dev/null && pwd -P || printf '%s' "$at")
-	if [ "$name" = "$NAME" ] && [ "$at" = "$dest" ]; then registered=1
-	elif [ "${'$'}{at#"$dest"/}" != "$at" ]; then nested=$((nested + 1)); fi
+	real=$(cd "$at" 2>/dev/null && pwd -P || printf '%s' "$at")
+	if [ "$name" = "$NAME" ] && [ "$real" = "$dest" ]; then registered=1
+	elif [ "${'$'}{real#"$dest"/}" != "$real" ] || [ "${'$'}{at#"$dest"/}" != "$at" ]; then
+		printf '%s\0%s\0' "$name" "$at" >> "$lists/inner"
+	fi
 done < "$lists/workspaces"
 [ -n "$registered" ] || { echo stale; exit 0; }
-if [ "$nested" -gt 0 ]; then echo "nested $nested"; exit 0; fi
-cd "$dest"
-# A dry run asks jj only what it recorded and looks for edits since on disk; a real one has jj record them first
-if [ -n "${'$'}{CHECK:-}" ]; then changed=$(jj --ignore-working-copy diff -r @ --summary); else changed=$(jj diff -r @ --summary); fi
-dirty=0
-if [ -n "$changed" ]; then dirty=$(printf '%s\n' "$changed" | wc -l); fi
-if [ "$dirty" -gt 0 ] && [ -z "${'$'}{ARCHIVE:-}" ]; then echo "dirty $dirty"; exit 0; fi
-jj --ignore-working-copy log --no-graph -r 'parents(@)' -T 'commit_id ++ "\n"' > "$lists/parents"
-if [ "$(wc -l < "$lists/parents")" != 1 ]; then echo "merge $(wc -l < "$lists/parents")"; exit 0; fi
-jj --ignore-working-copy log --no-graph -r '::@- ~ ::remote_bookmarks()' -T 'commit_id ++ "\n"' > "$lists/unpushed"
-jj --ignore-working-copy log --no-graph -r '@ ~ ::remote_bookmarks() ~ (empty() & description(exact:""))' -T 'commit_id ++ "\n"' > "$lists/kept"
-unpushed=$(wc -l < "$lists/unpushed")
-if [ -s "$lists/kept" ] && [ "$dirty" = 0 ]; then unpushed=$((unpushed + 1)); fi
-if [ "$unpushed" -gt 0 ] && [ -z "${'$'}{ARCHIVE:-}" ]; then echo "unpushed $unpushed"; exit 0; fi
-# The save's own bookmark, left on the working copy by a save the house never heard end, names nothing
-jj --ignore-working-copy log --no-graph -r @ -T 'local_bookmarks.map(|b| b.name() ++ "\n").join("")' > "$lists/named"
-grep -vxF -- "${'$'}{ARCHIVE:-}" "$lists/named" > "$lists/others" || :
-jj --ignore-working-copy log --no-graph -r '@ & tags()' -T 'commit_id ++ "\n"' >> "$lists/others"
-if [ -s "$lists/others" ]; then echo named; exit 0; fi
-jj --ignore-working-copy file list -T 'path ++ "\0"' > "$lists/tracked.raw"
-LC_ALL=C sort -z "$lists/tracked.raw" > "$lists/tracked"
-# Every file on disk but jj's own, the git link, scratch and installs, sorted, into $1
-on_disk() {
-	find . \( -path ./.jj -type d -o -path ./.git -type f -o -path ./.work -type d -o -name node_modules -type d \) -prune -o ! -type d -printf '%P\0' > "$lists/disk.raw"
-	LC_ALL=C sort -z "$lists/disk.raw" > "$1"
-}
-on_disk "$lists/disk"
-if [ -n "${'$'}{CHECK:-}" ]; then
-	find . \( -path ./.jj -type d -o -path ./.git -type f -o -path ./.work -type d -o -name node_modules -type d \) -prune -o ! -type d -cnewer .jj/working_copy/tree_state -printf '%P\0' > "$lists/newer"
-	LC_ALL=C comm -z -13 "$lists/disk" "$lists/tracked" >> "$lists/newer"
-	if [ -s "$lists/newer" ] && [ -z "${'$'}{ARCHIVE:-}" ]; then echo "dirty $(tr -cd '\0' < "$lists/newer" | wc -c)"; exit 0; fi
-	if [ -s "$lists/newer" ] && [ "$dirty" = 0 ]; then dirty=$(tr -cd '\0' < "$lists/newer" | wc -c); fi
-fi
-# A dry run can't tell a new file jj would record from an ignored one, so it counts it as ignored
-LC_ALL=C comm -z -23 "$lists/disk" "$lists/tracked" > "$lists/ignored"
-if [ -s "$lists/ignored" ]; then
-	echo "ignored $(tr -cd '\0' < "$lists/ignored" | wc -c) $(head -z -n 3 "$lists/ignored" | tr '\n\0' '? ')"
-	exit 0
-fi
-if [ "$dirty" -gt 0 ] || [ "$unpushed" -gt 0 ]; then
-	# Where a save goes: the working copy if it holds anything, else its parent; a dry run looks at what jj recorded
-	save=$(jj --ignore-working-copy log --no-graph -r 'coalesce(@ ~ (empty() & description(exact:"")), @-)' -T 'commit_id')
-	# The bookmark's one plain target, empty for none; anything else, a conflict or a deletion merged with a move, is no id
-	target() { jj --ignore-working-copy "$@" bookmark list -T 'if(!remote, if(conflict, "conflict", normal_target.commit_id()) ++ "\n")' "exact:$ARCHIVE" 2>/dev/null; }
-	plain() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
-	# Only one behind what would be saved can move forward to it
-	behind() {
-		local was=$1 rev=$2
-		shift 2
-		[ -z "$was" ] || { plain "$was" && [ -n "$(jj --ignore-working-copy "$@" log --no-graph -r "$was & ::$rev" -T 'commit_id')" ]; }
+
+# Judges workspace $2 at $1, leaving the workspaces inside it to their own judging; $3 set lets uncommitted or
+# unpushed work go. Says clean <tip>, discard <commit> <dirty> <unpushed>, or why it stays
+judge() {
+	local at=$1 discard=$3 out=$lists/judge dirty=0 unpushed changed skipped inner found status
+	rm -rf "$out"
+	mkdir "$out"
+	cd "$at"
+	: > "$out/skip"
+	while IFS= read -r -d '' skipped && IFS= read -r -d '' inner; do
+		[ "${'$'}{inner#"$at"/}" = "$inner" ] || printf '%s\0' "${'$'}{inner#"$at"/}" >> "$out/skip"
+	done < "$lists/inner"
+	# Paths on stdin that aren't in a workspace inside this one
+	outside() {
+		local file skip
+		if [ ! -s "$out/skip" ]; then cat; return; fi
+		while IFS= read -r -d '' file; do
+			while IFS= read -r -d '' skip; do [[ "$file" != "$skip"/* ]] || continue 2; done < "$out/skip"
+			printf '%s\0' "$file"
+		done
 	}
-	before=$(target)
-	behind "$before" @ 2>/dev/null || { echo "taken $ARCHIVE"; exit 0; }
-	if [ -n "${'$'}{CHECK:-}" ]; then echo "archivable $dirty $unpushed"; exit 0; fi
-	# The save becomes the parent of a new empty working copy, so a later edit can never rewrite it, nor move the bookmark
-	if [ "$(jj --ignore-working-copy log --no-graph -r @ -T 'commit_id')" = "$save" ]; then
-		jj new >&2
-		save=$(jj --ignore-working-copy log --no-graph -r @- -T 'commit_id')
+	# A sparse working copy holds files jj doesn't look at. Known gap: arbe never makes one, so this is the only check
+	[ "$(jj --ignore-working-copy sparse list)" = . ] || { echo sparse; return; }
+	# A dry run asks jj only what it recorded and looks for edits since on disk; a real one has jj record them first
+	if [ -n "${'$'}{CHECK:-}" ]; then changed=$(jj --ignore-working-copy diff -r @ --summary); else changed=$(jj diff -r @ --summary); fi
+	if [ -n "$changed" ]; then dirty=$(printf '%s\n' "$changed" | wc -l); fi
+	if [ "$dirty" -gt 0 ] && [ -z "$discard" ]; then echo "dirty $dirty"; return; fi
+	jj --ignore-working-copy log --no-graph -r 'parents(@)' -T 'commit_id ++ "\n"' > "$out/parents"
+	if [ "$(wc -l < "$out/parents")" != 1 ]; then echo "merge $(wc -l < "$out/parents")"; return; fi
+	jj --ignore-working-copy log --no-graph -r '::@- ~ ::remote_bookmarks()' -T 'commit_id ++ "\n"' > "$out/unpushed"
+	jj --ignore-working-copy log --no-graph -r '@ ~ ::remote_bookmarks() ~ (empty() & description(exact:""))' -T 'commit_id ++ "\n"' > "$out/kept"
+	unpushed=$(wc -l < "$out/unpushed")
+	if [ -s "$out/kept" ] && [ "$dirty" = 0 ]; then unpushed=$((unpushed + 1)); fi
+	if [ "$unpushed" -gt 0 ] && [ -z "$discard" ]; then echo "unpushed $unpushed"; return; fi
+	jj --ignore-working-copy log --no-graph -r @ -T 'local_bookmarks.map(|b| b.name() ++ "\n").join("")' > "$out/named"
+	jj --ignore-working-copy log --no-graph -r '@ & tags()' -T 'commit_id ++ "\n"' >> "$out/named"
+	if [ -s "$out/named" ]; then echo named; return; fi
+	# Another repo inside it, which none of these checks see into: a clone, or a workspace jj no longer lists
+	find . -path ./.jj -prune -o \( -name .jj -o -name .git \) -prune -printf '%P\0' > "$out/repos"
+	while IFS= read -r -d '' found; do
+		[ "${'$'}{found%/*}" != "$found" ] || continue
+		found=${'$'}{found%/*}
+		while IFS= read -r -d '' inner; do [[ "$found" != "$inner" && "$found" != "$inner"/* ]] || continue 2; done < "$out/skip"
+		echo "repo $found"
+		return
+	done < "$out/repos"
+	jj --ignore-working-copy file list -T 'path ++ "\0"' | LC_ALL=C sort -z > "$out/tracked"
+	# Every file on disk but jj's own, the git link and installs, which can be tens of thousands
+	find . \( -path ./.jj -type d -o -path ./.git -type f -o -name node_modules -type d \) -prune -o ! -type d -printf '%P\0' | outside | LC_ALL=C sort -z > "$out/disk"
+	# Files jj didn't record and doesn't ignore: one too large to record, or new since it looked
+	LC_ALL=C comm -z -23 "$out/disk" "$out/tracked" > "$out/untracked"
+	: > "$out/ignored"
+	if [ -s "$out/untracked" ]; then
+		status=0
+		# Known gap: git's ignore rules stand in for jj's, matched case-sensitively as jj does
+		git -c core.ignoreCase=false --git-dir="$(jj --ignore-working-copy git root)" --work-tree=. check-ignore --no-index -z --stdin < "$out/untracked" > "$out/ignored.raw" || status=$?
+		[ "$status" -le 1 ] || return "$status"
+		LC_ALL=C sort -z "$out/ignored.raw" > "$out/ignored"
 	fi
-	# Set against the operation it was checked at: one jj ran meanwhile is merged with it, a conflict not overwritten
-	op=$(jj --ignore-working-copy op log -n 1 --no-graph -T 'id')
-	before=$(target --at-op "$op")
-	behind "$before" "$save" --at-op "$op" 2>/dev/null || { echo "taken $ARCHIVE"; exit 0; }
-	if [ -n "$before" ]; then
-		# Moved only from where it is, behind this save, so an earlier save stays in this one
-		jj --ignore-working-copy --at-op "$op" bookmark move "exact:$ARCHIVE" --from "$before" --to "$save" >&2
-	else
-		jj --ignore-working-copy --at-op "$op" bookmark create "$ARCHIVE" -r "$save" >&2
+	LC_ALL=C comm -z -23 "$out/untracked" "$out/ignored" > "$out/unrecorded"
+	if [ -n "${'$'}{CHECK:-}" ]; then
+		# What a real run's recording would find: files it doesn't ignore touched since jj looked, or gone. One it didn't
+		# record when it last looked stays unrecorded; one new since, it would record
+		find . \( -path ./.jj -type d -o -path ./.git -type f -o -name node_modules -type d \) -prune -o ! -type d -cnewer .jj/working_copy/tree_state -printf '%P\0' | outside | LC_ALL=C sort -z | LC_ALL=C comm -z -23 - "$out/ignored" > "$out/newer"
+		LC_ALL=C comm -z -23 "$out/unrecorded" "$out/newer" > "$out/declined"
+		mv "$out/declined" "$out/unrecorded"
+		LC_ALL=C comm -z -13 "$out/disk" "$out/tracked" >> "$out/newer"
+		found=$(LC_ALL=C sort -zu "$out/newer" | tr -cd '\0' | wc -c)
+		if [ "$found" -gt 0 ] && [ -z "$discard" ]; then echo "dirty $found"; return; fi
+		if [ "$found" -gt 0 ] && [ "$dirty" = 0 ]; then dirty=$found; fi
 	fi
-	# Saved only once another jj reads it back from the repo as this save, its one plain target
-	if [ "$(target -R "$MAIN")" != "$save" ]; then
-		if [ -n "$before" ]; then echo "taken $ARCHIVE"; else echo "unsaved $ARCHIVE"; fi
-		exit 0
+	if [ -s "$out/unrecorded" ]; then
+		echo "unrecorded $(tr -cd '\0' < "$out/unrecorded" | wc -c) $(head -z -n 3 "$out/unrecorded" | tr '\n\0' '? ')"
+		return
 	fi
-	echo "saved $save $dirty $unpushed"
-	exit 0
-fi
-tip=$(jj --ignore-working-copy log --no-graph -r @- -n 1 -T 'commit_id.short(12)')
-if [ -n "${'$'}{CHECK:-}" ]; then echo "removable $tip"; exit 0; fi
-cd /
-jj -R "$MAIN" workspace forget "$NAME" >&2
-rm -rf "$dest"
-echo "removed $tip"`
+	if [ "$dirty" -gt 0 ] || [ "$unpushed" -gt 0 ]; then
+		# The last commit with work in it: the working copy if it holds anything, else its parent
+		found=$(jj --ignore-working-copy log --no-graph -r 'coalesce(@ ~ (empty() & description(exact:"")), @-)' -T 'commit_id')
+		[[ "$found" =~ ^[0-9a-f]{40}$ ]] || return 1
+		echo "discard $found $dirty $unpushed"
+		return
+	fi
+	found=$(jj --ignore-working-copy log --no-graph -r @- -n 1 -T 'commit_id.short(12)')
+	[[ "$found" =~ ^[0-9a-f]{12}$ ]] || return 1
+	echo "clean $found"
+}
 
-/**
- * Removes a checkout PRUNE saved at $SAVE under bookmark $ARCHIVE once it checks, at its path, that nothing changed
- * since the save: still workspace $NAME there, the bookmark still at the save, its working copy the save or empty on
- * top of it, no file newer than jj's last look, every file on disk one jj tracks, and no workspace inside it. Then
- * `jj workspace forget` and the folder goes: `removed`, also when an earlier try got that far. Otherwise it stays:
- * `changed <bookmark>`, or `orphan` for a folder jj no longer lists, or no folder where jj lists one, left for a person.
- */
-const FINISH = String.raw`set -euo pipefail
-lists=$(mktemp -d)
-trap 'rm -rf "$lists"' EXIT
-q() { jj -R "$MAIN" --ignore-working-copy "$@"; }
-q workspace list -T 'name ++ "\0" ++ root ++ "\0"' > "$lists/workspaces"
-registered=
-nested=0
+: > "$lists/forget"
 while IFS= read -r -d '' name && IFS= read -r -d '' at; do
-	at=$(cd "$at" 2>/dev/null && pwd -P || printf '%s' "$at")
-	if [ "$name" = "$NAME" ] && [ "$at" = "$DEST" ]; then registered=1
-	elif [ "$name" = "$NAME" ]; then registered=elsewhere
-	elif [ "${'$'}{at#"$DEST"/}" != "$at" ]; then nested=$((nested + 1)); fi
-done < "$lists/workspaces"
-if [ ! -e "$DEST" ] && [ ! -L "$DEST" ]; then
-	if [ -z "$registered" ]; then echo removed; else echo orphan; fi
+	inside=${'$'}{at#"$dest"/}
+	is_workspace "$at" "$name" || { printf 'inside %s\t%s\n' "$inside" stale; exit 0; }
+	said=$(judge "$at" "$name" '')
+	[ "${'$'}{said%% *}" = clean ] || { printf 'inside %s\t%s\n' "$inside" "$said"; exit 0; }
+	printf '%s\0' "$name" >> "$lists/forget"
+done < "$lists/inner"
+said=$(judge "$dest" "$NAME" "${'$'}{DISCARD:-}")
+read -r outcome first dirty unpushed <<< "$said"
+if [ "$outcome" != clean ] && [ "$outcome" != discard ]; then echo "$said"; exit 0; fi
+if [ -n "${'$'}{CHECK:-}" ]; then
+	if [ "$outcome" = clean ]; then echo "removable $first"; else echo "discardable $dirty $unpushed"; fi
 	exit 0
 fi
-[ "$registered" = 1 ] || { echo orphan; exit 0; }
-if [ -L "$DEST" ] || [ ! -d "$DEST" ] || [ "$(cd "$DEST" && pwd -P)" != "$DEST" ]; then echo orphan; exit 0; fi
-# The folder itself is that workspace of this repo, as PRUNE checked, not something else put at its path
-store=$(cd "$MAIN/.jj/repo" && pwd -P)
-if [ -L "$DEST/.jj" ] || [ ! -d "$DEST/.jj" ] || [ -L "$DEST/.jj/repo" ] || [ ! -f "$DEST/.jj/repo" ] ||
-	[ "$(cd "$DEST/.jj" && cd "$(cat repo)" 2>/dev/null && pwd -P || :)" != "$store" ]; then
-	echo orphan; exit 0
-fi
-[ "$(cd "$DEST" && jj --ignore-working-copy workspace list -T 'if(current_workspace, name)')" = "$NAME" ] || { echo orphan; exit 0; }
-[ "$(cd "$DEST" && jj --ignore-working-copy workspace root)" = "$DEST" ] || { echo orphan; exit 0; }
-changed() { echo "changed $ARCHIVE"; exit 0; }
-[ "$nested" = 0 ] || changed
-[ "$(q bookmark list -T 'if(!remote, if(conflict, "conflict", normal_target.commit_id()) ++ "\n")' "exact:$ARCHIVE" 2>/dev/null)" = "$SAVE" ] || changed
-q log --no-graph -r "$NAME@ & ($SAVE | ($SAVE+ & empty() & description(exact:\"\") & ~merges()))" -T 'commit_id ++ "\n"' > "$lists/at"
-[ -s "$lists/at" ] || changed
-[ -f "$DEST/.jj/working_copy/tree_state" ] || changed
-cd "$DEST"
-find . \( -path ./.jj -type d -o -path ./.git -type f -o -path ./.work -type d -o -name node_modules -type d \) -prune -o ! -type d -cnewer .jj/working_copy/tree_state -printf '%P\0' > "$lists/newer"
-[ ! -s "$lists/newer" ] || changed
-find . \( -path ./.jj -type d -o -path ./.git -type f -o -path ./.work -type d -o -name node_modules -type d \) -prune -o ! -type d -printf '%P\0' | LC_ALL=C sort -z > "$lists/disk"
-q file list -r "$NAME@" -T 'path ++ "\0"' | LC_ALL=C sort -z > "$lists/tracked"
-cmp -s "$lists/disk" "$lists/tracked" || changed
+printf '%s\0' "$NAME" >> "$lists/forget"
+mapfile -d '' forget < "$lists/forget"
 cd /
-jj -R "$MAIN" workspace forget "$NAME" >&2
-rm -rf "$DEST"
-echo removed`
+jj -R "$MAIN" workspace forget "${'$'}{forget[@]}" >&2
+rm -rf "$dest"
+if [ "$outcome" = clean ]; then echo "removed $first"; else echo "discarded $first $dirty $unpushed"; fi`
 
-/** How long before pruning saves what's on no remote under a bookmark and removes the checkout anyway */
-const SAVE_AFTER_MS = 7 * 24 * 60 * 60 * 1000
+/** How long an open thread goes without a message before pruning lets its uncommitted or unpushed work go */
+const DISCARD_AFTER_MS = 24 * 60 * 60 * 1000
+
+/** What a discarded checkout let go: "2 uncommitted files, 1 commit on no remote" */
+const lostWork = ({ dirty, unpushed }) =>
+	[
+		dirty && `${dirty} uncommitted ${dirty === 1 ? 'file' : 'files'}`,
+		unpushed && `${unpushed} ${unpushed === 1 ? 'commit' : 'commits'} on no remote`,
+	]
+		.filter(Boolean)
+		.join(', ')
 
 /** Why a checkout is kept, from what PRUNE or REMOVE said: `dirty 3` is "3 files have uncommitted changes" */
 const keptBecause = (outcome, detail) => {
+	if (outcome === 'inside') {
+		const [folder, said = ''] = detail.split('\t')
+		const [why, ...rest] = said.split(' ')
+		return `workspace ${folder} inside it stays: ${keptBecause(why, rest.join(' '))}`
+	}
+	if (outcome === 'repo') return `another repo is inside it, at ${detail}`
 	const [count, ...names] = detail.split(' ')
 	const plural = count !== '1'
 	if (outcome === 'dirty')
 		return `${count} ${plural ? 'files have' : 'file has'} uncommitted changes`
 	if (outcome === 'unpushed') return `${count} ${plural ? 'commits are' : 'commit is'} on no remote`
-	if (outcome === 'ignored')
-		return `${count} untracked or ignored ${plural ? 'files' : 'file'}, like ${names.filter(Boolean).join(', ')}`
+	if (outcome === 'unrecorded')
+		return `${count} ${plural ? 'files' : 'file'} jj neither records nor ignores, like ${names.filter(Boolean).join(', ')}`
 	if (outcome === 'stale')
 		return "its folder is no workspace of the repo at that path, so what's in it can't be checked"
-	if (outcome === 'nested')
-		return `${count} other ${plural ? 'workspaces live' : 'workspace lives'} inside it`
+	if (outcome === 'sparse') return "its working copy is sparse, so jj doesn't see all its files"
 	if (outcome === 'merge') return `its working copy merges ${count} commits`
 	if (outcome === 'named') return 'a bookmark or tag points at its working copy'
 	if (outcome === 'elsewhere') return "it isn't in its repo's checkouts folder"
-	if (outcome === 'taken') return `bookmark ${count} already holds other work, so it wasn't saved`
-	if (outcome === 'unsaved')
-		return `bookmark ${count} didn't read back as set, so it wasn't removed`
-	if (outcome === 'changed') return `its files changed while it was saved under ${count}`
-	if (outcome === 'orphan')
-		return "its folder and jj's workspace list disagree after it was saved, so it's left for you"
 	return `couldn't remove it: ${detail}`
 }
 
@@ -478,30 +467,29 @@ export function server(core) {
 	}
 
 	/**
-	 * The bookmark pruning saves a thread's checkout under if it's on no remote: `archived/<thread>`, once the thread has
-	 * no work going and no message for more than a week; else ''
+	 * Whether pruning may let a thread's uncommitted or unpushed work go with its checkout: its thread has no work going,
+	 * and is archived or has had no message for more than a day
 	 */
-	async function savesUnder(threadId) {
-		if (await core.busy(threadId)) return ''
-		return (await idleFor(threadId)) > SAVE_AFTER_MS ? `archived/${threadId}` : ''
+	async function discards(threadId) {
+		if (await core.busy(threadId)) return false
+		if ((await core.thread(threadId)).hidden) return true
+		return (await idleFor(threadId)) > DISCARD_AFTER_MS
 	}
 
 	/**
 	 * Removes an archived thread's checkout if it's clean and no open thread works in it, as a fork of it does; else
 	 * keeps it, saying why. Unarchived before its runner could remove it, the thread works in it again; stopped, it's kept.
-	 * With `prune`, the thread may be open but not working, its checkout is checked as PRUNE does, and one no longer prunable
-	 * goes back to how it `was`. With `ended`, a checkout that stays goes back to how it was without saying so, as it would
-	 * after every turn. A thread archived while
-	 * pruning looked, open when it began (`hidden` false), skipped archiving's removal, so pruning hands it over in the
-	 * commit that would keep it; if its thread is working again, that run's end does it. With `archive`, pruning saves
-	 * what's on no remote under `archived/<thread>` if the thread is still a week idle, keeps the saved tip and moves
-	 * to its finish phase, which removes it, even after a restart. Its result is `{outcome, why}`, `archived` with the
-	 * `bookmark` and `tip` too.
+	 * With `prune`, the thread may be open but not working, its checkout is checked as PRUNE does, and one no longer
+	 * prunable goes back to how it `was`. With `ended`, a checkout that stays goes back to how it was without saying so,
+	 * as it would after every turn. A thread archived while pruning looked, open when it began (`hidden` false), skipped
+	 * archiving's removal, so pruning hands it over in the commit that would keep it; if its thread is working again,
+	 * that run's end does it. With `discard`, pruning lets uncommitted or unpushed work go if the thread still may, as
+	 * `discards` says. Its result is `{outcome, why}`, `discarded` with the `commit`, `dirty` and `unpushed` too.
 	 */
 	const Remove = defineTask({
 		name: 'arbe.checkout-remove',
 		version: 1,
-		initial: () => /** @type {{phase: string, save?: string}} */ ({ phase: 'remove' }),
+		initial: () => ({ phase: 'remove' }),
 		phases: {
 			async remove(task, rt, ctx) {
 				const { conversationId: threadId, input } = task
@@ -518,8 +506,7 @@ export function server(core) {
 						else Object.assign(now, { state: 'made', note: '' })
 						return finished('completed', { outcome: 'kept', why: notNow })
 					}, ctx)
-				// Asked to save, it saves only if the thread is still a week idle
-				const saving = input?.archive === true ? await savesUnder(threadId) : ''
+				const discard = prune && input?.discard === true && (await discards(threadId))
 				const users = await core.workingIn(doc.runner, doc.path, threadId)
 				let said = `used ${users.join(', ')}`
 				// A runner renamed meanwhile hides its agents from workingIn under the old name
@@ -535,7 +522,9 @@ export function server(core) {
 								DEST: doc.path,
 								NAME: doc.name,
 								MAIN: doc.main,
-								...(prune ? { ARCHIVE: saving } : {}),
+								// The runner's own environment is inherited, so both are always set here
+								CHECK: '',
+								DISCARD: discard ? '1' : '',
 							},
 							rt.signal,
 						)
@@ -543,20 +532,8 @@ export function server(core) {
 						if (rt.signal.aborted) throw error
 						said = `failed ${error.message}`
 					}
-				const [outcome, save] = said.split(' ')
-				if (outcome !== 'saved') return settle(task, doc, said, users, rt, ctx)
-				// Saved and read back: its tip is kept before anything is removed, so a restart from here finishes the removal
-				await rt.commit(async (tx) => {
-					Object.assign(await tx.doc(Checkout, threadId), { tip: save.slice(0, 12) })
-					return { status: /** @type {const} */ ('running'), checkpoint: { phase: 'finish', save } }
-				}, ctx)
-				return finish(
-					{ ...task, state: { ...task.state, checkpoint: { phase: 'finish', save } } },
-					rt,
-					ctx,
-				)
+				return settle(task, doc, said, users, rt, ctx)
 			},
-			finish,
 		},
 		abort: ({ conversationId: threadId }, rt, ctx) =>
 			rt.commit(async (tx) => {
@@ -567,43 +544,8 @@ export function server(core) {
 			}, ctx),
 	})
 
-	/** Removes a checkout its Remove saved, wherever an earlier try left it, then settles as `archived` */
-	async function finish(task, rt, ctx) {
-		const { conversationId: threadId } = task
-		const { save } = /** @type {any} */ (task.state).checkpoint
-		await core.runners.online((await core.snapshot(Checkout, threadId)).runner, rt.signal)
-		const doc = await core.snapshot(Checkout, threadId)
-		let said
-		try {
-			;[said] = await run(
-				doc.runner,
-				doc.main,
-				FINISH,
-				{
-					DEST: doc.path,
-					NAME: doc.name,
-					MAIN: doc.main,
-					ARCHIVE: `archived/${threadId}`,
-					SAVE: save,
-				},
-				rt.signal,
-			)
-		} catch (error) {
-			if (rt.signal.aborted) throw error
-			said = `failed ${error.message}`
-		}
-		return settle(
-			task,
-			doc,
-			said === 'removed' ? `archived ${save.slice(0, 12)}` : said,
-			[],
-			rt,
-			ctx,
-		)
-	}
-
 	/**
-	 * Ends a Remove with what its runner `said`: removed, archived at a tip or gone, else kept and why. A thread archived
+	 * Ends a Remove with what its runner `said`: removed at a tip, discarded or gone, else kept and why. A thread archived
 	 * while pruning looked, open when it began, is handed over to archiving's removal instead
 	 */
 	function settle({ conversationId: threadId, input }, doc, said, users, rt, ctx) {
@@ -613,19 +555,33 @@ export function server(core) {
 		const detail = rest.join(' ')
 		return rt.commit(async (tx) => {
 			const now = await tx.doc(Checkout, threadId)
-			if (outcome === 'removed' || outcome === 'gone' || outcome === 'archived') {
-				const archived = outcome === 'archived' ? `archived/${threadId}` : ''
+			if (outcome === 'discarded') {
+				const [commit, dirty, unpushed] = rest
+				// Its next message makes it afresh, not at the work let go; the trail keeps that commit for a person
+				Object.assign(now, {
+					state: 'removed',
+					tip: '',
+					note: `its work was discarded, last at ${commit.slice(0, 12)}`,
+				})
+				await core.trailed(tx, threadId, undefined, 'checkout-removed', {
+					path: doc.path,
+					discarded: commit,
+				})
+				return finished('completed', {
+					outcome: 'discarded',
+					why: '',
+					commit,
+					dirty: Number(dirty),
+					unpushed: Number(unpushed),
+				})
+			}
+			if (outcome === 'removed' || outcome === 'gone') {
 				Object.assign(now, { state: 'removed', note: '', ...(detail ? { tip: detail } : {}) })
 				await core.trailed(tx, threadId, undefined, 'checkout-removed', {
 					path: doc.path,
 					...(doc.branch ? { branch: doc.branch } : { tip: detail }),
-					...(archived ? { archived } : {}),
 				})
-				return finished('completed', {
-					outcome: archived ? 'archived' : 'removed',
-					why: '',
-					...(archived ? { bookmark: archived, tip: detail } : {}),
-				})
+				return finished('completed', { outcome: 'removed', why: '' })
 			}
 			if (prune && input.hidden === false && (await core.threadIn(tx, threadId)).hidden) {
 				Object.assign(now, { state: 'removing', note: '' })
@@ -640,7 +596,7 @@ export function server(core) {
 				outcome === 'used'
 					? `${users.length === 1 ? 'thread' : 'threads'} ${detail} still ${users.length === 1 ? 'works' : 'work'} in it`
 					: keptBecause(outcome, detail)
-			// Pruned again each week, a checkout kept for the same reason says so in its trail once
+			// Pruned again each day, a checkout kept for the same reason says so in its trail once
 			if (!prune || input.note !== why)
 				await core.trailed(tx, threadId, undefined, 'checkout-kept', { path: doc.path, why })
 			Object.assign(now, { state: 'kept', note: why })
@@ -662,14 +618,14 @@ export function server(core) {
 	}
 
 	/**
-	 * Prunes every checkout in scope that's no longer needed, one at a time, waiting for each: `{removed, archived, kept,
-	 * counts}`, each checkout as `{thread, path, why}`, one archived also with the `bookmark` its work is saved under and
-	 * its `tip`. A dry run changes nothing and estimates what it would remove or archive, keeping one with a file touched
-	 * since jj last looked unless it would archive it
+	 * Prunes every checkout in scope that's no longer needed, one at a time, waiting for each: `{removed, discarded, kept,
+	 * counts}`, each checkout as `{thread, path, why}`, one discarded also with how many files were `dirty`, how many
+	 * commits `unpushed`, and the last `commit` with its work. A dry run changes nothing and estimates what it would
+	 * remove or discard, counting a file touched since jj last looked as changed, and has no commit
 	 */
 	async function pruneOnce(dryRun) {
 		const removed = []
-		const archived = []
+		const discarded = []
 		const kept = []
 		const scope = await pruneScope()
 		for (const threadId of core.threadIds().toReversed()) {
@@ -684,8 +640,8 @@ export function server(core) {
 			}
 			let why = doc.kind === 'jj' ? await notPrunable(threadId) : 'only jj checkouts are pruned'
 			if (!why && !core.runners.isOnline(doc.runner)) why = `${doc.runner} is offline`
-			const saving = why ? '' : await savesUnder(threadId)
-			let saved
+			const discard = !why && (await discards(threadId))
+			let lost
 			if (!why && dryRun) {
 				const users = await core.workingIn(doc.runner, doc.path, threadId)
 				if (users.length)
@@ -696,10 +652,11 @@ export function server(core) {
 						NAME: doc.name,
 						MAIN: doc.main,
 						CHECK: '1',
-						ARCHIVE: saving,
+						DISCARD: discard ? '1' : '',
 					}).catch((error) => [`failed ${error.message}`])
 					const [outcome, ...rest] = said.split(' ')
-					if (outcome === 'archivable') saved = { bookmark: saving }
+					if (outcome === 'discardable')
+						lost = { dirty: Number(rest[0]), unpushed: Number(rest[1]) }
 					else if (outcome !== 'removable' && outcome !== 'gone')
 						why = keptBecause(outcome, rest.join(' '))
 				}
@@ -715,7 +672,7 @@ export function server(core) {
 							was: doc.state,
 							note: doc.note,
 							hidden: (await core.threadIn(tx, threadId)).hidden === true,
-							...(saving ? { archive: true } : {}),
+							...(discard ? { discard: true } : {}),
 						},
 						background(threadId),
 					)
@@ -724,22 +681,24 @@ export function server(core) {
 				why =
 					result?.status !== 'completed'
 						? 'its removal was stopped'
-						: result.result.outcome === 'removed' || result.result.outcome === 'archived'
+						: result.result.outcome === 'removed' || result.result.outcome === 'discarded'
 							? ''
 							: result.result.why
-				if (!why && result.result.outcome === 'archived')
-					saved = { bookmark: result.result.bookmark, tip: result.result.tip }
+				if (!why && result.result.outcome === 'discarded') {
+					const { commit, dirty, unpushed } = result.result
+					lost = { commit, dirty, unpushed }
+				}
 			}
 			if (why) kept.push({ ...one, why })
-			else if (saved) archived.push({ ...one, ...saved })
+			else if (lost) discarded.push({ ...one, ...lost })
 			else removed.push(one)
 		}
 		return {
 			dryRun,
 			removed,
-			archived,
+			discarded,
 			kept,
-			counts: { removed: removed.length, archived: archived.length, kept: kept.length },
+			counts: { removed: removed.length, discarded: discarded.length, kept: kept.length },
 		}
 	}
 
@@ -755,14 +714,14 @@ export function server(core) {
 	}
 
 	/** What a prune did, in the server's log: its counts, then each checkout kept and why */
-	const logPrune = ({ removed, archived, kept, counts }) => {
+	const logPrune = ({ removed, discarded, kept, counts }) => {
 		const name = (one) => path.basename(one.path)
 		console.log(
-			`checkouts pruned: ${counts.removed} removed, ${counts.archived} archived, ${counts.kept} kept`,
+			`checkouts pruned: ${counts.removed} removed, ${counts.discarded} discarded, ${counts.kept} kept`,
 		)
 		for (const one of removed) console.log(`  removed ${name(one)}`)
-		for (const one of archived)
-			console.log(`  archived ${name(one)}: saved under ${one.bookmark} at ${one.tip}`)
+		for (const one of discarded)
+			console.log(`  discarded ${name(one)}: ${lostWork(one)}, last at ${one.commit}`)
 		for (const one of kept) console.log(`  kept ${name(one)}: ${one.why}`)
 	}
 

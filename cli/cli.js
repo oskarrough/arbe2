@@ -693,7 +693,7 @@ const commands = {
 	},
 	async checkouts() {
 		if (rest[0] !== 'prune') throw new Error('arbe checkouts prune [--dry-run]')
-		const { removed, archived, kept, counts } = await api('POST', '/api/checkouts', {
+		const { removed, discarded, kept, counts } = await api('POST', '/api/checkouts', {
 			prune: true,
 			dryRun: flags['dry-run'] === true,
 		})
@@ -701,11 +701,14 @@ const commands = {
 		for (const one of kept) console.log(`kept ${name(one)}: ${one.why}`)
 		const verb = flags['dry-run'] ? 'would remove' : 'removed'
 		for (const one of removed) console.log(`${verb} ${name(one)}`)
-		const saves = flags['dry-run'] ? 'would archive' : 'archived'
-		for (const one of archived)
-			console.log(`${saves} ${name(one)} under ${one.bookmark}${one.tip ? ` at ${one.tip}` : ''}`)
+		const drops = flags['dry-run'] ? 'would discard' : 'discarded'
+		const count = (n, one) => n && `${n} ${one}${n === 1 ? '' : 's'}`
+		for (const one of discarded)
+			console.log(
+				`${drops} ${name(one)}: ${[count(one.dirty, 'uncommitted file'), count(one.unpushed, 'unpushed commit')].filter(Boolean).join(', ')}${one.commit ? `, last at ${one.commit}` : ''}`,
+			)
 		console.log(
-			`${counts.removed} ${verb}, ${counts.archived} ${saves}, ${counts.kept} kept${flags['dry-run'] ? ' (an estimate: a file touched since jj last looked counts as changed)' : ''}`,
+			`${counts.removed} ${verb}, ${counts.discarded} ${drops}, ${counts.kept} kept${flags['dry-run'] ? ' (an estimate: a file touched since jj last looked counts as changed)' : ''}`,
 		)
 	},
 	async backup() {

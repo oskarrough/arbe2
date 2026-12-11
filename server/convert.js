@@ -481,6 +481,25 @@ function convertCheckoutRunners(file) {
 	})
 }
 
+// A checkout removal stopped while it finished a save under archived/<thread>, which pruning no longer makes, checks
+// the checkout again instead; the save, its bookmark and the checkout's tip stay.
+function convertCheckoutSaves(db) {
+	const finishing = `from tasks where kind = 'arbe.checkout-remove' and status != 'terminal'
+		and record ->> '$.state.checkpoint.phase' = 'finish'`
+	const count = readIfTableExists(
+		() => Number(db.prepare(`select count(*) as n ${finishing}`).get()?.n),
+		0,
+	)
+	if (!count) return
+	return {
+		summary: `sent ${count} checkout ${count === 1 ? 'removal' : 'removals'} saving under archived/<thread> back to check their checkout again`,
+		write() {
+			db.exec(`update tasks set record = json_set(record, '$.state.checkpoint', json('{"phase":"remove"}'))
+				where id in (select id ${finishing})`)
+		},
+	}
+}
+
 // Called under the house’s store lock, before Pi opens it.
 export function convertStore(file) {
 	if (existsSync(file)) {
@@ -504,5 +523,6 @@ export function convertStore(file) {
 	applyStoreConversion(file, 1, 'event-messages', convertEventScripts)
 	applyStoreConversion(file, 2, 'mentions-only', convertMentionsOnly)
 	applyStoreConversion(file, 3, 'thinking', convertThinking)
+	applyStoreConversion(file, 4, 'checkout-saves', convertCheckoutSaves)
 	convertCheckoutRunners(file)
 }

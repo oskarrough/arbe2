@@ -1,7 +1,7 @@
 /** The house prunes checkouts as it starts and daily, and the owner can too: an archived thread's goes once everything
- * in it is pushed, scratch in `.work/` and all, and comes back from main when the thread, or a fork of it, carries on.
- * One with commits no remote has, a merge, ignored files, or a folder that is no longer that workspace stays, saying
- * why, as does an active thread's. A dry run changes nothing, jj's record included, and nobody else may prune. */
+ * in it is pushed, ignored files and scratch in `.work/` and all, and comes back from main when the thread, or a fork
+ * of it, carries on. One with commits no remote has, a merge, or a folder that is no longer that workspace stays,
+ * saying why, as does an active thread's. A dry run changes nothing, jj's record included, and nobody else may prune. */
 import { execFileSync } from 'node:child_process'
 import {
 	chmodSync,
@@ -65,14 +65,20 @@ const checkout = async (id) => (await api('GET', `/api/threads/${id}/checkouts`)
 const prune = async (dryRun = false) =>
 	(await api('POST', '/api/checkouts', { prune: true, dryRun })).json
 const keptWhy = (result, id) => result.kept.find((one) => one.thread === id)?.why ?? ''
-const removedIds = (result) => result.removed.map((one) => one.thread).join()
+const removedIds = (result) =>
+	result.removed
+		.map((one) => one.thread)
+		.sort((a, b) => a - b)
+		.join()
+const sorted = (...list) => list.sort((a, b) => a - b).join()
 
 const draft = 'shell echo draft > draft.txt && echo wrote'
 const titles = ['Unpushed', 'Ignored', 'Scratch', 'Merge', 'Replaced', 'Later', 'Active']
 const ids = await Promise.all(titles.map((title) => own(title, draft)))
 const [unpushed, ignored, scratch, merge, replaced, later, active] = ids
 await Promise.all(ids.map((id) => said(id)))
-const archived = ids.slice(0, -2)
+// Unpushed stays open: archived, its commit would be let go
+const archived = [ignored, scratch, merge, replaced]
 const paths = {}
 for (const id of ids) paths[id] = (await checkout(id)).path
 for (const id of archived) await api('POST', `/api/threads/${id}/archive`, { archived: true })
@@ -99,7 +105,7 @@ check(
 
 const dry = await prune(true)
 check(
-	removedIds(dry) === String(scratch) &&
+	removedIds(dry) === sorted(ignored, scratch) &&
 		existsSync(paths[scratch]) &&
 		(await checkout(scratch)).state === 'kept',
 	'a dry run lists what it would remove and changes nothing',
@@ -114,33 +120,29 @@ const operations = () =>
 
 const before = operations()
 const edited = await prune(true)
+// Archived, they'd go with those edits; the dry run counts them
+const dirtyIn = (result, id) => result.discarded.find((one) => one.thread === id)?.dirty
 check(
-	keptWhy(edited, ignored).includes('uncommitted') &&
-		keptWhy(edited, scratch).includes('uncommitted') &&
-		operations() === before,
+	dirtyIn(edited, ignored) === 1 && dirtyIn(edited, scratch) === 1 && operations() === before,
 	"a dry run finds edits jj hasn't recorded, a mode change too, without recording them",
-	JSON.stringify(edited.kept),
+	JSON.stringify(edited),
 )
 writeFileSync(path.join(paths[ignored], 'notes.txt'), 'hello\n')
 chmodSync(path.join(paths[scratch], 'notes.txt'), 0o644)
 
 const first = await prune()
 check(
-	removedIds(first) === String(scratch) &&
+	removedIds(first) === sorted(ignored, scratch) &&
 		!existsSync(paths[scratch]) &&
+		!existsSync(paths[ignored]) &&
 		(await checkout(scratch)).state === 'removed',
-	'pruning removes an archived checkout with nothing but scratch in .work',
+	'pruning removes an archived checkout with nothing but scratch in .work, or an ignored file',
 	JSON.stringify(first),
 )
 check(
 	keptWhy(first, unpushed).includes('1 commit is on no remote') && existsSync(paths[unpushed]),
 	'and keeps one with a commit no remote has, saying why',
 	keptWhy(first, unpushed),
-)
-check(
-	keptWhy(first, ignored).includes('scratch.log') && existsSync(paths[ignored]),
-	'and one with an ignored file, naming it',
-	keptWhy(first, ignored),
 )
 check(
 	keptWhy(first, merge).includes('merges 2 commits') && existsSync(paths[merge]),
@@ -197,7 +199,9 @@ check(
 		(await checkout(later)).state === 'removed' &&
 		!existsSync(paths[later]) &&
 		/checkouts pruned: \d+ removed/.test(house.printed) &&
-		house.printed.includes(`kept ${path.basename(paths[ignored])}: 1 untracked or ignored file`),
+		house.printed.includes(
+			`kept ${path.basename(paths[merge])}: its working copy merges 2 commits`,
+		),
 	'as it starts, the house prunes a clean checkout even if its thread just answered and is not archived',
 	house.printed.slice(-1500),
 )
