@@ -113,8 +113,8 @@ for (const name of ['north', 'south']) {
 	check(
 		name === 'south'
 			? last.includes(env.ARBE_SERVER) && last.includes('--house south')
-			: !last.includes('ARBE_SERVER'),
-		`starting ${name} warns only when the shell points elsewhere`,
+			: last.includes('default') && last.includes('--house north'),
+		`starting ${name} names the house the next command reaches`,
 		last,
 	)
 }
