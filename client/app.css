@@ -536,10 +536,10 @@ button.note-toggle {
 	height: 100%;
 	background: Canvas;
 
-	/* Beside its own side column a thread gives way first, so the two fit a narrow window without scrolling sideways. */
+	/* Beside its own side column a thread gives way, down to a narrow strip, so the column and its toggle stay inside a narrow window beside the list. */
 	&:has(+ .side-edge + .side) {
 		flex-shrink: 1;
-		min-width: min(100%, 20rem);
+		min-width: min(100%, 12rem);
 	}
 	border-right: 1px solid var(--line);
 	transition: opacity var(--duration-popover) var(--ease-out);
