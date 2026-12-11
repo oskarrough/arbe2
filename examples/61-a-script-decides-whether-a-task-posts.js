@@ -3,7 +3,7 @@
  * with its tools and no model. Quiet, the run posts nothing and is kept as quiet; `post` posts, with what it found beside
  * the instructions; `keep` carries its state to the script's next run, across a restart; `done` ends the task; it can't
  * schedule. A script that fails three times running pauses its task and tells its agent why and how to resume. Run now
- * posts without running the script.
+ * runs the script and posts whatever it found, even nothing.
  *
  * post, done and keep are Code Mode globals that pi-durable marks internal: this example is what tells an upgrade that
  * broke them.
@@ -92,22 +92,11 @@ check(
 
 writeFileSync(path.join(dir, 'build'), 'red')
 await api('POST', '/api/schedule', { run: task })
+const posted = await until(async () => (await posts()).find((entry) => entry.data.found))
 const manual = await until(async () => {
 	const task = await listed()
 	return task?.ran === 2 && task
 })
-const [asked] = await posts()
-check(
-	asked?.data.body === 'look at the build' &&
-		asked.data.found === undefined &&
-		manual.runs.at(-1)?.entry === asked.id,
-	'Run now posts without running the script and counts as one run',
-	JSON.stringify({ asked, run: manual.runs.at(-1) }),
-)
-await answered(id, 2)
-
-await event(task, 'second build')
-const posted = await until(async () => (await posts()).find((entry) => entry.data.found))
 const read = await until(async () =>
 	(await view(id)).entries.find(
 		(entry) => entry.data.answer && entry.data.body.includes('<script-found>'),
@@ -117,10 +106,11 @@ check(
 	posted.data.body === 'look at the build' &&
 		posted.data.found === 'build red' &&
 		read.data.body.includes('build red') &&
-		(await runs()).at(-1).thread === id,
-	'post posts, with what the script found on the runner beside the instructions',
-	JSON.stringify({ posted, read: read?.data.body }),
+		manual.runs.at(-1)?.entry === posted.id,
+	'Run now runs the script and posts with what it found beside the instructions, as one run',
+	JSON.stringify({ posted, read: read?.data.body, run: manual.runs.at(-1) }),
 )
+await answered(id, 1)
 
 await kill(srv, 'SIGKILL')
 srv = await server(env)
@@ -132,7 +122,7 @@ const ended = await until(async () =>
 	),
 )
 check(
-	(await posts()).length === 2 && ended.why === 'its script said done',
+	(await posts()).length === 1 && ended.why === 'its script said done',
 	'what it kept survives a restart, and done ends the task',
 	JSON.stringify(ended),
 )
@@ -153,7 +143,7 @@ const stopped = await until(async () => (await listed(failing))?.paused && (awai
 check(
 	stopped.runs.every((run) => run.failed?.includes('no build server')) &&
 		stopped.note.includes('its script failed 3 times') &&
-		(await posts()).length === 2,
+		(await posts()).length === 1,
 	'a script that fails three times running pauses its task, saying why',
 	JSON.stringify(stopped),
 )

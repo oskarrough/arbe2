@@ -882,8 +882,11 @@ export function server(core) {
 				if (told?.kind === 'value') {
 					const word = /** @type {any} */ (json(told.value))
 					const moved = { ...checkpoint, c: checkpoint.c + 1 }
-					// Run now runs once and keeps its schedule
-					if (word.run) return post(undefined, { sleep: moved })
+					// Run now runs once and keeps its schedule; its script runs first, and asks the agent whatever it finds
+					if (word.run)
+						return input.script && scripting
+							? due(undefined, { sleep: moved, always: true })
+							: post(undefined, { sleep: moved })
 					// Edited, it does what it says now; a new schedule starts its wait, and its count, over from now
 					if (word.edit) {
 						const edited = { ...moved, ...word.edit }
@@ -1025,7 +1028,8 @@ export function server(core) {
 						})
 					}, ctx)
 				}
-				if (said.post) return post(event, said.done ? { done: true } : going, said.post)
+				if (said.post || then.always)
+					return post(event, said.done ? { done: true } : going, said.post)
 				const last = runs.at(-1)
 				const quiet =
 					last?.quiet !== undefined
