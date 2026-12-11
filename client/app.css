@@ -3505,7 +3505,7 @@ svg.ring {
 	/* While you write there's a keyboard over the home bar, so the composer sits on it. */
 	@media (pointer: coarse) {
 		body:has(form.compose textarea:focus) .thread form.compose {
-			margin-bottom: var(--space-2);
+			margin-bottom: calc(var(--space-2) + var(--covered-bottom, 0px));
 		}
 	}
 

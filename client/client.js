@@ -113,6 +113,19 @@ function Client() {
 	>`
 }
 
+/**
+ * What the keyboard and Safari's floating address bar cover at the bottom of the window, which the composer keeps
+ * clear of. Safari otherwise pushes the whole page up to show it, bar and all. Zero where the keyboard resizes the window.
+ */
+const measureCoveredBottom = () => {
+	const viewport = visualViewport
+	const covered =
+		viewport && viewport.scale === 1 ? Math.max(0, Math.round(innerHeight - viewport.height)) : 0
+	document.documentElement.style.setProperty('--covered-bottom', `${covered}px`)
+}
+visualViewport?.addEventListener('resize', measureCoveredBottom)
+addEventListener('resize', measureCoveredBottom)
+
 const stage = document.getElementById('stage')
 render(Client, stage)
 notifyChanges(() => threadRows().open)
