@@ -1,13 +1,13 @@
 /** Details and tools for the thread on screen, or the one about to start. */
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show } from 'solid-js'
-import { statusReason } from '../modules/thread-status/lines.js'
-import { lasted } from './time.js'
+import { statusReason } from '../../modules/thread-status/lines.js'
+import { lasted } from '../time.js'
 import { Icon } from './icons.js'
 import { Panes } from './panes.js'
-import { PageTabs, SideToggle } from './side.js'
-import { api, feedView } from './feed.js'
-import { colorOf } from './hues.js'
+import { PageTabs, SideToggle } from '../side.js'
+import { api, feedView } from '../feed.js'
+import { colorOf } from '../hues.js'
 import {
 	forkedFrom,
 	homeBot,
@@ -18,11 +18,11 @@ import {
 	titleOf,
 	regenerateTitle,
 	retitling,
-} from './lists.js'
-import { people } from './messages.js'
-import { archiveThread, family, newThreadTools, setNewThreadTools } from './router.js'
-import { server } from './server.js'
-import { formatAgent, shortLabel } from './agent.js'
+} from '../lists.js'
+import { people } from '../messages.js'
+import { archiveThread, family, newThreadTools, setNewThreadTools } from '../router.js'
+import { server } from '../server.js'
+import { formatAgent, shortLabel } from '../agent.js'
 import { Prompt, BotSettings, botThreads, ForgetBot } from './bot.js'
 import { ThreadItem } from './thread-list.js'
 import { Switch } from './dot.js'
@@ -32,7 +32,7 @@ import { openTaskForm, ThreadTasks } from './schedule.js'
 import { agent, folderOf, openPicker } from './composer.js'
 import { EditInPlace } from './edit-in-place.js'
 import { Sure } from './sure.js'
-import { Busy, busy } from './busy.js'
+import { Busy, busy } from '../busy.js'
 import { CheckoutDetails } from './checkouts.js'
 
 /** A reason's line without the word its dot already says: how long it's been working, what it answered, why it failed */

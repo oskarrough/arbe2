@@ -6,17 +6,17 @@
  */
 import html from '@solidjs/html'
 import { For, Show, untrack } from 'solid-js'
-import { PageTabs, SideToggle } from './side.js'
+import { PageTabs, SideToggle } from '../side.js'
 import { Panes } from './panes.js'
 import { Icon } from './icons.js'
 import { Dot } from './dot.js'
-import { api, feedItem } from './feed.js'
-import { threadOf } from './lists.js'
-import { followThread } from './router.js'
-import { inline } from './markdown.js'
-import { busy, Busy } from './busy.js'
+import { api, feedItem } from '../feed.js'
+import { threadOf } from '../lists.js'
+import { followThread } from '../router.js'
+import { inline } from '../markdown.js'
+import { busy, Busy } from '../busy.js'
 import { followMessage, links } from './thread.js'
-import { addressOf } from './address.js'
+import { addressOf } from '../address.js'
 
 export function Recap(props) {
 	// One thread for this column's whole life

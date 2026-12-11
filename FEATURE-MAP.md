@@ -138,7 +138,7 @@ modules/                 one file each, or a folder with its server.js and clien
                          githubEvent and SHAPES (typed facts), liveHookTask and requireCurrentHook; serve (read, rotate, raw)
   web-search.js          `web_search`
   terminal-status.js     Program Status Protocol (OSC 7501) on the runner's terminal: tell and touched (the threads a commit changed), heard
-  matrix.js              the Matrix bot: configure (Settings → Matrix signs it in), MatrixBridge (which Matrix thread is which arbe thread) and forgetOld (drops those unused for 30 days), sync (whoami, then the long poll), answerInvites, readBatch and messageOf (what a sync brought), mentionsOf (what counts as a mention), relay (a mention asks a bot or a named thread; replies continue it), posted and MatrixSend (answers back to the room), status (what Settings shows), section and serve (a thread's rooms, for its agent and its header); client settings.js matrixPage, thread.js matrixRooms ("in Matrix: …" at a thread's top)
+  matrix.js              the Matrix bot: configure (Settings → Matrix signs it in), MatrixBridge (which Matrix thread is which arbe thread) and forgetOld (drops those unused for 30 days), sync (whoami, then the long poll), answerInvites, readBatch and messageOf (what a sync brought), mentionsOf (what counts as a mention), relay (a mention asks a bot or a named thread; replies continue it), posted and MatrixSend (answers back to the room), status (what Settings shows), section and serve (a thread's rooms, for its agent and its header); client/components/settings.js matrixPage, client/components/thread.js matrixRooms ("in Matrix: …" at a thread's top)
   search/                search over the read model's FTS5 index of messages (sql-tables.js)
     server.js            search, matchOf (what's typed as an FTS5 query), find (the SQL; a question's withdrawal is left out), toolLine; serve, the `search` tool
     client.js            SearchField, Search, Result; searchFor, markMatches and nearMatch, which Jump's Messages use too; client/app.css keeps the field above the results in the phone's drawer
@@ -167,7 +167,6 @@ client/                  the web client, Solid 2, no build (README.md there)
   client.html            the app's page; starts the client and offers Reload if its modules fail to load
   welcome.html, welcome.css, welcome/   the welcome page at /welcome and its screenshots: no scripts, so client/ is also the public site (cloudflare.config.ts, .assetsignore, _redirects)
   client.js              root: the app's bar (on a phone, its title pill and titleMenu), the system under it, and what opens over them
-  shut-out.js            ShutOut: the page a browser or window the house doesn't let in gets, why, a field for the invite link, and where one comes from
   feed.js                api, write (retry ServerUnreachable on reconnect), connectSocket (resume /ws views; stop reconnecting on 401), restart and restarting (reload once it’s back); in-memory views: applyFrame, subscribeView (with heard), requestView, viewStore, feedView, feedItem, caughtUp
   server.js              the `server` view: server, behind, changes, me, isOwner, isPerson
   messages.js            each thread's messages as one store per thread, derived from the feed's window, older pages and an optimistic store of sends on their way: entries, earlier, people, loadEarlier, prependOlder, watchThread, sendMessage (an action)
@@ -177,92 +176,95 @@ client/                  the web client, Solid 2, no build (README.md there)
   router.js              router and columns: current, page, openThread, followThread, hrefOf, Back and Forward, family, columns, openBeside; archiveThread and forgetBot (leave the thread first), createThread, fork
   request-key.js         requestKey, a random UUID for writes and draft pages, including over plain HTTP
   copy-text.js           copyText, the copy buttons and menus, including over plain HTTP
-  thread.js              one thread on screen
-    Thread               `thread/<id>` (shaped messages, people, earlier) and `agents/<id>` (turns, cuts, live work, `?from=` for earlier pages) feeds; follow, onScreen, shownFrom, nearTop, hold; renderRow picks each row's component; readIfVisible; the header's title pill, its titleMenu (thread-list.js threadMenu) and MoreButton
-    rows                 the projection of rows.js's stages; `built` keeps unchanged rows the same object
-    Message              one message: author (your bubble right, other people’s bubbles left with names), pick, fork link, waiting, an agent's question (QuestionAnswer shows the question, a reply field and Dismiss, or shows who answered), Body, Clamp (Show more), Images; `Exchange` for one that crossed threads
-    showMessage, reveal, wanted   open a thread on one message, unfolding memory lines and loading earlier pages until its row shows, then light it
-    Body, MessageMarkdown, threadLink   a message's markdown; thread titles as links; markdown.js `dragAttribute` leaves a drag in a message link to text selection
-    Images               a message's images; a click opens the thread or Inbox Lightbox
-    Lightbox             every image in the thread over the page, thumbnails down the side, arrows and swipes between, go to message (`images`, `showRow`)
   rows.js                storedRows, then STAGES in order via runStages: taken-back, lasting calls, merged asks, replies, askedHere, inbox questions, cut and memory lines, housekeeping folded, `breaks` (day and hour dividers, time.js breakOf), `names` (who wrote it, once per run)
   full-entry.js          askEntry, askWhole, resultText, thoughtText, argsOf: an agent's long parts (output, thought, arguments, a summary above the page), sent cut on first open, fetched whole when opened
-  run.js                 an agent's turns
-    heardAgents, conversations   each agent's entries, cut and live work from `agents/<id>`
-    turnsOf, cutOf       turns, and the newest compaction cut
-    timesOf              when deliveries went out and entries were written
-    summary, Activity    a closed turn's one line; consecutive closed turns, canvas edits and bot changes folded together
-    Exchange             one row per conversation with another thread: an ask and its answer, or in a bot's home a question another thread asked it (thread.js askedHere) and its reply, or in a task's thread a run it started in a new thread (thread.js runs, `ran`, run.js sidesOf); placed where the answer landed
-    answersIn            a send's first reply from the thread it asked; thread.js uses it for the exchange row and omits the standalone answer
-    LASTING, lastingOf   tool calls shown as their own rows
-    Changed, Fold, wordDiff   a bot rewriting itself, as a word diff
-    Turn, Call, StepDetails   a turn’s summary, each step’s disclosure, and its open input and result
-    handedStep, light, litIn   the messages a turn was handed
   time.js                Stamp, Break, breakOf
-  composer.js            the box you type in
-    pick, agent, askedBots, recipients   whom the next message asks
-    mentionedBots, overruled   the bots the text @mentions, read from it as it stands, and when they beat the pick
-    findMention, pickMention, mentionsFor, MentionRow   @ lists bots and threads
-    skills, loadSkills, skillsFor   `/` lists skills
-    appendQuote, textareas   quotes from the quote button
-    choose, configure, toFor   model picker and runner controls
-    changeDraftFor, saveLater, save, flying, wasSent, tookDraft, heardDraft, sendingNow   drafts, heard on `draft/<id>`
-    Composer             submit, saveNote (Alt+Enter), addImages (paste, drop or file picker), pickRecipients, folderOf
-    ContextSheet         contextUsage (the Context button), compactNow, Memory and Compaction from agent-memory.js
-    piKey                pi's keys: Shift+Tab cycleThinking, Ctrl/Cmd+P cycleModel (shortList), Ctrl/Cmd+L opens the picker
-    PickerBot            bots in the picker
   folder.js              homeShort shows the runner’s home as ~ in paths
   to.js                  writtenTo, exactTo, storedTo, storedAgentKey and agentKeyFor; agentTo: reads a typed agent (a word alone is a runner), for the house, CLI and page alike
   message-text.js        messageText: a pi message's text ('' for Claude Code's `(no content)`), for the runner, house and page alike
   agent.js               agent labels and live work: doing, shownTo, formatAgent, modelWord, lastToolCall, liveOf, modelsOf
-  login.js               LogIn: a runner's Log in to a model dialog, providers then one login's steps (sign-in link, device code, prompts); `logins` makes pickers ask again
-  model-picker.js        model search, thinking and folder: ModelPicker, matches, fromRunner, metered, Metered; LogIn under a runner with no model login
-  runner.js              Runners (Settings' page: what a runner is for, each runner, revoke), ConnectRunner (the commands carry the house's reachable address, or say how to get one; Commands, under the new runner's row, and the In a Docker box tick that adds --docker); Stranded, runnersWith
-  bot.js                 BotSettings, Versions and lineDiff (a version against the next, line by line, as version-lines.js counts it), Learned and lessonOf (learned as a list; edit for the raw text), Prompt (See what the bot or agent gets), ForgetBot, NewBot, botThreads, BotItem (its menu is thread-list.js threadMenu), BotCard
-  version-lines.js       sided, linesChanged: what changed between two versions of a bot's document, shared by modules/bots.js versionHistory and bot.js
-  thread-list.js         ThreadList, Inbox toggle, creatingBot, threadMenu,
-                         sidebarThreads (open threads with no open parent, excluding bot homes), archivedTitles (parent labels), ArchivedPage; ThreadItem is shared with thread-details.js PieceItem,
-                         ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder), GetApp (the desktop download)
-  version.js             FootUpdate (the foot's Update, which restarts straight away), WhatChanged (Settings' page), HouseVersion (House’s status, Restart and Update; a checkout’s fresh check from Settings), houseRestartShown (the Restart search entry); updateShown, restartUpdate, updateFromDesktop for the tray's Update and restart
-  feedback.js            Feedback (Settings' Send feedback pane, also opened from Cmd-K; posts to inkast)
-  hover-card.js          HoverCard, HoverFrame, cards: one card frame that glides beside the hovered row, fine pointers only
-  schedule.js            ScheduledTaskList (grouped by thread, folded past three), TaskLine, ThreadTasks, OfflineRunner, TaskForm (its timeline), openTaskForm,
-                         Ring, LastRun, Controls, ScheduledTaskSet, ScheduledRun
+  version-lines.js       sided, linesChanged: what changed between two versions of a bot's document, shared by modules/bots.js versionHistory and components/bot.js
   clock.js               when a scheduled task runs, shared with the server: nextRun, runsAfter, lastRun, wall, instant, dayNumbers, daysText, listed; duration for schedules and CLI wait deadlines
   events.js              house events (EVENTS) and outside events (OUTSIDE) with their words, and happening, shared with the server
-  jump.js                Jump (Cmd-K), openJump, go; fit, fitAction and fittingActions rank rows, found the threads, TIE the sections; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms; Settings pages come from settings.js `shownSettingsSections`; Settings and Scheduled tasks open through settings.js `openSettings` and schedule.js `openScheduled`
   theme.js               Auto/Light/Dark, chosen from Cmd-K's Choose theme: theme, chooseTheme, THEMES; Floating panels (`data-panes` on the root, Cmd-K): floating, toggleFloating
-  usage.js               Usage, Mix, Days, ThreadUsage
-  inbox.js               Inbox, brief, InboxQuestion (questionName from markdown.js, one open at a time with QuestionAnswer from thread.js), FailedRun (a failure, with up to three linked lines and Dismiss), FinishedThread (one line per thread under the folded Finished), InboxRow, InboxWhen, RecapLine
   reply.js               isReply: a person's own message, the one kind whose `re` answers an agent's question, shared with the server
-  checkouts.js           CheckoutChoice (the picker's main or its own), CheckoutDetails (a thread's details); newThreadCheckout is in router.js
-  thread-details.js      DetailsPage: threads as pieces (pieces, stateOf, URGENCY, PieceItem: your move first, the question under it, live branches visible, quiet branches folded), scheduled, then Settings and Usage folded, for a thread and a bot's home
-  pi-sessions.js         PiSessionList, ImportPiSession (a new thread's Import a pi session), PiSource
-  recap.js               Recap tab: topicsOf, Topic, Page
   side.js                the side column: pagesOf, sideOf, openSide, toggleSide, toggleShown (last page used), PageTabs (its tabs, scrolling sideways when cramped), SideToggle
-  trail.js               MessageStory: What happened from a message’s right-click menu, updated by the `trail/<id>` feed
-  agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)
-  icons.js               Icon, the stroke icons
   title.js               defaultTitle
-  settings.js            Settings: `shownSettingsSections` is the page list shared with Jump; section search entries (`moduleFinds` skips hidden module rows), including House first (HouseName and renameHouse for the list's foot and the House page; checkoutCheck on open, shown by HouseVersion in version.js), Memory and Director model pages (modelPickerPage), Matrix (matrixPage: sign-in fields, what a mention asks, rooms and threads), and pendingSettings for the unsaved bar and Save or Save and restart
-  keys.js                Keybindings: KEYED (the four actions with a key and their defaults), keysOf and keyHint (this browser's binding, kept in localStorage), onKey (what a key does; panel-toggle.js, side.js, search's client.js and jump.js register), the one keydown listener that skips plain keys while you type, and Keybindings/keyFinds, Settings → Keybindings
-  thread-view.js         ThreadView and viewFinds: Settings → Thread view and its search entries; stageOn and PIPELINE build a thread's rows from the stages enabled in this browser (localStorage)
-  people.js              Settings' Sharing: loadInvites on open, otherInvites for guest rows and Settings search, forgetLinks on close; houseAddress also supplies House
-                         DeviceLink is Open on another device (POST /api/link); CopyWithQR shows that link or Copy message for a new invite; Unreachable shows invites.js's serveFix
-  sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
+  keys.js                Keybindings: KEYED (the four actions with a key and their defaults), keysOf and keyHint (this browser's binding, kept in localStorage), onKey (what a key does; components/panel-toggle.js, side.js, search's client.js and components/jump.js register), the one keydown listener that skips plain keys while you type, and Keybindings/keyFinds, Settings → Keybindings
   desktop.js             desktopMenu, the Arbe app's native menus; clearOfControls, pane headers clear of the window buttons
-  menu.js                Menu, withMenu, MoreButton, showMenu, placeMenu: a thing's menu on right-click, long press or Shift-F10, the title pill's …
-  house-layout.js        the server's box: the thread list beside the threads and their side pages
-  panel-toggle.js        PanelToggle, the two panels' mirrored icon; the thread list's ListToggle, listShut (this device's), toggleList, its key through keys.js
-  panes.js, popover.js, sure.js, busy.js, notice.js, dot.js   Panes, Popover, placePopover, Sure, Busy, Notice, Dot, Switch (track and knob)
+  busy.js                busy, Busy
   list-keys.js           listKeys: one keyboard for the lists you type above (Cmd-K, @ and /, the model picker)
-  edit-in-place.js       EditInPlace, every field that renames or sets a value where it's shown
-  quote.js               QuoteButton
   images.js, markdown.js image shrinking; markdown, threadMention (by title), threadLinkText (a picked thread by id), threadLabel (a numbered link's state on notes)
   mermaid.js             messageDiagrams
   base.css               tokens, reset, every control's look, popover, rows, panes, dot
   app.css                layout by component: Thread list and family rows includes the sidebar Inbox toggle and foot; Thread and transcript includes question rows (`.question`, `.question-detail`), turns and the composer; Inbox has its own question detail (`.question-detail`)
                          Popovers, sections and Settings covers the Settings frame and lists; House, Runners, Sharing, Matrix and What changed follow it; Phone layout and Desktop window hold the app-wide overrides
+  components/            Solid components, served at /components/
+    shut-out.js            ShutOut: the page a browser or window the house doesn't let in gets, why, a field for the invite link, and where one comes from
+    thread.js              one thread on screen
+      Thread               `thread/<id>` (shaped messages, people, earlier) and `agents/<id>` (turns, cuts, live work, `?from=` for earlier pages) feeds; follow, onScreen, shownFrom, nearTop, hold; renderRow picks each row's component; readIfVisible; the header's title pill, its titleMenu (thread-list.js threadMenu) and MoreButton
+      rows                 the projection of rows.js's stages; `built` keeps unchanged rows the same object
+      Message              one message: author (your bubble right, other people’s bubbles left with names), pick, fork link, waiting, an agent's question (QuestionAnswer shows the question, a reply field and Dismiss, or shows who answered), Body, Clamp (Show more), Images; `Exchange` for one that crossed threads
+      showMessage, reveal, wanted   open a thread on one message, unfolding memory lines and loading earlier pages until its row shows, then light it
+      Body, MessageMarkdown, threadLink   a message's markdown; thread titles as links; markdown.js `dragAttribute` leaves a drag in a message link to text selection
+      Images               a message's images; a click opens the thread or Inbox Lightbox
+      Lightbox             every image in the thread over the page, thumbnails down the side, arrows and swipes between, go to message (`images`, `showRow`)
+    run.js                 an agent's turns
+      heardAgents, conversations   each agent's entries, cut and live work from `agents/<id>`
+      turnsOf, cutOf       turns, and the newest compaction cut
+      timesOf              when deliveries went out and entries were written
+      summary, Activity    a closed turn's one line; consecutive closed turns, canvas edits and bot changes folded together
+      Exchange             one row per conversation with another thread: an ask and its answer, or in a bot's home a question another thread asked it (thread.js askedHere) and its reply, or in a task's thread a run it started in a new thread (thread.js runs, `ran`, run.js sidesOf); placed where the answer landed
+      answersIn            a send's first reply from the thread it asked; thread.js uses it for the exchange row and omits the standalone answer
+      LASTING, lastingOf   tool calls shown as their own rows
+      Changed, Fold, wordDiff   a bot rewriting itself, as a word diff
+      Turn, Call, StepDetails   a turn’s summary, each step’s disclosure, and its open input and result
+      handedStep, light, litIn   the messages a turn was handed
+    composer.js            the box you type in
+      pick, agent, askedBots, recipients   whom the next message asks
+      mentionedBots, overruled   the bots the text @mentions, read from it as it stands, and when they beat the pick
+      findMention, pickMention, mentionsFor, MentionRow   @ lists bots and threads
+      skills, loadSkills, skillsFor   `/` lists skills
+      appendQuote, textareas   quotes from the quote button
+      choose, configure, toFor   model picker and runner controls
+      changeDraftFor, saveLater, save, flying, wasSent, tookDraft, heardDraft, sendingNow   drafts, heard on `draft/<id>`
+      Composer             submit, saveNote (Alt+Enter), addImages (paste, drop or file picker), pickRecipients, folderOf
+      ContextSheet         contextUsage (the Context button), compactNow, Memory and Compaction from agent-memory.js
+      piKey                pi's keys: Shift+Tab cycleThinking, Ctrl/Cmd+P cycleModel (shortList), Ctrl/Cmd+L opens the picker
+      PickerBot            bots in the picker
+    login.js               LogIn: a runner's Log in to a model dialog, providers then one login's steps (sign-in link, device code, prompts); `logins` makes pickers ask again
+    model-picker.js        model search, thinking and folder: ModelPicker, matches, fromRunner, metered, Metered; LogIn under a runner with no model login
+    runner.js              Runners (Settings' page: what a runner is for, each runner, revoke), ConnectRunner (the commands carry the house's reachable address, or say how to get one; Commands, under the new runner's row, and the In a Docker box tick that adds --docker); Stranded, runnersWith
+    bot.js                 BotSettings, Versions and lineDiff (a version against the next, line by line, as version-lines.js counts it), Learned and lessonOf (learned as a list; edit for the raw text), Prompt (See what the bot or agent gets), ForgetBot, NewBot, botThreads, BotItem (its menu is thread-list.js threadMenu), BotCard
+    thread-list.js         ThreadList, Inbox toggle, creatingBot, threadMenu,
+                           sidebarThreads (open threads with no open parent, excluding bot homes), archivedTitles (parent labels), ArchivedPage; ThreadItem is shared with thread-details.js PieceItem,
+                           ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder), GetApp (the desktop download)
+    version.js             FootUpdate (the foot's Update, which restarts straight away), WhatChanged (Settings' page), HouseVersion (House’s status, Restart and Update; a checkout’s fresh check from Settings), houseRestartShown (the Restart search entry); updateShown, restartUpdate, updateFromDesktop for the tray's Update and restart
+    feedback.js            Feedback (Settings' Send feedback pane, also opened from Cmd-K; posts to inkast)
+    hover-card.js          HoverCard, HoverFrame, cards: one card frame that glides beside the hovered row, fine pointers only
+    schedule.js            ScheduledTaskList (grouped by thread, folded past three), TaskLine, ThreadTasks, OfflineRunner, TaskForm (its timeline), openTaskForm,
+                           Ring, LastRun, Controls, ScheduledTaskSet, ScheduledRun
+    jump.js                Jump (Cmd-K), openJump, go; fit, fitAction and fittingActions rank rows, found the threads, TIE the sections; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms; Settings pages come from settings.js `shownSettingsSections`; Settings and Scheduled tasks open through settings.js `openSettings` and schedule.js `openScheduled`
+    usage.js               Usage, Mix, Days, ThreadUsage
+    inbox.js               Inbox, brief, InboxQuestion (questionName from markdown.js, one open at a time with QuestionAnswer from thread.js), FailedRun (a failure, with up to three linked lines and Dismiss), FinishedThread (one line per thread under the folded Finished), InboxRow, InboxWhen, RecapLine
+    checkouts.js           CheckoutChoice (the picker's main or its own), CheckoutDetails (a thread's details); newThreadCheckout is in router.js
+    thread-details.js      DetailsPage: threads as pieces (pieces, stateOf, URGENCY, PieceItem: your move first, the question under it, live branches visible, quiet branches folded), scheduled, then Settings and Usage folded, for a thread and a bot's home
+    pi-sessions.js         PiSessionList, ImportPiSession (a new thread's Import a pi session), PiSource
+    recap.js               Recap tab: topicsOf, Topic, Page
+    trail.js               MessageStory: What happened from a message’s right-click menu, updated by the `trail/<id>` feed
+    agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)
+    icons.js               Icon, the stroke icons
+    settings.js            Settings: `shownSettingsSections` is the page list shared with Jump; section search entries (`moduleFinds` skips hidden module rows), including House first (HouseName and renameHouse for the list's foot and the House page; checkoutCheck on open, shown by HouseVersion in version.js), Memory and Director model pages (modelPickerPage), Matrix (matrixPage: sign-in fields, what a mention asks, rooms and threads), and pendingSettings for the unsaved bar and Save or Save and restart
+    thread-view.js         ThreadView and viewFinds: Settings → Thread view and its search entries; stageOn and PIPELINE build a thread's rows from the stages enabled in this browser (localStorage)
+    people.js              Settings' Sharing: loadInvites on open, otherInvites for guest rows and Settings search, forgetLinks on close; houseAddress also supplies House
+                           DeviceLink is Open on another device (POST /api/link); CopyWithQR shows that link or Copy message for a new invite; Unreachable shows invites.js's serveFix
+    sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
+    menu.js                Menu, withMenu, MoreButton, showMenu, placeMenu: a thing's menu on right-click, long press or Shift-F10, the title pill's …
+    house-layout.js        the server's box: the thread list beside the threads and their side pages
+    panel-toggle.js        PanelToggle, the two panels' mirrored icon; the thread list's ListToggle, listShut (this device's), toggleList, its key through keys.js
+    panes.js, popover.js, sure.js, notice.js, dot.js   Panes, Popover, placePopover, Sure, Notice, Dot, Switch (track and knob)
+    edit-in-place.js       EditInPlace, every field that renames or sets a value where it's shown
+    quote.js               QuoteButton
 scripts/
   land.sh               `pnpm land`: check and push your finished workspace commits (or one of Oskar’s via `--from-checkout`), then bring Oskar’s checkout onto main@origin
   rebase-checkout-onto-main.sh `pnpm rebase-checkout-onto-main`: bring Oskar’s working copy onto main@origin, recovering stale edits and listing conflicts
@@ -285,36 +287,36 @@ examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 onl
 
 Where a feature lives:
 
-- Talk between threads: modules/send.js, server.js append and Admit, addressing.js resolveIn (tells the receiving agent how to reply), thread.js `Message`, run.js `Exchange`.
-- Models: composer.js pick/choose, model-picker.js, addressing.js resolveIn, server.js reconfigure.
-- Live work: server.js work, conversations.js liveOf and `agents/`, agent.js doing, run.js heardAgents and Turn.
-- Recaps: modules/recap.js (shown: catch-up and links as message addresses), client recap.js, side.js. Dismissing a question calls questionDismissed from modules/inbox.js for both the thread and its parent.
-- Message addresses: client/address.js addressOf; thread-views.js messageAt and GET /api/messages/:id; send.js `threads({message})`; cli.js read; client thread.js showMessage, followMessage, messageHref (timestamp links and Copy link) and the `?message=` link on load. The send section tells agents how to write links; markdown.js marks `/?thread=N` links so thread.js `MessageMarkdown` opens them in place.
+- Talk between threads: modules/send.js, server.js append and Admit, addressing.js resolveIn (tells the receiving agent how to reply), client/components/thread.js `Message`, client/components/run.js `Exchange`.
+- Models: client/components/composer.js pick/choose, client/components/model-picker.js, addressing.js resolveIn, server.js reconfigure.
+- Live work: server.js work, conversations.js liveOf and `agents/`, agent.js doing, client/components/run.js heardAgents and Turn.
+- Recaps: modules/recap.js (shown: catch-up and links as message addresses), client/components/recap.js, side.js. Dismissing a question calls questionDismissed from modules/inbox.js for both the thread and its parent.
+- Message addresses: client/address.js addressOf; thread-views.js messageAt and GET /api/messages/:id; send.js `threads({message})`; cli.js read; client/components/thread.js showMessage, followMessage, messageHref (timestamp links and Copy link) and the `?message=` link on load. The send section tells agents how to write links; markdown.js marks `/?thread=N` links so client/components/thread.js `MessageMarkdown` opens them in place.
 - Canvas: modules/canvas/, http.js upgrade, side.js.
-- Notes: modules/notes/ (the note only floats; float.js floatNote, closeNote), composer.js saveNote (Alt+Enter), house-layout.js `floating` (notes floating over the threads), thread.js and run.js LASTING for its row.
-- Memory and compaction: modules/memory.js (newestSeenBy: the newest message delivered before a cut, including in a fork), commands.js compact, agent-memory.js, thread.js rows, run.js cutOf.
-- Shared instructions: `server/convert.js` (`convertSharedInstructions`) moves an old text override to the house’s own instructions on startup, with the default off. `server/server.js` installs the `shared-instructions` prompt section in order: `DEFAULT_SHARED_INSTRUCTIONS` when `useDefault` is on, then `own`. `client/settings.js` edits those fields via `pendingSettings` and `POST /api/settings` (`saveSettings`); `client/bot.js` Prompt links there with `openSettings('shared-instructions')`. Pi's global `AGENTS.md` is separate.
-- What an agent was told: `server/conversations.js` `promptOf` reads the last answer's saved prompt, not today's settings; `client/bot.js` `Prompt` and `shownSections` label and split that text for display.
-- Bots: modules/bots.js, bot.js, composer.js PickerBot, client lists.js homeBot/botAgent and hues.js colorOf, an author's colour by its bot's home lists.js homeOf and hues.js tintOf, settings.js. A person's colour and bubble: client server.js isPerson and hues.js hueOf, thread.js Message.
-- Runners and keys: runner/protocol.js, runner/runner.js, runner/box.js, runners.js mintKey/revoke/connectRunner, http.js upgrade, client runner.js.
-- Forks: commands.js forkThread, client router.js fork, thread.js Message (forked →) and Thread (forked from).
-- Status dots and questions: thread-views.js status/answerStatus, server.js busiest (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestions, client reply.js isReply; a person's answer: commands.js sendEntry/answering (`re`), questionsAnswered and lib/messages.js said (what the agent reads); in its thread, thread.js rows `asks` and Message (QuestionAnswer sends with `re`, Dismiss calls `dismissQuestion`).
-- Thread status: modules/thread-status/server.js `threadStatusList` (scoped API and feed), modules/thread-status/lines.js `statusReason`/`statusLine`; send.js `threads({under})`, cli.js `threads --under`, client thread-details.js `pieces`. thread-views.js `latestRun` (trail) and schedule.js `waitsAfter` give reasons that don't belong to the unread dot.
-- Inbox: modules/inbox.js serves shared questions. In server/thread-views.js, threadRow/unreadOf put a reader's unread answer and failure openings on the `threads` feed, and commands.js markRead clears it. client/lists.js combines the feeds for client/inbox.js, the badge in client/thread-list.js and Jump, and the actions on a thread's open questions.
+- Notes: modules/notes/ (the note only floats; float.js floatNote, closeNote), client/components/composer.js saveNote (Alt+Enter), client/components/house-layout.js `floating` (notes floating over the threads), client/components/thread.js and client/components/run.js LASTING for its row.
+- Memory and compaction: modules/memory.js (newestSeenBy: the newest message delivered before a cut, including in a fork), commands.js compact, client/components/agent-memory.js, client/components/thread.js rows, client/components/run.js cutOf.
+- Shared instructions: `server/convert.js` (`convertSharedInstructions`) moves an old text override to the house’s own instructions on startup, with the default off. `server/server.js` installs the `shared-instructions` prompt section in order: `DEFAULT_SHARED_INSTRUCTIONS` when `useDefault` is on, then `own`. `client/components/settings.js` edits those fields via `pendingSettings` and `POST /api/settings` (`saveSettings`); `client/components/bot.js` Prompt links there with `openSettings('shared-instructions')`. Pi's global `AGENTS.md` is separate.
+- What an agent was told: `server/conversations.js` `promptOf` reads the last answer's saved prompt, not today's settings; `client/components/bot.js` `Prompt` and `shownSections` label and split that text for display.
+- Bots: modules/bots.js, client/components/bot.js, client/components/composer.js PickerBot, client lists.js homeBot/botAgent and hues.js colorOf, an author's colour by its bot's home lists.js homeOf and hues.js tintOf, client/components/settings.js. A person's colour and bubble: client server.js isPerson and hues.js hueOf, client/components/thread.js Message.
+- Runners and keys: runner/protocol.js, runner/runner.js, runner/box.js, runners.js mintKey/revoke/connectRunner, http.js upgrade, client/components/runner.js.
+- Forks: commands.js forkThread, client router.js fork, client/components/thread.js Message (forked →) and Thread (forked from).
+- Status dots and questions: thread-views.js status/answerStatus, server.js busiest (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), client/components/dot.js, modules/inbox.js openQuestions, client reply.js isReply; a person's answer: commands.js sendEntry/answering (`re`), questionsAnswered and lib/messages.js said (what the agent reads); in its thread, client/components/thread.js rows `asks` and Message (QuestionAnswer sends with `re`, Dismiss calls `dismissQuestion`).
+- Thread status: modules/thread-status/server.js `threadStatusList` (scoped API and feed), modules/thread-status/lines.js `statusReason`/`statusLine`; send.js `threads({under})`, cli.js `threads --under`, client/components/thread-details.js `pieces`. thread-views.js `latestRun` (trail) and schedule.js `waitsAfter` give reasons that don't belong to the unread dot.
+- Inbox: modules/inbox.js serves shared questions. In server/thread-views.js, threadRow/unreadOf put a reader's unread answer and failure openings on the `threads` feed, and commands.js markRead clears it. client/lists.js combines the feeds for client/components/inbox.js, the badge in client/components/thread-list.js and Jump, and the actions on a thread's open questions.
 - Pi session files: modules/pi-sessions.js, protocol.js serveRunner and RUNNER_FILES, cli.js `import`.
-- Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/script.js, messages.js said, client schedule.js and clock.js, time.js `ahead`.
-- Hook path and secret above the composer: client/schedule.js `TaskLine` (`hookLine`), GET `/api/threads/:id/hooks` in modules/hooks.js `serve`. Outside deliveries take the separate listener, server/http.js startHookListener.
-- A schedule in words: schedule.js `scheduleText` (what the `schedule` tool answers an agent), client schedule.js `whenOf`/`repeatOf`/`nextOf` (the task list), `calledWhen` (the chat row a schedule call leaves, read back from the tool's answer by `resolvedOf`); the words they share are client/events.js and clock.js `daysText`.
-- Settings and modules: modules.js, server/settings.js saveSettings/restart, settings.js, sections.js (the section list, search and phone list-then-page).
+- Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/script.js, messages.js said, client/components/schedule.js and clock.js, time.js `ahead`.
+- Hook path and secret above the composer: client/components/schedule.js `TaskLine` (`hookLine`), GET `/api/threads/:id/hooks` in modules/hooks.js `serve`. Outside deliveries take the separate listener, server/http.js startHookListener.
+- A schedule in words: schedule.js `scheduleText` (what the `schedule` tool answers an agent), client/components/schedule.js `whenOf`/`repeatOf`/`nextOf` (the task list), `calledWhen` (the chat row a schedule call leaves, read back from the tool's answer by `resolvedOf`); the words they share are client/events.js and clock.js `daysText`.
+- Settings and modules: modules.js, server/settings.js saveSettings/restart, client/components/settings.js, client/components/sections.js (the section list, search and phone list-then-page).
 - Threads side by side: client router.js followThread/besideKey/openBeside, `columns`. A fork opens with its original; otherwise a plain click focuses a thread already on screen or opens it alone.
-- Menus on rows, the title pill and messages: menu.js withMenu (the popover, or desktop.js desktopMenu in the Arbe app), thread-list.js threadMenu (a bot's home's too, the same on its row, title and Cmd-K), thread.js messageMenu.
-- What happened in a thread: server.js trailed (writes, in each step's commit) and thread-views.js trail (reads), lib/events.js stepText, cli.js `trail`, client trail.js. What changes about a thread, a bot or a scheduled task is a step written where it changes: startThread, setTitleIn, archiveIn, setMentionsOnly, setTools, setUp, reconfigure, forkThread, bots.js write and remove, schedule.js make, fire and abort.
+- Menus on rows, the title pill and messages: client/components/menu.js withMenu (the popover, or desktop.js desktopMenu in the Arbe app), client/components/thread-list.js threadMenu (a bot's home's too, the same on its row, title and Cmd-K), client/components/thread.js messageMenu.
+- What happened in a thread: server.js trailed (writes, in each step's commit) and thread-views.js trail (reads), lib/events.js stepText, cli.js `trail`, client/components/trail.js. What changes about a thread, a bot or a scheduled task is a step written where it changes: startThread, setTitleIn, archiveIn, setMentionsOnly, setTools, setUp, reconfigure, forkThread, bots.js write and remove, schedule.js make, fire and abort.
 - The house as SQL: sql-tables.js, server.js `sqlTables` (made right after Pi opens) and `close`, which has sqlTables.stop tell the tables of every commit, thread-views.js listFacts, docs/server.md.
-- A page behind its arbe: version.js watchVersion, update.js GET /api/changes, client server.js `behind` (reloads by itself when hidden or idle)/`changes`, version.js `FootUpdate` in thread-list.js; settings.js `openSettings('changes')` opens What changed, `openSettings('runners')` (the foot's `RunnersButton` and Jump) its Runners. What changed (version.js `WhatChanged`) says whether the house is up to date, lists GET /api/changes/coming (update.js comingChanges) with Update beside it, and folds what it already runs under Earlier changes; version numbers sit on House.
+- A page behind its arbe: version.js watchVersion, update.js GET /api/changes, client server.js `behind` (reloads by itself when hidden or idle)/`changes`, client/components/version.js `FootUpdate` in client/components/thread-list.js; client/components/settings.js `openSettings('changes')` opens What changed, `openSettings('runners')` (the foot's `RunnersButton` and Jump) its Runners. What changed (client/components/version.js `WhatChanged`) says whether the house is up to date, lists GET /api/changes/coming (update.js comingChanges) with Update beside it, and folds what it already runs under Earlier changes; version numbers sit on House.
 - Releases: scripts/release.sh (`pnpm release <notes-file> [version]`) tags main `v*` with hand-written notes, signed with the desktop update key (house.sh digest), only once the app it needs is published (check-app); update.js readRelease/stageRelease/activateStagedRelease (`.release`, `<folder>.next` swapped in on restart); a global install's findInstall and newestOf (install.js) and `stagedCommit` (update.js), client feed.js `update`; desktop.js shellUpdate, main.go ShellUpdate/InstallUpdate.
-- The desktop app's house: desktop house.go (house.json, startHouse by default when localhost doesn't answer, on its port, whyNotStarted and attemptLog for its error page; the page calls Desktop.StartHouse for one start with automatic start off; wsl.go wakeWSL, which boots WSL first on Windows and explainWSL's plain reasons when it can't, leaveHouse, the House menu with Join another house…), house.sh (start, cancel-setup, status, verify, digest of only the house it started, in WSL on Windows; the log; without arbe installed, its own arbe and Node, the newest release, fetched on first start, and newer ones staged in arbe.next by updateHouse, found by newest_release from git's tag list, only when signed (verify) and new enough for this app (app_version asks the installed app for --version; too_old; house.go tooOld tells the app); a release that doesn't come up goes back to arbe.old (run); login, pi in a terminal for Desktop.Login, which only older houses' pages call now that client login.js logs in from the page; key, the owner key ownerKey puts in the window's cookie).
-- Desktop update checks: desktop updates.go watchUpdates (10 seconds after launch, every 10 minutes, on window focus at most every 5), lookForApp (the latest release's manifest, then the updater plugin's window), updateHouse; houseUpTo brings the house this app started up on its newest code for an app version (house.sh stage with HOUSE_NEXT, the owner's POST /api/restart through tray.go askHouse, cameUp waits for it); main.go Desktop.InstallUpdate runs it before the update window, and catchUpHouse, from waitForServer, on the first launch of a new version. Client version.js restartUpdate.
-- The desktop tray and the house's controls: desktop tray.go (makeTray; HouseState, setHouse and the `house` event the page hears; Desktop.RestartHouse/StopHouse/StartHouse/UpdateWaiting/SetStartWhenDown/OpenHouseLog/Quit; restartHouse, the owner's POST /api/restart; closeToTray hides the window instead of quitting while tray_windows.go/tray_other.go trayShows says the icon can be seen; watchHouse/trayState/listening; stopHouse through house.sh stop and here; startFromTray; stoppedByHand, read by house.go startHouse), house.go houseItem/setStartWhenDown/Desktop.SetStartOnNextLaunch (the waiting page saves the same preference without starting)/openHouseLog (the House menu); client desktop.js house and houseControls, which settings.js House and jump.js call. Desktop notifications: client/desktop.js notifyChanges, from the thread list, called in client.js; Desktop.Notify in main.go.
+- The desktop app's house: desktop house.go (house.json, startHouse by default when localhost doesn't answer, on its port, whyNotStarted and attemptLog for its error page; the page calls Desktop.StartHouse for one start with automatic start off; wsl.go wakeWSL, which boots WSL first on Windows and explainWSL's plain reasons when it can't, leaveHouse, the House menu with Join another house…), house.sh (start, cancel-setup, status, verify, digest of only the house it started, in WSL on Windows; the log; without arbe installed, its own arbe and Node, the newest release, fetched on first start, and newer ones staged in arbe.next by updateHouse, found by newest_release from git's tag list, only when signed (verify) and new enough for this app (app_version asks the installed app for --version; too_old; house.go tooOld tells the app); a release that doesn't come up goes back to arbe.old (run); login, pi in a terminal for Desktop.Login, which only older houses' pages call now that client/components/login.js logs in from the page; key, the owner key ownerKey puts in the window's cookie).
+- Desktop update checks: desktop updates.go watchUpdates (10 seconds after launch, every 10 minutes, on window focus at most every 5), lookForApp (the latest release's manifest, then the updater plugin's window), updateHouse; houseUpTo brings the house this app started up on its newest code for an app version (house.sh stage with HOUSE_NEXT, the owner's POST /api/restart through tray.go askHouse, cameUp waits for it); main.go Desktop.InstallUpdate runs it before the update window, and catchUpHouse, from waitForServer, on the first launch of a new version. The page calls client/components/version.js restartUpdate.
+- The desktop tray and the house's controls: desktop tray.go (makeTray; HouseState, setHouse and the `house` event the page hears; Desktop.RestartHouse/StopHouse/StartHouse/UpdateWaiting/SetStartWhenDown/OpenHouseLog/Quit; restartHouse, the owner's POST /api/restart; closeToTray hides the window instead of quitting while tray_windows.go/tray_other.go trayShows says the icon can be seen; watchHouse/trayState/listening; stopHouse through house.sh stop and here; startFromTray; stoppedByHand, read by house.go startHouse), house.go houseItem/setStartWhenDown/Desktop.SetStartOnNextLaunch (the waiting page saves the same preference without starting)/openHouseLog (the House menu); client desktop.js house and houseControls, which client/components/settings.js House and client/components/jump.js call. Desktop notifications: client/desktop.js notifyChanges, from the thread list, called in client.js; Desktop.Notify in main.go.
 - The desktop window: desktop main.go (`Desktop.Menu`, `Desktop.RememberHouseVersion` in house.go (preload.js reads the connected house; the error page shows its last version at that address, the app version and a waiting app update), `Desktop.SendFeedback`, `Desktop.CancelSwitch`, `openSwitchServer`; `Desktop.SetServer` takes an invite link, inviteKey, and handKey/takeKey carry its key across the relaunch in invite.key; `Desktop.JoinHouse` for Cmd-K and Settings; firstLaunch and `Desktop.StartOwn`, the starting page's Start my own or Join a friend's), preload.js; releases: release.sh tags, .github/workflows/desktop-release.yml builds and publishes.
 
 ## UI parts
@@ -322,15 +324,15 @@ Where a feature lives:
 Build from these; a new panel, row or button takes its sibling's markup and class and adds no CSS of its own. A control gets its look only in base.css; a rule for a place sets layout only. Quoted names are the CSS files' section comments.
 
 - Buttons ("Three buttons"): plain `button` (bordered), `button.ghost`, `button.primary`; `data-danger`, `.small`; `.send` and `.row` look their own. Fields: `input`, `textarea`, `select`, `.bare`, `.draft`.
-- Popover: `Popover` (popover.js) takes a button and opens `div.popover[popover]` from it, placed by `placePopover` and again as it resizes, a sheet on phones; `modal` (Settings) centres it larger over a dimmed page, the whole screen on phones; jump.js and the @mentions place theirs by hand; panes.js `Panes` (`.panes .pane`, "A detail covers") gives header, back and actions, or with `beside` both pages side by side (`.panes.beside`); sections.js `Sections` builds on it. Used by settings, context; the model picker and @mentions are the frame without panes.
+- Popover: `Popover` (client/components/popover.js) takes a button and opens `div.popover[popover]` from it, placed by `placePopover` and again as it resizes, a sheet on phones; `modal` (Settings) centres it larger over a dimmed page, the whole screen on phones; client/components/jump.js and the @mentions place theirs by hand; client/components/panes.js `Panes` (`.panes .pane`, "A detail covers") gives header, back and actions, or with `beside` both pages side by side (`.panes.beside`); client/components/sections.js `Sections` builds on it. Used by settings, context; the model picker and @mentions are the frame without panes.
 - Popover rows: `ul.rows > li` ("One row across"); a row you press holds one `button.row`.
-- Model controls: model-picker.js `PickerRunner` folds, searches and expands each runner’s catalog; `PickerFoot` holds thinking, folder and checkout. app.css styles `.model-controls` and `.model-picker`; base.css styles the runner headings. Cmd-K, the @ and / list and the picker share list-keys.js `listKeys`.
-- Left aside: thread-list.js `ThreadList`, `.thread-list`, panel-toggle.js `ListToggle` (`button.list-toggle`, `body.list-shut`), the top row `menu:first-of-type`, the inbox `menu + menu`, `li > .row` (the open one `[aria-current]`), `.thread-family`, the foot `footer > button`.
-- Side column: `aside.side`, side.js `PageTabs`, `SideToggle` (a panel-toggle.js `PanelToggle`); `.thread-details`, `.recap`, `.canvas`, `.director`; bot.js `BotSettings`, `.bot`.
+- Model controls: client/components/model-picker.js `PickerRunner` folds, searches and expands each runner’s catalog; `PickerFoot` holds thinking, folder and checkout. app.css styles `.model-controls` and `.model-picker`; base.css styles the runner headings. Cmd-K, the @ and / list and the picker share list-keys.js `listKeys`.
+- Left aside: client/components/thread-list.js `ThreadList`, `.thread-list`, client/components/panel-toggle.js `ListToggle` (`button.list-toggle`, `body.list-shut`), the top row `menu:first-of-type`, the inbox `menu + menu`, `li > .row` (the open one `[aria-current]`), `.thread-family`, the foot `footer > button`.
+- Side column: `aside.side`, side.js `PageTabs`, `SideToggle` (a client/components/panel-toggle.js `PanelToggle`); `.thread-details`, `.recap`, `.canvas`, `.director`; client/components/bot.js `BotSettings`, `.bot`.
 - Thread head: `h2.title > button.ghost.thread-name`, `.close`, the phone's `.app-bar` (router.js `backToList` and browser Back both return to the thread list or Inbox when opened from there); `.page-head` on list pages.
-- Message list: thread.js `Message` in `.thread > ul > li`, `.markdown`, `div.images`, `dialog.lightbox`, `li.cut`, `li.line`.
-- Quoting: quote.js, composer.js `appendQuote`, app.css `.quote-anchor`/`.quote`.
-- Tool calls: run.js `Turn`, `Exchange`, `Call`, `StepDetails`; `li.turn`, `.steps`, `.tool`, `.said`, `.exchange`.
-- Composer: composer.js `Composer`, `.thread form`, `.bar`, `.icon`, `.pick`, `.stop`, `ul.images`.
-- Small parts: sure.js `Sure`, busy.js `Busy`, notice.js `Notice`, dot.js `Dot`, edit-in-place.js `EditInPlace`.
+- Message list: client/components/thread.js `Message` in `.thread > ul > li`, `.markdown`, `div.images`, `dialog.lightbox`, `li.cut`, `li.line`.
+- Quoting: client/components/quote.js, client/components/composer.js `appendQuote`, app.css `.quote-anchor`/`.quote`.
+- Tool calls: client/components/run.js `Turn`, `Exchange`, `Call`, `StepDetails`; `li.turn`, `.steps`, `.tool`, `.said`, `.exchange`.
+- Composer: client/components/composer.js `Composer`, `.thread form`, `.bar`, `.icon`, `.pick`, `.stop`, `ul.images`.
+- Small parts: client/components/sure.js `Sure`, busy.js `Busy`, client/components/notice.js `Notice`, client/components/dot.js `Dot`, client/components/edit-in-place.js `EditInPlace`.
 - House events: client/events.js EVENTS (kinds, whose, words); lib/events.js eventText, runnerEvent (built once in server.js tellRunner, for the `events` view and the modules' `runner` hook) and inScope (`thread`/`under`, shared by tasks and the view); a thread's events are its trail steps, written where they happen (startThread `created`, archiveIn `archived`, endRun `answered`/`failed`, inbox.js `asked` and `question-answered`), each message one names read in as `{id, author, opening}` by server.js core.houseEvent, once for the view and once for tasks (schedule.js entryStored, in order through heardSteps); convert.js convertEventScripts, at startup, the stored tasks and scripts from when they were ids. schedule.js `when` (startOf, signalHappened, ownRun, houseWide, happenedKey; renamedRunner moves `when.runner`); server.js `events` feed view (heardRunner, inEvents); cli.js events.

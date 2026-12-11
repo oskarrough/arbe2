@@ -6,8 +6,8 @@
  */
 import html from '@solidjs/html'
 import { createSignal, flush } from 'solid-js'
-import { Icon } from './icons.js'
-import { report } from './notice.js'
+import { Icon } from './components/icons.js'
+import { report } from './components/notice.js'
 
 const LEAST = 500
 const CHECKED = 1200

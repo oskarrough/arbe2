@@ -10,7 +10,7 @@
 import html from '@solidjs/html'
 import { createSignal, onSettled, Show, untrack } from 'solid-js'
 import { shortLabel } from '#client/agent.js'
-import { Panes } from '#client/panes.js'
+import { Panes } from '#client/components/panes.js'
 import { openSide, PageTabs, SideToggle } from '#client/side.js'
 import { api, ServerUnreachable, url } from '#client/feed.js'
 import { colorOf } from '#client/hues.js'

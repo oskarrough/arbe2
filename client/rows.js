@@ -4,7 +4,7 @@
  * by default. A stage that adds rows sorts them in by `at`, stably, so rows that tie keep the order they came in.
  */
 import { homeBot, homeOf, threadOf, titleOf } from './lists.js'
-import { askedThread, lastingOf } from './run.js'
+import { askedThread, lastingOf } from './components/run.js'
 import { breakOf } from './time.js'
 import { isReply } from './reply.js'
 import { questionName } from './markdown.js'

@@ -8,9 +8,9 @@
  */
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
-import { restart } from './feed.js'
-import { colorOf } from './hues.js'
-import { archivedThreads, bots, inboxWaits, threadOf, threadRows } from './lists.js'
+import { restart } from '../feed.js'
+import { colorOf } from '../hues.js'
+import { archivedThreads, bots, inboxWaits, threadOf, threadRows } from '../lists.js'
 import {
 	besideKey,
 	current,
@@ -21,17 +21,17 @@ import {
 	openSearch,
 	openThread,
 	openUsage,
-} from './router.js'
-import { isOwner, server } from './server.js'
+} from '../router.js'
+import { isOwner, server } from '../server.js'
 import { matches } from './model-picker.js'
-import { house, houseControls, joinHouse } from './desktop.js'
+import { house, houseControls, joinHouse } from '../desktop.js'
 import { report } from './notice.js'
 import { restartUpdate, updateShown } from './version.js'
 import { Dot } from './dot.js'
 import { Icon } from './icons.js'
 import { placePopover } from './popover.js'
-import { listKeys } from './list-keys.js'
-import { focusSearch, markMatches, nearMatch, searchFor } from '../modules/search/client.js'
+import { listKeys } from '../list-keys.js'
+import { focusSearch, markMatches, nearMatch, searchFor } from '../../modules/search/client.js'
 import { showMessage } from './thread.js'
 import { setArchivedPage, setCreatingBot, threadMenu } from './thread-list.js'
 import { openScheduled, openTaskForm } from './schedule.js'
@@ -42,11 +42,11 @@ import {
 	theme,
 	THEMES,
 	toggleFloating,
-} from './theme.js'
+} from '../theme.js'
 import { openSettings, shownSettingsSections } from './settings.js'
 import { listLabel, toggleList } from './panel-toggle.js'
-import { sideOf, toggleShown } from './side.js'
-import { keyHint, onKey } from './keys.js'
+import { sideOf, toggleShown } from '../side.js'
+import { keyHint, onKey } from '../keys.js'
 
 const RECENT = 'arbe.recent'
 const readRecent = () => {

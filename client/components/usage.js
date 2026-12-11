@@ -4,12 +4,12 @@
  */
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show } from 'solid-js'
-import { feedItem } from './feed.js'
-import { threadOf, titleOf } from './lists.js'
-import { current, openThread } from './router.js'
-import { server } from './server.js'
-import { shortLabel } from './agent.js'
-import { Limits } from '../modules/usage/client.js'
+import { feedItem } from '../feed.js'
+import { threadOf, titleOf } from '../lists.js'
+import { current, openThread } from '../router.js'
+import { server } from '../server.js'
+import { shortLabel } from '../agent.js'
+import { Limits } from '../../modules/usage/client.js'
 import { Icon } from './icons.js'
 
 /** How far back a view counts, from local midnight `days - 1` days ago */

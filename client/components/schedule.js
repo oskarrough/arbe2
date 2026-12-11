@@ -4,21 +4,21 @@
  * house from the list's foot, grouped by thread, with a form for a new one; the row a schedule call leaves in the chat,
  * and a run's own line.
  */
-import { requestKey } from './request-key.js'
+import { requestKey } from '../request-key.js'
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js'
 import { Icon } from './icons.js'
-import { Busy, busy } from './busy.js'
-import { api, feedView } from './feed.js'
-import { bots, homeBot, runners, threadOf, threadRows, titleOf } from './lists.js'
-import { hrefOf, openThread } from './router.js'
-import { server } from './server.js'
+import { Busy, busy } from '../busy.js'
+import { api, feedView } from '../feed.js'
+import { bots, homeBot, runners, threadOf, threadRows, titleOf } from '../lists.js'
+import { hrefOf, openThread } from '../router.js'
+import { server } from '../server.js'
 import { Popover } from './popover.js'
 import { Panes } from './panes.js'
-import { modelWord, shortLabel, thinkingWord } from './agent.js'
+import { modelWord, shortLabel, thinkingWord } from '../agent.js'
 import { ModelPicker } from './model-picker.js'
 import { PlainStep } from './run.js'
-import { ahead } from './time.js'
+import { ahead } from '../time.js'
 import { report } from './notice.js'
 import { showMessage } from './thread.js'
 import { runnersWith } from './runner.js'
@@ -30,8 +30,8 @@ import {
 	listed,
 	runsAfter,
 	span,
-} from './clock.js'
-import { EVENTS, happening as happeningIn, OUTSIDE } from './events.js'
+} from '../clock.js'
+import { EVENTS, happening as happeningIn, OUTSIDE } from '../events.js'
 
 const HERE = Intl.DateTimeFormat().resolvedOptions().timeZone
 const NEWLINE = String.fromCharCode(10)

@@ -5,9 +5,9 @@
  * bots, even on a new thread where the picked model becomes its agent without being asked.
  * In a group a pick is for one message; without one, Send omits `to` and the director decides.
  */
-import { requestKey } from './request-key.js'
-import { defaultTitle } from './title.js'
-import { threadLinkText } from './markdown.js'
+import { requestKey } from '../request-key.js'
+import { defaultTitle } from '../title.js'
+import { threadLinkText } from '../markdown.js'
 import html from '@solidjs/html'
 import { Icon } from './icons.js'
 import {
@@ -22,26 +22,26 @@ import {
 	snapshot,
 	untrack,
 } from 'solid-js'
-import { api, subscribeView, url } from './feed.js'
-import { colorOf } from './hues.js'
-import { botAgent, bots, homeBot, runners, saveBot, threadOf, threadRows } from './lists.js'
-import { entries, loadEarlier, people, sendMessage } from './messages.js'
-import { createThread, current, openThread } from './router.js'
-import { me, server } from './server.js'
-import { agentTo, THINKING_LEVELS } from './to.js'
-import { clampLevel, formatAgent, levelsOf, modelWord, shortLabel } from './agent.js'
+import { api, subscribeView, url } from '../feed.js'
+import { colorOf } from '../hues.js'
+import { botAgent, bots, homeBot, runners, saveBot, threadOf, threadRows } from '../lists.js'
+import { entries, loadEarlier, people, sendMessage } from '../messages.js'
+import { createThread, current, openThread } from '../router.js'
+import { me, server } from '../server.js'
+import { agentTo, THINKING_LEVELS } from '../to.js'
+import { clampLevel, formatAgent, levelsOf, modelWord, shortLabel } from '../agent.js'
 import { placePopover, Popover } from './popover.js'
 import { matches, metered, Metered, ModelPicker } from './model-picker.js'
-import { listKeys } from './list-keys.js'
+import { listKeys } from '../list-keys.js'
 import { conversations } from './run.js'
 import { Compaction, Memory } from './agent-memory.js'
 import { Panes } from './panes.js'
 import { Notice, report } from './notice.js'
-import { Busy, busy } from './busy.js'
+import { Busy, busy } from '../busy.js'
 import { Stranded } from './runner.js'
-import { imageContent, imageUrl, lightboxes } from './images.js'
-import { addNotes } from '../modules/notes/client.js'
-import { floatNote, isOut } from '../modules/notes/float.js'
+import { imageContent, imageUrl, lightboxes } from '../images.js'
+import { addNotes } from '../../modules/notes/client.js'
+import { floatNote, isOut } from '../../modules/notes/float.js'
 
 const growsWithText = CSS.supports('field-sizing', 'content')
 

@@ -6,9 +6,9 @@
  */
 import html from '@solidjs/html'
 import { createEffect, createSignal, For, onSettled, Show } from 'solid-js'
-import { desktopMenu } from './desktop.js'
+import { desktopMenu } from '../desktop.js'
 import { Icon } from './icons.js'
-import { listKeys } from './list-keys.js'
+import { listKeys } from '../list-keys.js'
 import { report } from './notice.js'
 
 /** How long a finger rests before the menu opens, and how far it may drift meanwhile */

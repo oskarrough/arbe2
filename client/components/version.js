@@ -4,13 +4,19 @@
  */
 import html from '@solidjs/html'
 import { createEffect, createSignal, For, onSettled, Show } from 'solid-js'
-import { api, restart, restarting, update } from './feed.js'
-import { changes, isOwner, server } from './server.js'
+import { api, restart, restarting, update } from '../feed.js'
+import { changes, isOwner, server } from '../server.js'
 import { report } from './notice.js'
-import { busy, Busy } from './busy.js'
-import { desktopVersion, house, houseControls, installShellUpdate, shellUpdate } from './desktop.js'
+import { busy, Busy } from '../busy.js'
+import {
+	desktopVersion,
+	house,
+	houseControls,
+	installShellUpdate,
+	shellUpdate,
+} from '../desktop.js'
 import { Icon } from './icons.js'
-import { lasted } from './time.js'
+import { lasted } from '../time.js'
 
 /** A commit that changes nothing a person would notice says so; those fold into one count */
 const INTERNAL = /nothing changes for you/i

@@ -5,7 +5,7 @@
 import { createStore } from 'solid-js'
 import { api } from './feed.js'
 import { messageText } from './message-text.js'
-import { report } from './notice.js'
+import { report } from './components/notice.js'
 
 /** Each entry fetched whole, its model message by `<agent>/<entry>`; kept for the page's life */
 const [wholes, setWholes] = createStore({}, { shallow: true })

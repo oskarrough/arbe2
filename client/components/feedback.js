@@ -4,9 +4,9 @@
  */
 import html from '@solidjs/html'
 import { createSignal, onSettled, Show } from 'solid-js'
-import { server } from './server.js'
-import { desktopVersion } from './desktop.js'
-import { busy, Busy } from './busy.js'
+import { server } from '../server.js'
+import { desktopVersion } from '../desktop.js'
+import { busy, Busy } from '../busy.js'
 
 const FEEDBACK_URL = 'https://inkast.0sk.ar/6p2svsdt'
 const MAX_BYTES = 3900

@@ -5,7 +5,7 @@
 import html from '@solidjs/html'
 import { createStore, For, snapshot } from 'solid-js'
 import { Switch } from './dot.js'
-import { STAGES } from './rows.js'
+import { STAGES } from '../rows.js'
 
 const KEY = 'arbe.sink'
 const saved = (() => {

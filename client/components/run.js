@@ -12,16 +12,16 @@ import {
 	Switch,
 	Match,
 } from 'solid-js'
-import { tintOf } from './hues.js'
-import { excerpt } from './markdown.js'
-import { homeOf, threadOf, titleOf } from './lists.js'
-import { entries } from './messages.js'
+import { tintOf } from '../hues.js'
+import { excerpt } from '../markdown.js'
+import { homeOf, threadOf, titleOf } from '../lists.js'
+import { entries } from '../messages.js'
 import { Body, Images, MessageMarkdown, Name, ThreadLink } from './thread.js'
-import { doing, setDoing, shortLabel, touched } from './agent.js'
-import { messageText } from './message-text.js'
+import { doing, setDoing, shortLabel, touched } from '../agent.js'
+import { messageText } from '../message-text.js'
 import { Icon } from './icons.js'
-import { CanvasRow } from '../modules/canvas/client.js'
-import { argsOf, askWhole, resultText, thoughtText, wholeOf } from './full-entry.js'
+import { CanvasRow } from '../../modules/canvas/client.js'
+import { argsOf, askWhole, resultText, thoughtText, wholeOf } from '../full-entry.js'
 
 /**
  * A turn's line. While its agent works, the step it's in now, and below it the last few steps and the words coming in;

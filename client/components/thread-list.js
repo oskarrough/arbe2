@@ -1,10 +1,10 @@
 /** The sidebar and the thread row it shares with the details page. */
 import html from '@solidjs/html'
-import { homeShort } from './folder.js'
+import { homeShort } from '../folder.js'
 import { Icon } from './icons.js'
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
-import { api, feedView } from './feed.js'
-import { colorOf } from './hues.js'
+import { api, feedView } from '../feed.js'
+import { colorOf } from '../hues.js'
 import {
 	archivedThreads,
 	bots,
@@ -19,7 +19,7 @@ import {
 	threadRows,
 	regenerateTitle,
 	shownTitle,
-} from './lists.js'
+} from '../lists.js'
 import {
 	archiveThread,
 	besideKey,
@@ -31,27 +31,27 @@ import {
 	openInbox,
 	openThread,
 	page,
-} from './router.js'
-import { server } from './server.js'
+} from '../router.js'
+import { server } from '../server.js'
 import { Dot } from './dot.js'
-import { doing, shortLabel, formatAgent, shownTo } from './agent.js'
-import { agoNow, lasted } from './time.js'
+import { doing, shortLabel, formatAgent, shownTo } from '../agent.js'
+import { agoNow, lasted } from '../time.js'
 import { report } from './notice.js'
 import { EditInPlace } from './edit-in-place.js'
-import { copyText } from './copy-text.js'
+import { copyText } from '../copy-text.js'
 import { withMenu } from './menu.js'
-import { onPhone, openSide } from './side.js'
+import { onPhone, openSide } from '../side.js'
 import { openTaskForm, ScheduledTaskList } from './schedule.js'
 import { RunnersButton, Settings } from './settings.js'
 import { BotItem, NewBot } from './bot.js'
-import { SearchField } from '../modules/search/client.js'
+import { SearchField } from '../../modules/search/client.js'
 import { cards, HoverCard, HoverFrame } from './hover-card.js'
 import { FootUpdate } from './version.js'
-import { addressOf } from './address.js'
+import { addressOf } from '../address.js'
 import { followMessage, messageHref } from './thread.js'
 import { openPicker } from './composer.js'
-import { excerpt, questionName } from './markdown.js'
-import { onKey } from './keys.js'
+import { excerpt, questionName } from '../markdown.js'
+import { onKey } from '../keys.js'
 
 /** Whether New bot's name field shows at the top of the bots; jump.js opens it too */
 const [creatingBot, setCreatingBot] = createSignal(false)

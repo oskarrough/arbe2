@@ -8,7 +8,7 @@
 import html from '@solidjs/html'
 import { createSignal } from 'solid-js'
 import { Icon } from './icons.js'
-import { onKey } from './keys.js'
+import { onKey } from '../keys.js'
 
 /** A panel's toggle: `side` says which column the icon marks, `open` fills it */
 export const PanelToggle = (props) => html`

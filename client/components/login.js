@@ -4,8 +4,8 @@
  */
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from 'solid-js'
-import { api } from './feed.js'
-import { copyText } from './copy-text.js'
+import { api } from '../feed.js'
+import { copyText } from '../copy-text.js'
 import { report } from './notice.js'
 import { Popover } from './popover.js'
 import { Panes } from './panes.js'

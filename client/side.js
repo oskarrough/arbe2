@@ -5,7 +5,7 @@
  */
 import html from '@solidjs/html'
 import { createSignal, For, Show } from 'solid-js'
-import { PanelToggle } from './panel-toggle.js'
+import { PanelToggle } from './components/panel-toggle.js'
 import { server } from './server.js'
 import { onKey } from './keys.js'
 import { current, page } from './router.js'

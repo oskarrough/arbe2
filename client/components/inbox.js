@@ -1,7 +1,7 @@
 /** What needs you, open questions from `inbox` and unread failures from `threads`; then unread answers, folded under Finished. */
 import html from '@solidjs/html'
 import { createEffect, createSignal, For, Show, untrack } from 'solid-js'
-import { feedItem } from './feed.js'
+import { feedItem } from '../feed.js'
 import {
 	inboxQuestionKey,
 	inboxQuestions,
@@ -11,15 +11,15 @@ import {
 	markRead,
 	threadRows,
 	titleOf,
-} from './lists.js'
-import { current, openThread } from './router.js'
-import { server } from './server.js'
+} from '../lists.js'
+import { current, openThread } from '../router.js'
+import { server } from '../server.js'
 import { followMessage, Lightbox, links, messageHref, QuestionAnswer } from './thread.js'
-import { lightboxes } from './images.js'
+import { lightboxes } from '../images.js'
 import { topicsOf } from './recap.js'
-import { inline, questionName } from './markdown.js'
+import { inline, questionName } from '../markdown.js'
 import { Notice, report } from './notice.js'
-import { Stamp } from './time.js'
+import { Stamp } from '../time.js'
 import { Icon } from './icons.js'
 import { Dot } from './dot.js'
 

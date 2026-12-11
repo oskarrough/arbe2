@@ -18,8 +18,8 @@ import {
 	Match,
 	untrack,
 } from 'solid-js'
-import { api, caughtUp, feedView, subscribeView } from './feed.js'
-import { colorOf, tintOf } from './hues.js'
+import { api, caughtUp, feedView, subscribeView } from '../feed.js'
+import { colorOf, tintOf } from '../hues.js'
 import {
 	archivedThreads,
 	askerOf,
@@ -36,7 +36,7 @@ import {
 	threadRows,
 	titleOf,
 	shownTitle,
-} from './lists.js'
+} from '../lists.js'
 import {
 	earlier,
 	entries,
@@ -46,7 +46,7 @@ import {
 	prependOlder,
 	sendMessage,
 	watchThread,
-} from './messages.js'
+} from '../messages.js'
 import {
 	besideKey,
 	closeColumn,
@@ -59,10 +59,10 @@ import {
 	openBeside,
 	openThread,
 	page,
-} from './router.js'
-import { isPerson, me, server } from './server.js'
-import { addressOf } from './address.js'
-import { authorLabel, doing, setDoing, shortLabel, unmarked } from './agent.js'
+} from '../router.js'
+import { isPerson, me, server } from '../server.js'
+import { addressOf } from '../address.js'
+import { authorLabel, doing, setDoing, shortLabel, unmarked } from '../agent.js'
 import {
 	Activity,
 	answersIn,
@@ -76,26 +76,26 @@ import {
 	Turn,
 	turnsOf,
 } from './run.js'
-import { Break, Stamp } from './time.js'
+import { Break, Stamp } from '../time.js'
 import { appendQuote, Composer } from './composer.js'
-import { selectedIn } from './desktop.js'
-import { copyText } from './copy-text.js'
+import { selectedIn } from '../desktop.js'
+import { copyText } from '../copy-text.js'
 import { MoreButton, withMenu } from './menu.js'
 import { threadMenu } from './thread-list.js'
 import { Dot } from './dot.js'
 import { ImportPiSession } from './pi-sessions.js'
 import { Notice, report } from './notice.js'
-import { requestKey } from './request-key.js'
-import { Busy, busy } from './busy.js'
-import { imageKey, imageUrl, lightboxes } from './images.js'
-import { markdown } from './markdown.js'
-import { messageDiagrams } from './mermaid.js'
-import { SideToggle, openSide, sideOf, toggleSide } from './side.js'
-import { NotesRow, noteToggle } from '../modules/notes/client.js'
+import { requestKey } from '../request-key.js'
+import { Busy, busy } from '../busy.js'
+import { imageKey, imageUrl, lightboxes } from '../images.js'
+import { markdown } from '../markdown.js'
+import { messageDiagrams } from '../mermaid.js'
+import { SideToggle, openSide, sideOf, toggleSide } from '../side.js'
+import { NotesRow, noteToggle } from '../../modules/notes/client.js'
 import { ScheduledRun, ScheduledTaskSet, ThreadTasks } from './schedule.js'
 import { PIPELINE, stageOn } from './thread-view.js'
-import { runStages, storedRows } from './rows.js'
-import { askEntry } from './full-entry.js'
+import { runStages, storedRows } from '../rows.js'
+import { askEntry } from '../full-entry.js'
 
 /** Same items, same order, by reference: lets a `.filter`/`.map` that recomputes on an unrelated change keep the
  * array it last returned, instead of a fresh-but-equal one that reruns every reader of it. */

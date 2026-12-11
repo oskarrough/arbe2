@@ -3,7 +3,7 @@
  * version and updates. In a browser there's no `window.mygo`, and none of it.
  */
 import { createEffect, createRoot, createSignal } from 'solid-js'
-import { report } from './notice.js'
+import { report } from './components/notice.js'
 
 const mygo = /** @type {any} */ (window).mygo
 /** The panes side by side, threads and their side columns */

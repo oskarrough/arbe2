@@ -28,10 +28,10 @@ import {
 } from '#client/router.js'
 import { authorLabel } from '#client/agent.js'
 import { Stamp } from '#client/time.js'
-import { Icon } from '#client/icons.js'
-import { showMessage } from '#client/thread.js'
+import { Icon } from '#client/components/icons.js'
+import { showMessage } from '#client/components/thread.js'
 import { onKey } from '#client/keys.js'
-import { listShut, toggleList } from '#client/panel-toggle.js'
+import { listShut, toggleList } from '#client/components/panel-toggle.js'
 
 const searchQuery = () => (page().kind === 'search' ? page().query : null)
 

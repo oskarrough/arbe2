@@ -1,6 +1,6 @@
 /** The app: its bar, the system under it, and what opens over them. */
 import html from '@solidjs/html'
-import { Icon } from './icons.js'
+import { Icon } from './components/icons.js'
 import { render } from '@solidjs/web'
 import { createEffect, Errored, Loading, onSettled, Show } from 'solid-js'
 import { shutOut } from './feed.js'
@@ -9,16 +9,16 @@ import { inboxTitle, sidebarReady, threadOf, threadRows, titleOf } from './lists
 import { backToList, current, drawer, page, params } from './router.js'
 import { server } from './server.js'
 import { notifyChanges } from './desktop.js'
-import { updateFromDesktop } from './version.js'
+import { updateFromDesktop } from './components/version.js'
 import { sideOf, toggleShown } from './side.js'
-import { Dot } from './dot.js'
-import { System } from './house-layout.js'
-import { Jump, openJump } from './jump.js'
-import { Menu, MoreButton, withMenu } from './menu.js'
-import { threadMenu } from './thread-list.js'
+import { Dot } from './components/dot.js'
+import { System } from './components/house-layout.js'
+import { Jump, openJump } from './components/jump.js'
+import { Menu, MoreButton, withMenu } from './components/menu.js'
+import { threadMenu } from './components/thread-list.js'
 import { noteToggle } from '../modules/notes/client.js'
 import { caught, startSentry } from '../modules/sentry/client.js'
-import { ShutOut } from './shut-out.js'
+import { ShutOut } from './components/shut-out.js'
 
 function Client() {
 	document.body.classList.toggle('grid', params.has('grid'))

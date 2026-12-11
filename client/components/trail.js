@@ -1,9 +1,9 @@
 import html from '@solidjs/html'
 import { createMemo, For, Loading, Show, untrack } from 'solid-js'
-import { sideOf, SideToggle } from './side.js'
+import { sideOf, SideToggle } from '../side.js'
 import { Panes } from './panes.js'
 import { Dot } from './dot.js'
-import { api, feedView } from './feed.js'
+import { api, feedView } from '../feed.js'
 import { showMessage } from './thread.js'
 
 export function MessageStory(props) {
