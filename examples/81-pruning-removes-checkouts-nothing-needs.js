@@ -215,4 +215,14 @@ check(
 	JSON.stringify(await checkout(active)),
 )
 
+// Pruning still looks for `here`, as arbe.json says: the repo's checkouts are listed as kept, untouched
+const elsewhere = await prune()
+check(
+	keptWhy(elsewhere, merge) === 'it names runner there, not here' &&
+		existsSync(paths[merge]) &&
+		elsewhere.counts.removed === 0,
+	"a checkout of the house's repo under another runner's name is listed as kept, and left alone",
+	JSON.stringify(elsewhere),
+)
+
 done()

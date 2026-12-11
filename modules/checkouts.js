@@ -435,8 +435,13 @@ export function server(core) {
 		for (const threadId of core.threadIds().toReversed()) {
 			const doc = await core.snapshot(Checkout, threadId)
 			if (doc?.state !== 'made' && doc?.state !== 'kept') continue
-			if (doc.runner !== scope.runner || doc.main !== scope.main) continue
+			if (doc.main !== scope.main) continue
 			const one = { thread: threadId, path: doc.path }
+			// The same repo's checkout under another runner's name is never checked here, only listed
+			if (doc.runner !== scope.runner) {
+				kept.push({ ...one, why: `it names runner ${doc.runner}, not ${scope.runner}` })
+				continue
+			}
 			let why = doc.kind === 'jj' ? await notPrunable(threadId) : 'only jj checkouts are pruned'
 			if (!why && !core.runners.isOnline(doc.runner)) why = `${doc.runner} is offline`
 			if (!why && dryRun) {
