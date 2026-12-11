@@ -715,7 +715,7 @@ function wordDiff(diffWords, before, after) {
 }
 
 /** Unchanged text out of sight, as ⋯ until clicked */
-function Fold(props) {
+export function Fold(props) {
 	const [open, setOpen] = createSignal(false)
 	return html`
 		<${Show}

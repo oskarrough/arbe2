@@ -17,6 +17,7 @@ import { arr, bool, num, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineDoc, defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { AGENT, exactTo, writtenTo } from '../client/to.js'
+import { LINE, linesChanged } from '../client/version-lines.js'
 
 export const on = true
 
@@ -41,8 +42,7 @@ const Versions = defineDoc({
 })
 const VERSIONS = 30
 export const DOCS = ['instructions', 'learned']
-/** The line in `learned` that what loads everywhere sits above */
-export const LINE = '---'
+export { LINE }
 /** What an agent's edit leaves to load above the line at most; the whole document, candidates too, takes MOST */
 export const LEARNED = { lines: 10, characters: 1000 }
 const MOST = 8000
@@ -446,25 +446,11 @@ export function server(core) {
 		const versions = (await core.snapshot(Versions, home))?.[doc] ?? []
 		return versions.toReversed()
 	}
-	/** A version's lines, each with which side of the line it's on, so moving one across shows as a change */
-	const sided = (text) => {
-		let below = false
-		return new Set(
-			text.split('\n').flatMap((line) => {
-				if (line.trim() === LINE) {
-					below = true
-					return []
-				}
-				return line.trim() ? [`${below ? 'below' : 'above'}\u0000${line}`] : []
-			}),
-		)
-	}
 	/** Each version as what it added and took away from the one before, a line each; in learned, on which side */
 	const history = (versions) =>
 		versions
 			.map((version, at) => {
-				const before = sided(versions[at - 1]?.text ?? '')
-				const after = sided(version.text)
+				const { added, removed } = linesChanged(versions[at - 1]?.text ?? '', version.text)
 				const shown = (sign) => (key) => {
 					const [side, line] = key.split('\u0000')
 					const where = version.text.split('\n').some((one) => one.trim() === LINE)
@@ -472,10 +458,7 @@ export function server(core) {
 						: ''
 					return `  ${sign} ${where}${line}`
 				}
-				const lines = [
-					...[...after].filter((key) => !before.has(key)).map(shown('+')),
-					...[...before].filter((key) => !after.has(key)).map(shown('-')),
-				]
+				const lines = [...added.map(shown('+')), ...removed.map(shown('-'))]
 				const who = version.at
 					? `${version.by}, ${version.at.slice(0, 16).replace('T', ' ')}`
 					: 'from before versions'

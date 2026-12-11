@@ -1831,31 +1831,66 @@ button.note-toggle {
 		margin-top: var(--space-1);
 	}
 
-	/* A bot document's earlier saves, muted under its field until opened */
+	/* A bot document's earlier saves, folded under its field like the panel's other sections; each row's counts are what the
+	   save after it changed, and opened, that change line by line: added on a quiet green, removed on a quiet red. */
 	.bot > details.versions {
-		margin-top: var(--space-1);
-		color: var(--mute);
-		font-size: var(--text-small);
-		line-height: var(--text-small-line);
-
 		> ul {
-			margin: var(--space-1) 0 0;
+			margin: 0;
 			padding: 0;
 			list-style: none;
+			font-size: var(--text-small);
+			line-height: var(--text-small-line);
 		}
 
-		li {
+		.version {
 			display: flex;
 			align-items: center;
 			justify-content: space-between;
 			gap: var(--space-2);
-		}
-	}
 
-	/* A bot's dreams thread, then its nightly task */
-	.bot > .dreams-link {
-		display: block;
-		margin-block: var(--space-1);
+			> button:first-child {
+				display: flex;
+				gap: var(--space-2);
+				color: var(--mute);
+				font: inherit;
+				text-align: start;
+			}
+		}
+
+		.line-diff {
+			margin: var(--space-1) var(--space-2) var(--space-2);
+			white-space: pre-wrap;
+			overflow-wrap: anywhere;
+
+			> div {
+				padding-inline-start: 1.2em;
+				text-indent: -1.2em;
+			}
+
+			> div > span {
+				display: inline-block;
+				width: 1.2em;
+				text-indent: 0;
+				color: var(--mute);
+			}
+
+			> .removed {
+				background: color-mix(in srgb, var(--danger) 10%, transparent);
+			}
+
+			> .added {
+				background: color-mix(in srgb, var(--ok) 12%, transparent);
+			}
+
+			> .fold {
+				display: block;
+				min-height: 0;
+				padding: 0 0 0 1.2em;
+				font: inherit;
+				text-align: start;
+				white-space: pre-wrap;
+			}
+		}
 	}
 
 	/* What a bot gets: a muted lead and foot, then each section folded by who adds it, its text as it was sent. */

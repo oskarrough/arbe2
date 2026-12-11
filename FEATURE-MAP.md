@@ -219,7 +219,8 @@ client/                  the web client, Solid 2, no build (README.md there)
   login.js               LogIn: a runner's Log in to a model dialog, providers then one login's steps (sign-in link, device code, prompts); `logins` makes pickers ask again
   model-picker.js        model search, thinking and folder: ModelPicker, matches, fromRunner, metered, Metered; LogIn under a runner with no model login
   runner.js              Runners (Settings' page: what a runner is for, each runner, revoke), ConnectRunner (the commands carry the house's reachable address, or say how to get one; Commands, under the new runner's row, and the In a Docker box tick that adds --docker); Stranded, runnersWith
-  bot.js                 BotSettings, Prompt (See what the bot or agent gets), ForgetBot, NewBot, botThreads, BotItem (its menu is thread-list.js threadMenu), BotCard
+  bot.js                 BotSettings, Versions and lineDiff (a version against the next, line by line, as version-lines.js counts it), Prompt (See what the bot or agent gets), ForgetBot, NewBot, botThreads, BotItem (its menu is thread-list.js threadMenu), BotCard
+  version-lines.js       sided, linesChanged: what changed between two versions of a bot's document, shared by modules/bots.js history and bot.js
   thread-list.js         ThreadList, Inbox toggle, creatingBot, threadMenu,
                          sidebarThreads (open threads with no open parent, excluding bot homes), archivedTitles (parent labels), ArchivedPage; ThreadItem is shared with thread-details.js PieceItem,
                          ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder), GetApp (the desktop download)

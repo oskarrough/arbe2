@@ -12,6 +12,8 @@ import {
 import { api, feedView, write } from './feed.js'
 import { colorOf, hueOf, hues, paint } from './hues.js'
 import { bots, familyOf, runners, saveBot, threadOf, threadRows } from './lists.js'
+import { Fold } from './run.js'
+import { LINE, linesChanged, sideKey } from './version-lines.js'
 import { current, followThread, forgetBot, hrefOf, openThread, page } from './router.js'
 import { formatAgent, liveOf } from './agent.js'
 import { agent, openPicker } from './composer.js'
@@ -21,7 +23,7 @@ import { report } from './notice.js'
 import { EditInPlace } from './edit-in-place.js'
 import { Sure } from './sure.js'
 import { Busy, busy } from './busy.js'
-import { threadMenu } from './thread-list.js'
+import { ThreadItem, threadMenu } from './thread-list.js'
 import { cards, HoverCard } from './hover-card.js'
 import { agoNow } from './time.js'
 import { openSettings } from './settings.js'
@@ -79,21 +81,92 @@ function BotDocument(props) {
 		},
 	)
 	return html`<textarea
-			class="instructions"
-			ref=${(el) => {
-				field = el
-			}}
-			rows=${() => props.rows}
-			aria-label=${() => props.label}
-			placeholder=${() => props.placeholder}
-			value=${() => text()}
-			onInput=${(event) => setText(event.currentTarget.value)}
-			onChange=${() => saveBot(props.bot.name, { [props.doc]: text() }).catch(report)}
-		></textarea>
-		<${Versions} bot=${() => props.bot} doc=${() => props.doc} />`
+		class="instructions"
+		ref=${(el) => {
+			field = el
+			if (props.focused) queueMicrotask(() => el.focus())
+		}}
+		rows=${() => props.rows}
+		aria-label=${() => props.label}
+		placeholder=${() => props.placeholder}
+		value=${() => text()}
+		onInput=${(event) => setText(event.currentTarget.value)}
+		onChange=${() => saveBot(props.bot.name, { [props.doc]: text() }).catch(report)}
+		onBlur=${(_e) => props.onBlur?.()}
+	></textarea>`
 }
 
-/** A document's earlier saves, read when opened, each one that can be put back */
+/** A version's lines, each with its key in version-lines.js sided, or none for a blank line or the line itself */
+const keyed = (text) => {
+	let below = false
+	return text.split('\n').map((line) => {
+		if (line.trim() === LINE) {
+			below = true
+			return { line, key: null }
+		}
+		return { line, key: line.trim() ? sideKey(below, line) : null }
+	})
+}
+
+/**
+ * Older text against newer, as the agent's history counts it (linesChanged): the newer text in order with its added
+ * lines marked, each removed line just before the kept line it used to come before, and runs of kept lines far from a
+ * change folded.
+ */
+export function lineDiff(before, after) {
+	const { added, removed } = linesChanged(before, after)
+	const gone = new Set(removed)
+	const old = keyed(before)
+	let at = 0
+	const lines = []
+	const flush = (until) => {
+		for (; at < old.length && old[at].key !== until; at++)
+			if (gone.has(old[at].key)) lines.push({ kind: 'removed', text: old[at].line })
+	}
+	let fresh = []
+	for (const { line, key } of keyed(after)) {
+		if (key && added.includes(key)) {
+			fresh.push({ kind: 'added', text: line })
+			continue
+		}
+		if (key && old.slice(at).some((one) => one.key === key)) {
+			flush(key)
+			at++
+		}
+		lines.push(...fresh, { kind: 'same', text: line })
+		fresh = []
+	}
+	flush(undefined)
+	lines.push(...fresh)
+	const shown = []
+	for (let from = 0; from < lines.length;) {
+		if (lines[from].kind !== 'same') {
+			shown.push(lines[from++])
+			continue
+		}
+		let end = from
+		while (end < lines.length && lines[end].kind === 'same') end++
+		const head = from === 0 ? 0 : 1
+		const tail = end === lines.length ? 0 : 1
+		if (end - from - head - tail < 2) shown.push(...lines.slice(from, end))
+		else
+			shown.push(
+				...lines.slice(from, from + head),
+				{
+					kind: 'fold',
+					text: lines
+						.slice(from + head, end - tail)
+						.map((line) => line.text)
+						.join('\n'),
+				},
+				...lines.slice(end - tail, end),
+			)
+		from = end
+	}
+	return { lines: shown, added: added.length, removed: removed.length }
+}
+
+/** A document's earlier saves, read when opened, each with what changed in the save after it, and each can be put back */
 function Versions(props) {
 	const [versions, setVersions] = createSignal([])
 	const read = () =>
@@ -102,22 +175,59 @@ function Versions(props) {
 			.catch(report)
 	const restore = (n) =>
 		api('/api/bots', { name: props.bot.name, doc: props.doc, restore: n }).then(read).catch(report)
-	return html`<details class="versions" onToggle=${(event) => event.currentTarget.open && read()}>
-		<summary>Earlier versions</summary>
+	const rows = createMemo(() => {
+		const list = versions()
+		return list
+			.slice(1)
+			.map((version, at) => ({ ...version, ...lineDiff(version.text, list[at].text) }))
+	})
+	return html`<details
+		class="fold versions"
+		onToggle=${(event) => event.currentTarget.open && read()}
+	>
+		<summary><h3>Earlier versions</h3></summary>
 		<ul>
-			<${For} each=${() => versions().slice(1)}
-				>${(version) =>
-					html`<li title=${version.text}>
-						<span
-							>${`${version.n} · ${version.by || 'from before versions'}${version.at ? ` · ${agoNow(Date.parse(version.at))}` : ''}`}</span
-						>
-						<button type="button" class="ghost small" onClick=${(_e) => restore(version.n)}>
-							Put back
-						</button>
-					</li>`}<//
+			<${For} each=${rows} keyed=${(version) => version.n}
+				>${(version) => html`<${VersionRow} version=${version} onRestore=${(n) => restore(n)} />`}<//
 			>
 		</ul>
 	</details>`
+}
+
+function VersionRow(props) {
+	const [open, setOpen] = createSignal(false)
+	return html`<li>
+		<div class="version">
+			<button
+				type="button"
+				class="ghost"
+				aria-expanded=${() => String(open())}
+				title="What changed in the save after it"
+				onClick=${(_e) => setOpen(!open())}
+			>
+				${() =>
+					`${props.version.n} · ${props.version.by || 'from before versions'}${props.version.at ? ` · ${agoNow(Date.parse(props.version.at))}` : ''}`}
+				<small>${() => `+${props.version.added} −${props.version.removed}`}</small>
+			</button>
+			<button type="button" class="ghost small" onClick=${(_e) => props.onRestore(props.version.n)}>
+				Put back
+			</button>
+		</div>
+		<${Show} when=${open}>
+			<div class="line-diff">
+				<${For} each=${() => props.version.lines}
+					>${(line) =>
+						line.kind === 'fold'
+							? html`<${Fold} text=${() => line.text} />`
+							: html`<div class=${() => line.kind}>
+									<span aria-hidden="true"
+										>${() => ({ added: '+', removed: '−', same: ' ' })[line.kind]}</span
+									>${() => line.text}
+								</div>`}<//
+				>
+			</div>
+		<//>
+	</li>`
 }
 
 /** Dreams: a link to the bot's dreams thread and its nightly task there, or a button that starts them */
@@ -126,13 +236,10 @@ function BotDreams(props) {
 	const start = busy(() => api('/api/dreams', { bot: props.bot.name }).catch(report))
 	return html`
 		<h3>Dreams</h3>
-		<${Show} when=${() => props.bot.dreams}>
-			<a
-				class="dreams-link"
-				href=${() => hrefOf(props.bot.dreams)}
-				onClick=${(event) => followThread(event, props.bot.dreams)}
-				>${() => `${props.bot.name}'s dreams`}</a
-			>
+		<${Show} when=${() => props.bot.dreams && threadOf(props.bot.dreams)}>
+			<ul class="thread-family">
+				<${ThreadItem} thread=${() => threadOf(props.bot.dreams)} />
+			</ul>
 			<${ThreadTasks} thread=${() => props.bot.dreams} />
 		<//>
 		<${Show} when=${() => !tasks().length}>
@@ -177,6 +284,7 @@ export function BotSettings(props) {
 				label="Bot instructions"
 				placeholder="Who it is, in its words or yours"
 			/>
+			<${Versions} bot=${() => props.bot} doc="instructions" />
 			<h3>Learned</h3>
 			<${BotDocument}
 				bot=${() => props.bot}
@@ -185,6 +293,7 @@ export function BotSettings(props) {
 				label="What the bot learned"
 				placeholder="Lines above a --- line load in every thread, then the candidates below it seen most, 10 in all"
 			/>
+			<${Versions} bot=${() => props.bot} doc="learned" />
 			<${Show} when=${() => server().modules.includes('dreams')}>
 				<${BotDreams} bot=${() => props.bot} />
 			<//>
