@@ -1,13 +1,18 @@
 import {
 	chmodSync,
+	closeSync,
 	constants,
 	copyFileSync,
 	existsSync,
+	lstatSync,
+	openSync,
+	readFileSync,
 	realpathSync,
 	renameSync,
 	rmSync,
 	writeFileSync,
 } from 'node:fs'
+import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { EVENTS } from '../client/events.js'
 import { firstLine, MENTIONS_ONLY } from '../lib/messages.js'
@@ -52,24 +57,36 @@ function readIfTableExists(read, otherwise) {
 	}
 }
 
-// Even a fresh store records the version, so later starts never convert data written in the new shape.
+// Even a fresh store records schema conversions. An explicit, row-scoped repair can run at any schema version.
 function applyStoreConversion(file, version, name, plan) {
 	const db = new DatabaseSync(file)
 	try {
-		if (Number(db.prepare('pragma user_version').get()?.user_version) >= version) return
-		const markConverted = `pragma user_version = ${version}`
+		if (
+			version !== null &&
+			Number(db.prepare('pragma user_version').get()?.user_version) >= version
+		)
+			return
+		const markConverted = () => {
+			if (version !== null) db.exec(`pragma user_version = ${version}`)
+		}
 		const change = plan(db)
 		if (!change) {
-			db.exec(markConverted)
+			markConverted()
 			return
 		}
 		const base = `${file}.before-${name}`
-		const backup = [base, `${base}-${Date.now()}`].find((path) => !existsSync(path))
-		db.prepare('vacuum into ?').run(backup)
+		const backup = existsSync(base) ? `${base}-${Date.now()}` : base
+		closeSync(openSync(backup, 'wx', 0o600)) // VACUUM INTO accepts an empty file; never expose the backup's contents.
+		try {
+			db.prepare('vacuum into ?').run(backup)
+		} catch (error) {
+			rmSync(backup, { force: true })
+			throw error
+		}
 		db.exec('begin immediate')
 		try {
 			change.write()
-			db.exec(markConverted)
+			markConverted()
 			db.exec('commit')
 		} catch (error) {
 			db.exec('rollback')
@@ -262,8 +279,118 @@ function convertThinking(db) {
 	}
 }
 
+/** Old checkouts did not follow a runner rename. Only the owner can attest which checkouts belonged to it. */
+function convertCheckoutRunners(file, manifest) {
+	const refuse = (why) =>
+		new Error(`${manifest}: ${why}; move the repair file aside to start without it`)
+	const info = lstatSync(manifest)
+	if (!info.isFile() || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0)
+		throw refuse('the repair file must be a regular file readable only by the house owner')
+	let repair
+	try {
+		repair = JSON.parse(readFileSync(manifest, 'utf8'))
+	} catch {
+		throw refuse('could not read the repair file as JSON')
+	}
+	const { from, to, runnerKeyHash, checkouts } = repair ?? {}
+	const runnerName = (name) => typeof name === 'string' && /^[\w.-]+$/.test(name)
+	if (
+		!runnerName(from) ||
+		!runnerName(to) ||
+		from === to ||
+		typeof runnerKeyHash !== 'string' ||
+		!/^[a-f0-9]{64}$/.test(runnerKeyHash) ||
+		!Array.isArray(checkouts) ||
+		!checkouts.length
+	)
+		throw refuse('expected distinct runner names, a destination key hash and a list of checkouts')
+
+	applyStoreConversion(file, null, 'checkout-runners', (db) => {
+		const currentDocument = db.prepare(`select document_revisions.seq, document_revisions.kind,
+			document_revisions.version, document_revisions.content
+			from documents join document_revisions on document_revisions.document_id = documents.id
+			where documents.kind = ? and documents.scope_kind = ? and documents.owner_id = ?
+				and documents.retired_at is null and documents.family = 0
+				and (? is null or documents.id = ?)
+			order by document_revisions.seq desc limit 1`)
+		const session = (kind) => {
+			const row = currentDocument.get(kind, 'session', 0, null, null)
+			if (row?.kind !== 'base' || row.version !== 1) throw refuse(`could not read ${kind}`)
+			return JSON.parse(String(row.content))
+		}
+		const keys = session('arbe.keys')
+		const runners = session('arbe.runners')
+		if (
+			Object.hasOwn(keys, from) ||
+			Object.hasOwn(runners, from) ||
+			!Object.hasOwn(runners, to) ||
+			!Object.hasOwn(keys, to) ||
+			keys[to] !== runnerKeyHash
+		)
+			throw refuse('the old runner still exists or the new runner no longer matches the proof')
+
+		const seen = new Set()
+		const changes = []
+		for (const proof of checkouts) {
+			const { thread, document, kind, name, branch, main, cwd } = proof ?? {}
+			const location = proof?.path
+			if (
+				!Number.isSafeInteger(thread) ||
+				thread <= 0 ||
+				seen.has(thread) ||
+				!Number.isSafeInteger(document) ||
+				document <= 0 ||
+				!['jj', 'git'].includes(kind) ||
+				typeof name !== 'string' ||
+				!name ||
+				typeof branch !== 'string' ||
+				![main, location, cwd].every((value) => typeof value === 'string' && path.isAbsolute(value))
+			)
+				throw refuse(
+					'each checkout needs a unique thread and its exact document, repo and workspace',
+				)
+			seen.add(thread)
+			const row = currentDocument.get('arbe.checkout', 'conversation', thread, document, document)
+			if (row?.kind !== 'base' || row.version !== 1)
+				throw refuse(`thread ${thread} has no matching checkout`)
+			const doc = JSON.parse(String(row.content))
+			if (
+				!['made', 'kept', 'removing'].includes(doc.state) ||
+				![from, to].includes(doc.runner) ||
+				doc.kind !== kind ||
+				doc.name !== name ||
+				doc.branch !== branch ||
+				doc.main !== main ||
+				doc.path !== location ||
+				doc.cwd !== cwd
+			)
+				throw refuse(`thread ${thread}'s checkout no longer matches the proof`)
+			if (doc.runner === from) changes.push({ document, row })
+		}
+		if (!changes.length) return // A stop after commit but before the manifest was moved can retry safely.
+		return {
+			summary: `Repaired ${changes.length} checkout runners from ${from} to ${to}`,
+			write() {
+				const update =
+					db.prepare(`update document_revisions set content = json_set(content, '$.runner', ?)
+					where document_id = ? and seq = ? and content = ?`)
+				for (const { document, row } of changes)
+					if (update.run(to, document, row.seq, row.content).changes !== 1)
+						throw refuse(`checkout document ${document} changed during repair`)
+			},
+		}
+	})
+	renameSync(manifest, `${manifest}.${Date.now()}.applied`)
+}
+
 // Called under the house’s store lock, before Pi opens it.
 export function convertStore(file) {
+	const manifest = `${file}.checkout-runners.json`
+	const repair = existsSync(manifest)
+	if (repair && !existsSync(file))
+		throw new Error(
+			`${manifest}: no store to repair; move the repair file aside to start without it`,
+		)
 	if (existsSync(file)) {
 		const db = new DatabaseSync(file, { readOnly: true })
 		let stored
@@ -285,4 +412,5 @@ export function convertStore(file) {
 	applyStoreConversion(file, 1, 'event-messages', convertEventScripts)
 	applyStoreConversion(file, 2, 'mentions-only', convertMentionsOnly)
 	applyStoreConversion(file, 3, 'thinking', convertThinking)
+	if (repair) convertCheckoutRunners(file, manifest)
 }
