@@ -2,10 +2,10 @@
 
 Check `arbe runner --docker`'s box with plain `docker` commands, never a pty harness or a fresh `--no-cache` build.
 
-- Rebuild the image from your `runner/box.js`; past the first build Docker's cache makes a script change take about a second:
+- Rebuild the image from your `runner/box.js`; past the first build Docker's cache makes it quick:
   ``node -e "process.stdout.write(require('fs').readFileSync('runner/box.js','utf8').match(/dockerfile = String.raw\`([^\`]*)\`/)[1])" | docker build -q -t arbe-runner -``
 - Give it a scratch home, never a real runner's `arbe-runner-<name>` volume, which holds that runner's logins: `docker volume create arbe-runner-scratch`.
-- The box's home is your home path and its user your uid, so each `docker run` below takes `A="-e HOME=$HOME -e ARBE_USER=$(id -un) -e ARBE_UID=$(id -u) -e ARBE_GID=$(id -g) -w $HOME"`, the volume at `$HOME`, and starts with `docker run --rm --network none --entrypoint settle -v arbe-runner-scratch:$HOME $A arbe-runner`, which hands a fresh volume to you and moves an old `/home/node` one over.
+- The box's home is your home path and its user your uid, so each `docker run` below takes `A="-e HOME=$HOME -e ARBE_USER=$(id -un) -e ARBE_UID=$(id -u) -e ARBE_GID=$(id -g) -w $HOME"`, the volume at `$HOME`, and starts with `docker run --rm --network none --entrypoint settle -v arbe-runner-scratch:$HOME $A arbe-runner`, which hands the volume to you.
 - Tools and files, as the agents' user, skipping the firewall: `docker run --rm --entrypoint sh -u $(id -u) -v arbe-runner-scratch:$HOME $A arbe-runner -c 'id; which pi claude agy git'`.
 - Through the firewall, as the box really starts: `docker run --rm --cap-add NET_ADMIN -v arbe-runner-scratch:$HOME $A arbe-runner sh -c 'curl -sS -m 3 http://host.docker.internal:3000 || echo blocked'`.
 - After changing the image, start every CLI it advertises in a fresh scratch volume (`docker volume rm arbe-runner-scratch; docker volume create arbe-runner-scratch`). `--version` passes with a native part missing; started for real, each of the first four should still be up after 8 seconds (`124`), and agent-browser should read a page:

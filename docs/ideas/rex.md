@@ -44,7 +44,7 @@ Rex's agent guide has an agent "Start the dev server in another tab and tell me 
 
 An arbe agent has Pi's `bash`, which waits for the command to end and keeps nothing afterwards, so a server gets `nohup … &`, a log file, and a pid to find later. How often, measured on a copy of Oskar's house on 4 December: 1,429 `bash` calls sent something to the background. 1,221 of them, in 308 threads, started arbe's own scratch servers. Every other project together made 96, in 18 threads, and 112 named no folder.
 
-So the pain is arbe's own dev loop, not a missing agent tool. The fix is there: `try.js --detach`, which prints its address, its pid file and the line that stops it, and `try.js stop`. The workbench skill's page of pid, port and wrapper-shell rules then shrinks to one line. About half a day.
+So the pain is arbe's own dev loop, not a missing agent tool, and `scripts/try.js --detach` now covers it.
 
 A `process` tool waits until other projects show the same numbers. If it comes, it starts small: `start` a named command on the agent's runner with a `ready` line to wait for, `read` its output, `stop` it, list the runner's processes and whose thread each belongs to. Processes die with the runner and the tool says so; no taking them back after a restart. Each has a lifetime, stopped once its thread has been quiet a day, since arbe has no session end to play the part Claude Code's background shells give theirs.
 

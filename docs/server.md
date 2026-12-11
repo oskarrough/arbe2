@@ -10,7 +10,7 @@ You can also install with `pnpm add -g 'github:oskarrough/arbe2#semver:*'`. npm 
 
 Arbe can let agents work on any device. It works by creating a "runner" on that machine. A runner lends a machine's folders and model logins to your server. To let agents work on your laptop too, open Settings → Runners, name it and press Get command. Or run `arbe key laptop` on the server. Both give you two private commands: run the `arbe runner` line if arbe is installed on the laptop, the `curl` line if it isn't. Each carries the key.
 
-Every runner shows up in the model picker, so `sonnet:low@laptop` is Sonnet working on the laptop. A runner started by the updater takes a newer version from the server once it's idle; Runners and `arbe runners` show each one's machine and version, and whether it's outdated or updating, so one that never updates stands out. A runner that goes quiet, as when its laptop sleeps, counts as offline within half a minute, and whatever it was running then is marked as may have run, never run again by itself. A second runner can't take a name that's online.
+Every runner shows up in the model picker, so `sonnet:low@laptop` is Sonnet working on the laptop. A runner started by the updater takes a newer version from the server once it's idle; Runners and `arbe runners` show each one's machine and version, and whether it's outdated or updating. A runner that goes quiet, as when its laptop sleeps, counts as offline within half a minute, and whatever it was running then is marked as may have run, never run again by itself. A second runner can't take a name that's online.
 
 ## Claude Code and Antigravity in pi
 
@@ -80,31 +80,25 @@ Settings live in `~/.config/arbe/arbe.json` (or under `$XDG_CONFIG_HOME`), where
 
 Use `+` and `-` to change the defaults; a list of bare names replaces them. A name that matches no module in `modules/` gets a warning on start-up and is skipped, not a refusal to boot.
 
-On startup, a house or standalone runner changes `talk` to `send` and `status` to `terminal-status` in `arbe.json`, leaving a backup beside it. Use the new names in `MODULES` too; change them in your shell or `.env` if you set them there.
-
 A house is called after its machine, or after its folder if `arbe house` made it; `"house": "Team A"` gives it another name, which its tab, Settings and invites show. Anyone in the house can rename it in Settings, or by right-clicking the name in the list's foot, and that takes no restart.
 
-Threads live in `${XDG_DATA_HOME:-~/.local/share}/arbe/arbe.sqlite`, with its SQLite sidecars, lock and `arbe.log` beside it. It's arbe's database: Pi Durable keeps its records there, and the `arbe_` tables beside them hold the house as plain SQL (see [below](#the-house-as-sql)). Settings stay in `${XDG_CONFIG_HOME:-~/.config}/arbe/arbe.json`. `DB_PATH` selects another store and puts its log beside it; it does not move settings.
+Threads live in `${XDG_DATA_HOME:-~/.local/share}/arbe/arbe.sqlite`, with its SQLite sidecars, lock and `arbe.log` beside it, so every folder you start in sees the same threads. Pi Durable keeps its records there, and the `arbe_` tables beside them hold the house as plain SQL (see [below](#the-house-as-sql)). Settings stay in `${XDG_CONFIG_HOME:-~/.config}/arbe/arbe.json`. `DB_PATH` selects another store and puts its log beside it; it does not move settings.
 
 `arbe backup ~/arbe-backup`, on the house's machine, copies threads and settings into that new folder while arbe runs, leaving out `owner.key`, runner keys and `.env`. To restore, `arbe stop`, delete any `arbe.sqlite-wal`, `-shm` or `-journal` beside the store, copy `arbe.sqlite` and `arbe.json` back over the two files above, and start it again.
 
 A store last opened by an arbe older than v0.5.13 can hold shapes this one no longer converts. The server refuses it and says to start v0.5.13 on it once first.
 
-A thread keeps what each of its agents and bots hasn't read yet as a place in the thread, the last message it was handed, plus the odd message left behind it while the director picked. So a member waiting on an offline runner costs every post the same few bytes, however long the thread.
-
 Server secrets, like `TYPESAFE_API_KEY`, go in `${XDG_CONFIG_HOME:-~/.config}/arbe/.env`, loaded at start-up if it exists; a variable already set in the shell wins over it.
 
-For the machine's first house, the server's address, port, Serve port and data file come from the environment (`HOST`, `PORT`, `SERVE_PORT`, `DB_PATH`), and so can `MODULES`. These win over the file. `SERVE_PORT` is the first free one after `PORT` unless you set it; set it, so `tailscale serve` always finds it.
+For the machine's first house, the server's address, port, Serve port and data file come from the environment (`HOST`, `PORT`, `SERVE_PORT`, `DB_PATH`), and so can `MODULES`. These win over the file. `PORT` is the first free one from 3000 unless you set it, and `SERVE_PORT` the first free one after it; set it, so `tailscale serve` always finds it. `--no-runner` starts the server without lending this machine as a runner.
 
 ## The house as SQL
 
-Arbe's database also holds the house as ordinary tables, beside the records Pi Durable keeps there: `arbe_threads`, `arbe_bots`, `arbe_agents`, `arbe_messages` (with `arbe_asks`, `arbe_replies` and `arbe_reads`), `arbe_runs` (with `arbe_run_messages`), `arbe_turns`, `arbe_spend`, `arbe_tool_calls`, `arbe_trail` and `arbe_schedules`, and a full-text index over the messages. Open it with `sqlite3 ~/.local/share/arbe/arbe.sqlite` and `.schema arbe_runs` says what each column is. `arbe_messages` holds a message once, in the thread that wrote it. To include what a fork inherited, read `arbe_thread_messages` with `shown_in_thread_id` set to the fork's id. Everything of ours starts with `arbe_`; the rest is Pi's.
+Arbe's database also holds the house as ordinary tables, beside the records Pi Durable keeps there: threads, bots, agents, messages, runs, turns, model calls (`arbe_spend`), tool calls, the trail and scheduled tasks, and a full-text index over the messages. Everything of ours starts with `arbe_`; the rest is Pi's. Open it with `sqlite3 ~/.local/share/arbe/arbe.sqlite`, and `.schema arbe_runs` says what each column is. `arbe_messages` holds a message once, in the thread that wrote it; to include what a fork inherited, read `arbe_thread_messages` with `shown_in_thread_id` set to the fork's id. With `house` on, agents and the API ask these tables through a few named views (see [modules](modules.md)).
 
-Pi's records stay the truth; arbe works these tables out from them, and reads them itself for the threads list. A start keeps them when they're true as of Pi's last commit, as a clean stop leaves them; after a crash, or once arbe changes what they hold, reads wait while a worker makes them again (11 seconds for a house with 127,000 entries). From then each commit goes into them within a twentieth of a second, or at once when the list asks in between; if one ever fails to apply, `arbe_projection` says `broken` and they're made again. The owner's `POST /api/read {"rebuild": true}` drops them and makes them again now. Ids are Pi's own: a message's id here is its entry id everywhere else. Times are ISO text in UTC, and null where Pi holds none, as for messages older than their timestamps.
+Pi's records stay the truth; arbe works these tables out from them, and reads them itself for the threads list. After a crash, or once arbe changes what they hold, reads wait while a worker makes them again; if a commit ever fails to apply, `arbe_projection` says `broken` and they're made again. The owner's `POST /api/read {"rebuild": true}` makes them again now. Ids are Pi's own: a message's id here is its entry id everywhere else. Times are ISO text in UTC, and null where Pi holds none, as for messages older than their timestamps.
 
-SQLite lets one writer in at a time, and Pi's commits come first: the tables are written from a thread of their own, in short transactions a few times a second, so a commit seldom finds them being written and then waits milliseconds.
-
-A run is messages handed to an agent and what came of it: `waiting`, `running`, `answered`, `failed`, `stopped`, or `silent` when it posted nothing itself, usually because its messages joined a turn another run answered. A turn is one stretch of the agent working, and the model calls in `arbe_spend` belong to turns, each with how long it took and why it stopped; each tool call in `arbe_tool_calls` names the model call that asked for it, the tool, whether it failed and how long it took. With `house` on, agents and the API ask these tables in SQL through a few named views (see [modules](modules.md)). A run names its turn only once Pi's own record of the input says which entry answered it; where that can't be shown, `turn_id` is null rather than a guess.
+A run is messages handed to an agent and what came of it: `waiting`, `running`, `answered`, `failed`, `stopped`, or `silent` when it posted nothing itself, usually because its messages joined a turn another run answered. A turn is one stretch of the agent working; the model calls in `arbe_spend` belong to turns, and each tool call in `arbe_tool_calls` names the model call that asked for it. A run names its turn only once Pi's own record of the input says which entry answered it; where that can't be shown, `turn_id` is null rather than a guess. A bot is its home thread here, its name a label; an agent in a thread goes by its key there, `agent` or a bot's home id. `arbe_spend` leaves out what compaction cost, which `usage` counts.
 
 The tables are what the house is now. What a thread, a bot or a scheduled task used to be is in `arbe_trail`, which keeps a step for each change (see [the trail](api.md#the-trail)).
 
@@ -121,28 +115,6 @@ order by runs.id desc;
 select at, text from arbe_trail where message_id = 194709 order by id;
 ```
 
-What's still running, on what, and how many model calls in:
-
-```sql
-select runs.id, threads.title, (select agent from arbe_trail where run_id = runs.id and kind = 'started') as agent, runs.status, runs.started_at, turns.model, turns.runner,
-  (select count(*) from arbe_spend where turn_id = turns.id) as calls
-from arbe_runs runs
-join arbe_threads threads on threads.id = runs.thread_id
-left join arbe_turns turns on turns.conversation_id = runs.conversation_id and turns.status = 'running'
-where runs.status in ('waiting', 'running')
-order by runs.id;
-```
-
-When will this fire, and when did it last?
-
-```sql
-select schedules.id, schedules.status, schedules.next_run_at, threads.title, schedules.set_by, schedules.schedule,
-  (select max(at) from arbe_messages where schedule_id = schedules.id) as last_ran
-from arbe_schedules schedules join arbe_threads threads on threads.id = schedules.thread_id
-where schedules.status in ('waiting', 'paused')
-order by schedules.next_run_at is null, schedules.next_run_at;
-```
-
 What did that answer cost? Thread 489's last five answers, each with the turn that wrote it; `runs_in_turn` above 1 means the turn, and its cost, answered that many runs:
 
 ```sql
@@ -156,11 +128,15 @@ from answer join arbe_runs runs on runs.id = answer.run_id left join arbe_turns 
 order by answer.id desc;
 ```
 
-`GET /api/read` says whether the tables are current, the commit they're true as of and how many rows each has. `GET /api/read?check` compares them with Pi's records, both as one transaction sees them, off the server's own thread, and answers `{seq, differences}`: each difference `{check, table, id, differs}`, none when they agree. It checks two ways: the tables against ones made afresh, every column of every row (`rebuild`), and their facts and links against Pi's records in SQL that shares nothing with the code that wrote them (`pi`). The same check runs a minute after the server starts and once a day, and writes what it finds to `arbe.log`. A bot is its home thread here, its name a label; an agent in a thread goes by its key there, `agent` or a bot's home id. `arbe_spend` leaves out what compaction cost, which `usage` counts.
+`GET /api/read` says whether the tables are current and how many rows each has. `GET /api/read?check` compares them with Pi's records and answers `{seq, differences}`, empty when they agree: every row against tables made afresh, and their facts and links against Pi's records in SQL that shares nothing with the code that wrote them. The same check runs a minute after the server starts and once a day, and writes what it finds to `arbe.log`.
 
 ## Updates
 
-A global install updates itself: Update, in the list's foot, shows when it finds something newer (on main for the Bun install above, or a release for npm and the pnpm install above). It fetches it with the package manager that installed it, then restarts into it; `arbe update` does the same from a terminal and says which commit came up. npm doesn't note what it installed from, so its updates always follow releases. The server's own runner comes back with it, and runners on other machines started with the `curl … connect-runner` line follow on their own. A runner started with `arbe runner` from a global install of its own doesn't: it says when the server is newer. Update that machine's copy (`bun update -g arbe` for Bun, or rerun the npm or pnpm install line), then start the runner again. The README's `npx …#semver:*` line fetches the newest release each time it starts arbe. The desktop app checks every ten minutes and gets a newer one ready beside the running one; Update, in the list's foot, restarts into it. From a terminal, the owner's `arbe update` does the same. For a house running from a checkout, open Settings to check origin’s main. Update fast-forwards and restarts a clean checkout on main. For other Git checkouts, Settings gives you the pull command. For jj checkouts, it just shows where you stand. `arbe update` only tells you how for a checkout. The `arbe` in your terminal can be another copy than the house's, say a bun install beside a house run from a checkout: `arbe update` then says so, with both versions and the line that updates the terminal's copy, which it leaves for you to run; `arbe --version` says which copy and commit it is, and a command it doesn't know names both and that line.
+A global install updates itself: Update, in the list's foot, shows when it finds something newer (on main for the Bun install above, a release for npm and pnpm; npm doesn't note what it installed from, so its updates always follow releases). It fetches it with the package manager that installed it, then restarts into it; `arbe update` does the same from a terminal and says which commit came up. The server's own runner comes back with it, and runners started with the `curl … connect-runner` line follow on their own. A runner started with `arbe runner` from a global install of its own says when the server is newer: update that machine's copy (`bun update -g arbe`, or rerun the npm or pnpm install line), then start the runner again. The README's `npx …#semver:*` line fetches the newest release each time it starts arbe. The desktop app updates itself as [Releasing](releasing.md) describes.
+
+For a house running from a checkout, open Settings to check origin's main. Update fast-forwards and restarts a clean checkout on main; for other Git checkouts Settings gives you the pull command, and for jj checkouts it shows where you stand. `arbe update` only tells you how for a checkout.
+
+The `arbe` in your terminal can be another copy than the house's, say a bun install beside a house run from a checkout. `arbe update` then says so, with both versions and the line that updates the terminal's copy, which it leaves for you to run. `arbe --version` says which copy and commit it is.
 
 ## Known gaps
 

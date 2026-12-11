@@ -17,7 +17,7 @@ A message's `to` says whom it asks: an agent like `sonnet@laptop` or `opus:high@
 
 Stop ends every agent's and command's work in the thread. If anything was working, it writes a message from whoever pressed it, `stopped: true` with the body `stopped`: everyone sees who ended the run, it asks no one, and the agents read it with what they're handed next.
 
-A message's `key`, 1 to 100 characters, dedupes it within its thread: a repeat with the same key returns the first message instead of posting again, even after a restart. It's scoped to the thread, so the same key in another thread is a different message; reused for a different body or `to` in the same thread, it still returns the first. Creating a thread takes the same `key`, scoped instead to thread creation, so the same text can't collide between the two. The CLI sends a fresh one with every send, so a retried request can't double it. The `matrix` module dedupes a different way, by the Matrix event id, inside the server, not through this field.
+A message's `key`, 1 to 100 characters, dedupes it within its thread: a repeat with the same key returns the first message instead of posting again, even after a restart. It's scoped to the thread, so the same key in another thread is a different message; reused for a different body or `to` in the same thread, it still returns the first. Creating a thread takes the same `key`, scoped instead to thread creation, so the same text can't collide between the two. The CLI sends a fresh one with every send, so a retried request can't double it.
 
 What you're writing in a thread is a draft on the server, yours alone: `{key, text, images, pick}`, where `pick` is whatever the page chose to ask next (an object, or `null`) and `key` is the key its message will be posted with. `POST /api/threads/:id/draft {key, text?, images?, pick?, page?}` saves it as you type: the fields you send replace the ones kept, so a page sends its text half a second after the typing pauses and its images only when they change. Posting the message with the draft's `key` empties the draft in the same commit, so a reload right after Send, or another device, never finds it again. A save under a key that was already sent changes nothing and answers `{draft: null, sent: true}`, so a save that was on its way when Send went can't bring it back, and posting again under that key returns the first message. The feed's `draft/<id>` (and `draft/new`) is yours alone, one row: `{draft, page}` after a save, with the `page` you sent so the one that saved can skip its own, and `{draft: null, sent: key}` once a message went under that key. A fork starts you with the pick you had in the thread you forked. `GET /api/threads/:id/draft` answers `{draft}`, `null` once it holds nothing.
 
@@ -206,18 +206,7 @@ These begin with the version that writes them: a thread made before has no `crea
 
 An answer that asks no one in turn writes no `posted` of its own: its run's `answered` or `failed` is its story. The trail keeps no tokens and no transcript; an agent's conversation has those.
 
-By hand, with sqlite3, a thread's last 20 steps (it reads every entry in the store, under a second):
-
-```sql
-select id, datetime(json_extract(record, '$.data.at') / 1000, 'unixepoch') as at,
-       json_extract(record, '$.data.entry') as message, json_extract(record, '$.data.kind') as step,
-       json_extract(record, '$.data') as data
-from entries
-where json_extract(record, '$.kind') = 'arbe.trail' and json_extract(record, '$.data.thread') = 140844
-order by id desc limit 20;
-```
-
-Or `select at, text from arbe_trail where thread_id = 140844 order by id desc limit 20`; see [the house as SQL](server.md#the-house-as-sql).
+By hand, `select at, text from arbe_trail where thread_id = 140844 order by id desc limit 20`; see [the house as SQL](server.md#the-house-as-sql).
 
 Modules add routes under their own names. Each of these needs its module on:
 
@@ -420,22 +409,4 @@ It writes as whoever the server takes it for: on the server's machine, the owner
 
 ## Server settings
 
-The server's address and data path are set in the environment, not in `arbe.json`:
-
-```sh
-PORT=3001 npx --allow-git=all github:oskarrough/arbe2 start     # a fixed port; otherwise the first free one from 3000
-DB_PATH=other.sqlite npx --allow-git=all github:oskarrough/arbe2 start
-```
-
-These win over the file; leave them unset to choose from the page. Everyone in the house can use `POST /api/settings`; only the owner can include `owner` to change their name. Saving answers `{saved, restarts}` and restarts the server. `{house}` alone renames the house at once, with no restart, and an empty one brings back its default.
-
-```sh
-MODULES=+web-search,-send npx --allow-git=all github:oskarrough/arbe2 start
-MEMORY_MODEL=sonnet@laptop npx --allow-git=all github:oskarrough/arbe2 start
-```
-
-From a clone, use `node bin.js` in place of `npx --allow-git=all github:oskarrough/arbe2`.
-
-Threads and conversations live in `${XDG_DATA_HOME:-~/.local/share}/arbe/arbe.sqlite`, with its `-wal`, `-shm`, `.lock` and the server's output in `arbe.log` beside it. Every folder you start in sees the same threads. Settings stay in `${XDG_CONFIG_HOME:-~/.config}/arbe/arbe.json`. `DB_PATH=other.sqlite` selects another store and logs to `other.log` beside it; it does not move settings.
-
-`--no-runner` starts the server without connecting this machine as a runner.
+Everyone in the house can use `POST /api/settings`; only the owner can include `owner` to change their name. Saving answers `{saved, restarts}` and restarts the server. `{house}` alone renames the house at once, with no restart, and an empty one brings back its default. The settings themselves, the environment variables that win over them and where the store lives are in [Running the server](server.md#settings).
