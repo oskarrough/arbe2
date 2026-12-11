@@ -194,12 +194,12 @@ export function server(core) {
 			all(
 				`with mine as (select a.conversation_id from arbe_agents a where a.key = ?),
 				worked as (select distinct r.thread_id from arbe_runs r where r.conversation_id in (select * from mine)
-					and r.status = 'answered' and r.ended_at > ? and r.thread_id != ?)
+					and r.status = 'answered' and r.ended_at >= ? and r.thread_id != ?)
 				select m.id, m.thread_id, m.author, substr(m.body, 1, ${SAID}) as body,
 					(select substr(b.body, -${BEFORE}) from arbe_messages b join arbe_runs r on r.id = b.run_id
 						where b.thread_id = m.thread_id and b.kind = 'answer' and b.id < m.id
 						and r.conversation_id in (select * from mine) order by b.id desc limit 1) as before
-				from arbe_messages m where m.kind = 'said' and not m.withdrawn and m.id > ? and m.at > ?
+				from arbe_messages m where m.kind = 'said' and not m.withdrawn and m.id > ? and m.at >= ?
 					and m.thread_id in (select * from worked)
 				order by m.id limit ?`,
 				String(bot.home),
@@ -319,8 +319,12 @@ export function server(core) {
 						]
 					: [],
 			)
-			// What didn't fit waits: the next gate reads again from just before the first kept item left out
-			return answer(delivered < keep.length ? keep[delivered].id - 1 : last, text)
+			// Only a real message has a timestamp to resume from. Rejected messages before the first omitted one count too.
+			const omitted = keep[delivered]
+			const resume = omitted
+				? (night.findLast((row) => row.id < omitted.id)?.id ?? after ?? 0)
+				: last
+			return answer(resume, text)
 		},
 	})
 
