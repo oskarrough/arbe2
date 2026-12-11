@@ -6,6 +6,11 @@ The desktop app and the documented npm, pnpm and npx install lines use release t
 
 A house running from a checkout you work in updates from its own files. `arbe update` there only tells you to pull. A change to the page reloads open tabs by themselves, once they're hidden or nobody has touched them for a minute; a change to the server shows Update, which restarts it. In the Arbe app, Update also brings a newer app.
 
+## Landing on main
+
+`pnpm land` waits for any other land on this machine to finish before fetching main and rebasing your workspace commits.
+It always runs `pnpm check`; it skips the examples only when every landed commit changes `.md` files alone, including docs and skills.
+
 ## Packaging
 
 For the desktop app, run Go here as `mise x go@1.27.4 -- go …` from `desktop/`; this machine intentionally has no default Go version. The Windows build produces `Arbe.exe` only: the installer needs NSIS (`makensis`), which isn’t installed here.
