@@ -86,6 +86,8 @@ A house is called after its machine, or after its folder if `arbe house` made it
 
 Threads live in `${XDG_DATA_HOME:-~/.local/share}/arbe/arbe.sqlite`, with its SQLite sidecars, lock and `arbe.log` beside it. It's arbe's database: Pi Durable keeps its records there, and the `arbe_` tables beside them hold the house as plain SQL (see [below](#the-house-as-sql)). Settings stay in `${XDG_CONFIG_HOME:-~/.config}/arbe/arbe.json`. `DB_PATH` selects another store and puts its log beside it; it does not move settings.
 
+`arbe backup ~/arbe-backup`, on the house's machine, copies threads and settings into that new folder while arbe runs, leaving out `owner.key`, runner keys and `.env`. To restore, `arbe stop`, delete any `arbe.sqlite-wal`, `-shm` or `-journal` beside the store, copy `arbe.sqlite` and `arbe.json` back over the two files above, and start it again.
+
 A store last opened by an arbe older than v0.5.13 can hold shapes this one no longer converts. The server refuses it and says to start v0.5.13 on it once first.
 
 A thread keeps what each of its agents and bots hasn't read yet as a place in the thread, the last message it was handed, plus the odd message left behind it while the director picked. So a member waiting on an offline runner costs every post the same few bytes, however long the thread.
