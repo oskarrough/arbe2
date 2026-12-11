@@ -109,9 +109,10 @@ POST   /api/link                       {link, local, fix, serve}: the asker's ow
                                        address invites carry, or for the owner a Tailscale Service's when one serves
                                        the house, `local` at the one asked; `fix` as in GET /api/invites
 GET    /api/invites                    {invites: [{name, at, link, message}], address, serve, fix, share, machine}; fix,
-                                       while address is null, what Serve lacks:
+                                       what Serve lacks:
                                        tailscale, magicdns, https, operator or serve, or `service` when only a Tailscale Service
-                                       serves the house, which friends on other tailnets can't reach; `serve`, the line that shares it,
+                                       serves the house, which friends on other tailnets can't reach, or `address` when
+                                       nothing answers at the address `arbe start --address` set; `serve`, the line that shares it,
                                        `tailscale serve --bg <port>`, or with `--https=<port>` for a named house (`arbe house`)
 POST   /api/invites {name, share?}     {name, key, link, message, fix, serve, share, machine}; inviting again replaces the key.
                                        `message` is null until guests can reach the house. Optional `share` saves the Tailscale share link.

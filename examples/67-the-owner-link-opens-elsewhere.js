@@ -6,7 +6,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { base, check, db, done, kill, repo, server, servePort, until } from './lib.js'
+import { base, check, configDir, db, done, kill, repo, server, servePort, until } from './lib.js'
 
 // A `tailscale` that's up, with MagicDNS and HTTPS on, serves whatever serve.json beside it says, and has the
 // operator prefs.json names
@@ -141,5 +141,32 @@ check(
 	'and the server prints it as it starts',
 	line,
 )
+
+// Another node serves the house at an address of its own, which this machine's Serve doesn't show: the house asks it
+writeFileSync(path.join(bin, 'serve.json'), '{}')
+const atAddress = async (address) => {
+	await kill(srv)
+	writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({ address }))
+	srv = await server(env)
+	return cli('invite')
+}
+{
+	const printed = await atAddress('http://127.0.0.1:1')
+	check(
+		printed.startsWith(`http://127.0.0.1:1/#key=${ownerKey}\n`) &&
+			printed.includes(`\`tailscale serve --bg ${servePort}\``),
+		'with an address nothing answers at, `arbe invite` gives the Serve line to point there',
+		printed,
+	)
+}
+{
+	const printed = await atAddress(`http://127.0.0.1:${servePort}`)
+	check(
+		printed.startsWith(`http://127.0.0.1:${servePort}/#key=`) &&
+			!printed.includes('tailscale serve'),
+		'and once the house answers there, the link alone',
+		printed,
+	)
+}
 
 done()

@@ -107,10 +107,25 @@ export function createInvites({
 		}
 	}
 
+	/** Whether a house answers at `address`, as another node's Serve passes it on; a Serve with nothing behind it says 502 */
+	async function answersAt(address) {
+		try {
+			const res = await fetch(`${address}/api/server`, { signal: AbortSignal.timeout(3000) })
+			return res.status < 500
+		} catch {
+			return false
+		}
+	}
+
 	// A Tailscale Service is reachable on the owner's tailnet, not a friend's.
 	const reachableAt = async (req, { own = false } = {}) => {
-		if (settings.config.address) return { address: settings.config.address, fix: null }
 		const { machine, service } = await servedAt()
+		const given = settings.config.address
+		if (given)
+			return {
+				address: given,
+				fix: machine || service || (await answersAt(given)) ? null : 'address',
+			}
 		const served = own ? (service ?? machine) : machine
 		if (served) return { address: served, fix: null }
 		if (service) return { address: null, fix: 'service' }

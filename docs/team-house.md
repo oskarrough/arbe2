@@ -16,24 +16,17 @@ As the tailnet admin, open the admin console's Access controls, add the tag the 
 ## Per team
 
 ```sh
-arbe start --house acme -d --no-runner
+arbe start --house acme -d --no-runner --address https://acme.<tailnet>.ts.net
 arbe invite --house acme
 ```
 
-Until something serves the house, `arbe invite` ends with a `tailscale serve` line: its last number is the house's Serve port, 3101 below. Then give the house a machine of its own, a Tailscale node in a container, named after the house. The tailnet admin opens the sign-in link that `tailscale up` prints:
+Until something answers at that address, `arbe invite` ends with a `tailscale serve` line: its last number is the house's Serve port, 3101 below. Then give the house that machine: a Tailscale node in a container, named after the house. The tailnet admin opens the sign-in link that `tailscale up` prints:
 
 ```sh
 docker run -d --name arbe-acme --restart unless-stopped --network host -v arbe-acme-tailscale:/var/lib/tailscale \
   --entrypoint tailscaled tailscale/tailscale --statedir=/var/lib/tailscale --socket=/var/lib/tailscale/tailscaled.sock --tun=userspace-networking --port=0
 docker exec arbe-acme tailscale --socket=/var/lib/tailscale/tailscaled.sock up --hostname=acme --advertise-tags=tag:arbe --timeout=30m
 docker exec arbe-acme tailscale --socket=/var/lib/tailscale/tailscaled.sock serve --bg --https=443 http://127.0.0.1:3101
-```
-
-Start the house again with that machine's address, so its links use it:
-
-```sh
-arbe stop --house acme
-arbe start --house acme -d --no-runner --address https://acme.<tailnet>.ts.net
 ```
 
 The runner, in the folder the team works in:
