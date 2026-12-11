@@ -44,8 +44,8 @@ const MAKE = {
 	jj: String.raw`set -e
 if [ ! -d "$DEST" ]; then
 	mkdir -p "$(dirname "$DEST")"
-	# Start at the current checkout's parent, not jj's nearest immutable ancestor.
-	jj workspace add --name "$NAME" -r "${'$'}{REV:-@-}" "$DEST" >&2
+	# The nearest immutable ancestor can be behind main@origin if the main checkout is stale.
+	jj workspace add --name "$NAME" -r "${'$'}{REV:-coalesce(present(main@origin), heads(::@ & immutable()))}" "$DEST" >&2
 fi
 ${PACKAGES}
 cd "$DEST"

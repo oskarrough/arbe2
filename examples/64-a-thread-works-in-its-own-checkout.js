@@ -3,7 +3,7 @@
  * unarchived before its runner could remove it. A folder reached through a symlink gets one too. One jj can't remove
  * says why. */
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import {
 	answered,
@@ -24,7 +24,7 @@ const git = (...args) =>
 		cwd: dir,
 		encoding: 'utf8',
 	})
-git('init', '-q')
+git('init', '-q', '-b', 'main')
 writeFileSync(`${dir}/notes.txt`, 'hello\n')
 git('add', '.')
 git('commit', '-qm', 'Start')
@@ -152,16 +152,19 @@ check(
 	JSON.stringify(settledBack),
 )
 
+writeFileSync(path.join(dir, 'pushed.txt'), 'on origin\n')
+git('add', 'pushed.txt')
+git('commit', '-qm', 'Published work')
 const repo = path.join(path.dirname(dir), 'jj')
-mkdirSync(repo)
-execFileSync('jj', ['git', 'init'], { cwd: repo, stdio: 'ignore' })
-writeFileSync(path.join(repo, 'notes.txt'), 'committed locally\n')
+execFileSync('jj', ['git', 'clone', '-b', 'main', dir, repo], { stdio: 'ignore' })
+execFileSync('jj', ['new', 'main@origin-'], { cwd: repo, stdio: 'ignore' })
+writeFileSync(path.join(repo, 'local.txt'), 'committed locally\n')
 execFileSync('jj', ['commit', '-m', 'Local work'], { cwd: repo, stdio: 'ignore' })
-const jj = await own('Jj', 'shell cat notes.txt', repo)
+const jj = await own('Jj', 'shell cat pushed.txt && test ! -e local.txt && echo no-local', repo)
 const jjAnswer = await said(jj)
 check(
-	jjAnswer.includes('committed locally'),
-	'a jj workspace starts from the main checkout’s last commit',
+	jjAnswer.includes('on origin') && jjAnswer.includes('no-local'),
+	'a jj workspace starts from pushed main even if the main checkout has unpublished work on an older commit',
 	jjAnswer,
 )
 const heads = path.join(repo, '.jj/repo/op_heads/heads')
