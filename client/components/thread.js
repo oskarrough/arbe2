@@ -1021,6 +1021,9 @@ export const Name = (props) => html`
 	>
 `
 
+/** A pick the director didn't make itself: it failed, or model picks are off, and the thread's agent answers instead */
+const PICK_WENT_WRONG = /^(Pick failed|Model picks are off)/
+
 /** One message as the thread's projection describes it: its `row` says whose voice, which name to show and to whom */
 function Message(props) {
 	const row = () => props.row
@@ -1039,6 +1042,12 @@ function Message(props) {
 	const forkHere = busy(() => fork(props.thread, entry().id))
 	const withdraw = busy(() => api(`/api/threads/${props.thread}/withdraw`, { entry: entry().id }))
 	const retry = busy(() => retrySend(props.thread, data().key))
+	/** The director's pick says why only from the menu, unless it went wrong: then it shows by itself */
+	const [pickShown, setPickShown] = createSignal(false)
+	const pickWentWrong = () =>
+		!!row().picked &&
+		!row().pickedNobody &&
+		(!data().to?.length || PICK_WENT_WRONG.test(row().picked))
 	/** Its menu: the selection, else the whole message, quoted or copied, and its fork */
 	const messageMenu = (element) => {
 		const text = selectedIn(element) || data().body || ''
@@ -1050,6 +1059,12 @@ function Message(props) {
 			link ? { label: 'Copy link', run: () => copyText(link) } : null,
 			null,
 			entry().sending || row().waiting ? null : { label: 'Fork from here', run: () => forkHere() },
+			row().picked && !pickWentWrong()
+				? {
+						label: pickShown() ? "Hide the director's pick" : "Show the director's pick",
+						run: () => setPickShown((was) => !was),
+					}
+				: false,
 		]
 	}
 	const crossed = () => ['sent', 'received'].includes(row().voice)
@@ -1133,9 +1148,9 @@ function Message(props) {
 					</button>
 				</div>
 			<//>
-			<${Show} when=${() => row().picked && !row().pickedNobody}>
+			<${Show} when=${() => pickWentWrong() || (row().picked && pickShown())}>
 				<div
-					class="links"
+					class="links mute"
 					title=${() => (data().to?.length ? 'The director chose whom this asks' : 'Nobody was asked, and why')}
 				>
 					${() => (data().to?.length ? 'director picked ' : 'asked nobody: ')}
@@ -1169,7 +1184,10 @@ function Message(props) {
 					href=${href}
 					onClick=${followMessage}
 					time=${() => row().time}
-					note=${() => (row().pickedNobody ? `Director picked nobody: ${row().picked}` : undefined)}
+					note=${() =>
+						row().picked
+							? `Director picked ${data().to?.length ? data().to.map(shortLabel).join(', ') : 'nobody'}: ${row().picked}`
+							: undefined}
 				/>
 				<${Show} when=${() => !entry().sending && !row().waiting}>
 					<button
