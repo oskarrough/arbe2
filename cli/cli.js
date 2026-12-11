@@ -761,7 +761,6 @@ const moved = {
 	runners: 'runner ls',
 	key: 'runner key',
 	revoke: 'runner revoke',
-	uninvite: 'invite rm',
 	threads: 'thread ls',
 }
 if (Object.hasOwn(moved, command)) {
