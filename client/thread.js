@@ -35,6 +35,7 @@ import {
 	threadOf,
 	threadRows,
 	titleOf,
+	shownTitle,
 } from './lists.js'
 import {
 	earlier,
@@ -909,7 +910,9 @@ export function Thread(props) {
 							current() !== props.id ? openThread(props.id) : toggleSide(props.id, 'details')}
 						ref=${withMenu(titleMenu)}
 					>
-						<span>${() => (props.id ? titleOf(props.id) : 'New thread')}</span>
+						<span
+							>${() => (props.id ? shownTitle(props.id, titleOf(props.id)) : 'New thread')}</span
+						>
 						<${Show} when=${() => props.id}><${Dot} state=${() => thread()?.status} /><//>
 					</button>
 					<${Show} when=${() => props.id}>

@@ -16,6 +16,8 @@ import {
 	renameThread,
 	threadOf,
 	titleOf,
+	regenerateTitle,
+	retitling,
 } from './lists.js'
 import { people } from './messages.js'
 import { archiveThread, family, newThreadTools, setNewThreadTools } from './router.js'
@@ -385,11 +387,12 @@ function Title(props) {
 	const regenerate = busy(
 		() => {
 			setFailed('')
-			return api(`/api/threads/${props.thread}/auto-title`, {})
+			return regenerateTitle(props.thread)
 		},
 		{ onError: (failure) => setFailed(`No new title: ${failure.message}`) },
 	)
-	const asking = () => regenerate.state() === 'busy'
+	const asking = () => regenerate.state() === 'busy' || retitling().has(props.thread)
+	const state = () => (retitling().has(props.thread) ? 'busy' : regenerate.state())
 	return html`<h2 class="thread-title">
 			<${EditInPlace}
 				class="bare"
@@ -407,7 +410,7 @@ function Title(props) {
 					disabled=${asking}
 					onClick=${(_event) => regenerate()}
 				>
-					<${Busy} state=${regenerate.state}><${Icon} name="again" /><//>
+					<${Busy} state=${state}><${Icon} name="again" /><//>
 				</button>
 			<//>
 		</h2>

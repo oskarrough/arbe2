@@ -1,5 +1,5 @@
 /** The lists the sidebar and Inbox show, open and archived threads, bots, runners and open questions, and what changes them */
-import { caughtUp, requestView, subscribeView, viewArrived, viewStore, write } from './feed.js'
+import { api, caughtUp, requestView, subscribeView, viewArrived, viewStore, write } from './feed.js'
 import { server } from './server.js'
 import {
 	action,
@@ -260,3 +260,18 @@ export function forkedFrom(thread) {
 	return thread?.conversation?.parent?.conversationId
 }
 export const titleOf = (id) => threadOf(id)?.title ?? `thread ${id}`
+
+/** Threads whose title the model is rewriting, asked from the menu or the details, till it's written or why not */
+const [retitling, setRetitling] = createSignal(/** @type {Set<number>} */ (new Set()))
+export { retitling }
+/** Asks the model for a new title for `id`; its title reads "Writing a new title…" meanwhile */
+export const regenerateTitle = async (id) => {
+	setRetitling((was) => new Set([...was, id]))
+	try {
+		return await api(`/api/threads/${id}/auto-title`, {})
+	} finally {
+		setRetitling((was) => new Set([...was].filter((one) => one !== id)))
+	}
+}
+/** A thread's title as shown, or that the model is writing a new one */
+export const shownTitle = (id, title) => (retitling().has(id) ? 'Writing a new title…' : title)

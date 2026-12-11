@@ -17,6 +17,8 @@ import {
 	sidebarReady,
 	threadOf,
 	threadRows,
+	regenerateTitle,
+	shownTitle,
 } from './lists.js'
 import {
 	archiveThread,
@@ -302,7 +304,7 @@ export const threadMenu = (id, { open = true, onRename } = {}) => {
 		!bot &&
 			server().modules.includes('auto-title') && {
 				label: 'Regenerate title',
-				run: () => api(`/api/threads/${id}/auto-title`, {}),
+				run: () => regenerateTitle(id),
 			},
 		!bot && {
 			label: 'Fork',
@@ -381,7 +383,10 @@ export function ThreadItem(props) {
 				ref=${withMenu(() => threadMenu(props.thread.id, { onRename: () => setEditing(true) }))}
 			>
 				<${Dot} state=${() => props.state ?? props.thread.status} />
-				<${Show} when=${editing} fallback=${html`<span>${() => props.thread.title}</span>`}>
+				<${Show}
+					when=${editing}
+					fallback=${html`<span>${() => shownTitle(props.thread.id, props.thread.title)}</span>`}
+				>
 					<${EditInPlace}
 						class="bare"
 						aria-label="Thread title"
@@ -500,7 +505,7 @@ function ThreadCard(props) {
 		return error?.split(/\n/)[0] || 'failed'
 	}
 	return html`
-		<p>${() => props.thread.title}</p>
+		<p>${() => shownTitle(props.thread.id, props.thread.title)}</p>
 		<${Show} when=${last}>
 			<div>
 				<p>
