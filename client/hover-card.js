@@ -54,13 +54,26 @@ function show(next) {
 	)
 }
 
-/** Where the anchor didn't take, as in a list that scrolls on its own in some browsers, the card goes beside its row by hand */
+/**
+ * Where the anchor didn't take, as in a list that scrolls on its own in some browsers, or where it landed on its row,
+ * the card goes beside its row by hand; with no room either side, as when the list is the whole width, it goes under
+ * the row's right end, clear of the row and of the names below it.
+ */
 function beside(row) {
 	const card = frame.getBoundingClientRect()
 	const at = row.getBoundingClientRect()
-	if (card.bottom > at.top && card.top < at.bottom) return
-	const left = at.right + card.width + 16 <= innerWidth ? at.right : at.left - card.width - 16
-	const top = Math.max(8, Math.min(at.top, innerHeight - 8 - card.height))
+	const level = card.bottom > at.top && card.top < at.bottom
+	const clear = card.left >= at.right || card.right <= at.left
+	if (level && clear) return
+	let left
+	let top
+	if (at.right + card.width + 16 <= innerWidth || at.left - card.width - 16 >= 0) {
+		left = at.right + card.width + 16 <= innerWidth ? at.right : at.left - card.width - 16
+		top = Math.max(8, Math.min(at.top, innerHeight - 8 - card.height))
+	} else {
+		left = at.right - card.width - 8
+		top = at.bottom + card.height + 8 <= innerHeight ? at.bottom : at.top - card.height
+	}
 	// Off the anchor's grid entirely, or its area offsets the inset and the card lands twice as far down
 	frame.style.positionArea = 'none'
 	frame.style.inset = `${top}px auto auto ${Math.max(8, left)}px`
