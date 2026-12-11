@@ -306,6 +306,23 @@ function jjRepo(workspace) {
 	}
 }
 
+/** A missing workspace is retired only under a proved checkout folder, never through an ambiguous path. */
+function absentCheckout(location, checkoutFolders, registeredRoots) {
+	const folder = path.dirname(location)
+	if (
+		path.join(folder, path.basename(location)) !== location ||
+		!checkoutFolders.has(folder) ||
+		registeredRoots.some((root) => root === location || root.startsWith(`${location}${path.sep}`))
+	)
+		return false
+	try {
+		lstatSync(location)
+		return false
+	} catch (error) {
+		return error.code === 'ENOENT'
+	}
+}
+
 /** Checkouts from before rename moved their runner, but only where local ownership is still provable. */
 function convertCheckoutRunners(file) {
 	const repo = jjRepo(path.dirname(import.meta.dirname))
@@ -398,27 +415,66 @@ function convertCheckoutRunners(file) {
 		const registered = new Map()
 		for (let index = 0; index < fields.length; index += 2)
 			registered.set(fields[index], fields[index + 1])
-		const changes = candidates.filter(({ doc }) => {
-			if (registered.get(doc.name) !== doc.path || physicalPath(doc.path) !== doc.path) return false
+		const registeredRoots = []
+		const checkoutFolders = new Set()
+		const checkoutSuffix = path.join(path.sep, 'arbe', 'checkouts', path.basename(main))
+		for (const [name, root] of registered) {
+			if (!path.isAbsolute(root)) continue
+			registeredRoots.push(root)
+			const folder = path.dirname(root)
+			const parent = physicalPath(folder)
+			if (parent && parent !== folder) registeredRoots.push(path.join(parent, path.basename(root)))
+			// An empty mount point is not evidence that the workspace folders are gone.
+			if (
+				!checkoutFolders.has(folder) &&
+				parent === folder &&
+				folder.endsWith(checkoutSuffix) &&
+				path.basename(root) === name &&
+				physicalPath(root) === root &&
+				jjRepo(root) === repo
+			)
+				checkoutFolders.add(folder)
+		}
+		let retired = 0
+		const changes = candidates.flatMap(({ row, doc }) => {
 			const relative = path.relative(doc.path, doc.cwd)
-			return (
-				relative !== '..' &&
-				!relative.startsWith(`..${path.sep}`) &&
-				!path.isAbsolute(relative) &&
+			if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative))
+				return []
+			if (
+				registered.get(doc.name) === doc.path &&
+				physicalPath(doc.path) === doc.path &&
 				physicalPath(doc.cwd) === doc.cwd &&
 				jjRepo(doc.path) === repo
 			)
+				return [{ row, state: doc.state }]
+			if (
+				doc.state === 'removing' ||
+				registered.has(doc.name) ||
+				!absentCheckout(doc.path, checkoutFolders, registeredRoots)
+			)
+				return []
+			retired++
+			return [{ row, state: 'removed' }]
 		})
 		if (!changes.length) return
+		const repaired = changes.length - retired
 		return {
-			summary: `Repaired ${changes.length} checkout runners to ${runner}`,
+			summary: [
+				repaired && `Repaired ${repaired} checkout runners to ${runner}`,
+				retired && `Retired ${retired} missing checkouts`,
+			]
+				.filter(Boolean)
+				.join('; '),
 			write() {
 				const update =
-					db.prepare(`update document_revisions set content = json_set(content, '$.runner', ?)
+					db.prepare(`update document_revisions set content = json_set(content, '$.runner', ?, '$.state', ?)
 					where document_id = ? and seq = ? and content = ?
 					and seq = (select max(seq) from document_revisions where document_id = ?)`)
-				for (const { row } of changes)
-					if (update.run(runner, row.document, row.seq, row.content, row.document).changes !== 1)
+				for (const { row, state } of changes)
+					if (
+						update.run(runner, state, row.document, row.seq, row.content, row.document).changes !==
+						1
+					)
 						throw new Error(`Checkout document ${row.document} changed during runner repair`)
 			},
 		}
