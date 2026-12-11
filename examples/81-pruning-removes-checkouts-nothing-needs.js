@@ -184,11 +184,7 @@ check(
 await api('POST', `/api/threads/${scratch}/archive`, { archived: false })
 await api('POST', `/api/threads/${scratch}/entries`, { body: 'shell pwd' })
 const back = await said(scratch, 2)
-check(
-	back.includes(paths[scratch]) && (await checkout(scratch)).state === 'made',
-	'and so does the thread itself when it carries on',
-	back,
-)
+check(back.includes(paths[scratch]), 'and so does the thread itself when it carries on', back)
 
 rmSync(path.join(paths[later], 'draft.txt'))
 await kill(house)

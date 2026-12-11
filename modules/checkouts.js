@@ -1,7 +1,8 @@
 /**
  * Lets a thread work in its own checkout of its folder's repo instead of the main one: a jj workspace, or a git worktree
  * on a branch of its own, made on its runner before its agent first runs, and removed when the thread is archived if
- * nothing in it is uncommitted and no open thread works in it. Each lives in
+ * nothing in it is uncommitted and no open thread works in it. One pruning looks after goes as soon as a run ends if
+ * everything in it is pushed, and comes back at its tip with the next. Each lives in
  * `$XDG_DATA_HOME/arbe/checkouts/<repo>/<thread>-<title>` on the runner.
  */
 import { realpathSync } from 'node:fs'
@@ -294,9 +295,14 @@ export function server(core) {
 		const cwd = core.cwdOf((await core.known())[to.runner], to)
 		const [owner, found] = await checkoutHolding(threadId, to.runner, cwd)
 		let doc = found
-		if (doc?.state === 'removing') {
+		// A removal can hand over to another as it ends, so wait until none is left
+		for (let waited = true; doc?.state === 'removing' && waited;) {
+			waited = false
 			for (const task of await core.tasks({ conversationId: owner, kind: Remove.definition.name }))
-				if (task.state.status !== 'terminal') await core.waitForTask(task.id)
+				if (task.state.status !== 'terminal') {
+					waited = true
+					await core.waitForTask(task.id)
+				}
 			doc = await core.snapshot(Checkout, owner)
 		}
 		if (doc?.state !== 'removed' && !(doc?.state === 'planned' && owner === threadId)) return
@@ -340,7 +346,10 @@ export function server(core) {
 	 * Removes an archived thread's checkout if it's clean and no open thread works in it, as a fork of it does; else
 	 * keeps it, saying why. Unarchived before its runner could remove it, the thread works in it again; stopped, it's kept.
 	 * With `prune`, the thread may be open but idle, its checkout is checked as PRUNE does, and one no longer prunable
-	 * goes back to how it `was`. Its result is `{outcome, why}`.
+	 * goes back to how it `was`. With `ended`, its thread's run just ended, so only work going keeps it, not idling; a
+	 * pruned one kept goes back to how it was without saying so, as it would after every turn. A thread archived while
+	 * pruning looked, open when it began (`hidden` false), skipped archiving's removal, so pruning hands it over in the
+	 * commit that would keep it; if its thread is working again, that run's end does it. Its result is `{outcome, why}`.
 	 */
 	const Remove = defineTask({
 		name: 'arbe.checkout-remove',
@@ -349,10 +358,25 @@ export function server(core) {
 		phases: {
 			async remove({ conversationId: threadId, input }, rt, ctx) {
 				const prune = input?.prune === true
+				const ended = input?.ended === true
+				/** In a commit keeping it: whether the thread was archived since pruning began, and archiving's removal now queued */
+				const handedOver = async (tx, now) => {
+					if (!prune || input.hidden !== false || !(await core.threadIn(tx, threadId)).hidden)
+						return false
+					Object.assign(now, { state: 'removing', note: '' })
+					await tx.createTask(Remove, {}, background(threadId))
+					return true
+				}
 				await core.runners.online((await core.snapshot(Checkout, threadId)).runner, rt.signal)
 				// Read again: a runner renamed while this waited wakes it under its new name
 				const doc = await core.snapshot(Checkout, threadId)
-				const notNow = prune ? await notPrunable(threadId) : ''
+				const notNow = ended
+					? (await core.busy(threadId))
+						? 'its thread is working'
+						: ''
+					: prune
+						? await notPrunable(threadId)
+						: ''
 				if (notNow || (!prune && !(await core.thread(threadId)).hidden))
 					return rt.commit(async (tx) => {
 						const now = await tx.doc(Checkout, threadId)
@@ -362,7 +386,10 @@ export function server(core) {
 					}, ctx)
 				const users = await core.workingIn(doc.runner, doc.path, threadId)
 				let said = `used ${users.join(', ')}`
-				if (!users.length)
+				// A runner renamed meanwhile hides its agents from workingIn under the old name
+				if ((await core.snapshot(Checkout, threadId)).runner !== doc.runner)
+					said = 'failed its runner was renamed while it was checked'
+				else if (!users.length)
 					try {
 						;[said] = await run(
 							doc.runner,
@@ -386,6 +413,11 @@ export function server(core) {
 							...(doc.branch ? { branch: doc.branch } : { tip: detail }),
 						})
 						return finished('completed', { outcome: 'removed', why: '' })
+					}
+					if (await handedOver(tx, now)) return finished('completed', { outcome: 'kept', why: '' })
+					if (ended && prune) {
+						Object.assign(now, { state: input.was, note: input.note })
+						return finished('completed', { outcome: 'kept', why: '' })
 					}
 					const why =
 						outcome === 'used'
@@ -464,7 +496,12 @@ export function server(core) {
 					now.state = 'removing'
 					return tx.createTask(
 						Remove,
-						{ prune: true, was: doc.state, note: doc.note },
+						{
+							prune: true,
+							was: doc.state,
+							note: doc.note,
+							hidden: (await core.threadIn(tx, threadId)).hidden === true,
+						},
 						background(threadId),
 					)
 				})
@@ -593,6 +630,31 @@ export function server(core) {
 					if (doc.runner === from) doc.runner = to
 				}
 			}
+		},
+		/**
+		 * Once a thread's work has ended: its own checkout, if pruning looks after it, is pruned now if it's clean and
+		 * pushed, and made again at its tip when the thread carries on
+		 */
+		async ended(threadId) {
+			const doc = await core.snapshot(Checkout, threadId)
+			if ((doc?.state !== 'made' && doc?.state !== 'kept') || doc.kind !== 'jj') return
+			const scope = await pruneScope()
+			if (doc.main !== scope.main || doc.runner !== scope.runner) return
+			if (!core.runners.isOnline(doc.runner)) return
+			await core.commit(async (tx) => {
+				const now = await tx.doc(Checkout, threadId)
+				if (now.state !== doc.state) return
+				now.state = 'removing'
+				// An archived thread's checkout still here missed archiving's removal, which it gets now
+				const hidden = (await core.threadIn(tx, threadId)).hidden === true
+				await tx.createTask(
+					Remove,
+					hidden
+						? { ended: true }
+						: { prune: true, ended: true, was: doc.state, note: doc.note, hidden },
+					background(threadId),
+				)
+			})
 		},
 		start: () => void pruneDaily(),
 		extension: defineExtension({ name: 'arbe.checkouts', tasks: [Remove] }),

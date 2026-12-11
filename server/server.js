@@ -1891,13 +1891,14 @@ function descendants(id) {
 	found.delete(id)
 	return [...found]
 }
-/** The threads but `except` with an agent working in `dir` on `runner`, or in a folder inside it: the open ones, and
- * archived ones whose work still runs, since archiving doesn't stop it */
+/** The threads with an agent but `except`'s own working in `dir` on `runner`, or in a folder inside it: the open ones,
+ * and archived ones whose work still runs, since archiving doesn't stop it; a bot in `except` counts */
 async function workingIn(runner, dir, except) {
 	const ids = new Set()
 	const running = new Set((await work()).map((job) => job.thread))
+	const own = except === undefined ? undefined : (await thread(except)).agents[AGENT]?.conversation
 	for (const [conversation, id] of agentThreads) {
-		if (id === except || ids.has(id) || !placed.has(id)) continue
+		if (conversation === own || ids.has(id) || !placed.has(id)) continue
 		if (placed.get(id).hidden && !running.has(id)) continue
 		const agent = await harness.snapshot(AgentDoc, conversation, context)
 		if (agent?.model?.provider !== `runner:${runner}` || !agent.cwd) continue
