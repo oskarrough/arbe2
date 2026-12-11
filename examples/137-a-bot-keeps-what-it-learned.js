@@ -109,9 +109,19 @@ check(
 await scriptedRunner('cheap', (request) => {
 	const last = request.messages.findLast((message) => message.role !== 'system')
 	if (last.role === 'toolResult') return say(last.isError ? `failed: ${text(last)}` : 'set')
-	return /move dreams/.test(text(last))
-		? call('codemode', { code: "return await tools.dreams({ bot: 'bot1', at: '03:15' })" })
-		: say('ok')
+	if (/move dreams/.test(text(last)))
+		return call('codemode', { code: "return await tools.dreams({ bot: 'bot1', at: '03:15' })" })
+	const grow = /add a rule/.test(text(last))
+	if (grow || /cut a rule/.test(text(last)))
+		return call('bot', {
+			doc: 'instructions',
+			edits: [
+				grow
+					? { oldText: 'Answer like a pirate.', newText: 'Answer like a pirate.\nAlways land.' }
+					: { oldText: '\nSay arr.', newText: '' },
+			],
+		})
+	return say('ok')
 })
 const again = await api('POST', '/api/dreams', {
 	bot: 'bot1',
@@ -150,6 +160,22 @@ check(
 	both[0].json.task === both[1].json.task && twice?.tasks.length === 1,
 	'two starts at once leave one task',
 	JSON.stringify([both.map((one) => one.json), twice]),
+)
+
+await api('POST', '/api/bots', { name: 'bot1', instructions: 'Answer like a pirate.\nSay arr.' })
+await sendEntry(thread, 'add a rule', 'bot1')
+await answered(thread, 3)
+await sendEntry(thread, 'cut a rule', 'bot1')
+await answered(thread, 4)
+const answersThere = (await api('GET', `/api/threads/${thread}`)).json.entries
+	.filter((entry) => entry.data.answer)
+	.map((entry) => entry.data.body)
+const cut = (await api('GET', '/api/bots')).json.find((bot) => bot.name === 'bot1')
+check(
+	/only cuts from your instructions/.test(answersThere.at(-2)) &&
+		cut.instructions === 'Answer like a pirate.',
+	'in its dreams a bot may cut its instructions but never add to them',
+	JSON.stringify([answersThere.slice(-2), cut.instructions]),
 )
 
 const asking = await createThread('dreams for me')

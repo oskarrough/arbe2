@@ -122,6 +122,17 @@ export function edited(text, edits, doc) {
 	)
 }
 
+/** Refuses instructions a dream changed by more than cutting: each line left is a line, or part of one, it had */
+function onlyCut(before, after) {
+	const had = before.split('\n')
+	const added = after
+		.split('\n')
+		.find((line) => line.trim() && !had.some((one) => one.includes(line)))
+	if (added !== undefined)
+		throw new Error(
+			`A dream only cuts from your instructions, never adds: "${added.slice(0, 80)}" isn't there now. Stage a lesson in your learned instead`,
+		)
+}
 /** Refuses an agent's `learned` that would load more than LEARNED, or lost its line */
 function capped(text) {
 	if (text.length > MOST)
@@ -332,6 +343,8 @@ export function server(core) {
 		const bot = home && all[home]
 		const next = await texts(tx, home, bot || {}, asked)
 		if (agent && next.learned !== undefined) capped(next.learned)
+		if (agent && bot?.dreams === where && next.instructions !== undefined)
+			onlyCut(bot.instructions ?? '', next.instructions)
 		if ((next.learned ?? '').length > MOST)
 			throw new Error(`learned holds at most ${MOST} characters`)
 		if (!bot) {
