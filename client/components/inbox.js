@@ -221,16 +221,14 @@ function InboxQuestion(props) {
 				<button
 					type="button"
 					class="small"
-					aria-label=${() => `${open() ? 'Close' : 'Answer'}: ${name()}`}
+					aria-label=${() => `${open() ? 'Close' : 'Read'}: ${name()}`}
 					aria-expanded=${() => String(open())}
 					onClick=${() => setOpenQuestionKey((was) => (was === key ? null : key))}
 				>
-					${() => (open() ? 'Close' : 'Answer')}
+					${() => (open() ? 'Close' : 'Read')}
 				</button>
 			<//>
-			<${Show} when=${open}>
-				<${QuestionAnswer} item=${() => props.item} />
-			<//>
+			<${QuestionAnswer} item=${() => props.item} folded=${() => !open()} />
 		</li>
 	`
 }

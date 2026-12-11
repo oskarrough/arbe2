@@ -4424,6 +4424,21 @@ svg.ring {
 			overflow-y: auto;
 		}
 	}
+
+	/* A folded question keeps its reply field: one quiet line that grows, with its buttons, once you write in it */
+	.question-detail.folded form.question-answer {
+		margin-top: 0;
+
+		&:not(:focus-within, :has(input:not(:placeholder-shown))) {
+			:is(input, button) {
+				min-height: 28px;
+			}
+
+			> button {
+				display: none;
+			}
+		}
+	}
 }
 
 .thread .question-detail {

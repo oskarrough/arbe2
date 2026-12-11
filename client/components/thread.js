@@ -1340,19 +1340,21 @@ export function QuestionAnswer(props) {
 	const waiting = () => respond.state() !== ''
 	const unavailable = () => waiting() || !askerOf(props.item)
 	return html`
-		<div class="question-detail">
-			<div class="question-body">
-				<small class="meta" title=${() => data().author}>
-					<span
-						style=${() => tintOf(homeOf(data())) || (isPerson(data().author) ? colorOf(data().author) : '')}
-					>
-						${() => authorLabel(data().author)}
-					</span>
-					asks you
-				</small>
-				<${Body} data=${data} />
-				<${Images} images=${() => data().images} />
-			</div>
+		<div class=${() => ({ 'question-detail': true, folded: props.folded })}>
+			<${Show} when=${() => !props.folded}>
+				<div class="question-body">
+					<small class="meta" title=${() => data().author}>
+						<span
+							style=${() => tintOf(homeOf(data())) || (isPerson(data().author) ? colorOf(data().author) : '')}
+						>
+							${() => authorLabel(data().author)}
+						</span>
+						asks you
+					</small>
+					<${Body} data=${data} />
+					<${Images} images=${() => data().images} />
+				</div>
+			<//>
 			<${Notice} from=${from} />
 			<form
 				class="question-answer"
