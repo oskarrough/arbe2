@@ -3,6 +3,7 @@
  * persona and what it was shown last, so who answered and what they saw read off the reply. Send to one by name (`--to bot1`).
  * The director picks too: in a thread of bots, a message naming no one goes to whoever's persona it mentions (review,
  * engineer, design), else nobody.
+ * `node scripts/try.js exec -- <command> [args…]` runs one check and stops the house when it ends.
  * `node scripts/try.js --detach` starts it in the background and prints its address and its own stop command.
  * In the foreground, `node scripts/try.js` stops on Ctrl-C. Every server it starts goes with it.
  * The bot's model, echo/try, thinks, writes, reads, edits and runs a command in its folder, then answers in markdown.
@@ -10,6 +11,7 @@
  * With inbox on, a message starting "ask " makes it ask you the rest with `ask_person`.
  * The server and runner write stamped lines to server.log, in each detached house's own folder, or here in the foreground. */
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import {
 	closeSync,
 	existsSync,
@@ -20,12 +22,18 @@ import {
 	rmSync,
 	writeFileSync,
 } from 'node:fs'
+import { constants } from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-const [command, name] = process.argv.slice(2)
+const [command, name, ...args] = process.argv.slice(2)
 const houses = path.resolve('.work/try')
-const usage = 'Run with --detach to start a scratch house, then use the stop command it prints.'
+// The explicit command still needs its usual tool installs and temporary sockets.
+const { HOME, TMPDIR, TMP, TEMP } = process.env
+const usage = `Usage:
+  node scripts/try.js exec -- <command> [args…]   Run a check with ARBE_SERVER and ARBE_THREAD_URL; stop when it ends.
+  node scripts/try.js --detach                  Start in the background and print the stop command.
+  node scripts/try.js                           Start in the foreground; stop with Ctrl-C.`
 const fail = (text) => {
 	console.error(text)
 	process.exit(1)
@@ -81,16 +89,38 @@ if (command === 'stop' || command === '--run') {
 	}
 	child.kill('SIGTERM')
 	fail(`It wasn't up after a minute; its log is ${log}`)
+} else if (command === 'exec') {
+	if (name !== '--' || !args[0]) fail(usage)
+	// Keep the caller's tool lookup and terminal formatting, not its house, credentials or other settings.
+	for (const name of Object.keys(process.env))
+		if (!/^(PATH|LANG|LC_\w+|TERM|COLORTERM|NO_COLOR)$/.test(name)) delete process.env[name]
+	mkdirSync(houses, { recursive: true })
+	process.env.TMPDIR = houses
+} else if (command === '--help' || command === '-h') {
+	console.log(usage)
+	process.exit(0)
 } else if (command !== undefined) fail(usage)
 
-const folder = command === '--run' ? path.join(houses, name) : process.cwd()
+// Its ports are set once the server starts, so they're read from the module then, not copied now.
+const lib = await import('../examples/lib.js')
+const { api, logTo, runner, server, shellEnv } = lib
+const folder =
+	command === 'exec' ? lib.tmp : command === '--run' ? path.join(houses, name) : process.cwd()
 const log = path.join(folder, 'server.log')
 const script = path.relative(process.cwd(), process.argv[1]).replaceAll("'", String.raw`'\''`)
 const stop = command === '--run' ? `node '${script}' stop ${name}` : `kill ${process.pid}`
 
-// Its ports are set once the server starts, so they're read from the module then, not copied now
-const lib = await import('../examples/lib.js')
-const { api, logTo, runner, server, shellEnv } = lib
+if (command === 'exec')
+	Object.assign(process.env, {
+		HOME: lib.home,
+		XDG_CONFIG_HOME: lib.tmp,
+		XDG_DATA_HOME: lib.tmp,
+		XDG_CACHE_HOME: lib.tmp,
+		XDG_STATE_HOME: lib.tmp,
+		TMPDIR: lib.tmp,
+		DB_PATH: lib.db,
+		PI_CODING_AGENT_DIR: path.join(lib.home, '.pi', 'agent'),
+	})
 const { personas } = await import('./echo.js')
 
 // No scratch run reaches a paid model: the provider keys in your shell stay out of the server and runner it starts
@@ -103,7 +133,7 @@ const modules = ['+bots,+director', shellEnv.MODULES].filter(Boolean).join(',')
 logTo(log)
 await server({ MODULES: modules, DIRECTOR_MODEL: 'echo/try@bot' })
 await runner('bot', {
-	dir: process.cwd(),
+	dir: command === 'exec' ? lib.dir : process.cwd(),
 	env: { MODULES: modules },
 })
 
@@ -119,7 +149,30 @@ await api('POST', `/api/threads/${thread.id}/entries`, {
 	to: { runner: 'bot', model: 'echo/try' },
 })
 
-console.log(`arbe at ${lib.base}/?thread=${thread.id}
+const threadUrl = `${lib.base}/?thread=${thread.id}`
+if (command === 'exec') {
+	if (!(await lib.answered(thread.id, 1, 30_000))) fail('The scratch thread did not answer.')
+	const [file, ...argv] = args
+	const child = lib.command(file, argv, {
+		stdio: 'inherit',
+		env: {
+			...process.env,
+			HOME,
+			TMPDIR,
+			TMP,
+			TEMP,
+			ARBE_SERVER: lib.base,
+			ARBE_THREAD_URL: threadUrl,
+		},
+	})
+	const [code, signal] = await once(child, 'exit').catch((error) => {
+		console.error(error.message)
+		process.exit(error.code === 'ENOENT' ? 127 : 126)
+	})
+	process.exit(code ?? 128 + constants.signals[signal])
+}
+
+console.log(`arbe at ${threadUrl}
 serve http://127.0.0.1:${lib.servePort} (people come in with an invite’s key)${lib.hookPort ? `\nhooks http://127.0.0.1:${lib.hookPort}/hooks/<task id> (outside events, with hooks on)` : ''}
 the bot works in ${process.cwd()}; send to echo/try@bot, "send" or "slow" in a message for more
 bots: ${Object.keys(personas).join(', ')}; from a terminal: export ARBE_SERVER=${lib.base}; node bin.js send --to bot1 hi

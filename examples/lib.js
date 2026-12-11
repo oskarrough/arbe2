@@ -73,7 +73,7 @@ export let owner
 export const person = (name) => `~${name}`
 
 /** Its on-disk path, case as stored, since a shell's `pwd` prints that and macOS's temp folder sits behind a symlink */
-const tmp = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'arbe-example-')))
+export const tmp = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'arbe-example-')))
 export const configDir = path.join(tmp, 'arbe')
 mkdirSync(configDir)
 export const db = path.join(tmp, 'store.sqlite')
@@ -130,21 +130,21 @@ const stamp = (who, chunk) =>
 /** Own the whole process group until the example exits, even if its leader exits first. */
 export function command(file, args = [], options = {}) {
 	const child = spawn(file, args, {
+		stdio: ['ignore', 'pipe', 'pipe'],
 		...options,
 		detached: true,
-		stdio: ['ignore', 'pipe', 'pipe'],
 	})
 	const who = path.basename(args[0] ?? file)
-	child.stdout.on('data', (chunk) => {
+	child.stdout?.on('data', (chunk) => {
 		log?.write(stamp(who, chunk))
 		if (process.env.VERBOSE) process.stdout.write(`[${file}] ${chunk}`)
 	})
-	child.stderr.on('data', (chunk) => {
+	child.stderr?.on('data', (chunk) => {
 		log?.write(stamp(`${who} err`, chunk))
 		process.stdout.write(`[${file} err] ${chunk}`)
 	})
 	child.on('exit', (code, signal) => log?.write(stamp(who, `exited ${signal ?? code}`)))
-	procs.add(child)
+	if (child.pid) procs.add(child)
 	return child
 }
 

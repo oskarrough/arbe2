@@ -270,7 +270,7 @@ scripts/
   land.sh               `pnpm land`: check and push your finished workspace commits (or one of Oskar’s via `--from-checkout`), then bring Oskar’s checkout onto main@origin
   rebase-checkout-onto-main.sh `pnpm rebase-checkout-onto-main`: bring Oskar’s working copy onto main@origin, recovering stale edits and listing conflicts
   echo.js                echo/try scripted model responses
-  try.js                 scratch server with a real runner, using echo/try; each detached house has its own log and stop command, and no provider keys reach it
+  try.js                 scratch server with a real runner using echo/try; `exec --` runs one check in an isolated environment and stops the house; `--detach` prints its own log and stop command
   fuzz.js, fuzz-spec.js  `pnpm fuzz`: Bombadil against a fresh try.js, its one-screen failure story, replay, repeat and per-machine lock, and the properties it holds the client to
   fuzz-crash.js          `pnpm fuzz --crash`: kills a busy scratch server 100 times and checks a crash loses nothing
   page-spy.js            browser init script: fetches, socket frames, stalls
