@@ -71,8 +71,9 @@ for attempt in 1 2 3; do
   working_copy=$(commits "@ & empty() & children($tip)")
   [[ -n "$working_copy" ]] || stop 'the working copy changed before the check.'
   pnpm check || stop 'pnpm check failed.'
+  pnpm examples || stop 'examples failed; nothing pushed.'
   checked_copy=$(commits '@')
-  [[ "$checked_copy" == "$working_copy" ]] || stop 'pnpm check edited the working copy; review and commit those edits before landing.'
+  [[ "$checked_copy" == "$working_copy" ]] || stop 'checks edited the working copy; review and commit those edits before landing.'
   check_hold
 
   # Pin what we checked without publishing the bookmark locally. A rejected push then leaves
@@ -99,8 +100,6 @@ land_jj git fetch --remote origin --branch main || stop 'push succeeded, but mai
 confirmed=$(commits "$tip & ::main@origin")
 [[ "$confirmed" == "$tip" ]] || stop 'the pushed commit is not on main@origin.'
 if ! pnpm rebase-checkout-onto-main; then
-  echo 'pushed; checkout not synced' >&2
-  echo "$tip"
-  exit 1
+  stop "PUSHED $tip — CHECKOUT NOT SYNCED. Report the sync error above; do not land again."
 fi
 echo "$tip"

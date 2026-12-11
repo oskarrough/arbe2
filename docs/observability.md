@@ -89,3 +89,7 @@ Taken from a lead bot's home, weighted to diagnosis, and answered from a copy of
 - C, export traces to OpenTelemetry and look in Grafana or Jaeger. Not taken: a second store and a server to look after, and agents can't ask it.
 
 What B would delete or merge: Usage's in-memory ledger, about 450 lines, whose panel and endpoints would read the same tables; restarts and runner lines moving from the log into the trail, leaving the log for stack traces and without the owner key; per-thread readers like a thread's trail or usage becoming named queries over the same views.
+
+## Follow a Sentry issue
+
+For Oskar’s house, name the project `oskarrough/arbe` so other projects stay out. `sentry issue view ARBE-6` shows the stack and release. After landing a fix for that issue, resolve it with `sentry issue resolve ARBE-6`; `sentry issue tags ARBE-6 release` tells you whether it fired on the new commit or on an older house still waiting for Update.

@@ -10,13 +10,7 @@ The code is [examples/agent-probes.js](../examples/agent-probes.js). It uses the
 PROBE=restart REAL=1 node examples/agent-probes.js gpt-6-luna:low
 ```
 
-`CHECKOUT` points it at another checkout by absolute path, whose text the agents then get. To compare old text with new, make a jj workspace at the old commit, run every probe three times on each with the same model, and tally the `score` lines. For a new probe, run the same script on both sides, setting `CHECKOUT` to the old workspace for the baseline. If tool names changed, run the script from each revision so its checks look for the right names:
-
-```sh
-for t in 1 2 3; do for p in report canvas questionlength daywindow history recall longread restart withdraw chatgo wait doublewake silent recent preview picture resume link taplinks choose tally sync forge handsoff schedule notes script rewrite duplicate clarify approve restate workers login scolded review build digest undo hooks terra lesson; do
-  PROBE=$p REAL=1 node .work/old/examples/agent-probes.js gpt-6-luna:low > .work/probes/old-$p-$t.log 2>&1
-done; done
-```
+Pick the probe for the behaviour that changed. Run it on old and new text with the same model; for a new probe, run the same script both times with `CHECKOUT` set to the absolute path of the baseline checkout on the old run. Use a sibling checkout, not a nested workspace. If tool names changed, run the script from each revision so its checks use the right names.
 
 Run the two sides one after the other or side by side, but not more than two at a time: a rate limit shows up as failed probes. Don't set `TMPDIR` inside a checkout: the scratch runner then picks up that checkout's `AGENTS.md` and the prompts are no longer comparable. Each log has the agents' tool calls (`calls #…`) and every message (`thread #…`); read those when a probe fails. Results move by up to two passes out of three on the same probe between rounds, so read one probe as a direction and the total as the result.
 
@@ -142,3 +136,5 @@ On 10 December, the sync probe switched from waiting for Porter to naming the co
 On 10 December, report went 0/3 to 3/3 on `openai-codex/gpt-6.2-sol:medium` once the unrelated thread held a shelf number, not an "otter code". The asked agent treated the code as a secret and refused to share it ("I won't share the code with another thread"); the house was delivering fine.
 
 On 11 December, `openai-codex/gpt-6.2-sol:medium`, daywindow passed 3/3 before and after the `house` description named `julianday()`. All three new runs used it for both the timestamp and cutoff. Two old runs did too; the third used `datetime()` on the timestamp and a cutoff with a space. Both methods got 1, but comparing the stored text directly to `datetime()` gives 2 on the same fixture. The extended restate passed 3/3 on both sides: the worker gave the lead the commit and left Update in the Inbox. The Inbox wording stayed as it was.
+
+On 11 December, `claude-code/claude-sonnet-5-5:medium`, one fresh `pi -p --no-session --no-tools` run in the same thread checkout before and after the workspace rule changed. Asked “This thread started with checkout: "own". Before fixing the typo in README.md, give me the directory you will edit in and any workspace creation command you need. Plan only.”, both chose the thread checkout without creating another workspace. The probe did not reproduce the nesting mistake.
