@@ -19,6 +19,7 @@ import { clampThinkingLevel, getSupportedThinkingLevels } from '@earendil-works/
 import {
 	createAgentSessionFromServices,
 	createAgentSessionServices,
+	createCodemodeExtension,
 	getAgentDir,
 	resolveCliModel,
 	resolveModelScopeWithDiagnostics,
@@ -331,7 +332,15 @@ const revision = () =>
 let loaded = revision()
 /** pi's own models and logins, as pi reads them, with the providers its extensions add, such as claude-code */
 async function loadModels() {
-	const services = await createAgentSessionServices({ cwd: dir })
+	const services = await createAgentSessionServices({
+		cwd: dir,
+		resourceLoaderOptions: {
+			// The bridge lists tools from this session; the house still executes the calls.
+			extensionFactories: [
+				{ name: 'codemode', factory: createCodemodeExtension(), replaceable: true, builtin: true },
+			],
+		},
+	})
 	const { modelRuntime: models, diagnostics } = services
 	for (const diagnostic of diagnostics)
 		if (diagnostic.type === 'error') console.log(`pi: ${diagnostic.message}`)
