@@ -651,6 +651,7 @@ export const newestCut = (cuts) =>
 const LASTING = {
 	bot: (step) => step.result.details?.before && changedOf(step).length,
 	canvas_act: () => true,
+	html_render: (step) => Boolean(step.result.details?.id),
 	notes: () => true,
 	schedule: () => true,
 }

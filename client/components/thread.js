@@ -94,6 +94,7 @@ import { markdown } from '../markdown.js'
 import { messageDiagrams } from '../mermaid.js'
 import { SideToggle, sideOf, toggleSide } from '../side.js'
 import { NotesRow, noteToggle } from '../../modules/notes/client.js'
+import { HtmlRow } from '../../modules/html/client.js'
 import { ScheduledRun, ScheduledTaskSet, ThreadTasks } from './schedule.js'
 import { PIPELINE, stageOn } from './thread-view.js'
 import { runStages, storedRows } from '../rows.js'
@@ -854,6 +855,9 @@ export function Thread(props) {
 					agent=${() => row().agent}
 					thread=${() => props.id}
 				/>
+			<//>
+			<${Match} when=${() => row().rendered}>
+				<${HtmlRow} step=${() => row().rendered} thread=${() => props.id} />
 			<//>
 			<${Match} when=${() => row().voice === 'run'}>
 				<${ScheduledRun} data=${() => row().entry.data} entry=${() => row().entry.id} />

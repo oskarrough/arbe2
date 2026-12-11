@@ -1,0 +1,272 @@
+/**
+ * Inline sandboxed HTML pages rendered by the `html_render` tool.
+ * Each page sits frameless on the thread background in `<iframe sandbox="allow-scripts">`,
+ * inherits arbe's light/dark theme tokens, auto-fits its content height, and can feed text
+ * back into the thread's composer via `window.arbe.draft(text)` on user click.
+ */
+import html from '@solidjs/html'
+import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from 'solid-js'
+import { api } from '#client/feed.js'
+import { draftText } from '#client/components/composer.js'
+import { theme } from '#client/theme.js'
+import { handleKey } from '#client/keys.js'
+import { Icon } from '#client/components/icons.js'
+import { clampFitHeight, clampHeight, DEFAULT_HEIGHT, wrapHtml } from './document.js'
+
+const MAX_CACHED_HEIGHTS = 200
+const MAX_CACHED_PAGES = 50
+
+/** Last measured height per rendered page, so switching threads opens at the right height without jumping. */
+const heights = new Map()
+const rememberHeight = (key, value) => {
+	heights.delete(key)
+	heights.set(key, value)
+	if (heights.size > MAX_CACHED_HEIGHTS) heights.delete(heights.keys().next().value)
+}
+
+/** Immutable saved pages cached in memory so revisiting a thread skips a round trip. */
+const pageCache = new Map()
+const cachePage = (key, page) => {
+	pageCache.delete(key)
+	pageCache.set(key, page)
+	if (pageCache.size > MAX_CACHED_PAGES) pageCache.delete(pageCache.keys().next().value)
+}
+
+const appearanceOf = (value) => (value === 'light' || value === 'dark' ? value : 'light dark')
+
+/** One rendered HTML page inline in the thread. */
+export function HtmlRow(props) {
+	const details = createMemo(() => props.step.result?.details ?? {})
+	const pageId = createMemo(() => (details().id !== undefined ? String(details().id) : ''))
+	const title = createMemo(() => details().title || props.step.args?.title || 'HTML')
+	const cacheKey = createMemo(() => (pageId() ? `${props.thread}:${pageId()}` : ''))
+	const initialHeight = createMemo(() => {
+		const remembered = cacheKey() ? heights.get(cacheKey()) : undefined
+		if (remembered !== undefined) return remembered
+		const given = details().height
+		return typeof given === 'number' && Number.isFinite(given) ? clampHeight(given) : DEFAULT_HEIGHT
+	})
+
+	const [page, setPage] = createSignal(null)
+	const [failed, setFailed] = createSignal('')
+	const [runtimeError, setRuntimeError] = createSignal('')
+	const [height, setHeight] = createSignal(() => initialHeight())
+	const [expanded, setExpanded] = createSignal(false)
+
+	let frame
+	let dialog
+	let fullFrame
+
+	// Fetch the saved page once for this thread/page id (or reuse the in-memory cache).
+	createEffect(
+		() => ({ thread: props.thread, id: pageId(), key: cacheKey() }),
+		({ thread, id, key }) => {
+			setFailed('')
+			setRuntimeError('')
+			if (!id) {
+				setPage(null)
+				return
+			}
+			const cached = pageCache.get(key)
+			if (cached) {
+				setPage(cached)
+				return
+			}
+			setPage(null)
+			let alive = true
+			api(`/api/threads/${thread}/html?id=${encodeURIComponent(id)}`)
+				.then(({ page: found }) => {
+					if (!alive) return
+					cachePage(key, found)
+					setPage(found)
+				})
+				.catch((error) => {
+					if (!alive) return
+					setFailed(error?.message || "Couldn't load HTML page")
+				})
+			return () => {
+				alive = false
+			}
+		},
+	)
+
+	// Build srcdoc once per fetched page so live theme toggles update via postMessage instead of reloading the iframe.
+	const srcdoc = createMemo(() => {
+		const found = page()
+		if (!found) return ''
+		return wrapHtml(found.html, { appearance: appearanceOf(untrack(theme)), fullscreen: false })
+	})
+
+	const fullSrcdoc = createMemo(() => {
+		const found = page()
+		if (!found || !expanded()) return ''
+		return wrapHtml(found.html, { appearance: appearanceOf(untrack(theme)), fullscreen: true })
+	})
+
+	// Push live theme changes into both inline and fullscreen iframes without resetting their JS state.
+	createEffect(
+		() => appearanceOf(theme()),
+		(appearance) => {
+			const msg = { arbeHtml: 1, type: 'theme', appearance }
+			frame?.contentWindow?.postMessage(msg, '*')
+			fullFrame?.contentWindow?.postMessage(msg, '*')
+		},
+	)
+
+	// Open and close the native fullscreen dialog with `expanded`.
+	createEffect(expanded, (open) => {
+		if (!dialog) return
+		if (open && !dialog.open) dialog.showModal()
+		else if (!open && dialog.open) dialog.close()
+	})
+
+	// Listen for height, draft, link, shortcut and error messages from this row's iframes.
+	onSettled(() => {
+		const onMessage = (event) => {
+			const data = event.data
+			if (!data || data.arbeHtml !== 1) return
+			const fromInline = frame && event.source === frame.contentWindow
+			const fromFull = fullFrame && event.source === fullFrame.contentWindow
+			if (!fromInline && !fromFull) return
+
+			if (data.type === 'height' && fromInline) {
+				const next = Number(data.height)
+				if (Number.isFinite(next) && next > 0) {
+					const clamped = clampFitHeight(next)
+					const key = cacheKey()
+					if (key) rememberHeight(key, clamped)
+					setHeight(clamped)
+				}
+				return
+			}
+
+			const activated = !navigator.userActivation || navigator.userActivation.isActive
+
+			if (data.type === 'draft' && typeof data.text === 'string' && data.text.trim()) {
+				if (!activated) return
+				draftText(props.thread, data.text, { replace: Boolean(data.replace) })
+				if (fromFull) setExpanded(false)
+				return
+			}
+
+			if (
+				data.type === 'open-link' &&
+				typeof data.url === 'string' &&
+				/^https?:\/\//i.test(data.url)
+			) {
+				if (!activated) return
+				window.open(data.url, '_blank', 'noopener,noreferrer')
+				return
+			}
+
+			if (data.type === 'keydown' && typeof data.key === 'string') {
+				if (!activated) return
+				if (data.key === 'Escape' && fromFull) {
+					setExpanded(false)
+					return
+				}
+				// Forward only Jump (`Mod+k` / `Mod+o`), never thread-mutating shortcuts.
+				const lower = data.key.toLowerCase()
+				if (
+					(data.metaKey || data.ctrlKey) &&
+					!data.altKey &&
+					!data.shiftKey &&
+					(lower === 'k' || lower === 'o')
+				) {
+					handleKey({
+						key: data.key,
+						code: String(data.code ?? ''),
+						metaKey: Boolean(data.metaKey),
+						ctrlKey: Boolean(data.ctrlKey),
+						shiftKey: false,
+						altKey: false,
+						repeat: Boolean(data.repeat),
+						defaultPrevented: false,
+						target: null,
+					})
+				}
+				return
+			}
+
+			if (data.type === 'error' && typeof data.message === 'string') {
+				setRuntimeError(data.message.slice(0, 200))
+			}
+		}
+		window.addEventListener('message', onMessage)
+		return () => window.removeEventListener('message', onMessage)
+	})
+
+	const syncTheme = (target) => {
+		target?.contentWindow?.postMessage(
+			{ arbeHtml: 1, type: 'theme', appearance: appearanceOf(theme()) },
+			'*',
+		)
+	}
+
+	return html`
+		<li class="html-render">
+			<${Show} when=${() => failed()}>
+				<p class="mute">${failed}</p>
+			<//>
+			<${Show} when=${() => !failed() && srcdoc()}>
+				<div class="html-frame" style=${() => `height:${height()}px`}>
+					<iframe
+						ref=${(el) => (frame = el)}
+						sandbox="allow-scripts"
+						title=${title}
+						srcdoc=${srcdoc}
+						onLoad=${(event) => syncTheme(event.currentTarget)}
+					></iframe>
+					<div class="html-actions">
+						<button
+							type="button"
+							class="ghost small"
+							aria-label=${() => `Open ${title()} full screen`}
+							title="Open full screen"
+							onClick=${() => setExpanded(true)}
+						>
+							<${Icon} name="expand" />
+						</button>
+					</div>
+				</div>
+				<div class="html-foot">
+					<details class="html-source">
+						<summary>Source</summary>
+						<pre><code>${() => page()?.html ?? ''}</code></pre>
+					</details>
+					<${Show} when=${() => runtimeError()}>
+						<small class="html-error">${runtimeError}</small>
+					<//>
+				</div>
+			<//>
+			<dialog
+				class="html-dialog"
+				ref=${(el) => (dialog = el)}
+				aria-label=${title}
+				onClose=${() => setExpanded(false)}
+				onClick=${(event) => event.target === dialog && setExpanded(false)}
+			>
+				<${Show} when=${expanded}>
+					<header>
+						<h2>${title}</h2>
+						<button
+							type="button"
+							class="ghost close"
+							aria-label="Close"
+							onClick=${() => setExpanded(false)}
+						>
+							<${Icon} name="close" />
+						</button>
+					</header>
+					<iframe
+						ref=${(el) => (fullFrame = el)}
+						sandbox="allow-scripts"
+						title=${title}
+						srcdoc=${fullSrcdoc}
+						onLoad=${(event) => syncTheme(event.currentTarget)}
+					></iframe>
+				<//>
+			</dialog>
+		</li>
+	`
+}

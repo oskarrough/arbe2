@@ -106,6 +106,17 @@ const reply = (request) => {
 			noted[1] === 'note' ? { add: [`- [ ] ${noted[2]}`] } : { tick: [noted[2]] },
 		)
 	if (latest.role === 'toolResult' && latest.toolName === 'notes') return say(text(latest))
+	// "html path <file>" renders an HTML file from the runner; "html <title>" renders an interactive demo page, with html on
+	const htmlPath = latest.role === 'user' && /^html path (.+)$/s.exec(text(latest).trim())
+	if (htmlPath) return call('html_render', { title: 'From file', path: htmlPath[1].trim() })
+	const htmlTitle = latest.role === 'user' && /^html (.+)$/s.exec(text(latest).trim())
+	if (htmlTitle)
+		return call('html_render', {
+			title: htmlTitle[1].trim(),
+			html: `<!doctype html><html><head><style>body{font-family:var(--font-text);color:var(--ink)}.card{background:var(--tint);border:1px solid var(--line);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:12px}.bars{display:grid;gap:8px}.row{display:grid;grid-template-columns:72px 1fr 40px;align-items:center;gap:10px;font-family:var(--font-mono);font-size:12px}.bar{height:14px;border-radius:4px}.actions{display:flex;flex-wrap:wrap;gap:8px}button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:var(--radius-small);padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}button:hover{background:var(--tint)}</style></head><body><div class="card"><strong>${htmlTitle[1].trim().replace(/[<>&]/g, '')}</strong><div class="bars"><div class="row"><span>Option A</span><div class="bar" style="width:82%;background:var(--chart-1)"></div><span>82%</span></div><div class="row"><span>Option B</span><div class="bar" style="width:64%;background:var(--chart-2)"></div><span>64%</span></div></div><div class="actions"><button type="button" id="pick-a">Use Option A</button><button type="button" id="pick-b">Use Option B</button><button type="button" id="grow">More details</button></div><div id="extra" hidden style="color:var(--mute);font-size:12px">Extra interactive detail that grows the inline frame smoothly.</div></div><script>document.getElementById('pick-a').addEventListener('click',()=>window.arbe.draft('Let us go with Option A.'));document.getElementById('pick-b').addEventListener('click',()=>window.arbe.draft('Let us go with Option B.',{replace:true}));document.getElementById('grow').addEventListener('click',()=>{const el=document.getElementById('extra');el.hidden=!el.hidden;});</script></body></html>`,
+		})
+	if (latest.role === 'toolResult' && latest.toolName === 'html_render')
+		return say(latest.isError ? `failed: ${text(latest)}` : 'Rendered.')
 	// "search <words>" searches every thread, with search on, and answers what it found
 	if (latest.role === 'user' && text(latest).startsWith('search '))
 		return call('search', { query: text(latest).slice(7) })

@@ -94,18 +94,22 @@ export const onKey = (name, run) => {
 	return () => runs.get(name) === run && runs.delete(name)
 }
 
-addEventListener('keydown', (event) => {
-	if (event.defaultPrevented) return
+export function handleKey(event) {
+	if (event.defaultPrevented) return false
 	const key = keyOf(event)
-	if (!key) return
-	if (plain(key) && typing(event.target)) return
+	if (!key) return false
+	if (plain(key) && typing(event.target)) return false
 	const action = KEYED.find(
 		(one) => keysOf(one.name).includes(key) && runs.has(one.name) && shown().includes(one),
 	)
-	if (!action) return
+	if (!action) return false
 	// A run that doesn't apply here, like the sidebar on a phone, answers false and leaves the key alone
-	if (event.repeat) return void event.preventDefault()
-	if (runs.get(action.name)(event) !== false) event.preventDefault()
+	if (event.repeat) return true
+	return runs.get(action.name)(event) !== false
+}
+
+addEventListener('keydown', (event) => {
+	if (handleKey(event)) event.preventDefault()
 })
 
 /** Settings → Keybindings: each action's keys; press its button, then the new key */

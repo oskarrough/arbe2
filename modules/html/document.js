@@ -1,0 +1,269 @@
+/**
+ * Shared HTML page limits, validation and iframe bootstrap for the `html` module.
+ * Loaded on both the server (to check pages before saving) and the browser (to wrap them in a themed sandbox).
+ */
+
+export const MAX_HTML_BYTES = 512_000
+export const MAX_TITLE_LENGTH = 200
+export const MIN_HEIGHT = 80
+export const MAX_INITIAL_HEIGHT = 2000
+export const MAX_FIT_HEIGHT = 20_000
+export const DEFAULT_HEIGHT = 240
+export const MAX_DRAFT_LENGTH = 20_000
+
+export const clampHeight = (height) =>
+	Math.min(MAX_INITIAL_HEIGHT, Math.max(MIN_HEIGHT, Math.round(height)))
+
+export const clampFitHeight = (height) =>
+	Math.min(MAX_FIT_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(height)))
+
+export const normalizeTitle = (title) =>
+	String(title ?? '')
+		.replace(/\s+/g, ' ')
+		.trim()
+		.slice(0, MAX_TITLE_LENGTH) || 'HTML'
+
+/** A file on a runner must begin like an HTML document (ignoring leading comments) so a renamed secret file can't be served as a page. */
+export const isHtmlDocument = (text) =>
+	/^(?:\s|<!--[\s\S]*?-->)*<(?:!doctype\s+html|html)[\s>]/i.test(text)
+
+// Check stylesheets, style attributes and scripts while skipping comments whole.
+const HTML_CSS_SOURCE =
+	/<!--(?:-?>|[\s\S]*?(?:--!?>|$))|<script(?=[\s/>])((?:=\s*(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s>]*)|[^>])*)(?:>|$)([\s\S]*?)(?:<\/script\s*>|$)|<style(?=[\s/>])[^>]*(?:>|$)([\s\S]*?)(?:<\/style\s*>|$)|<[a-z]((?:=\s*(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s>]*)|[^>])*)/gi
+const TAG_STYLE =
+	/\sstyle\s*=\s*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$)|([^\s>]+))|=\s*(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s>]*)/gi
+const SCRIPT_STYLE =
+	/<!--[\s\S]*?(?:-->|$)|<style(?=[\s/>])[^>]*(?:>|$)([\s\S]*?)(?:<\/style\s*>|$)|\sstyle\s*=\s*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$)|([^\s>]+))/gi
+const VIEWPORT_HEIGHT_UNIT =
+	/(?<![\w.+/\\-])[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?[sld]?v(?:h|b|max)(?![\w-])/i
+const CSS_VIEWPORT_HEIGHT_UNIT = new RegExp(
+	String.raw`\\[\s\S]|url\((?!\s*["'])[^)]*\)?|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\(?:\r\n|[\s\S])|[^"\\\r\n\f])*"?|'(?:\\(?:\r\n|[\s\S])|[^'\\\r\n\f])*'?|(${VIEWPORT_HEIGHT_UNIT.source})`,
+	'gi',
+)
+
+const findInCss = (css) => {
+	for (const [, found] of css.matchAll(CSS_VIEWPORT_HEIGHT_UNIT)) {
+		if (found !== undefined) return found
+	}
+	return undefined
+}
+
+const findInAttrs = (source, pattern) => {
+	for (const [, ...captures] of source.matchAll(pattern)) {
+		for (const css of captures) {
+			const found = css === undefined ? undefined : VIEWPORT_HEIGHT_UNIT.exec(css)?.[0]
+			if (found !== undefined) return found
+		}
+	}
+	return undefined
+}
+
+/** Returns the first viewport-height CSS length found (`100vh`, `50dvh`, `80vmax`, etc.), or undefined. */
+export function findViewportHeight(html) {
+	for (const [, scriptTag, script, sheet, tag] of html.matchAll(HTML_CSS_SOURCE)) {
+		const found =
+			script !== undefined
+				? (findInAttrs(scriptTag ?? '', TAG_STYLE) ?? findInAttrs(script, SCRIPT_STYLE))
+				: tag !== undefined
+					? findInAttrs(tag, TAG_STYLE)
+					: findInCss(sheet ?? '')
+		if (found !== undefined) return found
+	}
+	return undefined
+}
+
+const CSP =
+	"default-src 'none'; base-uri 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none';"
+
+const THEME_VARS =
+	'--bg:Canvas;' +
+	'--ink:CanvasText;' +
+	'--mute:color-mix(in srgb,CanvasText 58%,Canvas);' +
+	'--line:color-mix(in srgb,CanvasText 14%,Canvas);' +
+	'--tint:color-mix(in srgb,CanvasText 5%,Canvas);' +
+	'--edge:color-mix(in srgb,CanvasText 32%,Canvas);' +
+	'--ok:#2f9e62;' +
+	'--wait:#d39a00;' +
+	'--pick:#3b7be0;' +
+	'--danger:light-dark(#c92a2a,#ff8787);' +
+	'--chart-1:light-dark(#3b7be0,#60a5fa);' +
+	'--chart-2:light-dark(#0d9488,#2dd4bf);' +
+	'--chart-3:light-dark(#d97706,#fbbf24);' +
+	'--chart-4:light-dark(#9333ea,#c084fc);' +
+	'--chart-5:light-dark(#e11d48,#fb7185);' +
+	'--chart-6:light-dark(#65a30d,#a3e635);' +
+	'--radius-small:6px;' +
+	'--radius:10px;' +
+	'--font-text:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;' +
+	'--font-mono:"SF Mono","SFMono-Regular",Menlo,Consolas,"Liberation Mono",ui-monospace,monospace;'
+
+const baseCss = (appearance, fullscreen) =>
+	`:root{color-scheme:${appearance};${THEME_VARS}}` +
+	`html{box-sizing:border-box;padding:${fullscreen ? '20px' : '6px'};background:${fullscreen ? 'Canvas' : 'transparent'};color:var(--ink);font-family:var(--font-text);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;${fullscreen ? '' : 'scrollbar-width:none;'}}` +
+	(fullscreen ? '' : 'html::-webkit-scrollbar{display:none;}') +
+	'*,*::before,*::after{box-sizing:inherit;}' +
+	`body{margin:0;display:flow-root;background:${fullscreen ? 'Canvas' : 'transparent'};}` +
+	'code,kbd,pre,samp{font-family:var(--font-mono);}' +
+	':where(:focus-visible){outline:2px solid var(--pick);outline-offset:-2px;}'
+
+// Keep Element.prototype.scrollIntoView inside an inline iframe from scrolling the outer thread.
+const CONTAINED_SCROLL_INTO_VIEW =
+	'Element.prototype.scrollIntoView=function(v){var o=v!==null&&(typeof v==="object"||typeof v==="function")?v:{block:v===undefined||v===null||v?"start":"end"},B=o.block||"start",I=o.inline||"nearest",H=o.behavior||"auto",m=function(z){return parseFloat(z)||0;},g=getComputedStyle(this),r=this.getBoundingClientRect(),t=r.top-m(g.scrollMarginTop),b=r.bottom+m(g.scrollMarginBottom),l=r.left-m(g.scrollMarginLeft),R=r.right+m(g.scrollMarginRight),x=0,y=0,e=this,f=g.position==="fixed",d=function(a,z,lo,hi,k){var L=z-a>hi-lo;return k==="start"?a-lo:k==="end"?z-hi:k==="center"?(a+z-lo-hi)/2:a<lo&&z>hi?0:a<lo?L?z-hi:a-lo:z>hi?L?a-lo:z-hi:0;},w=function(top,left,c,s,go){var p=function(n){return m(s["scrollPadding"+n]);},n=s.direction==="rtl"?c.clientWidth-c.scrollWidth:0,dy=d(t-y,b-y,top+p("Top"),top+c.clientHeight-p("Bottom"),B),dx=d(l-x,R-x,left+p("Left"),left+c.clientWidth-p("Right"),I);dy=Math.max(-c.scrollTop,Math.min(c.scrollHeight-c.clientHeight-c.scrollTop,dy));dx=Math.max(n-c.scrollLeft,Math.min(n+c.scrollWidth-c.clientWidth-c.scrollLeft,dx));if(dx||dy)go({left:dx,top:dy,behavior:H});x+=dx;y+=dy;},u=document.scrollingElement||document.documentElement;while(!f){e=e.parentElement||(e.getRootNode&&e.getRootNode().host);if(!e)break;if(e===u||e===document.documentElement)continue;var h=getComputedStyle(document.documentElement),s=getComputedStyle(e),c=e.getBoundingClientRect();if(e===document.body&&h.overflowX+h.overflowY==="visiblevisible")continue;if(/auto|scroll|hidden/.test(s.overflowX+s.overflowY))w(c.top+e.clientTop,c.left+e.clientLeft,e,s,e.scrollBy.bind(e));f=s.position==="fixed";}if(!f)w(0,0,u,getComputedStyle(u),window.scrollBy.bind(window));};'
+
+function preludeScript(fullscreen) {
+	return `(function(){
+var P=window.parent;
+var post=function(msg){if(P&&P!==window)P.postMessage(Object.assign({arbeHtml:1},msg),"*");};
+var gestureAt=0;
+var markGesture=function(e){if(e.isTrusted)gestureAt=Date.now();};
+window.addEventListener("pointerdown",markGesture,true);
+window.addEventListener("click",markGesture,true);
+window.addEventListener("keydown",markGesture,true);
+window.arbe=Object.freeze({
+	draft:function(text,options){
+		var active=(navigator.userActivation&&navigator.userActivation.isActive)||Date.now()-gestureAt<1500;
+		if(!active)return false;
+		var value=String(text==null?"":text);
+		if(!value.trim())return false;
+		post({type:"draft",text:value.slice(0,${MAX_DRAFT_LENGTH}),replace:Boolean(options&&options.replace)});
+		return true;
+	}
+});
+window.addEventListener("message",function(e){
+	var d=e.data;
+	if(!d||d.arbeHtml!==1)return;
+	if(d.type==="theme"&&(d.appearance==="light"||d.appearance==="dark"||d.appearance==="light dark")){
+		document.documentElement.style.colorScheme=d.appearance;
+	}
+});
+document.addEventListener("click",function(e){
+	if(!e.isTrusted)return;
+	var a=e.composedPath().find(function(n){return n&&n.matches&&n.matches("a[href]");});
+	if(a){
+		var raw=(a.getAttribute("href")||"").trim();
+		if(raw.charAt(0)==="#")return;
+		e.preventDefault();
+		if(/^https?:\\/\\//i.test(raw))post({type:"open-link",url:raw});
+		return;
+	}
+	var t=e.composedPath()[0];
+	var l=t&&t.closest?t.closest("label,a[href],button,input,select,textarea"):null;
+	var c=l&&l.tagName==="LABEL"?l.control:null;
+	if(c&&document.activeElement!==c)c.focus({preventScroll:true});
+},true);
+window.addEventListener("keydown",function(e){
+	if(!e.isTrusted||e.isComposing)return;
+	var t=e.composedPath()[0];
+	var typing=t&&(t.isContentEditable||/^(?:INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+	var key=e.key;
+	var isEsc=key==="Escape"&&!document.fullscreenElement&&!document.querySelector(":modal");
+	var isCommand=(e.metaKey||e.ctrlKey)&&!e.altKey&&(key.toLowerCase()==="k"||key.toLowerCase()==="o");
+	if(!isEsc&&!(isCommand&&!typing))return;
+	var forward=function(v){
+		window.removeEventListener("keydown",forward);
+		if(v!==e||e.defaultPrevented)return;
+		if(isCommand)e.preventDefault();
+		post({type:"keydown",key:e.key,code:e.code,metaKey:e.metaKey,ctrlKey:e.ctrlKey,shiftKey:e.shiftKey,altKey:e.altKey,repeat:e.repeat});
+	};
+	window.addEventListener("keydown",forward);
+	setTimeout(function(){window.removeEventListener("keydown",forward);});
+},true);
+window.addEventListener("error",function(e){
+	post({type:"error",message:String((e&&e.message)||"Script error")});
+});
+window.addEventListener("unhandledrejection",function(e){
+	var r=e&&e.reason;
+	post({type:"error",message:String((r&&r.message)||r||"Unhandled error")});
+});
+${
+	fullscreen
+		? ''
+		: `${CONTAINED_SCROLL_INTO_VIEW}
+var lastH=0,ro,raf=0;
+var measure=function(){
+	raf=0;
+	var body=document.body,root=document.documentElement;
+	if(!body||!root)return;
+	var rs=getComputedStyle(root);
+	var pad=(parseFloat(rs.paddingTop)||0)+(parseFloat(rs.paddingBottom)||0);
+	var rect=body.getBoundingClientRect().height;
+	var h=Math.ceil(Math.max(rect,body.scrollHeight)+pad);
+	if(h>0&&h!==lastH){lastH=h;post({type:"height",height:h});}
+};
+var schedule=function(){if(!raf)raf=requestAnimationFrame(measure);};
+if(window.ResizeObserver){ro=new ResizeObserver(schedule);ro.observe(document.documentElement);}
+document.addEventListener("DOMContentLoaded",function(){if(ro&&document.body)ro.observe(document.body);schedule();});
+window.addEventListener("load",schedule);`
+}
+})();`
+}
+
+// Blank inert ranges (comments, scripts, styles, templates) without shifting offsets so we inject into the real head.
+function blankNonMarkup(html) {
+	const scan = html.replace(
+		/<!--[\s\S]*?(?:-->|$)|<(script|style|textarea|title|xmp|iframe|noembed|noframes|noscript)\b[\s\S]*?(?:<\/\1\s*>|$)|<plaintext\b[\s\S]*$/gi,
+		(match) => ' '.repeat(match.length),
+	)
+	const parts = []
+	let depth = 0
+	let start = 0
+	let at = 0
+	for (const match of scan.matchAll(/<(\/?)template(?:\s(?:[^"'<>]|"[^"]*"|'[^']*')*)?\/?>/gi)) {
+		if (!match[1]) {
+			if (depth++ === 0) start = match.index
+		} else if (depth > 0 && --depth === 0) {
+			const end = match.index + match[0].length
+			parts.push(scan.slice(at, start), ' '.repeat(end - start))
+			at = end
+		}
+	}
+	if (depth > 0) {
+		parts.push(scan.slice(at, start), ' '.repeat(scan.length - start))
+		at = scan.length
+	}
+	parts.push(scan.slice(at))
+	return parts.join('')
+}
+
+/**
+ * Wraps an HTML document (or fragment) with CSP, arbe's theme tokens and the frame prelude for `<iframe srcdoc>`.
+ * Only injects inside an existing `<head>` or `<html>` when nothing executable precedes it, and ensures a doctype
+ * so the page always renders in standards mode.
+ * @param {string} html
+ * @param {{ appearance?: 'light' | 'dark' | 'light dark', fullscreen?: boolean }} [options]
+ */
+export function wrapHtml(html, { appearance = 'light dark', fullscreen = false } = {}) {
+	const scan = blankNonMarkup(html)
+	const hasCharset = /<meta\s[^<>]*charset/i.test(scan.slice(0, 4096))
+	const hasViewport = /<meta\s[^<>]*name\s*=\s*["']?viewport/i.test(scan.slice(0, 4096))
+	const head = [
+		hasCharset ? '' : '<meta charset="utf-8">',
+		hasViewport ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1">',
+		`<meta http-equiv="Content-Security-Policy" content="${CSP}">`,
+		`<style id="arbe-theme">${baseCss(appearance, fullscreen)}</style>`,
+		`<script>${preludeScript(fullscreen)}</script>`,
+	].join('')
+	const docStart = /^\s*(?:<!doctype[^>]*>\s*)?/i.exec(scan)
+	const hasDoctype = /^\s*<!doctype\b/i.test(scan)
+	const afterDoctype = docStart ? docStart[0].length : 0
+	const htmlTag = /^<html(?:\s(?:[^"'<>]|"[^"]*"|'[^']*')*)?>/i.exec(scan.slice(afterDoctype))
+	if (htmlTag) {
+		const htmlEnd = afterDoctype + htmlTag[0].length
+		const headTag = /^\s*<head(?:\s(?:[^"'<>]|"[^"]*"|'[^']*')*)?>/i.exec(scan.slice(htmlEnd))
+		const prefix = hasDoctype ? '' : '<!doctype html>'
+		if (headTag) {
+			const at = htmlEnd + headTag[0].length
+			return prefix + html.slice(0, at) + head + html.slice(at)
+		}
+		return `${prefix}${html.slice(0, htmlEnd)}<head>${head}</head>${html.slice(htmlEnd)}`
+	}
+	if (hasDoctype) {
+		const headTag = /^\s*<head(?:\s(?:[^"'<>]|"[^"]*"|'[^']*')*)?>/i.exec(scan.slice(afterDoctype))
+		if (headTag) {
+			const at = afterDoctype + headTag[0].length
+			return html.slice(0, at) + head + html.slice(at)
+		}
+		return `${html.slice(0, afterDoctype)}<head>${head}</head>${html.slice(afterDoctype)}`
+	}
+	return `<!doctype html><html><head>${head}</head><body>${html}</body></html>`
+}

@@ -1,0 +1,194 @@
+/** Agents render interactive HTML pages inline in threads. */
+import path from 'node:path'
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import { num, obj, opt, str } from '@earendil-works/pi-schema'
+import { defineDoc, defineExtension, defineTool } from '@earendil-works/pi-durable'
+import { remoteEnv } from '../../runner/protocol.js'
+import { errorLine } from '../../lib/util.js'
+import {
+	clampHeight,
+	findViewportHeight,
+	isHtmlDocument,
+	MAX_HTML_BYTES,
+	MAX_INITIAL_HEIGHT,
+	MIN_HEIGHT,
+	normalizeTitle,
+} from './document.js'
+
+export const on = false
+
+const HTML_EXT = /\.html?$/i
+const MAX_PAGES_PER_THREAD = 100
+const MAX_TOTAL_HTML_BYTES = 4 * 1024 * 1024
+
+const TOOL_DESCRIPTION = [
+	'Show a self-contained HTML page (chart, interactive diagram, UI mockup, explorable trade-off) inline in this thread.',
+	'Pass either inline `html` or a `.html` file `path` on your runner, plus a short `title` (and optional `height`, 80–2000px).',
+	'Self-contained only: inline `<style>` and `<script>`, data URIs or inline SVG for graphics (external scripts, stylesheets and fetches are blocked).',
+	'Leave `html`, `body` and the outer wrapper with a transparent background and no outer card, border or banner title so it sits directly on the thread.',
+	'Use the injected `:root` CSS variables rather than fixed colours: `--ink`, `--mute`, `--line`, `--tint`, `--edge`, `--ok`, `--wait`, `--pick`, `--danger`, `--chart-1` to `--chart-6`, `--radius`, `--radius-small`, `--font-text`, `--font-mono`.',
+	'Give charts fixed pixel heights and let content set the page height; never use `vh`, `vb` or `vmax` units or `height: 100%` on `html`/`body`.',
+	'When a visual has choices or controls the person may want to send back, call `window.arbe.draft(text)` (or `{ replace: true }`) inside a click handler to put text in their composer—never on load, and it never sends automatically.',
+	'Do not restate or narrate what the page already shows.',
+].join(' ')
+
+const SECTION_TEXT =
+	'When a chart, comparison, interactive diagram, explorable trade-off, or UI sketch would clarify something better than prose, render a self-contained HTML page inline with `html_render` instead of describing it in walls of text. Keep it restrained and native to the thread; skip visuals for plain answers.'
+
+const httpError = (status, message) => Object.assign(new Error(message), { status })
+
+export function server(core) {
+	const Html = defineDoc({
+		kind: 'arbe.html',
+		version: 1,
+		scope: 'conversation',
+		history: 'latest',
+		fork: 'current',
+		checkpointWhen: () => true,
+		/** @returns {{ next: number, pages: Record<string, { id: string, title: string, html: string, by: string, at: string, height?: number }> }} */
+		initial: () => ({ next: 0, pages: {} }),
+	})
+
+	async function readRunnerHtml(conversationId, key, givenPath, signal) {
+		const rawPath = String(givenPath ?? '').trim()
+		if (!rawPath) throw new Error('Pass a path to an .html file')
+		if (!HTML_EXT.test(rawPath)) throw new Error(`${rawPath} must be an .html or .htm file`)
+		const agent = await core.agentOf(conversationId, key)
+		if (!agent?.runner) throw new Error("This agent's runner is unknown")
+		const known = await core.known()
+		const runner = known[agent.runner]
+		if (!runner) throw new Error(`Runner ${agent.runner} is unknown`)
+		const cwd = core.cwdOf(runner, agent)
+		const homeDir = runner.home
+		const expanded =
+			homeDir && /^~(?=\/|$)/.test(rawPath) ? path.join(homeDir, rawPath.slice(1)) : rawPath
+		const file = path.resolve(cwd, expanded)
+		const env = remoteEnv(core.runners, agent.runner, cwd)
+		const callContext = signal ? { ...BACKGROUND_CONTEXT, abortSignal: signal } : BACKGROUND_CONTEXT
+		const info = await env.fileInfo(file, callContext)
+		if (info.ok !== true) throw new Error(`Couldn't read ${rawPath}: ${errorLine(info.error)}`)
+		if (info.value.size > MAX_HTML_BYTES)
+			throw new Error(`${rawPath} is over ${Math.round(MAX_HTML_BYTES / 1024)} KB`)
+		const content = await env.readTextFile(file, callContext)
+		if (content.ok !== true)
+			throw new Error(`Couldn't read ${rawPath}: ${errorLine(content.error)}`)
+		if (!isHtmlDocument(content.value))
+			throw new Error(`${rawPath} must start with <!doctype html> or <html>`)
+		return content.value
+	}
+
+	const tool = defineTool({
+		name: 'html_render',
+		description: TOOL_DESCRIPTION,
+		parameters: obj({
+			title: str(),
+			html: opt(str()),
+			path: opt(str()),
+			height: opt(num()),
+		}),
+		replay: 'unsafe',
+		execute: async (args, api, context) => {
+			const home = await core.home(api.conversationId)
+			if (!home) throw new Error('Only an agent in a thread can render HTML')
+			const hasHtml = args.html !== undefined
+			const hasPath = args.path !== undefined
+			if (hasHtml && hasPath) throw new Error('Pass either html or path, not both')
+			if (!hasHtml && !hasPath) throw new Error('Pass html or path')
+
+			const source = hasPath
+				? await readRunnerHtml(api.conversationId, home.key, args.path, context?.abortSignal)
+				: String(args.html)
+			if (!source.trim()) throw new Error('HTML cannot be empty')
+			const bytes = Buffer.byteLength(source, 'utf8')
+			if (bytes > MAX_HTML_BYTES)
+				throw new Error(`HTML must be at most ${Math.round(MAX_HTML_BYTES / 1024)} KB`)
+			const vh = findViewportHeight(source)
+			if (vh)
+				throw new Error(
+					`The page uses a viewport height unit (${vh}). The frame grows to fit the page, so a viewport-relative height makes it grow in a loop. Let content set the height, or use fixed pixel heights.`,
+				)
+
+			const title = normalizeTitle(args.title)
+			const height =
+				args.height !== undefined && Number.isFinite(args.height)
+					? clampHeight(args.height)
+					: undefined
+			if (args.height !== undefined && !Number.isFinite(args.height))
+				throw new Error(`height must be a number between ${MIN_HEIGHT} and ${MAX_INITIAL_HEIGHT}`)
+
+			await core.conversation(home.thread)
+			const saved = await core.commit(async (tx) => {
+				const doc = await tx.doc(Html, home.thread)
+				const ids = Object.keys(doc.pages).sort((a, b) => Number(a) - Number(b))
+				let totalBytes = ids.reduce(
+					(sum, pageId) => sum + Buffer.byteLength(doc.pages[pageId].html ?? '', 'utf8'),
+					0,
+				)
+				while (
+					ids.length &&
+					(ids.length >= MAX_PAGES_PER_THREAD || totalBytes + bytes > MAX_TOTAL_HTML_BYTES)
+				) {
+					const oldest = ids.shift()
+					totalBytes -= Buffer.byteLength(doc.pages[oldest].html ?? '', 'utf8')
+					delete doc.pages[oldest]
+				}
+				const id = String(++doc.next)
+				doc.pages[id] = {
+					id,
+					title,
+					html: source,
+					by: home.name ?? 'an agent',
+					at: new Date().toISOString(),
+					...(height !== undefined ? { height } : {}),
+				}
+				return { id, title, ...(height !== undefined ? { height } : {}) }
+			})
+
+			return {
+				output: [
+					{
+						type: 'text',
+						text: `Shown "${saved.title}" inline (#${saved.id}). Do not restate what the page already shows.`,
+					},
+				],
+				details: saved,
+			}
+		},
+	})
+
+	const section = {
+		key: 'html',
+		tag: false,
+		render: () => SECTION_TEXT,
+	}
+
+	async function serve(threadId, params) {
+		if (!threadId) throw httpError(400, 'A thread is required')
+		const doc = await core.snapshot(Html, threadId)
+		const id = params.get('id')
+		if (id) {
+			const page = doc?.pages?.[id]
+			if (!page) throw httpError(404, 'HTML page not found')
+			return { page: JSON.parse(JSON.stringify(page)) }
+		}
+		const pages = Object.values(doc?.pages ?? {})
+			.sort((a, b) => Number(a.id) - Number(b.id))
+			.map(({ id: pageId, title, by, at, height }) => ({
+				id: pageId,
+				title,
+				by,
+				at,
+				...(height !== undefined ? { height } : {}),
+			}))
+		return { pages }
+	}
+
+	return {
+		extension: defineExtension({
+			name: 'arbe.html',
+			tools: [tool],
+			sections: [section],
+		}),
+		serve,
+	}
+}

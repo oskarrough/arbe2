@@ -1244,3 +1244,25 @@ export const appendQuote = (thread, text) => {
 	input.value = full
 	input.setSelectionRange(full.length, full.length)
 }
+
+/** Put text into a thread's draft composer (append or replace) and focus it. */
+export const draftText = (thread, text, { replace = false } = {}) => {
+	const key = thread ?? 'new'
+	const piece = String(text ?? '').trim()
+	if (!piece) return
+	let full
+	changeDraftFor(key, (draft) => {
+		if (replace) {
+			full = piece
+		} else {
+			const before = draft.text.replace(/\s+$/, '')
+			full = before ? `${before}\n${piece}` : piece
+		}
+		draft.text = full
+	})
+	const input = textareas.get(key)
+	if (!input) return
+	input.focus()
+	input.value = full
+	input.setSelectionRange(full.length, full.length)
+}

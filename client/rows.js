@@ -101,7 +101,7 @@ const lasting = {
 	name: 'lasting',
 	label: 'Highlight tool calls that change something',
 	about:
-		'A tool call that leaves something behind (a send to another thread, a schedule, canvas, notes or bot edit) also gets a row of its own. A send’s row holds the answer that came back, so the answer shows once. The raw call stays in its turn.',
+		'A tool call that leaves something behind (a send to another thread, an HTML page, a schedule, canvas, notes or bot edit) also gets a row of its own. A send’s row holds the answer that came back, so the answer shows once. The raw call stays in its turn.',
 	on: true,
 	run(rows, ctx) {
 		const added = ctx.turns
@@ -114,8 +114,12 @@ const lasting = {
 					if (!otherThread)
 						return {
 							key: `${row.key}:${step.name}:${step.key}`,
-							[{ canvas_act: 'drew', notes: 'noted', schedule: 'scheduled' }[step.name] ??
-							'changed']: step,
+							[{
+								canvas_act: 'drew',
+								html_render: 'rendered',
+								notes: 'noted',
+								schedule: 'scheduled',
+							}[step.name] ?? 'changed']: step,
 							agent: row.agent,
 							at,
 							time,

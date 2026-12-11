@@ -6,6 +6,7 @@ const paths = {
 	back: 'M15 6l-6 6 6 6',
 	plus: 'M12 5v14M5 12h14',
 	download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+	expand: 'M15 4h5v5M20 4l-6 6M9 20H4v-5M4 20l6-6',
 	close: 'M6 6l12 12M18 6L6 18',
 	next: 'M9 6l6 6-6 6',
 	// A window with a column marked, the thread list on the left and the side panel on the right; open, it's filled

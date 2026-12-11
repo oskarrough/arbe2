@@ -111,6 +111,10 @@ modules/                 one file each, or a folder with its server.js and clien
   director.js            the `direct` hook and Pick task: directing, picks, typing, beatOf, typingIn, sent, Nudge,
                          pick, decide, covers, turns, botTurns, section; off, settle: leftover picks once it's off
   mermaid.js             nudges agents toward Mermaid diagrams
+  html/                  interactive HTML pages rendered inline in threads
+    server.js            Html doc, `html_render` tool (inline `html` or runner `path`), prompt section, serve (`GET /api/threads/:id/html`)
+    document.js          MAX_HTML_BYTES, findViewportHeight, isHtmlDocument, wrapHtml (CSP, theme vars, auto-height and `window.arbe.draft` prelude)
+    client.js            HtmlRow: frameless sandboxed iframe, remembered heights, live theme sync, composer draft bridge, Source toggle and fullscreen dialog
   recap.js               a thread's recap: WRITER, Recap doc, Write task, walkMessages, newMessages, recentStart, misshapen, looking,
                          serve, the `recap` tool
   canvas/                a tldraw canvas per thread
