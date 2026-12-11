@@ -1891,11 +1891,14 @@ function descendants(id) {
 	found.delete(id)
 	return [...found]
 }
-/** The open threads but `except` with an agent working in `dir` on `runner`, or in a folder inside it */
+/** The threads but `except` with an agent working in `dir` on `runner`, or in a folder inside it: the open ones, and
+ * archived ones whose work still runs, since archiving doesn't stop it */
 async function workingIn(runner, dir, except) {
 	const ids = new Set()
+	const running = new Set((await work()).map((job) => job.thread))
 	for (const [conversation, id] of agentThreads) {
-		if (id === except || ids.has(id) || (placed.get(id)?.hidden ?? true)) continue
+		if (id === except || ids.has(id) || !placed.has(id)) continue
+		if (placed.get(id).hidden && !running.has(id)) continue
 		const agent = await harness.snapshot(AgentDoc, conversation, context)
 		if (agent?.model?.provider !== `runner:${runner}` || !agent.cwd) continue
 		const inside = path.relative(dir, agent.cwd)
@@ -2059,6 +2062,12 @@ const core = {
 	setTitleIn,
 	threadIds,
 	descendants,
+	/** The thread a thread was forked or started from, or null */
+	parentOf: (id) => placed.get(id)?.parent ?? null,
+	/** Where this house's own code is, and the runner it lends from this machine, if any, named as it will be */
+	root,
+	ownRunner: async () =>
+		flags['no-runner'] ? '' : (await harness.snapshot(Lent, context))?.name || os.hostname(),
 	conversations,
 	/** `within` is a caller's own context, such as a hook's, so its cancellation ends the wait */
 	waitForTask: (id, within = context) => harness.waitForTask(id, within),

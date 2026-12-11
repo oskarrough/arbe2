@@ -4,6 +4,7 @@
  * nothing in it is uncommitted and no open thread works in it. Each lives in
  * `$XDG_DATA_HOME/arbe/checkouts/<repo>/<thread>-<title>` on the runner.
  */
+import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { defineDoc, defineExtension, defineTask } from '@earendil-works/pi-durable'
@@ -77,6 +78,103 @@ if [ -n "$changed" ]; then echo "dirty $(printf '%s\n' "$changed" | wc -l)"; exi
 tip=$(git rev-parse --short HEAD)
 cd "$MAIN" && git worktree remove "$DEST"
 echo "removed $tip"`,
+}
+
+/**
+ * Like REMOVE.jj, for a checkout pruned because its thread is idle or archived, and stricter, since a thread may come
+ * back to it. It removes only a folder in its repo's checkouts folder that the repo lists as workspace $NAME at that
+ * path, with nothing in it but what a remote has: no uncommitted changes, no commit missing from every remote, and no
+ * ignored file besides node_modules and `.work/`, which installs and scratch fill. Any command failing stops it before
+ * the removal, as does another workspace inside it, a merge or a bookmark on its working copy, whose tip alone wouldn't make it again. With $CHECK
+ * set it changes nothing, jj's record of the folder included, and says `removable <tip>`; else `removed <tip>`, or why
+ * it stayed: `gone` for no folder and no workspace by its name, `elsewhere`, `stale`, `nested <count>`, `dirty <count>`, `merge <parents>`, `unpushed <count>`, `named`, or
+ * `ignored <count> <first names>`.
+ */
+const PRUNE = String.raw`set -euo pipefail
+lists=$(mktemp -d)
+trap 'rm -rf "$lists"' EXIT
+if [ -L "$DEST" ] || { [ -e "$DEST" ] && [ ! -d "$DEST" ]; }; then echo stale; exit 0; fi
+if [ ! -e "$DEST" ]; then
+	jj -R "$MAIN" --ignore-working-copy workspace list -T 'name ++ "\0"' > "$lists/names"
+	found=0
+	grep -zqxF -- "$NAME" "$lists/names" || found=$?
+	if [ "$found" = 0 ]; then echo stale; elif [ "$found" = 1 ]; then echo gone; else exit "$found"; fi
+	exit 0
+fi
+root=$(cd "${'$'}{XDG_DATA_HOME:-$HOME/.local/share}/arbe/checkouts/$(basename "$MAIN")" 2>/dev/null && pwd -P || :)
+if [ -L "$DEST" ] || [ "$(cd "$DEST" && pwd -P)" != "$DEST" ] || [ -z "$root" ] || [ "$(dirname "$DEST")" != "$root" ]; then
+	echo elsewhere; exit 0
+fi
+dest=$DEST
+store=$(cd "$MAIN/.jj/repo" && pwd -P)
+if [ -L "$dest/.jj" ] || [ ! -d "$dest/.jj" ] || [ -L "$dest/.jj/repo" ] || [ ! -f "$dest/.jj/repo" ] ||
+	[ "$(cd "$dest/.jj" && cd "$(cat repo)" 2>/dev/null && pwd -P || :)" != "$store" ]; then
+	echo stale; exit 0
+fi
+(cd "$dest" && jj --ignore-working-copy workspace list -T 'if(current_workspace, name ++ "\0")') > "$lists/current"
+[ "$(tr -d '\0' < "$lists/current")" = "$NAME" ] || { echo stale; exit 0; }
+[ "$(cd "$dest" && jj --ignore-working-copy workspace root)" = "$dest" ] || { echo stale; exit 0; }
+jj -R "$MAIN" --ignore-working-copy workspace list -T 'name ++ "\0" ++ root ++ "\0"' > "$lists/workspaces"
+registered=
+nested=0
+while IFS= read -r -d '' name && IFS= read -r -d '' at; do
+	at=$(cd "$at" 2>/dev/null && pwd -P || printf '%s' "$at")
+	if [ "$name" = "$NAME" ] && [ "$at" = "$dest" ]; then registered=1
+	elif [ "${'$'}{at#"$dest"/}" != "$at" ]; then nested=$((nested + 1)); fi
+done < "$lists/workspaces"
+[ -n "$registered" ] || { echo stale; exit 0; }
+if [ "$nested" -gt 0 ]; then echo "nested $nested"; exit 0; fi
+cd "$dest"
+# A dry run asks jj only what it recorded and looks for edits since on disk; a real one has jj record them first
+if [ -n "${'$'}{CHECK:-}" ]; then changed=$(jj --ignore-working-copy diff -r @ --summary); else changed=$(jj diff -r @ --summary); fi
+if [ -n "$changed" ]; then echo "dirty $(printf '%s\n' "$changed" | wc -l)"; exit 0; fi
+jj --ignore-working-copy log --no-graph -r 'parents(@)' -T 'commit_id ++ "\n"' > "$lists/parents"
+if [ "$(wc -l < "$lists/parents")" != 1 ]; then echo "merge $(wc -l < "$lists/parents")"; exit 0; fi
+jj --ignore-working-copy log --no-graph -r '::@ ~ ::remote_bookmarks() ~ (@ & empty() & description(exact:""))' -T 'commit_id ++ "\n"' > "$lists/unpushed"
+if [ -s "$lists/unpushed" ]; then echo "unpushed $(wc -l < "$lists/unpushed")"; exit 0; fi
+jj --ignore-working-copy log --no-graph -r '@ & (bookmarks() | tags())' -T 'commit_id ++ "\n"' > "$lists/named"
+if [ -s "$lists/named" ]; then echo named; exit 0; fi
+jj --ignore-working-copy file list -T 'path ++ "\0"' > "$lists/tracked.raw"
+LC_ALL=C sort -z "$lists/tracked.raw" > "$lists/tracked"
+find . \( -path ./.jj -type d -o -path ./.git -type f -o -path ./.work -type d -o -name node_modules -type d \) -prune -o ! -type d -printf '%P\0' > "$lists/disk.raw"
+LC_ALL=C sort -z "$lists/disk.raw" > "$lists/disk"
+if [ -n "${'$'}{CHECK:-}" ]; then
+	find . \( -path ./.jj -type d -o -path ./.git -type f -o -path ./.work -type d -o -name node_modules -type d \) -prune -o ! -type d -cnewer .jj/working_copy/tree_state -printf '%P\0' > "$lists/newer"
+	LC_ALL=C comm -z -13 "$lists/disk" "$lists/tracked" >> "$lists/newer"
+	if [ -s "$lists/newer" ]; then echo "dirty $(tr -cd '\0' < "$lists/newer" | wc -c)"; exit 0; fi
+fi
+LC_ALL=C comm -z -23 "$lists/disk" "$lists/tracked" > "$lists/ignored"
+if [ -s "$lists/ignored" ]; then
+	echo "ignored $(tr -cd '\0' < "$lists/ignored" | wc -c) $(head -z -n 3 "$lists/ignored" | tr '\n\0' '? ')"
+	exit 0
+fi
+tip=$(jj --ignore-working-copy log --no-graph -r @- -n 1 -T 'commit_id.short(12)')
+if [ -n "${'$'}{CHECK:-}" ]; then echo "removable $tip"; exit 0; fi
+cd /
+jj -R "$MAIN" workspace forget "$NAME" >&2
+rm -rf "$dest"
+echo "removed $tip"`
+
+/** How long a thread goes without a message before its checkout can be pruned */
+const IDLE_DAYS = 7
+
+/** Why a checkout is kept, from what PRUNE or REMOVE said: `dirty 3` is "3 files have uncommitted changes" */
+const keptBecause = (outcome, detail) => {
+	const [count, ...names] = detail.split(' ')
+	const plural = count !== '1'
+	if (outcome === 'dirty')
+		return `${count} ${plural ? 'files have' : 'file has'} uncommitted changes`
+	if (outcome === 'unpushed') return `${count} ${plural ? 'commits are' : 'commit is'} on no remote`
+	if (outcome === 'ignored')
+		return `${count} untracked or ignored ${plural ? 'files' : 'file'}, like ${names.filter(Boolean).join(', ')}`
+	if (outcome === 'stale')
+		return "its folder is no workspace of the repo at that path, so what's in it can't be checked"
+	if (outcome === 'nested')
+		return `${count} other ${plural ? 'workspaces live' : 'workspace lives'} inside it`
+	if (outcome === 'merge') return `its working copy merges ${count} commits`
+	if (outcome === 'named') return 'a bookmark or tag points at its working copy'
+	if (outcome === 'elsewhere') return "it isn't in its repo's checkouts folder"
+	return `couldn't remove it: ${detail}`
 }
 
 /** A title as a folder name: lowercase words joined by dashes, at most 40 characters */
@@ -170,15 +268,38 @@ export function server(core) {
 		}
 	}
 
-	/** Before the thread's agent runs: its checkout, made if it's planned, or made again if archiving removed it */
+	/**
+	 * The thread whose own checkout holds `cwd` on `runner`: this one, or the one it was forked or started from, nearest
+	 * first, as `[id, doc]`; a fork works in its source's
+	 */
+	async function checkoutHolding(threadId, runner, cwd) {
+		for (let id = threadId; id; id = core.parentOf(id)) {
+			const doc = await core.snapshot(Checkout, id)
+			if (!doc?.state || doc.runner !== runner) continue
+			const inside = path.relative(doc.path, cwd)
+			if (!inside.startsWith('..') && !path.isAbsolute(inside)) return [id, doc]
+		}
+		return []
+	}
+
+	/**
+	 * Before a thread's agent runs: the checkout it works in, its own or a fork's source's, made if it's planned, or made
+	 * again if archiving or pruning removed it, once a removal under way has ended
+	 */
 	async function beforeRun(threadId, agent, signal) {
-		const doc = await core.snapshot(Checkout, threadId)
-		if (!['planned', 'removed'].includes(doc?.state)) return
 		const row = await core.thread(threadId)
 		if (row.agents[AGENT]?.conversation !== agent) return
 		const to = await core.agentOf(agent, AGENT)
-		if (to?.runner !== doc.runner || core.cwdOf((await core.known())[to.runner], to) !== doc.cwd)
-			return
+		if (!to?.runner) return
+		const cwd = core.cwdOf((await core.known())[to.runner], to)
+		const [owner, found] = await checkoutHolding(threadId, to.runner, cwd)
+		let doc = found
+		if (doc?.state === 'removing') {
+			for (const task of await core.tasks({ conversationId: owner, kind: Remove.definition.name }))
+				if (task.state.status !== 'terminal') await core.waitForTask(task.id)
+			doc = await core.snapshot(Checkout, owner)
+		}
+		if (doc?.state !== 'removed' && !(doc?.state === 'planned' && owner === threadId)) return
 		const again = doc.state === 'removed'
 		const [parent] = await run(
 			doc.runner,
@@ -188,12 +309,12 @@ export function server(core) {
 			signal,
 		)
 		await core.commit(async (tx) => {
-			const now = await tx.doc(Checkout, threadId)
+			const now = await tx.doc(Checkout, owner)
 			if (now.state !== doc.state) return
 			now.state = 'made'
 			now.note = ''
 			if (!again) now.parent = parent
-			await core.trailed(tx, threadId, undefined, 'checkout-made', {
+			await core.trailed(tx, owner, undefined, 'checkout-made', {
 				path: doc.path,
 				...(again ? { tip: doc.tip } : { parent }),
 			})
@@ -201,21 +322,45 @@ export function server(core) {
 	}
 
 	/**
+	 * Why a thread's checkout can't be pruned now, or '' if it can: its thread has no work going, and is archived or has
+	 * had no message for IDLE_DAYS
+	 */
+	async function notPrunable(threadId) {
+		if (await core.busy(threadId)) return 'its thread is working'
+		if ((await core.thread(threadId)).hidden) return ''
+		const [last] = await core.exact((all) =>
+			all('select max(at) as at from arbe_messages where thread_id = ?', threadId),
+		)
+		if (!last?.at) return 'its thread has no message with a time'
+		const days = (Date.now() - Date.parse(last.at)) / 86_400_000
+		return days < IDLE_DAYS
+			? `its thread had a message ${Math.floor(days)} ${Math.floor(days) === 1 ? 'day' : 'days'} ago`
+			: ''
+	}
+
+	/**
 	 * Removes an archived thread's checkout if it's clean and no open thread works in it, as a fork of it does; else
 	 * keeps it, saying why. Unarchived before its runner could remove it, the thread works in it again; stopped, it's kept.
+	 * With `prune`, the thread may be open but idle, its checkout is checked as PRUNE does, and one no longer prunable
+	 * goes back to how it `was`. Its result is `{outcome, why}`.
 	 */
 	const Remove = defineTask({
 		name: 'arbe.checkout-remove',
 		version: 1,
 		initial: () => ({ phase: 'remove' }),
 		phases: {
-			async remove({ conversationId: threadId }, rt, ctx) {
+			async remove({ conversationId: threadId, input }, rt, ctx) {
+				const prune = input?.prune === true
+				await core.runners.online((await core.snapshot(Checkout, threadId)).runner, rt.signal)
+				// Read again: a runner renamed while this waited wakes it under its new name
 				const doc = await core.snapshot(Checkout, threadId)
-				await core.runners.online(doc.runner, rt.signal)
-				if (!(await core.thread(threadId)).hidden)
+				const notNow = prune ? await notPrunable(threadId) : ''
+				if (notNow || (!prune && !(await core.thread(threadId)).hidden))
 					return rt.commit(async (tx) => {
-						Object.assign(await tx.doc(Checkout, threadId), { state: 'made', note: '' })
-						return finished()
+						const now = await tx.doc(Checkout, threadId)
+						if (prune) Object.assign(now, { state: input.was, note: input.note })
+						else Object.assign(now, { state: 'made', note: '' })
+						return finished('completed', { outcome: 'kept', why: notNow })
 					}, ctx)
 				const users = await core.workingIn(doc.runner, doc.path, threadId)
 				let said = `used ${users.join(', ')}`
@@ -224,7 +369,7 @@ export function server(core) {
 						;[said] = await run(
 							doc.runner,
 							doc.main,
-							REMOVE[doc.kind],
+							prune ? PRUNE : REMOVE[doc.kind],
 							{ DEST: doc.path, NAME: doc.name, MAIN: doc.main },
 							rt.signal,
 						)
@@ -234,7 +379,7 @@ export function server(core) {
 					}
 				const [outcome, ...rest] = said.split(' ')
 				const detail = rest.join(' ')
-				await rt.commit(async (tx) => {
+				return rt.commit(async (tx) => {
 					const now = await tx.doc(Checkout, threadId)
 					if (outcome === 'removed' || outcome === 'gone') {
 						Object.assign(now, { state: 'removed', note: '', ...(detail ? { tip: detail } : {}) })
@@ -242,17 +387,17 @@ export function server(core) {
 							path: doc.path,
 							...(doc.branch ? { branch: doc.branch } : { tip: detail }),
 						})
-					} else {
-						const why =
-							outcome === 'dirty'
-								? `${detail} ${detail === '1' ? 'file has' : 'files have'} uncommitted changes`
-								: outcome === 'used'
-									? `${users.length === 1 ? 'thread' : 'threads'} ${detail} still ${users.length === 1 ? 'works' : 'work'} in it`
-									: `couldn't remove it: ${detail}`
-						Object.assign(now, { state: 'kept', note: why })
-						await core.trailed(tx, threadId, undefined, 'checkout-kept', { path: doc.path, why })
+						return finished('completed', { outcome: 'removed', why: '' })
 					}
-					return finished()
+					const why =
+						outcome === 'used'
+							? `${users.length === 1 ? 'thread' : 'threads'} ${detail} still ${users.length === 1 ? 'works' : 'work'} in it`
+							: keptBecause(outcome, detail)
+					// Pruned again each week, a checkout kept for the same reason says so in its trail once
+					if (!prune || input.note !== why)
+						await core.trailed(tx, threadId, undefined, 'checkout-kept', { path: doc.path, why })
+					Object.assign(now, { state: 'kept', note: why })
+					return finished('completed', { outcome: 'kept', why })
 				}, ctx)
 			},
 		},
@@ -264,6 +409,121 @@ export function server(core) {
 				return finished('aborted')
 			}, ctx),
 	})
+
+	/**
+	 * Which checkouts pruning looks at: those of one repo on one runner, by default this house's own code on the runner
+	 * it lends; arbe.json's `checkouts: {prune: {runner, repo}}` names another
+	 */
+	async function pruneScope() {
+		const { runner, repo } = core.config.checkouts?.prune ?? {}
+		let main = ''
+		try {
+			main = realpathSync(repo ?? core.root)
+		} catch {}
+		return { runner: runner ?? (await core.ownRunner()), main }
+	}
+
+	/**
+	 * Prunes every checkout in scope that's no longer needed, one at a time, waiting for each: `{removed, kept, counts}`,
+	 * each checkout as `{thread, path, why}`. A dry run changes nothing and estimates what it would remove, keeping
+	 * one with a file touched since jj last looked
+	 */
+	async function pruneOnce(dryRun) {
+		const removed = []
+		const kept = []
+		const scope = await pruneScope()
+		for (const threadId of core.threadIds().toReversed()) {
+			const doc = await core.snapshot(Checkout, threadId)
+			if (doc?.state !== 'made' && doc?.state !== 'kept') continue
+			if (doc.runner !== scope.runner || doc.main !== scope.main) continue
+			const one = { thread: threadId, path: doc.path }
+			let why = doc.kind === 'jj' ? await notPrunable(threadId) : 'only jj checkouts are pruned'
+			if (!why && !core.runners.isOnline(doc.runner)) why = `${doc.runner} is offline`
+			if (!why && dryRun) {
+				const users = await core.workingIn(doc.runner, doc.path, threadId)
+				if (users.length)
+					why = `${users.length === 1 ? 'thread' : 'threads'} ${users.join(', ')} still ${users.length === 1 ? 'works' : 'work'} in it`
+				else {
+					const [said] = await run(doc.runner, doc.main, PRUNE, {
+						DEST: doc.path,
+						NAME: doc.name,
+						MAIN: doc.main,
+						CHECK: '1',
+					}).catch((error) => [`failed ${error.message}`])
+					const [outcome, ...rest] = said.split(' ')
+					if (outcome !== 'removable' && outcome !== 'gone')
+						why = keptBecause(outcome, rest.join(' '))
+				}
+			} else if (!why) {
+				const task = await core.commit(async (tx) => {
+					const now = await tx.doc(Checkout, threadId)
+					if (now.state !== doc.state) return undefined
+					now.state = 'removing'
+					return tx.createTask(
+						Remove,
+						{ prune: true, was: doc.state, note: doc.note },
+						background(threadId),
+					)
+				})
+				const result = task && (await core.waitForTask(task)).state.outcome
+				why =
+					result?.status !== 'completed'
+						? 'its removal was stopped'
+						: result.result.outcome === 'removed'
+							? ''
+							: result.result.why
+			}
+			;(why ? kept : removed).push(why ? { ...one, why } : one)
+		}
+		return { dryRun, removed, kept, counts: { removed: removed.length, kept: kept.length } }
+	}
+
+	/** One prune at a time: a second waits for the first */
+	let pruning = Promise.resolve()
+	const prune = (dryRun) => {
+		const next = pruning.then(() => pruneOnce(dryRun))
+		pruning = next.then(
+			() => {},
+			() => {},
+		)
+		return next
+	}
+
+	/** What a prune did, in the server's log: its counts, then each checkout kept and why */
+	const logPrune = ({ removed, kept, counts }) => {
+		const name = (one) => path.basename(one.path)
+		console.log(`checkouts pruned: ${counts.removed} removed, ${counts.kept} kept`)
+		for (const one of removed) console.log(`  removed ${name(one)}`)
+		for (const one of kept) console.log(`  kept ${name(one)}: ${one.why}`)
+	}
+
+	/**
+	 * Prunes once its runner is online after the server starts, then every day. Scope is read again each hour it waits,
+	 * so a house that lends its runner later, or a runner renamed, is followed
+	 */
+	async function pruneDaily() {
+		const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref())
+		for (;;) {
+			const { runner, main } = await pruneScope()
+			const waiting = new AbortController()
+			const online =
+				runner && main
+					? await Promise.race([
+							core.runners.online(runner, waiting.signal).then(
+								() => true,
+								() => false,
+							),
+							sleep(3_600_000).then(() => false),
+						])
+					: (await sleep(3_600_000), false)
+			waiting.abort()
+			if (!online || !core.runners.isOnline(runner)) continue
+			await prune(false).then(logPrune, (error) =>
+				console.error(`checkouts prune: ${error.message}`),
+			)
+			await sleep(86_400_000)
+		}
+	}
 
 	/** A thread's own checkout, or null for none; an error for a thread that doesn't exist */
 	async function threadCheckout(threadId) {
@@ -286,12 +546,19 @@ export function server(core) {
 
 	/**
 	 * GET /api/threads/:id/checkouts is the thread's own checkout; GET /api/checkouts?runner=&dir= says whether a folder
-	 * is in a repo, so the picker offers a checkout of its own
+	 * is in a repo, so the picker offers a checkout of its own; the owner's POST /api/checkouts `{prune, dryRun}` prunes
 	 */
-	async function serve(threadId, query, body) {
+	async function serve(threadId, query, body, user) {
 		if (threadId !== undefined) return threadCheckout(threadId)
+		if (body?.prune === true) {
+			if (user !== core.owner)
+				throw Object.assign(new Error('Only the owner prunes checkouts'), { status: 403 })
+			return prune(body.dryRun === true)
+		}
 		if (body !== undefined)
-			throw new Error('GET /api/checkouts?runner=&dir= says which repo a folder is in')
+			throw new Error(
+				'GET /api/checkouts?runner=&dir= says which repo a folder is in; POST {prune: true} prunes',
+			)
 		const name = query.get('runner')
 		const runner = name && (await core.known())[name]
 		if (!runner) throw new Error(`No runner named ${name}`)
@@ -311,6 +578,7 @@ export function server(core) {
 				await tx.createTask(Remove, {}, background(id))
 			}
 		},
+		start: () => void pruneDaily(),
 		extension: defineExtension({ name: 'arbe.checkouts', tasks: [Remove] }),
 	}
 }

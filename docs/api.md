@@ -235,6 +235,7 @@ GET    /api/pi-sessions?runner=name&dir=folder   pi sessions there
 POST   /api/pi-sessions {runner, dir?, session, title?}   brings one in by id or path: {id}
 GET    /api/threads/:id/pi-sessions           {from}, null unless the thread came from pi
 GET    /api/checkouts?runner=name&dir=folder  {kind}: jj, git, or null outside a repo
+POST   /api/checkouts {prune, dryRun}          the owner: prune now, as the house does daily (docs/modules.md), or with dryRun estimate it, erring on kept; waits, then {removed, kept, counts}, each {thread, path, why}
 GET    /api/threads/:id/checkouts             its own checkout {state, kind, path, parent, branch, note, …}, or null; the feed's `checkout/<id>` too
 GET    /api/threads/:id/canvas                {shapes, tldraw}; its socket at the same path takes ?sessionId=…
 POST   /api/threads/:id/canvas                {actions} edits shapes, {look} reads them, {seen} reports the viewer’s selection and view
