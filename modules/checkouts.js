@@ -578,6 +578,19 @@ export function server(core) {
 				await tx.createTask(Remove, {}, background(id))
 			}
 		},
+		/** Before a runner is renamed: its threads' checkouts, read outside the commit, follow it in the commit */
+		async renamingRunner(from, to) {
+			const ids = []
+			for (const id of core.threadIds())
+				if ((await core.snapshot(Checkout, id))?.runner === from) ids.push(id)
+			if (!ids.length) return undefined
+			return async (tx) => {
+				for (const id of ids) {
+					const doc = await tx.doc(Checkout, id)
+					if (doc.runner === from) doc.runner = to
+				}
+			}
+		},
 		start: () => void pruneDaily(),
 		extension: defineExtension({ name: 'arbe.checkouts', tasks: [Remove] }),
 	}

@@ -83,6 +83,7 @@ export function createHouseRunners({
 	tilde,
 	botAgent,
 	renamedHooks,
+	renamingHooks,
 	Runners,
 	Keys,
 	Makers,
@@ -215,6 +216,8 @@ export function createHouseRunners({
 							]),
 						)
 					: value
+		// What modules read first, since a commit can't read a doc without making it: each answers its edit for the commit
+		const edits = await Promise.all(renamingHooks.map((hook) => hook(from, to)))
 		await commit(async (tx) => {
 			const [keyed, all, makers, own] = [
 				await tx.doc(Keys),
@@ -232,6 +235,7 @@ export function createHouseRunners({
 				})
 			// Modules first: a scheduled task takes its edit as a signal, which reads tasks before anything is written
 			for (const hook of renamedHooks) await hook(tx, from, to)
+			for (const edit of edits) await edit?.(tx)
 			for (const doc of [keyed, all, makers])
 				if (from in doc) {
 					doc[to] = JSON.parse(JSON.stringify(doc[from]))

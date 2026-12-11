@@ -208,4 +208,11 @@ check(
 	house.printed.slice(-1500),
 )
 
+await api('POST', '/api/runners/here/rename', { name: 'there' })
+check(
+	(await checkout(active)).runner === 'there' && (await checkout(merge)).runner === 'there',
+	'checkouts follow their runner when it is renamed',
+	JSON.stringify(await checkout(active)),
+)
+
 done()

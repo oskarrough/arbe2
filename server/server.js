@@ -2754,6 +2754,7 @@ const tellRunner = (name, online) => {
 	}
 }
 const renamedHooks = modules.flatMap((module) => module.renamedRunner ?? [])
+const renamingHooks = modules.flatMap((module) => module.renamingRunner ?? [])
 const uninvitedHooks = modules.flatMap((module) => module.uninvited ?? [])
 harness.observeCommits({
 	advance: (publication) => {
@@ -2851,6 +2852,7 @@ const houseRunners = createHouseRunners({
 	tilde,
 	botAgent,
 	renamedHooks,
+	renamingHooks,
 	Runners,
 	Keys,
 	Makers,
