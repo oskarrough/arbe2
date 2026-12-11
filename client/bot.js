@@ -167,6 +167,18 @@ export function lineDiff(before, after) {
 	return { lines: shown, added: added.length, removed: removed.length }
 }
 
+/** A version as the page reads it: in learned, each lesson's text alone, so a change to how often or when it was seen isn't a change */
+const shownText = (doc, text) =>
+	doc === 'learned'
+		? text
+				.split('\n')
+				.map((line) => {
+					const lesson = lessonOf(line)
+					return lesson.kind === 'lesson' ? lesson.text : line
+				})
+				.join('\n')
+		: text
+
 /** A document's earlier saves, read when opened, each with what changed in the save after it, and each can be put back */
 function Versions(props) {
 	const [versions, setVersions] = createSignal([])
@@ -178,9 +190,10 @@ function Versions(props) {
 		api('/api/bots', { name: props.bot.name, doc: props.doc, restore: n }).then(read).catch(report)
 	const rows = createMemo(() => {
 		const list = versions()
-		return list
-			.slice(1)
-			.map((version, at) => ({ ...version, ...lineDiff(version.text, list[at].text) }))
+		return list.slice(1).map((version, at) => ({
+			...version,
+			...lineDiff(shownText(props.doc, version.text), shownText(props.doc, list[at].text)),
+		}))
 	})
 	return html`<details
 		class="fold versions"

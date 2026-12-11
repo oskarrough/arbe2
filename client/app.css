@@ -1899,8 +1899,9 @@ button.note-toggle {
 		padding: 0;
 		list-style: none;
 
+		/* A row's own padding, so lessons sit as far apart as the panel's thread rows */
 		> li {
-			margin-block: var(--space-1);
+			padding-block: var(--space-2);
 			font-size: var(--text-ui);
 			line-height: var(--text-ui-line);
 		}
@@ -1913,7 +1914,7 @@ button.note-toggle {
 		}
 
 		> li.line > hr {
-			margin: var(--space-2) 0;
+			margin: 0;
 			border: none;
 			border-top: 1px solid var(--line);
 		}
