@@ -175,6 +175,13 @@ button.list-toggle {
 
 		input {
 			min-width: 0;
+
+			/* A phone zooms into a field under 16px, so Search keeps its 16px and is drawn at New's 14px, on New's line. */
+			@media (pointer: coarse) {
+				transform: scale(0.875);
+				transform-origin: left center;
+				margin-inline-end: calc(-100% / 7);
+			}
 		}
 
 		.plus {
