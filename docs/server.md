@@ -138,6 +138,17 @@ For a house running from a checkout, open Settings to check origin's main. Updat
 
 The `arbe` in your terminal can be another copy than the house's, say a bun install beside a house run from a checkout. `arbe update` then says so, with both versions and the line that updates the terminal's copy, which it leaves for you to run. `arbe --version` says which copy and commit it is.
 
+## Thread checkouts
+
+With `checkouts` on, these are the rules, and why:
+
+- Each thread gets its own checkout, because agents working in parallel in one folder trample each other's edits and tests.
+- A clean checkout, everything in it pushed, is removed when its run ends.
+- One with uncommitted or unpushed work is removed once its thread is archived or has been quiet for a day. Unfinished work gets landed or dropped; nothing is saved aside.
+- When a thread runs again, a missing checkout is recreated from `main@origin`, and the agent is told its unpushed edits are gone.
+
+The exceptions, like a workspace nested inside another, are in [modules.md](modules.md).
+
 ## Known gaps
 
 - A scheduled task's script (`script`, on by default) calls `post`, `done` and `keep` through Code Mode's `globals`, which pi-durable marks internal. examples/61 pins them: if a pi-durable upgrade breaks them, `pnpm examples` fails there instead of checks going quiet.
