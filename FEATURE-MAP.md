@@ -70,7 +70,7 @@ server/
                          localServer: CLI and runner check whether the server URL is local before reading the owner key
                          leftovers: an off module's `off(core)` settles the tasks it left; configureModule: a module's own `configure` for its section of POST /api/settings
                          renameModules: on house and runner startup, rewrites old module names in arbe.json (RENAMED), after a backup
-                         selectHouse, houseDir, configDir, housesDir, houseStore, whereHouse, withHouseFolder, houseUrl, serverFor, insteadOfHouse: which house ARBE_HOUSE (bin.js `--house`) means,
+                         selectHouse, houseDir, configDir, housesDir, houseStore, whereHouse, withHouseFolder, houseUrl, serverFor, insteadOfHouse, warnAboutShellServer: which house ARBE_HOUSE (bin.js `--house`) means,
                          its folder, and where it listens (ports.json beside the store, which server.js writes as it listens)
 runner/
   login.js               loginOps: `login-providers`, `login-start`, `login-step`, pi's login flows driven from the page, one per provider at a time; the server's `/api/runners/:name/login` passes steps through

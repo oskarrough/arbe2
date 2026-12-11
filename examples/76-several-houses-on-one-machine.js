@@ -105,9 +105,17 @@ for (const name of ['north', 'south']) {
 	check(
 		said.startsWith(`${name}  http://127.0.0.1:${where(name).port}/#key=${key(name).trim()}\n`) &&
 			said.includes(`\n  folder   ~/arbe/houses/${name}\n`) &&
-			said.trim().endsWith('Let someone in: arbe invite NAME'),
+			said.includes('Let someone in: arbe invite NAME'),
 		`arbe house new ${name} makes it, starts it in the background, and prints the link that opens it as its owner`,
 		said,
+	)
+	const last = said.trim().split('\n').at(-1)
+	check(
+		name === 'south'
+			? last.includes(env.ARBE_SERVER) && last.includes('--house south')
+			: !last.includes('ARBE_SERVER'),
+		`starting ${name} warns only when the shell points elsewhere`,
+		last,
 	)
 }
 check(where('north').port !== where('south').port, 'each house keeps a port of its own')
@@ -201,6 +209,7 @@ const again = await arbe(
 	'https://north.tail1.ts.net',
 )
 started.add(where('north').pid)
+check(!again.includes('ARBE_SERVER'), 'no warning when the shell already reaches north')
 const restartedModules = (await asOwner('north', '/api/server')).modules
 check(!restartedModules.includes('search'), 'an existing house keeps Search off')
 check(!restartedModules.includes('thread-status'), 'an existing house keeps thread status off')

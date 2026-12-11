@@ -104,6 +104,7 @@ export function withHouseFolder(dir, action) {
 	}
 }
 
+const shellServer = URL.parse(process.env.ARBE_SERVER ?? '')?.origin
 let selectedHouse = false
 /** A house named on the command line wins over a saved runner address or another house's shell. */
 export function selectHouse(name) {
@@ -165,6 +166,16 @@ export function insteadOfHouse(server) {
 	if (!process.env.ARBE_HOUSE) return ''
 	const here = houseUrl()
 	return [here, here.replace('127.0.0.1', 'localhost')].includes(new URL(server).origin) ? '' : here
+}
+
+/** A named start changes the target for this process only, not for the next command in the shell. */
+export function warnAboutShellServer(link) {
+	if (!selectedHouse || !shellServer || shellServer === 'null') return
+	if (!insteadOfHouse(shellServer) || shellServer === houseUrl('[::1]')) return
+	if (URL.parse(link)?.origin === shellServer) return
+	console.log(
+		`Commands here still reach ${shellServer} (ARBE_SERVER); add --house ${process.env.ARBE_HOUSE} to use the new one.`,
+	)
 }
 
 /** The house a command dials. A named house replaces the server a runner remembers, not an explicit address. */
