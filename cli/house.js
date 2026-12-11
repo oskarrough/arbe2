@@ -31,11 +31,13 @@ const usage = `arbe house <command>
   takes --house <name>, or ARBE_HOUSE, to mean that one: \`arbe start --house team-a -d\` starts it
   in the background, \`arbe link --house team-a\` brings you in, \`arbe stop --house team-a\` stops it.
 
-  create <name>   a new house: its folder, and the two ports it keeps (lowercase, digits, dashes)
-  remove <name>   permanently delete a stopped named house, after confirming
-  ls              every house here: whether it's up, where, and its folder`
+  create <name>       a new house: its folder, and the two ports it keeps (lowercase, digits, dashes)
+  remove (rm) <name>  permanently delete a stopped named house, after confirming
+  ls (l, list)        every house here: whether it's up, where, and its folder`
 
-const [verb, command, name] = process.argv.slice(2)
+const [verb, typed, name] = process.argv.slice(2)
+/** Short names, as jj has them: `arbe h l` is `arbe house ls` */
+const command = { l: 'ls', list: 'ls', rm: 'remove' }[typed] ?? typed
 const tilde = (dir) => (dir.startsWith(os.homedir()) ? `~${dir.slice(os.homedir().length)}` : dir)
 
 /** Folder, store and where it listens of the house that name means; 'default' is the machine's first */
@@ -44,7 +46,13 @@ function house(called = 'default') {
 	if (called === 'default') delete env.ARBE_HOUSE
 	const dir = called === 'default' ? defaultDir() : houseDir(called)
 	const label = called === 'default' ? "this machine's first house" : called
-	return { name: called, label, dir, env, store: path.join(dir, 'arbe.sqlite') }
+	return {
+		name: called,
+		label,
+		dir,
+		env,
+		store: path.join(dir, 'arbe.sqlite'),
+	}
 }
 /** The house ARBE_HOUSE means */
 const currentHouse = () => house(process.env.ARBE_HOUSE || undefined)

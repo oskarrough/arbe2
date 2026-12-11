@@ -15,6 +15,25 @@ const { parseArgs } = await import('node:util')
 /** The CLI's options that take a value, so `--title runner send hi` still reads as the CLI's `send` */
 const CLI_VALUES = ['server', 'thread', 'to', 'thinking', 'dir', 'title', 'last', 'after', 'for']
 
+/** Short names for the commands typed most, as jj has them: `arbe h ls` is `arbe house ls` */
+const SHORT = { h: 'house', s: 'send', t: 'thread', r: 'read', w: 'wait' }
+
+/** The command's own name in place of its short one, wherever it sits among the flags */
+function takeShort(args) {
+	for (let at = 0; at < args.length; at++) {
+		const arg = args[at]
+		if (arg.startsWith('-')) {
+			if (CLI_VALUES.includes(arg.slice(2))) at++
+			continue
+		}
+		if (Object.hasOwn(SHORT, arg)) {
+			args[at] = SHORT[arg]
+			process.argv.splice(2, Infinity, ...args)
+		}
+		return
+	}
+}
+
 /**
  * `--house <name>` means that house for the server, the CLI and a runner alike: its folder, its port. Given here, it
  * wins over an ARBE_SERVER the shell inherited, as an agent's does from its runner. Takes it out of the arguments.
@@ -31,25 +50,37 @@ async function takeHouse(args) {
 
 async function printHelp() {
 	const { houseUrl } = await import('./server/modules.js')
-	console.log(`arbe start             start the house in this terminal, lending this folder as its runner
-                       --dir a --dir b   agents work in these folders instead; threads start in the first
-                       --no-runner       lend no runner from this machine
-                       -d                in the background; what it prints goes to arbe.log beside its store
-arbe stop              stop it, as Ctrl-C would
-arbe link              the link that opens the house on your other devices, or the one command to run
-                       first if nothing else can reach it yet
-arbe runner …          connect this machine to a house (runner --help)
-arbe house …           more houses on this machine, each its own: create, ls, remove (house --help)
-arbe <command> …       talk to the house: send, threads, read, invite, update and the rest (send --help)
-arbe send --json …     return the thread, link and message address; read --json or wait --json --for 10m
-                       prints one message per line (flags and exit codes: wait --help)
-arbe --version         show the version and where this copy came from
+	console.log(`arbe [--house name | --server url] <command>
 
-Any of these takes --house <name>, or ARBE_HOUSE, for that house rather than the machine's first.
-Threads and the log live in $XDG_DATA_HOME/arbe (default ~/.local/share/arbe); settings and runner
-keys in $XDG_CONFIG_HOME/arbe (default ~/.config/arbe). A named house keeps both in its own folder,
-$XDG_DATA_HOME/arbe/houses/<name>. PORT, HOST, DB_PATH and MODULES set the server; docs/server.md
-has the rest.
+  start            start the house in this terminal, lending this folder as its runner
+                   --dir a --dir b agents work in these instead, --no-runner lends none,
+                   -d runs it in the background, logging to arbe.log beside its store
+  stop             stop it, as Ctrl-C would
+  link             the link that opens the house on your other devices
+  house (h)        more houses on this machine: create, ls, remove
+  runner           connect this machine to a house
+
+  send (s)         send a message and print the answers as they land
+  thread (t)       start a thread whose agent works in this folder; thread stop N
+  threads          every thread, with its status and agents
+  read (r)         a thread's messages, or one message whole
+  wait (w)         wait until a thread's agents are done, then print their answers
+  trail, events    what happened in a thread; what happens in the house from now
+
+  runners          every runner, its machine and models; key, revoke and runner rename
+  invite           let someone in; uninvite, invites
+  update           restart the house into its newest release
+  backup, checkouts prune, import
+  --version        this copy's version and where it came from
+
+A thread goes by its number, or the start of it no other open thread shares, as jj takes
+a change id; \`arbe threads\` shows that start in bold. Runners and invites go by the
+start of their names, pi sessions of their ids. \`arbe <command> --help\` gives its flags.
+
+--house <name>, or ARBE_HOUSE, means that house rather than the machine's first. Threads and
+the log live in $XDG_DATA_HOME/arbe (~/.local/share/arbe), settings and runner keys in
+$XDG_CONFIG_HOME/arbe (~/.config/arbe); a named house keeps both in arbe/houses/<name> there.
+docs/server.md has the server's settings.
 
 House: ${process.env.ARBE_SERVER ? `${process.env.ARBE_SERVER} (ARBE_SERVER)` : `${process.env.ARBE_HOUSE || "this machine's first"}, ${houseUrl()}`}`)
 }
@@ -90,6 +121,7 @@ function startsDetached(args) {
 async function main() {
 	const args = process.argv.slice(2)
 	await takeHouse(args)
+	takeShort(args)
 	// house.sh runs bare bin.js with its house token, even on a restart.
 	if (!args.length && process.env.ARBE_DESKTOP_HOUSE) {
 		args.push('start')

@@ -50,8 +50,6 @@ const usage = `arbe [--server url | --house name] <command>
                    --json as for read; --for 10m stops waiting after ten minutes, not the work
                    (90s, 5m, 1h30m or 2d; at most 24d)
 
-  Every command exits 0 on success, 3 for a missing thread, message or runner, 4 if the house cannot
-                   be reached or refuses access, and wait 124 when --for expires; other errors exit 1
   runners          every runner holding a key: online, offline, outdated or updating, its machine,
                    runner version and models. An outdated runner updates itself once it's idle
   update           the owner: fetch the newest release, or on a global install the newest of
@@ -80,7 +78,22 @@ const usage = `arbe [--server url | --house name] <command>
                    runs, readable only by you; no owner key, runner keys or .env. To restore, see the README
   import <runner> [session]
                    with pi-sessions on: list the pi sessions in the runner's folder (--dir for another),
-                   or start a new thread from one, by id or path, and print "thread N"; --title names it`
+                   or start a new thread from one, by id or path, and print "thread N"; --title names it
+
+  Every command exits 0 on success, 3 for a missing thread, message or runner, 4 if the house cannot
+  be reached or refuses access, and wait 124 when --for expires; other errors exit 1`
+
+/** \`arbe <command> --help\`: that command's lines of the usage, and the exit codes; the whole of it for anything else */
+function helpFor(name) {
+	const lines = usage.split('\n')
+	const starts = (line) => /^ {2}[a-z]/.test(line)
+	const own = lines.flatMap((line, at) => {
+		if (line.split(/\s+/)[1] !== name || !starts(line)) return []
+		const end = lines.findIndex((next, after) => after > at && (starts(next) || !next.trim()))
+		return lines.slice(at, end < 0 ? undefined : end)
+	})
+	return own.length ? `${own.join('\n')}\n\n${lines.slice(-2).join('\n')}` : usage
+}
 
 /** Bytes as a person reads them: 1.4 GB, 12 KB */
 const size = (bytes) => {
@@ -161,11 +174,70 @@ async function subscribe(view) {
 	return { socket, frames }
 }
 
-const threadNumber = (value, error) => {
-	const id = Number(value)
-	if (!Number.isSafeInteger(id) || id < 1) throw new Error(error)
-	return id
+/** A ref as jj takes a change id: whole, or the start of one alone among them. More than one is an error that lists them;
+ * none is left as typed, for the server to say it's missing */
+function unique(input, wholes, what, label = (one) => one) {
+	if (wholes.includes(input)) return input
+	const starting = wholes.filter((whole) => whole.startsWith(input))
+	if (starting.length > 1)
+		throw new Error(
+			`${input} could be any of ${starting.length} ${what}: ${starting.slice(0, 5).map(label).join(', ')}${starting.length > 5 ? ', …' : ''}`,
+		)
+	return starting[0] ?? input
 }
+
+/** A thread's number from its whole number, or the start of it no other open thread shares. An archived thread, or one
+ * whose number is itself such a start, goes by its whole number, which always wins */
+async function threadRef(value, error) {
+	const input = String(value ?? '').replace(/^#/, '')
+	if (!/^[1-9]\d*$/.test(input)) throw new Error(error)
+	const threads = await api('GET', '/api/threads')
+	const open = threads.map((thread) => String(thread.id))
+	if (open.includes(input) || !open.some((id) => id.startsWith(input))) return Number(input)
+	const whole = await api('GET', `/api/threads/${input}?last=1`).then(
+		() => true,
+		(missing) => {
+			if (missing.exitCode !== 3) throw missing
+			return false
+		},
+	)
+	const title = (id) => `${id} ${threads.find((thread) => String(thread.id) === id).title}`
+	return Number(whole ? input : unique(input, open, 'open threads', title))
+}
+
+/** How much of each open thread's number `threadRef` needs: the shortest start no other open thread shares and no
+ * thread is numbered, as jj shows a change id */
+function shortest(open, archived) {
+	const ids = open.map((thread) => String(thread.id))
+	const taken = new Set(archived.map((thread) => String(thread.id)))
+	return new Map(
+		ids.map((id) => {
+			let length = 1
+			while (
+				length < id.length &&
+				(taken.has(id.slice(0, length)) ||
+					ids.some((other) => other !== id && other.startsWith(id.slice(0, length))))
+			)
+				length++
+			return [id, length]
+		}),
+	)
+}
+
+/** On a terminal, a thread's number with its short start in bold and the rest dim, as jj shows a change id */
+const marked = (id, length) =>
+	process.stdout.isTTY && !process.env.NO_COLOR
+		? `\u001b[1m${id.slice(0, length)}\u001b[22;2m${id.slice(length)}\u001b[22m`
+		: id
+
+/** A runner by its name, or the start of one */
+const runnerRef = async (name) =>
+	name &&
+	unique(
+		name,
+		(await api('GET', '/api/runners')).map((runner) => runner.name),
+		'runners',
+	)
 
 /** An ISO time to the minute: 2026-12-07 16:15 */
 const minute = (at) => at.slice(0, 16).replace('T', ' ')
@@ -238,8 +310,12 @@ async function send() {
 	if (!body) throw new Error('send what?')
 	const fresh = !flags.thread
 	const id = fresh
-		? (await api('POST', '/api/threads', { title: flags.title ?? defaultTitle(body) })).id
-		: Number(flags.thread)
+		? (
+				await api('POST', '/api/threads', {
+					title: flags.title ?? defaultTitle(body),
+				})
+			).id
+		: await threadRef(flags.thread, '--thread needs a thread number')
 	const seen = (await api('GET', `/api/threads/${id}?last=1`)).entries.at(-1)?.id ?? 0
 	const to = flags.to && (flags.to.includes('nobody') ? null : flags.to.map(parseTo))
 	// Subscribed before sending, so even an immediate answer can't slip between sending and waiting
@@ -252,7 +328,10 @@ async function send() {
 			key: crypto.randomUUID(),
 		}).catch(async (error) => {
 			// A new thread that never got its message isn't worth keeping
-			if (fresh) await api('POST', `/api/threads/${id}/archive`, { archived: true }).catch(() => {})
+			if (fresh)
+				await api('POST', `/api/threads/${id}/archive`, {
+					archived: true,
+				}).catch(() => {})
 			if (error.message.startsWith('No runner named ')) {
 				withExit(error, 3)
 				const names = (await api('GET', '/api/runners')).map((runner) => runner.name)
@@ -264,7 +343,11 @@ async function send() {
 		})
 		if (flags.json)
 			console.log(
-				JSON.stringify({ thread: id, link: threadLink(id), address: `${id}/${sent.entry}` }),
+				JSON.stringify({
+					thread: id,
+					link: threadLink(id),
+					address: `${id}/${sent.entry}`,
+				}),
 			)
 		else if (fresh) console.log(`thread ${id}`)
 		// The director's pick comes after the message; waiting shows whomever it asks, or ends once it asks no one
@@ -321,7 +404,7 @@ async function thread() {
 		rest.length <= 2 &&
 		(rest[1] === undefined || /^#?\d+$/.test(rest[1]))
 	) {
-		const id = threadNumber(rest[1]?.replace('#', ''), 'arbe thread stop <N>: which thread?')
+		const id = await threadRef(rest[1], 'arbe thread stop <N>: which thread?')
 		await api('POST', `/api/threads/${id}/stop`)
 		return console.log(`thread ${id} stopped`)
 	}
@@ -369,7 +452,7 @@ const commands = {
 	thread,
 	async threads() {
 		if (flags.under !== undefined) {
-			const under = threadNumber(flags.under, '--under needs a thread number')
+			const under = await threadRef(flags.under, '--under needs a thread number')
 			const { modules } = await api('GET', '/api/server')
 			if (!modules.includes('thread-status'))
 				throw new Error('Turn on thread-status in Settings → Modules on this house')
@@ -377,9 +460,14 @@ const commands = {
 				console.log(statusLine(row))
 			return
 		}
-		for (const thread of await api('GET', '/api/threads'))
+		const [open, archived] = await Promise.all([
+			api('GET', '/api/threads'),
+			process.stdout.isTTY ? api('GET', '/api/threads/archived') : [],
+		])
+		const short = shortest(open, archived)
+		for (const thread of open)
 			console.log(
-				`#${thread.id} ${thread.title}  ${thread.status}${thread.agents.length ? `  ${thread.agents.map((agent) => agent.name).join(', ')}` : ''}${thread.parent ? `  child of #${thread.parent}` : ''}`,
+				`#${marked(String(thread.id), short.get(String(thread.id)))} ${thread.title}  ${thread.status}${thread.agents.length ? `  ${thread.agents.map((agent) => agent.name).join(', ')}` : ''}${thread.parent ? `  child of #${thread.parent}` : ''}`,
 			)
 	},
 	async read() {
@@ -396,15 +484,13 @@ const commands = {
 			show(entry)
 		}
 		if (address && (address.thread || !/^#?\d+$/.test(rest[0]))) return readMessage()
+		const id = await threadRef(rest[0], 'read which thread?')
 		const query = [
 			flags.after !== undefined && `after=${Number(flags.after)}`,
 			flags.last !== undefined && `last=${Number(flags.last)}`,
 			flags.all && 'all',
 		].filter(Boolean)
-		const read = await api(
-			'GET',
-			`/api/threads/${Number(address?.message ?? rest[0])}?${query.join('&')}`,
-		).catch((error) => {
+		const read = await api('GET', `/api/threads/${id}?${query.join('&')}`).catch((error) => {
 			if (address && error.exitCode === 3) return null
 			throw error
 		})
@@ -414,7 +500,8 @@ const commands = {
 	},
 	async trail() {
 		const message = flags.message === undefined ? '' : `?entry=${Number(flags.message)}`
-		for (const step of await api('GET', `/api/threads/${Number(rest[0])}/trail${message}`))
+		const id = await threadRef(rest[0], 'trail needs a thread number')
+		for (const step of await api('GET', `/api/threads/${id}/trail${message}`))
 			console.log(
 				`${new Date(step.at).toLocaleTimeString()}  ${step.entry === undefined ? '' : `#${step.entry} `}${step.text}`,
 			)
@@ -422,9 +509,9 @@ const commands = {
 	/** Each event as it lands; the feed's first frame is what it kept from before, which isn't news here */
 	async events() {
 		const scope = flags.thread
-			? `?thread=${Number(flags.thread)}`
+			? `?thread=${await threadRef(flags.thread, '--thread needs a thread number')}`
 			: flags.under
-				? `?under=${Number(flags.under)}`
+				? `?under=${await threadRef(flags.under, '--under needs a thread number')}`
 				: ''
 		const view = `events${scope}`
 		const { frames } = await subscribe(view)
@@ -446,7 +533,7 @@ const commands = {
 		disconnected(new Error('Server disconnected'))
 	},
 	async wait() {
-		const id = threadNumber(rest[0], 'wait needs a thread number')
+		const id = await threadRef(rest[0], 'wait needs a thread number')
 		let deadline
 		if (flags.for !== undefined) {
 			const ms = duration(flags.for, '--for')
@@ -554,15 +641,19 @@ const commands = {
 		)
 	},
 	async runner() {
-		const [verb, from, to] = rest
-		if (verb !== 'rename' || !from || !to)
+		const [verb, typed, to] = rest
+		if (verb !== 'rename' || !typed || !to)
 			throw new Error('arbe runner rename <old> <new>, like\n  arbe runner rename osk1 hetzner')
-		await api('POST', `/api/runners/${encodeURIComponent(from)}/rename`, { name: to })
+		const from = await runnerRef(typed)
+		await api('POST', `/api/runners/${encodeURIComponent(from)}/rename`, {
+			name: to,
+		})
 		console.log(`${from} is ${to} now`)
 	},
 	async revoke() {
-		await api('DELETE', `/api/runners/${encodeURIComponent(rest[0] ?? '')}`)
-		console.log(`${rest[0]} revoked`)
+		const name = await runnerRef(rest[0] ?? '')
+		await api('DELETE', `/api/runners/${encodeURIComponent(name)}`)
+		console.log(`${name} revoked`)
 	},
 	/** The owner's key in a link's fragment, at the address another device opens: the page trades it for a cookie and
 	 * drops it. Localhost's below it, or what to run when nothing else reaches the house */
@@ -598,8 +689,14 @@ const commands = {
 			)
 	},
 	async uninvite() {
-		await api('DELETE', `/api/invites/${encodeURIComponent(rest[0] ?? '')}`)
-		console.log(`${rest[0]}'s invite is taken back`)
+		const { invites } = rest[0] ? await api('GET', '/api/invites') : { invites: [] }
+		const name = unique(
+			rest[0] ?? '',
+			invites.map((invite) => invite.name),
+			'invites',
+		)
+		await api('DELETE', `/api/invites/${encodeURIComponent(name)}`)
+		console.log(`${name}'s invite is taken back`)
 	},
 	async checkouts() {
 		if (rest[0] !== 'prune') throw new Error('arbe checkouts prune [--dry-run]')
@@ -620,7 +717,9 @@ const commands = {
 	},
 	async backup() {
 		if (!rest[0]) throw new Error('back up into which folder?')
-		const { files, ms } = await api('POST', '/api/backup', { folder: path.resolve(rest[0]) })
+		const { files, ms } = await api('POST', '/api/backup', {
+			folder: path.resolve(rest[0]),
+		})
 		for (const { file, bytes } of files) console.log(`wrote ${file} (${size(bytes)})`)
 		console.log(`in ${(ms / 1000).toFixed(1)} s`)
 	},
@@ -629,11 +728,24 @@ const commands = {
 		for (const { name, at } of invites) console.log(`  ${name}  invited ${minute(at)}`)
 	},
 	async import() {
-		const [runner, session] = rest
-		if (!runner) throw new Error('import from which runner?')
+		if (!rest[0]) throw new Error('import from which runner?')
+		const runner = await runnerRef(rest[0])
+		const query = new URLSearchParams({
+			runner,
+			...(flags.dir ? { dir: flags.dir } : {}),
+		})
+		const sessions = () => api('GET', `/api/pi-sessions?${query}`)
+		// A path is whole; an id can be the start of one
+		const session =
+			rest[1] && !rest[1].includes('/')
+				? unique(
+						rest[1],
+						(await sessions()).map((found) => found.id),
+						'pi sessions',
+					)
+				: rest[1]
 		if (!session) {
-			const query = new URLSearchParams({ runner, ...(flags.dir ? { dir: flags.dir } : {}) })
-			for (const found of await api('GET', `/api/pi-sessions?${query}`))
+			for (const found of await sessions())
 				console.log(
 					`${found.id}  ${minute(found.modified)}  ${found.messageCount} messages  ${found.name ?? found.firstMessage.slice(0, 60)}`,
 				)
@@ -650,7 +762,7 @@ const commands = {
 }
 
 if (flags.help) {
-	console.log(usage)
+	console.log(helpFor(command))
 	process.exit(0)
 }
 if (!Object.hasOwn(commands, command)) {

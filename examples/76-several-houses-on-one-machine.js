@@ -50,7 +50,7 @@ const where = (name) =>
 
 const help = await arbe()
 check(
-	help.includes('arbe start') && !(await arbe('house', 'ls')).includes(' up '),
+	/^ {2}start /m.test(help) && !(await arbe('house', 'ls')).includes(' up '),
 	'plain arbe prints its help and starts no house',
 	help,
 )
