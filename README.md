@@ -90,5 +90,7 @@ arbe wait "$(jq -r '.thread' <<<"$sent")" --for 10m --json | jq -r '.data.body'
 
 `send --json` returns immediately with `thread`, `link` and `address`, including when you send to an existing `--thread`. Pass the address (`thread/message`) to `arbe read --json` to read exactly what you sent. `read --json` and `wait --json` print one message per line as `{id, data}`, with the author in `data.author` and text in `data.body`.
 
+If the agent delegates, `arbe wait 3` can return while its workers are still busy. With thread 3 open, `arbe wait 3 --under` waits until thread 3 and every open thread below it have stopped, then prints only thread 3's answers.
+
 These, and every other command that talks to the house, exit 0 on success, 3 for a missing thread, message or runner, and 4 if the house is unreachable or refuses access. `wait --for` exits 124 when time runs out; the work continues. Without `--for`, it waits indefinitely. Other errors exit 1.
 </details>

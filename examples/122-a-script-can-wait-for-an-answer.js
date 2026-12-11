@@ -1,9 +1,21 @@
 /** A shell can send work, keep its address and try waiting again after its deadline. */
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { base, check, done, kill, repo, say, scriptedRunner, servePort, server } from './lib.js'
+import {
+	base,
+	call,
+	check,
+	done,
+	kill,
+	repo,
+	say,
+	scriptedRunner,
+	servePort,
+	server,
+	text,
+} from './lib.js'
 
-const house = await server()
+const house = await server({ MODULES: '-auto-title,-thread-status' })
 const cli = async (...args) =>
 	(
 		await promisify(execFile)(process.execPath, ['bin.js', '--server', base, ...args], {
@@ -34,6 +46,31 @@ check(
 	JSON.parse(answer).data.body === 'finished' &&
 		answer === (await cli('read', thread, '--json', '--after', String(ask.id))),
 	'waiting again gets the answer, one JSON message per line just as read prints it',
+)
+const release = Promise.withResolvers()
+await scriptedRunner('lead', ({ messages }) => {
+	const last = messages.at(-1)
+	if (last.role === 'toolResult') return say('I asked for a name')
+	if (text(last).includes('choose a name'))
+		return call('send', { title: 'Choose name', body: 'suggest one', to: 'echo/echo@worker' })
+	return say('I agree with Freya')
+})
+await scriptedRunner('worker', async () => {
+	await release.promise
+	return say('Freya')
+})
+const lead = String(JSON.parse(await cli('send', '--json', '--to', 'lead', 'choose a name')).thread)
+const first = await cli('wait', lead, '--json')
+const pending = await cli('wait', lead, '--for', '1s', '--under').catch((error) => error)
+check(
+	JSON.parse(first).data.body === 'I asked for a name' && pending.code === 124 && !pending.stdout,
+	'plain wait prints the acknowledgement while --under still waits for the worker',
+)
+release.resolve(undefined)
+const final = await cli('wait', lead, '--json', '--under')
+check(
+	JSON.parse(final).data.body === 'I agree with Freya',
+	'--under prints the lead’s final answer',
 )
 const next = JSON.parse(
 	await cli('send', '--thread', thread, '--json', '--to', 'nobody', 'thank you'),

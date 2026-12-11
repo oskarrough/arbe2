@@ -95,6 +95,10 @@ const commands = {
 		about:
 			'Prints what came after the newest message that asked someone. A question left open for a person ends the wait.',
 		options: [
+			[
+				'--under',
+				'wait for this open thread and all open threads below it, printing only its answers',
+			],
 			['--after ID', 'print everything after message ID instead'],
 			[
 				'--for TIME',

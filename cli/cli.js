@@ -38,7 +38,12 @@ const qr = (link) => renderUnicodeCompact(link, { border: 2 })
  * @param {T} options */
 const parse = (options) => {
 	try {
-		return parseArgs({ allowPositionals: true, options })
+		// Only wait takes its thread positionally rather than as the value of --under.
+		const [verb] = parseArgs({ strict: false, options }).positionals
+		return parseArgs({
+			allowPositionals: true,
+			options: verb === 'wait' ? { ...options, under: { type: 'boolean' } } : options,
+		})
 	} catch (error) {
 		console.error(
 			`${errorLine(error).split('. To specify a positional argument')[0]}. See arbe --help.`,
@@ -277,14 +282,46 @@ function show({ id, data }) {
 	)
 }
 
-/** Reads `thread/<id>` on the feed until its row reaches `minSeq` with `busy: false`, or `onFrame`, handed the row and the messages each frame brings, says it's done */
-async function waitThread(frames, id, minSeq, onFrame = (_row, _messages) => false) {
-	let row = null
+async function nextFrame(frames, view) {
 	for (;;) {
 		const next = await frames.next().catch(disconnected)
 		if (next.done) disconnected(new Error('Server disconnected while waiting'))
 		const frame = JSON.parse(String(next.value[0]))
-		if (frame.view !== `thread/${id}`) continue
+		if (frame.view === view) return frame
+	}
+}
+
+/** A worker can finish and wake its parent in the same frame. Check only after applying it all. */
+async function waitUnder(frames, id) {
+	const threads = new Map()
+	for (;;) {
+		const frame = await nextFrame(frames, 'threads')
+		if (frame.reset) threads.clear()
+		for (const { key, row } of frame.put) threads.set(key, row)
+		for (const key of frame.del) threads.delete(key)
+		if (!threads.has(id)) throw withExit(new Error('Open thread not found'), 3)
+		const children = Map.groupBy(
+			threads.values(),
+			(row) => row.parent ?? row.conversation?.parent?.conversationId,
+		)
+		const branch = new Set([threads.get(id)])
+		let busy = false
+		for (const row of branch) {
+			if (row.busy) {
+				busy = true
+				break
+			}
+			for (const child of children.get(row.id) ?? []) branch.add(child)
+		}
+		if (!busy) return
+	}
+}
+
+/** Reads `thread/<id>` on the feed until its row reaches `minSeq` with `busy: false`, or `onFrame`, handed the row and the messages each frame brings, says it's done */
+async function waitThread(frames, id, minSeq, onFrame = (_row, _messages) => false) {
+	let row = null
+	for (;;) {
+		const frame = await nextFrame(frames, `thread/${id}`)
 		const put = frame.put ?? []
 		row = put.find((item) => item.key === 'thread')?.row ?? row
 		if (frame.reset && !row) throw withExit(new Error('Thread not found'), 3)
@@ -573,9 +610,10 @@ const commands = {
 				process.exit(124)
 			}, ms).unref()
 		}
-		const { socket, frames } = await subscribe(`thread/${id}`)
+		const { socket, frames } = await subscribe(flags.under ? 'threads' : `thread/${id}`)
 		try {
-			await waitThread(frames, id, 0)
+			if (flags.under) await waitUnder(frames, id)
+			else await waitThread(frames, id, 0)
 			// What came after the newest message that asked someone
 			const after = flags.after ? Number(flags.after) : await lastAsk(id)
 			;(await api('GET', `/api/threads/${id}?after=${after}`)).entries.forEach(show)
