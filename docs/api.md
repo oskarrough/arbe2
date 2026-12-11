@@ -254,7 +254,7 @@ A new bot starts with empty `instructions`; it writes its own with the `bot` too
 
 `learned` is a bot's second document, what its own work taught it. Its lines above a `---` line load after its instructions in every thread it's in; then the candidates below it seen most, the most recent first, up to 10 lines in all. Each save of either document is kept as a version, the last 30, and `restore` puts one back as a new save. An exact edit fails, changing nothing, when its `oldText` isn't in the document or is there more than once. A bot's own edits to `learned` must keep one `---` line and at most 10 lines and 1,000 characters above it; a person's needn't.
 
-`GET /api/server` gives `settings.sharedInstructions` as `{default, useDefault, own}`. The owner can change either `useDefault` or `own` with `POST /api/settings {sharedInstructions: {useDefault, own}}`; leave a field out to keep it. After restart, agents read `default` if `useDefault` is on, then `own` if it isn't empty. The default text itself is read-only.
+`GET /api/server` gives `settings.sharedInstructions` as `{default, useDefault, own}`. The owner can change either `useDefault` or `own` with `POST /api/settings {sharedInstructions: {useDefault, own}}`; leave a field out to keep it. Agents read `default` if `useDefault` is on, then `own` if it isn't empty. The default text itself is read-only.
 
 With `recap` on:
 
@@ -409,4 +409,4 @@ It writes as whoever the server takes it for: on the server's machine, the owner
 
 ## Server settings
 
-Everyone in the house can use `POST /api/settings`; only the owner can include `owner` to change their name. Saving answers `{saved, restarts}` and restarts the server. `{house}` alone renames the house at once, with no restart, and an empty one brings back its default. The settings themselves, the environment variables that win over them and where the store lives are in [Running the server](server.md#settings).
+Everyone in the house can use `POST /api/settings`; only the owner can include `owner` to change their name. Saving answers `{saved, restarts}`. `house`, `sharedInstructions`, `memory` and `director` apply at once, and a save that changes only those answers `restarts: false`; any other change restarts the server. An empty `house` brings back its default. The settings themselves, the environment variables that win over them and where the store lives are in [Running the server](server.md#settings).
