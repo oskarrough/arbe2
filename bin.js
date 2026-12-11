@@ -89,18 +89,19 @@ async function refuseMissingHouse() {
 
 /**
  * `arbe start`'s own flags, as the server reads them: anything else is a typo or a newer arbe's, never a reason to
- * start a house. Whether to start in the background, or null after saying what's wrong.
+ * start a house. They, or null after saying what's wrong.
  */
-function startsDetached(args) {
+function startFlags(args) {
 	try {
 		return parseArgs({
 			args: args.slice(1),
 			options: {
 				dir: { type: 'string', multiple: true },
 				'no-runner': { type: 'boolean' },
+				address: { type: 'string' },
 				detach: { type: 'boolean', short: 'd' },
 			},
-		}).values.detach
+		}).values
 	} catch (error) {
 		console.error(`${error.message.split('. To specify')[0]}. See arbe --help.`)
 		process.exitCode = 1
@@ -158,9 +159,12 @@ async function main() {
 
 	if (args[0] === 'house' || args[0] === 'stop') return void (await import('./cli/house.js'))
 	if (args[0] === 'start') {
-		const detach = startsDetached(args)
-		if (detach === null) return
-		await (await import('./server/modules.js')).makeHouse()
+		const flags = startFlags(args)
+		if (flags === null) return
+		const { makeHouse, saveAddress } = await import('./server/modules.js')
+		if (await makeHouse()) console.log(`New house ${process.env.ARBE_HOUSE}`)
+		if (flags.address !== undefined) await saveAddress(flags.address)
+		const detach = flags.detach
 		// The server reads its flags after `start`, which stays, so a restart starts it again the same way
 		return void (await import(detach ? './cli/house.js' : './server/server.js'))
 	}

@@ -91,7 +91,9 @@ for (const name of ['north', 'south']) {
 	const said = await startHouse(name)
 	started.add(where(name).pid)
 	check(
-		said.startsWith(`${name}  http://127.0.0.1:${where(name).port}/#key=${key(name).trim()}\n`) &&
+		said.startsWith(
+			`New house ${name}\n${name}  http://127.0.0.1:${where(name).port}/#key=${key(name).trim()}\n`,
+		) &&
 			said.includes(`\n  folder   ~/arbe/houses/${name}\n`) &&
 			said.trim().endsWith('Let someone in: arbe invite NAME'),
 		`starting ${name} makes it, in the background, and prints the link that opens it as its owner`,
@@ -168,11 +170,25 @@ check(
 	'ls says which are up, and stopping one leaves the other running',
 	`${before}\n${after}`,
 )
-await arbe('start', '-d', '--no-runner', '--house', 'north')
+const again = await arbe(
+	'start',
+	'-d',
+	'--no-runner',
+	'--house',
+	'north',
+	'--address',
+	'https://north.tail1.ts.net',
+)
 started.add(where('north').pid)
 check(
 	(await arbe('thread', 'ls', '--house', 'north')).includes('about the north'),
 	'a house started again has its threads, on the port it kept',
+)
+check(
+	again.startsWith(`north  https://north.tail1.ts.net/#key=${key('north').trim()}\n`) &&
+		(await asOwner('north', '/api/link', {})).link.startsWith('https://north.tail1.ts.net/#key='),
+	'an address given to start is the one its links use from then on',
+	again,
 )
 await arbe('stop', '--house', 'north')
 

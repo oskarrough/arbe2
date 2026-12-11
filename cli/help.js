@@ -103,6 +103,7 @@ const commands = {
 		options: [
 			['--dir FOLDER', 'lend FOLDER instead; repeat for more'],
 			['--no-runner', 'lend no folder'],
+			['--address URL', 'the address its links use, when another machine serves it'],
 			['-d, --detach', 'run in the background, logging to arbe.log beside its store'],
 		],
 	},

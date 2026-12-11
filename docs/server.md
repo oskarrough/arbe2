@@ -37,7 +37,7 @@ Agents start in the folder you run arbe from. Add shortcuts with `--dir ~/sites 
 
 ### Give the house a Tailscale Service name
 
-In the Tailscale admin console, define a Service (say `arbe`) on `tcp:443` and give the people who need it access to `svc:arbe` on that port. On the tagged device hosting the house, run the line below, replacing `3001` with the house's Serve port, `servePort` in the ports.json beside its store. Never use the owner port.
+In the Tailscale admin console, define a Service (say `arbe`) on `tcp:443` and give the people who need it access to `svc:arbe` on that port. On the tagged device hosting the house, run the line below, replacing `3001` with the house's Serve port, the last number of the `tailscale serve` line `arbe invite` prints until Serve is set up. Never use the owner port.
 
 ```sh
 tailscale serve --service=svc:arbe --https=443 http://127.0.0.1:3001
@@ -61,7 +61,7 @@ arbe stop --house team-a
 
 `arbe house remove team-a` asks you to confirm, then permanently deletes the stopped house’s folder, including its threads, settings, keys and log. It won’t remove a running house or the machine’s first house, and leaves project folders, Docker and Tailscale alone.
 
-Every arbe command takes `--house <name>`, or `ARBE_HOUSE` from the environment: the server, the CLI and `arbe runner` alike. A named house keeps everything in `~/.local/share/arbe/houses/<name>` (under `$XDG_DATA_HOME`), its `arbe.json` and `.env` included, and listens on the ports `create` picked, by tens from 3100. To share one with a team, give it its own Tailscale machine as in [A house for a team](team-house.md). When another node serves it, `"address": "https://acme.<tailnet>.ts.net"` in its `arbe.json` is the address links and invites use.
+Every arbe command takes `--house <name>`, or `ARBE_HOUSE` from the environment: the server, the CLI and `arbe runner` alike. A named house keeps everything in `~/.local/share/arbe/houses/<name>` (under `$XDG_DATA_HOME`), its `arbe.json` and `.env` included, and listens on the ports its first start picked, by tens from 3100. To share one with a team, give it its own Tailscale machine as in [A house for a team](team-house.md). When another node serves it, `arbe start --house acme --address https://acme.<tailnet>.ts.net` sets the address links and invites use.
 
 `--house team-a` uses team-a's store and both ports from its `ports.json`, even from another house's shell. If either port is busy, the house won't start on a different one. A runner keeps its saved folders and Docker choice, but `--house` replaces its saved address. Give `--server` as well to dial a different address on purpose; the command tells you which address it selected. For a Docker box, use the house’s network address, not a different house’s localhost port. Without `--house`, an agent's commands still talk to the house it works for.
 

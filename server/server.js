@@ -195,6 +195,8 @@ const { values: flags } = parseArgs({
 	options: {
 		dir: { type: 'string', multiple: true, default: [process.cwd()] },
 		'no-runner': { type: 'boolean', default: false },
+		// bin.js saved it in arbe.json
+		address: { type: 'string' },
 	},
 })
 /** A named house keeps the ports it had, picked when `arbe start --house` made it; the machine's first starts at 3000 */

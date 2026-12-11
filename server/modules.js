@@ -48,7 +48,7 @@ export function houseDir(name = process.env.ARBE_HOUSE) {
  * keeps and nothing listens on, so it keeps its own across restarts. A folder holding only settings gets its ports */
 export async function makeHouse() {
 	const dir = houseDir()
-	if (!dir || existsSync(path.join(dir, 'ports.json'))) return
+	if (!dir || existsSync(path.join(dir, 'ports.json'))) return false
 	const free = (port) =>
 		new Promise((resolve) => {
 			const probe = net.createServer().once('error', () => resolve(false))
@@ -70,6 +70,18 @@ export async function makeHouse() {
 		port += 10
 	mkdirSync(dir, { recursive: true, mode: 0o700 })
 	writeFileSync(path.join(dir, 'ports.json'), JSON.stringify({ port, servePort: port + 1 }))
+	return true
+}
+
+/** `arbe start --address`: the address the house's links use, kept in arbe.json, when something other than this
+ * machine's Tailscale serves it */
+export async function saveAddress(address) {
+	if (!/^https?:\/\/[^/\s]+$/.test(address))
+		throw new Error(`--address takes the house's address alone, like https://acme.tailnet.ts.net`)
+	const { file, config } = await readConfig()
+	if (config.address === address) return
+	config.address = address
+	writeFileSync(file, `${JSON.stringify(config, null, '\t')}\n`, { mode: 0o600 })
 }
 
 /** Start and remove take turns changing a named house's folder, even when remove deletes the store's lock. */
