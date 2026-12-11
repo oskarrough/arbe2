@@ -15,7 +15,7 @@
  * The dream reads only what the gate posted: its dreams thread takes away the tools that read or reach other threads.
  * What it does is `rules`, this module's section, which only a bot in its own dreams thread reads.
  */
-import { num, obj, opt } from '@earendil-works/pi-schema'
+import { bool, num, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { LEARNED, LINE, fill, learnedParts } from './bots.js'
 
@@ -393,6 +393,40 @@ export function server(core) {
 		return { bot: name, thread, task: id }
 	}
 
+	/** An agent starts, moves or stops a bot's dreams for a person, as the page's button does */
+	const dreamsTool = defineTool({
+		name: 'dreams',
+		description:
+			"Have a bot dream nightly: at `at` it reads what people wrote to it that day and rewrites its learned, in '<name>'s dreams' under its home. Again moves it; `stop` ends it.",
+		parameters: obj({
+			bot: str({ description: "The bot's name" }),
+			at: opt(str({ description: `When each night, like 05:00; ${AT} if left out` })),
+			model: opt(
+				str({ description: "What it dreams on, a model@runner; the bot's own if left out" }),
+			),
+			stop: opt(bool({ description: 'Stop its dreams instead' })),
+		}),
+		deferred: true,
+		replay: 'safe',
+		execute: async ({ bot: name, at, model, stop }, api) => {
+			const by = (await core.home(api.conversationId))?.name ?? 'agent'
+			const done = await dreamsFor({ bot: name, at, model, stop }, by)
+			return { output: [{ type: 'text', text: JSON.stringify(done) }] }
+		},
+	})
+
+	async function dreamsFor(body, by) {
+		const bot = await core.botAgent(body.bot)
+		if (!bot) throw Object.assign(new Error(`No bot ${body.bot}`), { status: 404 })
+		if (body.stop) {
+			const { dreams } = await core.botRecord(bot.home)
+			for (const task of dreams ? await dreamsIn(dreams) : [])
+				await core.scheduledTasks().cancel(dreams, task.id)
+			return { bot: bot.name, stopped: true }
+		}
+		return start(bot.name, body.at ?? AT, by, body.model)
+	}
+
 	/** What a dream does, for a bot in its own dreams thread only */
 	const section = {
 		key: 'dreams',
@@ -403,7 +437,11 @@ export function server(core) {
 	}
 
 	return {
-		extension: defineExtension({ name: 'arbe.dreams', tools: [gateTool], sections: [section] }),
+		extension: defineExtension({
+			name: 'arbe.dreams',
+			tools: [gateTool, dreamsTool],
+			sections: [section],
+		}),
 		/**
 		 * GET lists bots' dreams; POST `{bot, at, model}` dreams nightly at `at` (04:30 unless given) on `model`, a
 		 * model@runner (the bot's own unless given); `{bot, stop: true}` stops
@@ -411,15 +449,7 @@ export function server(core) {
 		async serve(threadId, _query, body, user) {
 			if (threadId !== undefined) throw new Error('Dreams are at /api/dreams')
 			if (body === undefined) return list()
-			const bot = await core.botAgent(body.bot)
-			if (!bot) throw Object.assign(new Error(`No bot ${body.bot}`), { status: 404 })
-			if (body.stop) {
-				const { dreams } = await core.botRecord(bot.home)
-				for (const task of dreams ? await dreamsIn(dreams) : [])
-					await core.scheduledTasks().cancel(dreams, task.id)
-				return { bot: bot.name, stopped: true }
-			}
-			return start(bot.name, body.at ?? AT, user, body.model)
+			return dreamsFor(body, user)
 		},
 	}
 }

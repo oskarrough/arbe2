@@ -104,7 +104,7 @@ modules/                 one file each, or a folder with its server.js and clien
                          `?versions=<name>&doc=` versionsOf), answeredAt, posted, homesOf, botAgent, botAt, names, botOf, botInstructions,
                          botLearned, botThreads, volatility, withoutProject; documents: Versions, keep, texts, edited, capped, learnedParts,
                          fill, history; dreamsThread, botRecord, rewritesItselfIn (the bot tool in its home or dreams)
-  dreams.js              dreams: /api/dreams (list, start, started, stop), GATE (the dream task's script) calling dream_gate (page,
+  dreams.js              dreams: /api/dreams and the dreams tool (list, dreamsFor, start, started), GATE (the dream task's script) calling dream_gate (page,
                          failedRuns; SCREEN, REPEATS, KEEP through questionsFor, kept, repeated; shown, fitted), rules (what a dream
                          does: the section, only in a bot's dreams thread; dreamer), DREAMS_TOOLS; core.scheduledTasks is schedule's
                          create, edit, cancel, list

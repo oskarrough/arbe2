@@ -1,6 +1,18 @@
 /** MODULES=+bots,+dreams: a bot's learned loads above its line and not below, changes by exact edits, keeps
  * every save as a version that can be put back; dreams give it a thread of its own where it can rewrite itself */
-import { answered, api, check, done, say, scriptedRunner, sendEntry, server } from './lib.js'
+import {
+	answered,
+	api,
+	call,
+	check,
+	createThread,
+	done,
+	say,
+	scriptedRunner,
+	sendEntry,
+	server,
+	text,
+} from './lib.js'
 
 await server({ MODULES: '+bots,+dreams' })
 await scriptedRunner('laptop', () => say('ok'))
@@ -94,7 +106,13 @@ check(
 	JSON.stringify([dreaming.tools.map((tool) => tool.name), dreaming.sections.map((s) => s.key)]),
 )
 
-await scriptedRunner('cheap', () => say('ok'))
+await scriptedRunner('cheap', (request) => {
+	const last = request.messages.findLast((message) => message.role !== 'system')
+	if (last.role === 'toolResult') return say(last.isError ? `failed: ${text(last)}` : 'set')
+	return /move dreams/.test(text(last))
+		? call('codemode', { code: "return await tools.dreams({ bot: 'bot1', at: '03:15' })" })
+		: say('ok')
+})
 const again = await api('POST', '/api/dreams', {
 	bot: 'bot1',
 	at: '05:00',
@@ -132,6 +150,16 @@ check(
 	both[0].json.task === both[1].json.task && twice?.tasks.length === 1,
 	'two starts at once leave one task',
 	JSON.stringify([both.map((one) => one.json), twice]),
+)
+
+const asking = await createThread('dreams for me')
+await sendEntry(asking, 'move dreams', 'echo/echo@cheap')
+await answered(asking)
+const moved = (await api('GET', '/api/dreams')).json[0].tasks
+check(
+	moved.length === 1 && moved[0].schedule.times[0] === '03:15',
+	"an agent can start or move a bot's dreams for a person",
+	JSON.stringify(moved),
 )
 
 done()
