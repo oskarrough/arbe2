@@ -75,9 +75,9 @@ const usage = `arbe [--server url | --house name] <command>
                    who holds an invite
   invite remove (rm) <name>
                    take the invite back: its key opens nothing from the next request
-  checkouts prune  with checkouts on, prune now as the house does daily: remove its jj checkouts of threads
-                   archived or idle a day, unless something in them is on no remote; after a week idle, save
-                   that under a local bookmark archived/<thread> and remove it anyway. List each one kept and
+  checkouts prune  with checkouts on, prune now as the house does at startup and daily: remove clean, pushed
+                   jj checkouts whose threads aren't working; after a week idle, save changes under a local
+                   bookmark archived/<thread> and remove the folder. List each one kept and
                    why; --dry-run changes nothing and estimates
   backup <folder>  copy the store and arbe.json into a new folder on the house's machine, safe while it
                    runs, readable only by you; no owner key, runner keys or .env. To restore, see the README

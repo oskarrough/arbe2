@@ -72,12 +72,10 @@ const titles = ['Unpushed', 'Ignored', 'Scratch', 'Merge', 'Replaced', 'Later', 
 const ids = await Promise.all(titles.map((title) => own(title, draft)))
 const [unpushed, ignored, scratch, merge, replaced, later, active] = ids
 await Promise.all(ids.map((id) => said(id)))
-const archived = ids.slice(0, -1)
+const archived = ids.slice(0, -2)
 const paths = {}
-for (const id of archived) {
-	paths[id] = (await checkout(id)).path
-	await api('POST', `/api/threads/${id}/archive`, { archived: true })
-}
+for (const id of ids) paths[id] = (await checkout(id)).path
+for (const id of archived) await api('POST', `/api/threads/${id}/archive`, { archived: true })
 for (const id of archived)
 	await until(async () => ((await checkout(id)).state === 'kept' ? true : null))
 
@@ -155,8 +153,8 @@ check(
 	keptWhy(first, replaced),
 )
 check(
-	keptWhy(first, active).includes('within the last 24 hours'),
-	'a thread active within the last day keeps its checkout',
+	keptWhy(first, active).includes('uncommitted') && existsSync(paths[active]),
+	'a recently answered thread with uncommitted changes keeps its checkout',
 	keptWhy(first, active),
 )
 
@@ -200,7 +198,7 @@ check(
 		!existsSync(paths[later]) &&
 		/checkouts pruned: \d+ removed/.test(house.printed) &&
 		house.printed.includes(`kept ${path.basename(paths[ignored])}: 1 untracked or ignored file`),
-	'the house prunes as it starts, once its runner is back, and logs what it kept and why',
+	'as it starts, the house prunes a clean checkout even if its thread just answered and is not archived',
 	house.printed.slice(-1500),
 )
 

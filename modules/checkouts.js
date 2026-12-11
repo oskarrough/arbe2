@@ -267,11 +267,8 @@ jj -R "$MAIN" workspace forget "$NAME" >&2
 rm -rf "$DEST"
 echo removed`
 
-/** How long a thread goes without a message before its checkout can be pruned */
-const IDLE_MS = 24 * 60 * 60 * 1000
-
 /** How long before pruning saves what's on no remote under a bookmark and removes the checkout anyway */
-const SAVE_AFTER_MS = 7 * IDLE_MS
+const SAVE_AFTER_MS = 7 * 24 * 60 * 60 * 1000
 
 /** Why a checkout is kept, from what PRUNE or REMOVE said: `dirty 3` is "3 files have uncommitted changes" */
 const keptBecause = (outcome, detail) => {
@@ -447,17 +444,8 @@ export function server(core) {
 		})
 	}
 
-	/**
-	 * Why a thread's checkout can't be pruned now, or '' if it can: its thread has no work going, and is archived or has
-	 * had no message for more than 24 hours
-	 */
-	async function notPrunable(threadId) {
-		if (await core.busy(threadId)) return 'its thread is working'
-		if ((await core.thread(threadId)).hidden) return ''
-		const idle = await idleFor(threadId)
-		if (!Number.isFinite(idle)) return 'its thread has no message with a time'
-		return idle <= IDLE_MS ? 'its thread had a message within the last 24 hours' : ''
-	}
+	const notPrunable = async (threadId) =>
+		(await core.busy(threadId)) ? 'its thread is working' : ''
 
 	/** How long since a thread's last message, archived or not; NaN without one */
 	async function idleFor(threadId) {
@@ -479,9 +467,9 @@ export function server(core) {
 	/**
 	 * Removes an archived thread's checkout if it's clean and no open thread works in it, as a fork of it does; else
 	 * keeps it, saying why. Unarchived before its runner could remove it, the thread works in it again; stopped, it's kept.
-	 * With `prune`, the thread may be open but idle, its checkout is checked as PRUNE does, and one no longer prunable
-	 * goes back to how it `was`. With `ended`, its thread's run just ended, so only work going keeps it, not idling; a
-	 * pruned one kept goes back to how it was without saying so, as it would after every turn. A thread archived while
+	 * With `prune`, the thread may be open but not working, its checkout is checked as PRUNE does, and one no longer prunable
+	 * goes back to how it `was`. With `ended`, a checkout that stays goes back to how it was without saying so, as it would
+	 * after every turn. A thread archived while
 	 * pruning looked, open when it began (`hidden` false), skipped archiving's removal, so pruning hands it over in the
 	 * commit that would keep it; if its thread is working again, that run's end does it. With `archive`, pruning saves
 	 * what's on no remote under `archived/<thread>` if the thread is still a week idle, keeps the saved tip and moves
@@ -500,13 +488,7 @@ export function server(core) {
 				await core.runners.online((await core.snapshot(Checkout, threadId)).runner, rt.signal)
 				// Read again: a runner renamed while this waited wakes it under its new name
 				const doc = await core.snapshot(Checkout, threadId)
-				const notNow = ended
-					? (await core.busy(threadId))
-						? 'its thread is working'
-						: ''
-					: prune
-						? await notPrunable(threadId)
-						: ''
+				const notNow = prune || ended ? await notPrunable(threadId) : ''
 				if (notNow || (!prune && !(await core.thread(threadId)).hidden))
 					return rt.commit(async (tx) => {
 						const now = await tx.doc(Checkout, threadId)
