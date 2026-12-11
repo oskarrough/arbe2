@@ -164,10 +164,12 @@ const commands = {
 	},
 	house: {
 		aliases: ['h'],
+		lead: 'A new house is made with `arbe start --house NAME`.',
 		summary: 'Manage the houses on this machine',
 		usage: 'arbe house [command]',
 		about:
-			'A machine can run several houses side by side, each with its own threads, settings, invites and runners. The first is the one `arbe start` starts; the others have names: `arbe start --house NAME` makes one the first time, and every command takes --house NAME to mean one.',
+			'A machine can run several houses side by side, each with its own threads, settings, invites and runners. The first is the one `arbe start` starts; the others have names, and every command takes --house NAME to mean one.',
+		elsewhere: [['start --house NAME', 'Make a new house the first time, then start it']],
 	},
 	'house ls': {
 		aliases: ['l', 'list'],
@@ -310,12 +312,16 @@ can't be reached or refuses access, 124 when wait --for runs out, and 1 for anyt
 ${house ? `\nHouse: ${house}` : ''}`.trimEnd()
 	const command = commands[words]
 	const verbs = Object.keys(commands).filter((other) => other.startsWith(`${words} `))
+	const rows = [
+		...(command.elsewhere ?? []),
+		...verbs.map((verb) => [named(verb), commands[verb].summary]),
+	]
 	return [
+		command.lead,
 		command.summary,
 		command.about,
 		`Usage:\n  ${command.usage}`,
-		verbs.length &&
-			`Commands:\n${columns(verbs.map((verb) => [named(verb), commands[verb].summary]))}`,
+		rows.length && `Commands:\n${columns(rows)}`,
 		`Options:\n${optionRows([...(command.options ?? []), ['-h, --help', `help for ${words.split(' ').at(-1)}`]])}`,
 		`Global options:\n${optionRows(globals)}`,
 	]
