@@ -40,6 +40,26 @@ Then `arbe start` starts the server, and `arbe link`, `arbe invite` and the rest
 > [!IMPORTANT]
 > Arbe requires the [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) installed where your runners are. That's how we access inference. You connect your pi to what you want, and arbe uses it.
 
+## A second house on the same machine
+
+Want a fresh house next to your main one, say for a side project or a team? Give it a name:
+
+```shell
+arbe house create side      # makes its folder and picks its ports
+arbe start --house side -d  # starts it in the background, with this machine as its runner
+arbe link --house side      # prints the link that gets you in as its owner
+arbe house ls               # which houses are up, and where
+```
+
+It has its own threads, settings and invites, and doesn't see your main house. Add `--no-runner` to `start` if you're lending it to others and they should bring their own runners. To get rid of it, stop it, then remove it (it asks you to type its name, and deletes everything in it):
+
+```shell
+arbe stop --house side
+arbe house remove side
+```
+
+More in [several houses on one machine](docs/server.md#several-houses-on-one-machine).
+
 ## More
 
 - [Running the server](docs/server.md): other machines, friends, several houses on one machine, settings, where your data lives
