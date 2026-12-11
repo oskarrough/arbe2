@@ -92,7 +92,7 @@ import { Busy, busy } from '../busy.js'
 import { imageKey, imageUrl, lightboxes } from '../images.js'
 import { markdown } from '../markdown.js'
 import { messageDiagrams } from '../mermaid.js'
-import { SideToggle, openSide, sideOf, toggleSide } from '../side.js'
+import { SideToggle, sideOf, toggleSide } from '../side.js'
 import { NotesRow, noteToggle } from '../../modules/notes/client.js'
 import { ScheduledRun, ScheduledTaskSet, ThreadTasks } from './schedule.js'
 import { PIPELINE, stageOn } from './thread-view.js'
@@ -1035,7 +1035,7 @@ function Message(props) {
 	const forkHere = busy(() => fork(props.thread, entry().id))
 	const withdraw = busy(() => api(`/api/threads/${props.thread}/withdraw`, { entry: entry().id }))
 	const retry = busy(() => retrySend(props.thread, data().key))
-	/** Its menu: the selection, else the whole message, quoted or copied, its fork, and its story */
+	/** Its menu: the selection, else the whole message, quoted or copied, and its fork */
 	const messageMenu = (element) => {
 		const text = selectedIn(element) || data().body || ''
 		const { thread } = props
@@ -1046,9 +1046,6 @@ function Message(props) {
 			link ? { label: 'Copy link', run: () => copyText(link) } : null,
 			null,
 			entry().sending || row().waiting ? null : { label: 'Fork from here', run: () => forkHere() },
-			entry().sending
-				? null
-				: { label: 'What happened', run: () => openSide(thread, 'story', entry().id) },
 		]
 	}
 	const crossed = () => ['sent', 'received'].includes(row().voice)

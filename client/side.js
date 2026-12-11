@@ -29,7 +29,6 @@ export const sideOf = (id) => {
 	const page = shown().get(id)
 	if (!page) return undefined
 	const { key } = page
-	if (key === 'story') return { ...page, label: 'What happened' }
 	const pages = pagesOf(id)
 	return pages.find((page) => page.key === key) ?? pages[0]
 }
@@ -42,11 +41,11 @@ const keepLast = (id, key) => {
 	localStorage.setItem(LAST, JSON.stringify(Object.fromEntries(kept)))
 }
 /** Shows a page in the thread's column, or closes it with none */
-export const openSide = (id, key, entry = undefined) => {
-	if (id && key && key !== 'story') keepLast(id, key)
+export const openSide = (id, key) => {
+	if (id && key) keepLast(id, key)
 	setShown((pages) => {
 		const next = new Map(pages)
-		if (key) next.set(id, { key, entry })
+		if (key) next.set(id, { key })
 		else next.delete(id)
 		return next
 	})

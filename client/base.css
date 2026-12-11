@@ -857,7 +857,7 @@ button[data-danger]:focus-visible:not(:disabled) {
 	gap: var(--space-1);
 }
 
-/* One row across models, runners, modules, a recap's topics and the trail's steps, also inside the phone sheets. A row you press is a button filling it. */
+/* One row across models, runners, modules, and a recap's topics, also inside the phone sheets. A row you press is a button filling it. */
 :is(.model-controls li > .who, .rows > li, .rows > li > :where(.row:only-child)) {
 	display: flex;
 	align-items: start;
@@ -898,8 +898,8 @@ button[data-danger]:focus-visible:not(:disabled) {
 	}
 }
 
-/* A row's note sits under its title; a recap topic's links and a trail step's time keep their own line. */
-:where(.rows > li:not(.recap *, .trail *)) small {
+/* A row's note sits under its title; a recap topic's links keep their own line. */
+:where(.rows > li:not(.recap *)) small {
 	display: block;
 	overflow-wrap: anywhere;
 }
