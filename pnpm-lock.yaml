@@ -4,17 +4,13 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-overrides:
-  react: 19.3.0
-  react-dom: 19.3.0
-
 importers:
 
   .:
     dependencies:
       '@earendil-works/chord':
         specifier: ^1.9.0
-        version: 1.9.0(react@19.3.0)(ws@8.21.0)
+        version: 1.9.0(react@19.3.1)(ws@8.21.0)
       '@earendil-works/pi-ai':
         specifier: ^1.9.0
         version: 1.9.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.21.0)
@@ -26,7 +22,7 @@ importers:
         version: 1.9.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.21.0)
       '@earendil-works/pi-durable':
         specifier: ^1.9.0
-        version: 1.9.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(react@19.3.0)(undici@8.12.4)(ws@8.21.0)
+        version: 1.9.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(react@19.3.1)(undici@8.12.4)(ws@8.21.0)
       '@earendil-works/pi-schema':
         specifier: ^1.9.0
         version: 1.9.0
@@ -44,10 +40,10 @@ importers:
         version: 2.0.3(solid-js@2.0.3)
       '@tldraw/sync-core':
         specifier: 5.6.1
-        version: 5.6.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 5.6.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tldraw/tlschema':
         specifier: 5.6.1
-        version: 5.6.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 5.6.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tldraw/utils':
         specifier: 5.6.1
         version: 5.6.1
@@ -199,7 +195,7 @@ packages:
     engines: {node: '>=22.19.0'}
     peerDependencies:
       esbuild: ^0.28.2
-      react: 19.3.0
+      react: ^19.3.0
       ws: ^8.21.0
     peerDependenciesMeta:
       esbuild:
@@ -831,21 +827,21 @@ packages:
     resolution: {integrity: sha512-E8mIuFZaPyaBBaUhX7OgjtNpmAWn+8XlD8+T20dCgJFPnB+jY+Jcdw2ug2qx7W4pbu0m8V202T7ucAcXOhMNuw==}
     engines: {node: '>=22.12.0'}
     peerDependencies:
-      react: 19.3.0
+      react: ^18.2.0 || ^19.2.1
 
   '@tldraw/sync-core@5.6.1':
     resolution: {integrity: sha512-rcis8SbVlFqKu34VpnXJ8xtwm3Vq4w6PzOfXn2I4jji95INabDliJ9WjtxLWpUnnXdeG1Hr95FJ+9z7D+ktcWw==}
     engines: {node: '>=22.12.0'}
     peerDependencies:
-      react: 19.3.0
-      react-dom: 19.3.0
+      react: ^18.2.0 || ^19.2.1
+      react-dom: ^18.2.0 || ^19.2.1
 
   '@tldraw/tlschema@5.6.1':
     resolution: {integrity: sha512-WOy3JzE/iwv2I5exQ2QAN1CnCx1j92lv9GB9Z/G4KpohYzBAKF9OgbgzVrLTjaV1Yf0XNGxRIby1/8OiMH2esg==}
     engines: {node: '>=22.12.0'}
     peerDependencies:
-      react: 19.3.0
-      react-dom: 19.3.0
+      react: ^18.2.0 || ^19.2.1
+      react-dom: ^18.2.0 || ^19.2.1
 
   '@tldraw/utils@5.6.1':
     resolution: {integrity: sha512-FSK846zNNJQcvq/0KIq3LjuEBHQFksIk+QjfZnC/MLT+WqlTXQN9wWW5Hp9acTijnrTR+1KV/tBmhLteCl7bRg==}
@@ -1478,13 +1474,13 @@ packages:
   quickjs-wasi@3.6.2:
     resolution: {integrity: sha512-FCqGtGOrMgzUiIrMNMA2YnsOxCNwo31dzqXvclXUC6xeT35NJLKXQJsvbeCTjvoFAwZgEAPg8U6+KAPDGXn8Mg==}
 
-  react-dom@19.3.0:
-    resolution: {integrity: sha512-JDk8dgif51OjFoDE70+OT9ICyYr+69HlmihNwp1+Nsfbna3t5sIiCa9ZJktDmQ4/1b/rn26hIAR2uYXDMr5r0Q==}
+  react-dom@19.3.1:
+    resolution: {integrity: sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==}
     peerDependencies:
-      react: 19.3.0
+      react: ^19.3.1
 
-  react@19.3.0:
-    resolution: {integrity: sha512-E8LUcbtBWt20bbl2YoHfx4ZDBdxVTfOKtCZn9cDSJ4l6/nuoApcpIBcj47t2wZoVX8g2ZHuMHbiShgCR1T5Sog==}
+  react@19.3.1:
+    resolution: {integrity: sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==}
     engines: {node: '>=0.10.0'}
 
   retry@0.12.0:
@@ -1833,12 +1829,12 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
-  '@earendil-works/chord@1.9.0(react@19.3.0)(ws@8.21.0)':
+  '@earendil-works/chord@1.9.0(react@19.3.1)(ws@8.21.0)':
     dependencies:
       '@earendil-works/pi-schema': 1.9.0
       '@earendil-works/pi-telemetry': 1.9.0
     optionalDependencies:
-      react: 19.3.0
+      react: 19.3.1
       ws: 8.21.0
 
   '@earendil-works/pi-agent-core@1.9.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.21.0)':
@@ -1925,9 +1921,9 @@ snapshots:
       - ws
       - zod
 
-  '@earendil-works/pi-durable@1.9.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(react@19.3.0)(undici@8.12.4)(ws@8.21.0)':
+  '@earendil-works/pi-durable@1.9.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(react@19.3.1)(undici@8.12.4)(ws@8.21.0)':
     dependencies:
-      '@earendil-works/chord': 1.9.0(react@19.3.0)(ws@8.21.0)
+      '@earendil-works/chord': 1.9.0(react@19.3.1)(ws@8.21.0)
       '@earendil-works/pi-ai': 1.9.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.21.0)
       '@earendil-works/pi-codemode': 1.9.0
       '@earendil-works/pi-images': 0.1.1
@@ -2351,34 +2347,34 @@ snapshots:
     dependencies:
       '@tldraw/utils': 5.6.1
 
-  '@tldraw/store@5.6.1(react@19.3.0)':
+  '@tldraw/store@5.6.1(react@19.3.1)':
     dependencies:
       '@tldraw/state': 5.6.1
       '@tldraw/utils': 5.6.1
-      react: 19.3.0
+      react: 19.3.1
 
-  '@tldraw/sync-core@5.6.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@tldraw/sync-core@5.6.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@tldraw/state': 5.6.1
-      '@tldraw/store': 5.6.1(react@19.3.0)
-      '@tldraw/tlschema': 5.6.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@tldraw/store': 5.6.1(react@19.3.1)
+      '@tldraw/tlschema': 5.6.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tldraw/utils': 5.6.1
       nanoevents: 7.0.1
-      react: 19.3.0
-      react-dom: 19.3.0(react@19.3.0)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
       ws: 8.21.0
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@tldraw/tlschema@5.6.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@tldraw/tlschema@5.6.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@tldraw/state': 5.6.1
-      '@tldraw/store': 5.6.1(react@19.3.0)
+      '@tldraw/store': 5.6.1(react@19.3.1)
       '@tldraw/utils': 5.6.1
       '@tldraw/validate': 5.6.1
-      react: 19.3.0
-      react-dom: 19.3.0(react@19.3.0)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   '@tldraw/utils@5.6.1':
     dependencies:
@@ -3008,12 +3004,12 @@ snapshots:
 
   quickjs-wasi@3.6.2: {}
 
-  react-dom@19.3.0(react@19.3.0):
+  react-dom@19.3.1(react@19.3.1):
     dependencies:
-      react: 19.3.0
+      react: 19.3.1
       scheduler: 0.28.0
 
-  react@19.3.0: {}
+  react@19.3.1: {}
 
   retry@0.12.0: {}
 
