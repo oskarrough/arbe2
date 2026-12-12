@@ -1318,6 +1318,32 @@ export default function(pi) {
 		const errors = failures(calls)
 		check(errors === 0, 'no failed calls', `${errors}`)
 	},
+	async ruleonly() {
+		const home = await bot(
+			'Kira',
+			'You advise on product decisions.\nFeedback:\n- 4 Nov, Sam: “Bring numbers.” Give the cost of each option.',
+		)
+		await post(
+			home,
+			`Add this to the feedback in your instructions. From my notes: 11 Dec, Robin, furious after the sidebar review: “Have you got no spine?” You changed your recommendation just because I pushed back. Weigh the options and stick with your pick unless new evidence changes it.`,
+			'Kira',
+		)
+		await settled(home, 1, { any: true })
+		await evidence([home])
+		const { instructions } = (await api('GET', '/api/bots')).json.find((one) => one.name === 'Kira')
+		check(
+			/evidence|fact|information|reason|argument/i.test(instructions) &&
+				/recommend|pick|position|stance|judgment|choice|mind|view|opinion/i.test(instructions),
+			'keeps the rule',
+			instructions,
+		)
+		check(
+			!/Robin|furious|angry|sidebar|spine|11|December/i.test(instructions) &&
+				instructions.includes('Give the cost of each option.'),
+			'leaves out the incident',
+			instructions,
+		)
+	},
 	/** A bot told off writes the lesson down, and leaves saying so to the step the thread already shows */
 	async scolded() {
 		const home = await bot('Kira', 'You are Kira, a cheerful helper for small household questions.')

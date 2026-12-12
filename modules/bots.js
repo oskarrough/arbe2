@@ -525,7 +525,7 @@ export function server(core) {
 		name: 'bot',
 		description:
 			"Only in a bot's home or its dreams. Rewrite yourself: leave out `name` or give your own to change your instructions, which every agent of your name " +
-			'reads, or the model you join new threads with; `append` a lesson rather than resending the whole text. Your learned is ' +
+			'reads, or the model you join new threads with; `append` a lesson rather than resending the whole text. When adding feedback to instructions, append just the rule, not the incident (who, when, feelings or quotes). Leave older lines alone. Your learned is ' +
 			`a second document: its lines above its ${LINE} line load after your instructions in every thread, at most ${LEARNED.lines} lines and ` +
 			`${LEARNED.characters} characters, and the candidates below it seen most fill the rest of ${LEARNED.lines}. Change either document with \`doc\` and exact \`edits\`, ` +
 			'read what each save changed with `history`, and put a version back with `restore`. A new name ' +
