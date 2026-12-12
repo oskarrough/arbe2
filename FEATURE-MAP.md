@@ -104,7 +104,7 @@ modules/                 one file each, or a folder with its server.js and clien
   bots.js                bots: their doc, `bot` tool, /api/bots (serve, change, remove, botKey, write; `?asked` reads core.opening;
                          `?versions=<name>&doc=` versionsOf), answeredAt, posted, homesOf, botAgent, botAt, names, botOf, botInstructions,
                          botLearned, botThreads, volatility, withoutProject; dreamsThread, botRecord, rewritesItselfIn
-                         Learned: learnedParts, loadedOf (what loads on every turn), fill, checkLearned; numbered in dreams.js labels lessons in the gate and prompt
+                         Learned: learnedParts, loadedOf (what loads on every turn), fill, checkLearned; numbered in dreams.js labels lessons in the gate
                          Versions: changedDocuments (edited or restore), requireCutsOnly (dream edits), saveVersion, versionHistory (what the bot tool shows)
   dreams.js              dreams: /api/dreams and the dreams tool (setDreams, scheduleDream); GATE (stored task script), dream_gate (readWindow and messagePage keep the original window for messages held over, failedRuns,
                          screenMessage classifies with questionsFor and SCREEN/REPEATS/KEEP, fitGatePost sizes the gate post); dreamPrompt tells the bot how to keep its diary and edit its learned

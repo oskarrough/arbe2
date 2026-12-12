@@ -1,5 +1,6 @@
 /** MODULES=+bots,+dreams: a bot's learned loads above its line and not below, changes by exact edits, keeps
  * every save as a version that can be put back; dreams give it a thread of its own where it can rewrite itself */
+import { getCurrentSystemPrompt } from '@earendil-works/pi-ai/utils/transcript'
 import {
 	answered,
 	api,
@@ -111,6 +112,15 @@ await scriptedRunner('cheap', (request) => {
 	if (last.role === 'toolResult') return say(last.isError ? `failed: ${text(last)}` : 'set')
 	if (/move dreams/.test(text(last)))
 		return call('codemode', { code: "return await tools.dreams({ bot: 'bot1', at: '03:15' })" })
+	if (/forget the last lesson/.test(text(last)))
+		return call('bot', { doc: 'learned', edits: [{ oldText: '\n- Old lesson', newText: '' }] })
+	if (/stage a lesson/.test(text(last))) {
+		const shown = getCurrentSystemPrompt(request.messages).split('\n').includes('---')
+		return call('bot', {
+			doc: 'learned',
+			edits: [{ oldText: shown ? '---' : '', newText: '---\n- New lesson' }],
+		})
+	}
 	const grow = /add a rule/.test(text(last))
 	if (grow || /cut a rule/.test(text(last)))
 		return call('bot', {
@@ -176,6 +186,21 @@ check(
 		cut.instructions === 'Answer like a pirate.',
 	'in its dreams a bot may cut its instructions but never add to them',
 	JSON.stringify([answersThere.slice(-2), cut.instructions]),
+)
+
+await api('POST', '/api/bots', { name: 'bot1', learned: '---\n- Old lesson' })
+await sendEntry(thread, 'forget the last lesson', 'bot1')
+await answered(thread, 5)
+await sendEntry(thread, 'stage a lesson', 'bot1')
+await answered(thread, 6)
+const staged = (await api('GET', '/api/bots')).json.find((bot) => bot.name === 'bot1')
+check(
+	staged.learned === '---\n- New lesson',
+	'a dream can stage a lesson after forgetting the last one',
+)
+check(
+	dreaming.sections.find((section) => section.key === 'dreams').text.includes(first),
+	'a dream sees the exact text it can edit, including the divider',
 )
 
 const asking = await createThread('dreams for me')
