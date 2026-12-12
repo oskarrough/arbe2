@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { getAgentDir } from '@earendil-works/pi-coding-agent'
+import { getAgentDir, VERSION as piVersion } from '@earendil-works/pi-coding-agent'
 
 /**
  * The box: git, gh, neovim, ripgrep, jq, node, pi, Claude Code, Codex, agy, agent-browser with a headless Chrome, and portless, and a firewall in
@@ -12,11 +12,13 @@ import { getAgentDir } from '@earendil-works/pi-coding-agent'
  * native binary in place, runs by hand. agent-browser's Chrome goes in /opt, outside root's home, where `node` can run it;
  * it and portless have a layer of their own, after the slow ones, so changing the script below still rebuilds in seconds.
  */
-const dockerfile = String.raw`FROM node:24-slim
+const dockerfile = String.raw`FROM node:26-slim
+ARG PI_VERSION
+LABEL arbe.pi=$PI_VERSION
 RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates iptables procps \
  && rm -rf /var/lib/apt/lists/* \
  && npm i -g --no-audit --no-fund npm@latest \
- && npm i -g --no-audit --no-fund @earendil-works/pi-coding-agent @anthropic-ai/claude-code @openai/codex pnpm \
+ && npm i -g --no-audit --no-fund @earendil-works/pi-coding-agent@"$PI_VERSION" @anthropic-ai/claude-code @openai/codex pnpm \
  && cd /usr/local/lib/node_modules/@anthropic-ai/claude-code && node install.cjs && cd / \
  && curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
 RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/githubcli.gpg \
@@ -272,9 +274,18 @@ function ready(name, dirs = []) {
 		console.log("Docker isn't running here. Start it, then run this again.")
 		return false
 	}
-	const first = docker(['image', 'inspect', image], { stdio: 'ignore' }).status !== 0
-	console.log(first ? 'Building the box, a few minutes the first time…' : 'Building the box…')
-	const built = docker(['build', '-q', '-t', image, '-'], { input: dockerfile })
+	// Refresh Node and all the tools when Pi changes, without contacting Docker Hub on every start.
+	const installed = docker(['image', 'inspect', '-f', '{{index .Config.Labels "arbe.pi"}}', image])
+	const pull = installed.stdout.trim() === piVersion ? [] : ['--pull']
+	console.log(
+		installed.status !== 0
+			? 'Building the box, a few minutes the first time…'
+			: 'Building the box…',
+	)
+	const built = docker(
+		['build', ...pull, '--build-arg', `PI_VERSION=${piVersion}`, '-q', '-t', image, '-'],
+		{ input: dockerfile },
+	)
 	if (built.status !== 0) {
 		console.log(`Building the box failed:\n${built.stderr}`)
 		return false

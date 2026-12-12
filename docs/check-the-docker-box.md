@@ -2,8 +2,11 @@
 
 Check `arbe runner --docker`'s box with plain `docker` commands, never a pty harness or a fresh `--no-cache` build.
 
-- Rebuild the image from your `runner/box.js`; past the first build Docker's cache makes it quick:
-  ``node -e "process.stdout.write(require('fs').readFileSync('runner/box.js','utf8').match(/dockerfile = String.raw\`([^\`]*)\`/)[1])" | docker build -q -t arbe-runner -``
+- Rebuild the image from your `runner/box.js`. A change of Pi version refreshes all the tools:
+  ```sh
+  PI_VERSION=$(node --input-type=module -e "import { VERSION } from '@earendil-works/pi-coding-agent'; console.log(VERSION)")
+  node -e "process.stdout.write(require('fs').readFileSync('runner/box.js','utf8').match(/dockerfile = String.raw\`([^\`]*)\`/)[1])" | docker build --pull --build-arg PI_VERSION="$PI_VERSION" -q -t arbe-runner -
+  ```
 - Give it a scratch home, never a real runner's `arbe-runner-<name>` volume, which holds that runner's logins: `docker volume create arbe-runner-scratch`.
 - The box's home is your home path and its user your uid, so each `docker run` below takes `A="-e HOME=$HOME -e ARBE_USER=$(id -un) -e ARBE_UID=$(id -u) -e ARBE_GID=$(id -g) -w $HOME"`, the volume at `$HOME`, and starts with `docker run --rm --network none --entrypoint settle -v arbe-runner-scratch:$HOME $A arbe-runner`, which hands the volume to you.
 - Tools and files, as the agents' user, skipping the firewall: `docker run --rm --entrypoint sh -u $(id -u) -v arbe-runner-scratch:$HOME $A arbe-runner -c 'id; which pi claude agy git'`.
