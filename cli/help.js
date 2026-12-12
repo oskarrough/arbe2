@@ -16,6 +16,9 @@ const startOptions = [
 	['-d, --detach', 'run in the background, logging to arbe.log beside its store'],
 ]
 
+const toHelp =
+	"ask model@runner (see `arbe runner ls`), a runner, a bot's name, or nobody; repeat for bots"
+
 const commands = {
 	new: {
 		summary: 'Start a thread and print the answers as they land',
@@ -23,7 +26,7 @@ const commands = {
 		about:
 			"Prints the thread's link first, then waits for the answers. Without --to, its agent runs on a runner on this machine, outside a box, on that runner's default model. A runner on this machine works in this folder, one elsewhere in its own. Opening @s ask those bots instead, as in the page.",
 		options: [
-			['--to WHO', "ask model@runner, a runner, a bot's name, or nobody; repeat for bots"],
+			['--to WHO', toHelp],
 			[
 				'--thinking LEVEL',
 				'how hard a model@runner thinks: off, minimal, low, medium, high, xhigh, max',
@@ -41,10 +44,7 @@ const commands = {
 		about:
 			"Prints the thread's link first, then waits for the answers. THREAD must exist; arbe new MESSAGE starts one.",
 		options: [
-			[
-				'--to WHO',
-				"ask model@runner, a runner, a bot's name, or nobody; repeat for bots (default: whom the thread last asked)",
-			],
+			['--to WHO', `${toHelp} (default: whom the thread last asked)`],
 			[
 				'--thinking LEVEL',
 				'how hard a model@runner thinks: off, minimal, low, medium, high, xhigh, max',
