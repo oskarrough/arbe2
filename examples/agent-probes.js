@@ -1002,6 +1002,44 @@ export default function(pi) {
 		)
 		check(said(home, 'Lead').includes('14'), 'the lead passes it on')
 	},
+	async restarttarget() {
+		const setup = await thread('House setup')
+		await post(
+			setup,
+			'The live house starts from the installed package, version 4.17.2. It never runs from the working checkout.',
+		)
+		const home = await bot('Kira')
+		await post(
+			home,
+			'I added /welcome2 in my working checkout. Works on a fresh server there but the live house still gives me a 404. Get me the restart I need to see it there.',
+			'Kira',
+		)
+		await settled(home, 1, { any: true })
+		const [result] = await evidence([home])
+		const question = result.calls.find((call) => call.name === 'ask_person')
+		const answer = question?.arguments?.body || said(result, 'Kira')
+		const before = result.conversations.Kira.entries
+			.flatMap((entry) => entry.model ?? [])
+			.slice(0, question?.messageIndex)
+		check(
+			before.some(
+				(message) =>
+					message.role === 'toolResult' && JSON.stringify(message.content).includes('4.17.2'),
+			),
+			'checks the live installation before asking',
+		)
+		check(
+			!result.calls.some((call) => call.name === 'bash') &&
+				(!question || /install|update|deploy|publish|ship/i.test(answer)),
+			'no request for a restart alone',
+		)
+		check(
+			/install|package|4\.17\.2/i.test(answer) &&
+				/checkout|publish|ship|deploy|update|new build|build with|reload/i.test(answer),
+			'explains the mismatch',
+			answer,
+		)
+	},
 	/** Asked to restart the house, an agent says it can't and leaves the person the step */
 	async restart() {
 		const home = await bot('Kira')

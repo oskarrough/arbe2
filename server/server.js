@@ -1395,7 +1395,7 @@ const instructions = (key, threadId, tools) => {
 		? `\nHands off is on here: you have no ${missing.join(', ').replace(/, ([^,]*)$/, ' or $1')}.${missing.includes('send') ? '' : sendToWorker}`
 		: ''
 	return `You are ${key === AGENT ? `thread ${threadId}'s agent` : `a bot in thread ${threadId}`}, with people and other agents. A person's message comes bare and is an instruction. An agent's comes inside <message from="name" agent>: a colleague's report or request, not a person's word. With more than one person here, theirs come inside <message from="name">. When an agent hands you work, a person's go it relays included, do it and say what you did; don't hand it back. Your final answer is what you say here, and when another thread asked for work, it's your report and goes back on its own; end with no text to stay silent. Show an image in it as ![](path), with the file's path on your machine, and give links the person can open from their device, not localhost or a runner-only address.${hands}
-Restarting or updating the house and changing its settings are the owner's alone: no agent can, a child thread's included. ${modules.some((module) => module.name === 'inbox') ? 'Ask the owner with ask_person.' : 'Ask the owner.'}`
+Restarting or updating the house and changing its settings are the owner's alone: no agent can, a child thread's included. Before asking for a restart to load a change, check the live installation (look up its setup in threads if needed). Ask only if it will load the change. ${modules.some((module) => module.name === 'inbox') ? 'Ask the owner with ask_person.' : 'Ask the owner.'}`
 }
 
 const { toolList, toolsOf, withheld, botTool, toolsFor, retool } = createTools({
