@@ -55,7 +55,7 @@ Want to change arbe itself? There's no build step. Fork it, point your agent at 
 ## From the terminal
 
 ```sh
-arbe start -d
+arbe start --detach
 arbe new "What changed since the last release?"
 ```
 
