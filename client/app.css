@@ -2317,6 +2317,14 @@ svg.ring {
 			gap: var(--space-1);
 			margin-top: var(--space-1);
 		}
+
+		/* A hook's copy buttons under the line they belong to, their words on its edge */
+		> .hook {
+			display: flex;
+			flex-wrap: wrap;
+			gap: var(--space-1);
+			margin-left: calc(-1px - var(--space-2));
+		}
 	}
 
 	> li:is(.paused, .more) > .row {

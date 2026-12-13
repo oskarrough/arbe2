@@ -20,6 +20,7 @@ import { ModelPicker } from './model-picker.js'
 import { PlainStep } from './run.js'
 import { ahead } from '../time.js'
 import { report } from './notice.js'
+import { copyText } from '../copy-text.js'
 import { showMessage } from './thread.js'
 import { runnersWith } from './runner.js'
 import {
@@ -152,7 +153,10 @@ function OfflineRunner(props) {
 				<${For} each=${() => runnersWith(to().model)}
 					>${(runner) => {
 						const moving = busy(() =>
-							api('/api/schedule', { edit: props.task.id, to: { ...to(), runner: runner.name } }),
+							api('/api/schedule', {
+								edit: props.task.id,
+								to: { ...to(), runner: runner.name },
+							}),
 						)
 						return html`
 							<button
@@ -359,14 +363,47 @@ const nextOf = (task) => {
 	return task.at - now() < 3_600_000 ? countdown(task.at) : runLabel(task.at)
 }
 
-/** Who answers its runs: the ones it asks, else its bot or agent, else the thread's own */
+/** Who answers its runs: the ones it asks, else its bot or agent, else the thread's own; empty when none is known */
 const whoOf = (task) =>
 	(task.recipients?.length
 		? task.recipients
-		: [task.bot ?? task.agent ?? agentsOf(task.thread)[0]?.name ?? 'agent']
+		: [task.bot ?? task.agent ?? agentsOf(task.thread)[0]?.name]
 	)
+		.filter(Boolean)
 		.map(shortLabel)
 		.join(', ')
+
+/** What an opened task says first: when it runs next, or on what if it waits for something, and who it asks */
+const planOf = (task) => {
+	if (task.paused) return `P${whenOf(task).slice(1)}`
+	const who = whoOf(task)
+	return `${task.at === undefined ? 'Runs' : 'Next'} ${whenOf(task)}${who ? `, asking ${who}` : ''}`
+}
+
+/** A hook task's path and secret, each copied on a press; the secret is fetched only then, so it never shows */
+function HookCopy(props) {
+	const [copied, setCopied] = createSignal('')
+	const copy = (which) =>
+		api(`/api/threads/${props.task.thread}/hooks?task=${props.task.id}`)
+			.then((hook) => copyText(hook[which]))
+			.then(() => {
+				setCopied(which)
+				setTimeout(() => setCopied(''), 2000)
+			}, report)
+	return html`<div class="hook">
+		<button
+			type="button"
+			class="ghost small"
+			title=${() => `/hooks/${props.task.id}`}
+			onClick=${(_e) => copy('path')}
+		>
+			${() => (copied() === 'path' ? 'copied' : 'copy hook path')}
+		</button>
+		<button type="button" class="ghost small" onClick=${(_e) => copy('secret')}>
+			${() => (copied() === 'secret' ? 'copied' : 'copy secret')}
+		</button>
+	</div>`
+}
 
 /**
  * A task as one line of a timetable: its ring, when it runs next, the first words of its instructions. Clicked, it
@@ -374,17 +411,10 @@ const whoOf = (task) =>
  */
 function TaskLine(props) {
 	const open = () => opened().has(props.task.id)
-	const [hookLine, setHookLine] = createSignal('')
 	const toggle = () => {
 		const opening = !open()
 		const id = props.task.id
 		setOpened((was) => new Set(opening ? [...was, id] : [...was].filter((one) => one !== id)))
-		const task = props.task
-		if (!opening || task.schedule.on === undefined || hookLine()) return
-		api(`/api/threads/${task.thread}/hooks?task=${task.id}`).then(
-			({ path, secret }) => setHookLine(`Its hook is ${path}, secret ${secret}`),
-			() => {},
-		)
 	}
 	return html`
 		<li
@@ -408,15 +438,12 @@ function TaskLine(props) {
 			</button>
 			<${Show} when=${open}>
 				<div class="opened">
-					<small
-						>${() =>
-							props.task.paused
-								? `P${whenOf(props.task).slice(1)}`
-								: `Next ${whenOf(props.task)}, asking ${whoOf(props.task)}`}</small
-					>
+					<small>${() => planOf(props.task)}</small>
 					<${LastRun} task=${() => props.task} onOpen=${(_e) => props.onOpen?.()} />
 					<${OfflineRunner} task=${() => props.task} />
-					<${Show} when=${hookLine}><small>${hookLine}</small><//>
+					<${Show} when=${() => props.task.schedule.on !== undefined}>
+						<${HookCopy} task=${() => props.task} />
+					<//>
 					<div class="controls">
 						<button type="button" class="ghost small" onClick=${(_e) => props.onEdit()}>
 							edit
@@ -476,7 +503,9 @@ function withRunning(rows) {
 
 const threadTasks = (props) =>
 	withRunning(
-		feedView(() => (props.thread ? `schedule/${props.thread}` : null), { sort: taskSort }),
+		feedView(() => (props.thread ? `schedule/${props.thread}` : null), {
+			sort: taskSort,
+		}),
 	)
 
 /** A thread's tasks as a timetable in its details, the soonest first, then a + that opens the form for it */
@@ -866,7 +895,10 @@ function TaskForm(props) {
 		}
 		if (thread !== undefined) return null
 		return task?.to
-			? { thread: task.thread, label: `a new thread each run, under ${titleOf(task.thread)}` }
+			? {
+					thread: task.thread,
+					label: `a new thread each run, under ${titleOf(task.thread)}`,
+				}
 			: { label: 'a new thread each run' }
 	})
 	const submit = async (event) => {
