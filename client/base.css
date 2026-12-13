@@ -924,7 +924,7 @@ button[data-danger]:focus-visible:not(:disabled) {
 		color: var(--mute);
 		/* Two baselines, so the rows under each heading start on the grid. */
 		line-height: calc(2 * var(--baseline));
-		margin: var(--space-4) var(--space-2) var(--space-2);
+		margin: var(--space-4) var(--space-2) var(--space-1);
 
 		&:first-child {
 			margin-top: var(--space-2);

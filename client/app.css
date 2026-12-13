@@ -1697,6 +1697,13 @@ button.note-toggle {
 }
 
 /* Thread details and scheduled tasks (thread-details.js, bot.js, schedule.js) */
+/* A hook's copy buttons, on a task's row and in its form, their words on the text's edge */
+.hook {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1);
+}
+
 .thread-details :is(.bot, .fold) > :is(textarea, input, button),
 .thread-details :is(.bot, .fold) > .sure > *,
 .task-form > :is(textarea, select, button, .when, .actions) {
@@ -2157,6 +2164,10 @@ button.note-toggle {
 		}
 	}
 
+	> .hook {
+		margin: var(--space-1) 0 0 -1px;
+	}
+
 	> .runs-in {
 		margin: var(--space-1) var(--space-2) 0;
 		font-size: var(--text-small);
@@ -2318,11 +2329,7 @@ svg.ring {
 			margin-top: var(--space-1);
 		}
 
-		/* A hook's copy buttons under the line they belong to, their words on its edge */
 		> .hook {
-			display: flex;
-			flex-wrap: wrap;
-			gap: var(--space-1);
 			margin-left: calc(-1px - var(--space-2));
 		}
 	}

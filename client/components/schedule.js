@@ -888,18 +888,10 @@ function TaskForm(props) {
 		return runsAfter(schedule, now(), Math.max(0, Math.min(5, left))).filter((at) => at <= end)
 	})
 	const placeLink = createMemo(() => {
-		const { bot: name, thread } = destination()
-		if (name !== undefined) {
-			const bot = bots.find((one) => one.name === name)
-			return bot && { thread: bot.home, label: `${name}'s home` }
-		}
-		if (thread !== undefined) return null
+		if (destination().bot !== undefined || destination().thread !== undefined) return null
 		return task?.to
-			? {
-					thread: task.thread,
-					label: `a new thread each run, under ${titleOf(task.thread)}`,
-				}
-			: { label: 'a new thread each run' }
+			? { thread: task.thread, label: `a new thread each run, under ${titleOf(task.thread)}` }
+			: null
 	})
 	const submit = async (event) => {
 		event.preventDefault()
@@ -981,6 +973,9 @@ function TaskForm(props) {
 					>
 				</optgroup>
 			</select>
+			<${Show} when=${() => task && schedule.on !== undefined}>
+				<${HookCopy} task=${() => task} />
+			<//>
 			<${Show} when=${() => HAPPENINGS[kind()]?.runner}>
 				<div class="when">
 					<span>when</span>
@@ -1105,8 +1100,8 @@ function TaskForm(props) {
 				</div>
 			<//>
 			<${Show} when=${repeats}>
+				<h3>Ends</h3>
 				<div class="when">
-					<span>ends</span>
 					<select
 						aria-label="Ends"
 						value=${ends}
@@ -1248,21 +1243,16 @@ ${() =>
 				</select>
 				<${Show} when=${placeLink}
 					><p class="mute runs-in">
-						<${Show}
-							when=${() => placeLink()?.thread !== undefined}
-							fallback=${() => placeLink()?.label}
+						<a
+							class="thread-link"
+							href=${() => hrefOf(placeLink().thread)}
+							onClick=${(event) => {
+								event.preventDefault()
+								props.onOpen?.()
+								openThread(placeLink().thread)
+							}}
+							>${() => placeLink().label}</a
 						>
-							<a
-								class="thread-link"
-								href=${() => hrefOf(placeLink().thread)}
-								onClick=${(event) => {
-									event.preventDefault()
-									props.onOpen?.()
-									openThread(placeLink().thread)
-								}}
-								>${() => placeLink().label}</a
-							>
-						<//>
 					</p><//
 				>
 			<//>
