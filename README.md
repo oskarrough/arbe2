@@ -22,7 +22,6 @@ Or install the CLI with Node 26 or newer. On Linux and macOS with a screen, this
 curl -fsSL arbe.house/install | sh
 ```
 
-> [!NOTE]
 > The apps aren't signed yet, so Windows and macOS [warn you the first time](desktop/README.md#unsigned-for-now).
 
 ## Try it
