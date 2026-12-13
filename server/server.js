@@ -594,27 +594,33 @@ registry.install(
 			defineTool({
 				name: 'runners',
 				description:
-					"List the house's runners, the machines agents work and run commands on: name, machine, online, folder, and the models each online one offers, to `send` to as provider/model@runner.",
+					"List the house's runners, the machines agents work and run commands on: name, machine, online, folder, and each online runner's full model catalog, to `send` to as provider/model@runner.",
 				parameters: obj({}),
 				replay: 'safe',
 				execute: async (_args, api, { abortSignal }) => {
 					const own = api.env?.id.replace(/^runner:/, '')
 					const all = await known()
 					const lines = await Promise.all(
-						Object.entries(all).map(
-							async ([name, runner]) =>
+						Object.entries(all).map(async ([name, runner]) => {
+							const online = runners.isOnline(name)
+							const [limits, models] = await Promise.all([
+								limitsLine?.(name, abortSignal),
+								online ? modelLines(name, runner, abortSignal) : '',
+							])
+							return (
 								[
 									name,
 									`machine ${runner.host || '?'}`,
-									runners.isOnline(name) ? 'online' : 'offline',
+									online ? 'online' : 'offline',
 									`folder ${runner.dir}`,
 									runner.readOnly && 'read-only',
 									name === own && '(yours)',
-									await limitsLine?.(name, abortSignal),
+									limits,
 								]
 									.filter(Boolean)
-									.join(', ') + (runners.isOnline(name) ? modelLines(runner) : ''),
-						),
+									.join(', ') + models
+							)
+						}),
 					)
 					return { output: [{ type: 'text', text: lines.join('\n') }] }
 				},
@@ -622,15 +628,35 @@ registry.install(
 		],
 	}),
 )
+async function availableModels(name, signal = undefined) {
+	if (!runners.isOnline(name)) throw new Error(`${name} is offline`)
+	const { available, offered } = await runners.call(name, { op: 'available' }, { signal })
+	if (offered) {
+		await commit(async (tx) => {
+			const runner = (await tx.doc(Runners))[name]
+			if (runner) setOffers(runner, offered)
+		})
+	}
+	return available
+}
 /** A runner's models by provider, one line each, its default marked */
-function modelLines(runner) {
-	const byProvider = Map.groupBy(offered(runner), (ref) => ref.slice(0, ref.indexOf('/')))
-	return [...byProvider]
-		.map(
-			([provider, refs]) =>
-				`\n  ${provider}: ${refs.map((ref) => ref.slice(provider.length + 1) + (ref === runner.model ? ' (default)' : '')).join(', ')}`,
-		)
-		.join('')
+async function modelLines(name, runner, abortSignal) {
+	const timeout = AbortSignal.timeout(10_000)
+	const signal = abortSignal ? AbortSignal.any([abortSignal, timeout]) : timeout
+	const available = await availableModels(name, signal).catch(() => null)
+	abortSignal?.throwIfAborted()
+	const byProvider = Map.groupBy(available ?? offered(runner), (ref) =>
+		ref.slice(0, ref.indexOf('/')),
+	)
+	return (
+		(available ? '' : '\n  Catalog unavailable; cached shortlist only:') +
+		[...byProvider]
+			.map(
+				([provider, refs]) =>
+					`\n  ${provider}: ${refs.map((ref) => ref.slice(provider.length + 1) + (ref === runner.model ? ' (default)' : '')).join(', ')}`,
+			)
+			.join('')
+	)
 }
 // Scripts that call the other tools, so a run of calls costs the model one turn
 const codemode = createCodemodeExtension({
@@ -2431,17 +2457,7 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 				)
 				.catch(gone)
 		},
-		'GET /api/runners/:name/available': async (_req, name) => {
-			if (!runners.isOnline(name)) throw new Error(`${name} is offline`)
-			const { available, offered } = await runners.call(name, { op: 'available' }, {})
-			if (offered) {
-				await commit(async (tx) => {
-					const runner = (await tx.doc(Runners))[name]
-					if (runner) setOffers(runner, offered)
-				})
-			}
-			return available
-		},
+		'GET /api/runners/:name/available': (_req, name) => availableModels(name),
 		'GET /api/changes': (_req, _id, url) => update.changes(url.searchParams.get('since')),
 		'GET /api/changes/coming': async () => ({ commits: await update.comingChanges() }),
 		'GET /runner/bundle': () => bundle,

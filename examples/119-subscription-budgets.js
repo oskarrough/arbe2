@@ -41,6 +41,7 @@ const laptop = await scriptedRunner(
 			: call('runners', {}),
 	{
 		ops: {
+			available: async () => ({ available: ['echo/echo', 'echo/beyond-shortlist'] }),
 			usage: async () => ({
 				Codex: [{ label: 'Weekly', remaining: 93, resetsAt, privateField: true }],
 			}),
@@ -71,10 +72,12 @@ const { id } = (
 		to: 'echo/echo@laptop',
 	})
 ).json
+const listed = answers(await answered(id))[0].data.body
 check(
-	answers(await answered(id))[0].data.body.includes('Weekly 93% left'),
+	listed.includes('Weekly 93% left'),
 	'the agent reads the same remaining allowance with runners',
 )
+check(listed.includes('beyond-shortlist'), 'runners includes models outside the shortlist')
 laptop.close()
 await until(
 	async () => !(await api('GET', '/api/runners')).json.find((row) => row.name === 'laptop').online,

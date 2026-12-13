@@ -34,7 +34,7 @@ server/
     threadIds                         newest-first thread ids
     loadEntries                       the shared entry cache
     recent, older, back, conversationRecord   each thread's newest entries, older ones on demand
-    anyRunner                         `bash` with a `runner`, and the `runners` tool (modelLines, each online runner's `offered` models by provider)
+    anyRunner                         `bash` with a `runner`, and the `runners` tool (modelLines groups each online runner's models by provider; availableModels also serves the picker)
     harnessSettings, provide          Pi's settings; a runner's models as Pi's provider
     httpRoutes, moduleHttpRoutes      the HTTP route table and the house-wide and per-thread routes each module's `serve` adds
     threadMatch, place, movedFamilies   which rows a commit updates on the `threads`, `archived` and `thread/<id>` feeds, including open families split or joined by archiving
