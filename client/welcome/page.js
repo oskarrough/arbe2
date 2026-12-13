@@ -297,7 +297,11 @@ const show = (next) => {
 }
 // Under reduced motion the lines change only when the rooster is tapped.
 const rotate = () =>
-	still.matches ? 0 : setInterval(() => show((shown + 1) % taglines.length), 5000)
+	still.matches
+		? 0
+		: setInterval(() => {
+				if (!taglines[shown].hasAttribute('contenteditable')) show((shown + 1) % taglines.length)
+			}, 5000)
 let timer = rotate()
 document.querySelector('.hane').addEventListener('click', () => {
 	let next = shown

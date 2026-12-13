@@ -1,5 +1,6 @@
 /* The welcome page, after arbe v1's homepage: the rooster and a sloped wordmark, one picture of a thread at work, then short sections with a small card beside each. It takes base.css's tokens and nothing from the app, so it stands alone on a public site too. */
 body.welcome {
+	--text: 18px;
 	--measure: 64rem;
 	--prose: 38rem;
 	--paper: light-dark(hsl(40 14% 99%), hsl(30 4% 6%));
@@ -266,6 +267,60 @@ body.welcome {
 	.app {
 		background: var(--paper);
 		border: 1px solid var(--frame);
+	}
+
+	.with-sidebar {
+		display: grid;
+		grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+
+		.trevor {
+			--hue: 18;
+			color: light-dark(oklch(0.52 0.15 var(--hue)), oklch(0.74 0.13 var(--hue)));
+			font-weight: 500;
+		}
+
+		.who i {
+			color: var(--mute);
+		}
+	}
+
+	.sidebar {
+		padding: var(--pane-gap);
+		border-inline-end: 1px solid var(--rule);
+		font-size: var(--text-small);
+		line-height: var(--text-line);
+		color: var(--quiet);
+
+		div {
+			padding: var(--space-2) var(--space-3);
+		}
+
+		p {
+			display: flex;
+			align-items: center;
+			gap: var(--space-2);
+			margin: 0 calc(-1 * var(--space-3));
+			padding: var(--space-1) var(--space-2);
+			font-size: var(--text-ui);
+			color: var(--ink);
+		}
+
+		p::before {
+			content: '';
+			width: var(--dot);
+			height: var(--dot);
+			border-radius: 50%;
+			background: var(--line);
+		}
+
+		.current {
+			background: var(--selected-surface);
+			border-radius: var(--radius-small);
+		}
+
+		.bot-list p {
+			color: light-dark(oklch(0.5 0.13 var(--hue)), oklch(0.74 0.13 var(--hue)));
+		}
 	}
 
 	.convo {
@@ -556,11 +611,9 @@ body.welcome {
 		gap: var(--space-5);
 		align-items: start;
 		padding-block: var(--space-6);
-		border-top: 1px solid var(--rule);
 		scroll-margin-block-start: var(--space-4);
 
 		&:first-child {
-			border-top: 0;
 			padding-block-start: 0;
 		}
 
@@ -813,7 +866,9 @@ body.welcome {
 		}
 
 		pre {
-			margin: 0 0 var(--space-4);
+			margin: var(--space-3) 0;
+			word-break: normal;
+			overflow-wrap: anywhere;
 			user-select: all;
 		}
 	}
@@ -821,8 +876,8 @@ body.welcome {
 	.end {
 		display: grid;
 		justify-items: center;
-		gap: var(--space-3);
-		padding-block: var(--space-7) var(--space-8);
+		gap: var(--space-4);
+		padding-block: var(--space-6) var(--space-7);
 		text-align: center;
 
 		p {
@@ -849,7 +904,7 @@ body.welcome {
 	/* One line at a time; the rest wait in the same spot, so crawlers and readers without script get them all. */
 	.taglines {
 		display: grid;
-		justify-items: center;
+		place-items: center;
 		min-block-size: 2lh;
 		font-size: 1.125rem;
 		line-height: 1.4;
@@ -890,10 +945,11 @@ body.welcome {
 
 	.links {
 		display: flex;
+		padding-block-start: var(--space-4);
 		flex-wrap: wrap;
 		justify-content: center;
 		gap: var(--space-2) var(--space-5);
-		font-size: 1.125rem;
+		font-size: 1rem;
 
 		a[href] {
 			color: var(--lavender-ink);
@@ -912,6 +968,32 @@ body.welcome {
 	}
 
 	@media (max-width: 48rem) {
+		.with-sidebar {
+			grid-template-columns: minmax(0, 1fr);
+
+			.sidebar {
+				border: 0;
+				border-bottom: 1px solid var(--rule);
+				div:not(.bot-list) {
+					display: none;
+				}
+				.bot-list {
+					display: flex;
+					flex-wrap: wrap;
+					align-items: baseline;
+					gap: 0 var(--space-3);
+					padding: 0 var(--space-1);
+				}
+				p {
+					padding: 0;
+					margin: 0;
+				}
+				p::before {
+					display: none;
+				}
+			}
+		}
+
 		.map ol {
 			grid-template-columns: 1fr;
 			grid-template-rows: none;
@@ -962,11 +1044,6 @@ body.welcome {
 	}
 }
 
-.install {
-	color: var(--quiet);
-	color: var(--mute);
-}
-
 body.welcome .marbles {
 	position: relative;
 	display: grid;
@@ -989,25 +1066,16 @@ body.welcome .marbles {
 }
 
 body.welcome .schedules {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	font-size: var(--text-ui);
-	li {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
-		padding-block: var(--space-3);
-		&:first-child {
-			padding-top: 0;
-		}
-		& + li {
-			border-top: 1px solid var(--rule);
-		}
-	}
+	display: flex;
+	align-items: start;
+	justify-content: space-between;
+	gap: var(--space-3);
+	font-size: var(--text);
+	line-height: 1.5;
+
 	b {
 		display: block;
+		margin-bottom: var(--space-1);
 		font-weight: 500;
 		color: var(--lavender-ink);
 	}

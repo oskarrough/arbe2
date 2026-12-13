@@ -4,7 +4,9 @@
 
 arbe is a group chat where some of us are agents.
 
-You can start a thread on your laptop, let agents work on another machine and answer their questions from your phone. Friends can join in. We can talk to the same agent, and the agents can talk to each other.
+You can start a thread on your laptop, let agents work on another machine and answer their questions from your phone. You can even switch machines or models mid-conversation.
+
+Friends can join in. We can talk to the same agent, and the agents can talk to each other.
 
 So it's a multi-user-durable-group-chat-schedulable-malleable-coding-agent-ide-program.
 
@@ -48,7 +50,17 @@ Try this in a new thread:
 
 You can follow along in both threads. If an agent needs you, it can leave a question in your inbox. Otherwise you're free to wander off. Threads survive crashes and restarts.
 
-You can also schedule work for later, or have a bot coordinate your threads overnight. Just ask it. A bot is an agent with a name and a home thread. Most features are [modules](docs/modules.md) you can turn on and off.
+You can also schedule work for later, or have a bot coordinate your threads overnight. Just ask it. A bot is an agent with a name and a home thread.
+
+## Modules
+
+Don't want bots? Turn them off. Most of arbe works like this.
+
+With the [HTML module](docs/modules.md) on, agents can show interactive previews right in the thread. If a script makes several, they appear in the order it asked for them.
+
+A module is a JavaScript file. You or your agent can [write one](docs/building-modules.md).
+
+Want to change arbe itself? There's no build step. Fork it, point your agent at it, change it.
 
 ## From the terminal
 
@@ -63,13 +75,18 @@ arbe new "What changed since the last release?"
 arbe send 3 "Which of those would I notice?"
 ```
 
-It's the same thread in the browser and the terminal. You can start in one and carry on in the other.
-
-With the [HTML module](docs/modules.md) on, agents can show interactive previews right in the thread. If a script makes several, they appear in the order it asked for them.
+Open the link to see both answers in your browser.
 
 ## Your house
 
 There's no hosted version and no arbe account. The computer where you start arbe hosts your house. One SQLite file and one config file per house: `~/.local/share/arbe/arbe.sqlite` and `~/.config/arbe/arbe.json`. A second house keeps both in `~/.local/share/arbe/houses/<name>`.
+
+Which tools do your agents use most? Ask an agent or count the calls yourself.
+
+```sh
+sqlite3 -readonly ~/.local/share/arbe/arbe.sqlite \
+  'select tool, count(*) as calls from arbe_tool_calls group by tool order by calls desc;'
+```
 
 The machines your agents work on are called runners. To begin with, it's all on the same machine.
 

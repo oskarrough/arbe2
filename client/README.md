@@ -1,6 +1,6 @@
 # The web client
 
-Solid 2, no build step. [client.html](client.html) is the chat app at `/`; [base.css](base.css) holds the tokens, the controls and the popover, and [app.css](app.css) lays out the chat. [welcome.html](welcome.html) is the welcome page at `/welcome`, plain HTML with [welcome.css](welcome.css) and the screenshots in [welcome/](welcome); it runs no script, so the same files are the public site (see below). Solid components live in [components/](components/); they use tagged templates from `@solidjs/html`.
+Solid 2, no build step. [client.html](client.html) is the chat app at `/`; [base.css](base.css) holds the tokens, the controls and the popover, and [app.css](app.css) lays out the chat. [welcome.html](welcome.html) is the welcome page at `/welcome`, plain HTML with [welcome.css](welcome.css) and [welcome/page.js](welcome/page.js). Solid components live in [components/](components/); they use tagged templates from `@solidjs/html`.
 
 Install at the repository root with `pnpm install --frozen-lockfile` or `npm install`, then run `node bin.js start`. Solid and Pele are root dependencies. The server resolves their installed files and serves them under `/packages/`. Nothing in the browser comes from a CDN but the canvas: with the `canvas` module on, its client half, [modules/canvas/client.js](../modules/canvas/client.js), loads tldraw (and zod, for the starter kit code in [modules/canvas/agent](../modules/canvas/agent)) from esm.sh when a canvas first opens, since React ships no modules a browser can import and tldraw is some 150 packages. The server serves local WOFF, WOFF2 and TrueType collection fonts from the client folder. The import map selects Solid's development builds so reactivity warnings remain visible.
 
@@ -12,6 +12,6 @@ One file per thing, named with client.html's words: `feed.js` keeps the server's
 
 ## The welcome page on a public site
 
-The welcome page needs no house behind it. `npx cf deploy client`, from the repository root and signed in with `cf auth login`, publishes it as the Worker `arbe-welcome`: [cloudflare.config.ts](../cloudflare.config.ts) names the Worker, [.assetsignore](.assetsignore) leaves the app out, so only the page, its stylesheets, fonts, icons and screenshots go up, and [_redirects](_redirects) sends `/` to `/welcome`.
+The welcome page needs no house behind it. From the repository root, `npx cf deploy client` publishes the page as the Worker named in [cloudflare.config.ts](../cloudflare.config.ts). Sign in with `cf auth login` first. [The asset list](.assetsignore) leaves the app and editor out. [The redirect](_redirects) sends `/` to `/welcome`.
 
-Its screenshots are of a scratch house with real agents, light and dark, wide and phone-width. Retake them when the app's look changes: the page shows the thing itself.
+In a house, open `/welcome?edit` to edit the text in place. The browser keeps a draft as you type. Save to `client/welcome.html` or download a copy.
