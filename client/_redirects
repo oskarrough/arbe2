@@ -1,1 +1,2 @@
-/ /welcome 302
+/ /welcome 200
+/install https://github.com/oskarrough/arbe2/releases/latest/download/install.sh 302

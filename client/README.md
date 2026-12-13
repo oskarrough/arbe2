@@ -12,6 +12,6 @@ One file per thing, named with client.html's words: `feed.js` keeps the server's
 
 ## The welcome page on a public site
 
-The welcome page needs no house behind it. From the repository root, `npx cf deploy client` publishes the page as the Worker named in [cloudflare.config.ts](../cloudflare.config.ts). Sign in with `cf auth login` first. [The asset list](.assetsignore) leaves the app and editor out. [The redirect](_redirects) sends `/` to `/welcome`.
+The welcome page needs no house behind it. From the repository root, `npx cf deploy client` publishes the page as the Worker named in [cloudflare.config.ts](../cloudflare.config.ts). Sign in with `cf auth login` first. [The asset list](.assetsignore) leaves the app and editor out. [The routes](_redirects) serve the page at `https://arbe.house/` and send `/install` to the latest release’s `install.sh`.
 
 In a house, open `/welcome?edit` to edit the text in place. The browser keeps a draft as you type. Save to `client/welcome.html` or download a copy.
