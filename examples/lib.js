@@ -93,7 +93,8 @@ process.on('exit', () => {
 			if (error.code !== 'ESRCH') throw error
 		}
 	}
-	rmSync(tmp, { recursive: true, force: true })
+	// A final jj metadata write can race removal while SIGKILL takes effect.
+	rmSync(tmp, { recursive: true, force: true, maxRetries: 3 })
 })
 process.on('SIGINT', () => process.exit(130))
 process.on('SIGTERM', () => process.exit(143))
