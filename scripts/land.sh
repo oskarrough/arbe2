@@ -26,14 +26,16 @@ fi
 [[ $# -le 1 && ${1-@-} =~ ^(@-|[a-z0-9]+)$ ]] || stop 'usage: pnpm land [commit-id]'
 workspace=$(land_jj workspace root)
 if $from_checkout; then
-  [[ "$workspace" == "$(pwd -P)" && "$workspace" -ef "$HOME/sites/arbe2" && -d .jj/repo ]] ||
-    stop 'run --from-checkout from the root of Oskar’s checkout.'
+  [[ "$workspace" == "$(pwd -P)" && -d .jj/repo ]] ||
+    stop 'run --from-checkout from the root of the main checkout.'
 else
   [[ "$workspace" == "$(pwd -P)" && -f .jj/repo ]] ||
     stop "run from the root of your own jj workspace (.work/<name> or a thread's own checkout), not the main checkout."
 fi
 # Every land syncs this checkout, regardless of which workspace it starts in.
-exec 9<"$HOME/sites/arbe2/.jj"
+checkout=$(land_jj --ignore-working-copy workspace root --name default)
+[[ -d "$checkout/.jj/repo" ]] || stop "no main jj checkout at $checkout."
+exec 9<"$checkout/.jj"
 if ! flock -n 9; then
   echo 'Waiting for another land to finish.' >&2
   flock 9 || stop 'could not lock the repository.'

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-checkout="$HOME/sites/arbe2"
 checkout_jj() {
   jj --no-pager --color=never "$@"
 }
@@ -18,7 +17,8 @@ if [[ $# != 0 ]]; then
   exit 2
 fi
 
-[[ -d "$checkout/.jj" ]] || stop "no jj working copy at $checkout."
+checkout=$(checkout_jj --ignore-working-copy workspace root --name default)
+[[ -d "$checkout/.jj/repo" ]] || stop "no main jj checkout at $checkout."
 cd -- "$checkout"
 
 check_conflicts() {

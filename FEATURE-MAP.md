@@ -269,8 +269,8 @@ client/                  the web client, Solid 2, no build (README.md there)
     edit-in-place.js       EditInPlace, every field that renames or sets a value where it's shown
     quote.js               QuoteButton
 scripts/
-  land.sh               `pnpm land`: check and push your finished workspace commits (or one of Oskar’s via `--from-checkout`), then bring Oskar’s checkout onto main@origin
-  rebase-checkout-onto-main.sh `pnpm rebase-checkout-onto-main`: bring Oskar’s working copy onto main@origin, recovering stale edits and listing conflicts
+  land.sh               `pnpm land`: check and push your finished workspace commits (or one of Oskar’s via `--from-checkout`), then bring the main checkout onto main@origin
+  rebase-checkout-onto-main.sh `pnpm rebase-checkout-onto-main`: bring the main checkout onto main@origin, recovering stale edits and listing conflicts
   echo.js                echo/try scripted model responses
   try.js                 scratch server with a real runner using echo/try; `exec --` runs one check in an isolated environment and stops the house; `--detach` prints its own log and stop command
   fuzz.js, fuzz-spec.js  `pnpm fuzz`: Bombadil against a fresh try.js, its one-screen failure story, replay, repeat and per-machine lock, and the properties it holds the client to

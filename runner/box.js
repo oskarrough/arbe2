@@ -5,14 +5,14 @@ import path from 'node:path'
 import { getAgentDir, VERSION as piVersion } from '@earendil-works/pi-coding-agent'
 
 /**
- * The box: git, gh, neovim, ripgrep, jq, node, pi, Claude Code, Codex, agy, agent-browser with a headless Chrome, and portless, and a firewall in
+ * The box: git, jj, gh, neovim, ripgrep, jq, node, pi, Claude Code, Codex, agy, agent-browser with a headless Chrome, and portless, and a firewall in
  * front of Docker Desktop's ways back to this machine's localhost (its whole 192.168.65.0/24: host.docker.internal, gateway.docker.internal and the proxy at
  * http.docker.internal:3128), where the house would take a request for its owner's. The runner and its agents run as this machine's user, at its home path, with every
  * capability dropped, so they can't take the firewall down. npm skips install scripts, so Claude Code's, which puts its
  * native binary in place, runs by hand. agent-browser's Chrome goes in /opt, outside root's home, where `node` can run it;
  * it and portless have a layer of their own, after the slow ones, so changing the script below still rebuilds in seconds.
  */
-const dockerfile = String.raw`FROM node:26-slim
+const dockerfile = String.raw`FROM node:26-trixie-slim
 ARG PI_VERSION
 LABEL arbe.pi=$PI_VERSION
 RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates iptables procps \
@@ -25,6 +25,14 @@ RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o 
  && echo "deb [signed-by=/usr/share/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
  && apt-get update && apt-get install -y --no-install-recommends gh neovim ripgrep jq \
  && rm -rf /var/lib/apt/lists/*
+RUN case "$(uname -m)" in \
+      x86_64) sha=8b9f6a597d9c06a6e12cc4462438ce0b19c8bf493344423f8d66a099601ffd2e ;; \
+      aarch64) sha=70e76772b37f5ef6bab8f896958b9bff9c9ace880b7219f7ca22a31887603dd9 ;; \
+      *) exit 1 ;; \
+    esac \
+ && curl -fsSL "https://github.com/jj-vcs/jj/releases/download/v0.48.0/jj-v0.48.0-$(uname -m)-unknown-linux-musl.tar.gz" -o /tmp/jj.tar.gz \
+ && echo "$sha  /tmp/jj.tar.gz" | sha256sum -c - \
+ && tar xzf /tmp/jj.tar.gz -C /usr/local/bin ./jj && rm /tmp/jj.tar.gz
 RUN npm i -g --no-audit --no-fund --cache /tmp/npm agent-browser portless \
  && HOME=/opt/agent-browser agent-browser install --with-deps \
  && ln -s /opt/agent-browser/.agent-browser/browsers/chrome-*/chrome /usr/local/bin/chrome \
