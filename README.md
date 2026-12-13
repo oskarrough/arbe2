@@ -26,21 +26,13 @@ curl -fsSL arbe.house/install | sh
 
 ## Try it
 
-You can use your existing subscriptions (Claude, GPT, Antigravity, OpenRouter). arbe comes with [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) to talk to the models.
+From a folder you'd like to work in, run `arbe start` and open the link it prints. arbe talks to models through [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent), so your existing subscriptions work (Claude, GPT, Antigravity, OpenRouter). Not logged in yet? Pick **Log in to a model** in the model picker.
 
-From a folder you'd like to work in, run `arbe start`.
-
-Open the link it prints. If you're already logged in with pi, you're good. Otherwise, pick **Log in to a model** in the model picker.
-
-### Your first thread
-
-Try this in a new thread:
+Then try this in a new thread:
 
 > Plan the first party on the Moon. You're an optimist. Ask another agent to be the skeptic. Disagree politely.
 
-You can follow along in both threads. If an agent needs you, it can leave a question in your inbox. Otherwise you're free to wander off. Threads survive crashes and restarts.
-
-You can also schedule work for later, or have a bot coordinate your threads overnight. Just ask it. A bot is an agent with a name and a home thread.
+Follow along in both threads, or wander off: if an agent needs you, it leaves a question in your inbox. You can also schedule work, or have a bot coordinate your threads overnight. Just ask.
 
 ## Modules
 
@@ -57,13 +49,11 @@ arbe start --detach
 arbe new "What changed since the last release?"
 ```
 
-`arbe new` prints a link to the thread, then the answers as they come in. Say you got thread 3:
+`arbe new` prints the thread's link, like `http://localhost:3000/?thread=3`, then the answers as they come in. Continue it by its number:
 
 ```sh
 arbe send 3 "Which of those would I notice?"
 ```
-
-Open the link to see both answers in your browser.
 
 ## Your house
 
