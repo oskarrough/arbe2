@@ -118,6 +118,11 @@ check(
 const ownerKey = readFileSync(path.join(path.dirname(db), 'owner.key'), 'utf8').trim()
 const refused = await Promise.all([
 	send(hook.task, 'deploy 43', { Authorization: 'Bearer awh_guess' }),
+	send(hook.task, 'deploy 43', { 'cf-webhook-auth': 'awh_guess' }),
+	send(hook.task, 'deploy 43', {
+		Authorization: 'Bearer awh_guess',
+		'cf-webhook-auth': hook.secret,
+	}),
 	send(hook.task, 'deploy 43', { Authorization: `Bearer ${ownerKey}` }),
 	send(hook.task, 'deploy 43'),
 ])
@@ -216,6 +221,17 @@ check(
 	'the same signed push under another delivery id posts once',
 	JSON.stringify(again),
 )
+
+const cloudflare = await send(hook.task, 'cloudflare alert', {
+	'cf-webhook-auth': rotated.secret,
+})
+const cloudflareGitHub = await send(push.task, payload, { 'cf-webhook-auth': push.secret })
+check(
+	cloudflare.json?.accepted === hook.task && cloudflareGitHub.status === 403,
+	'a hook also takes cf-webhook-auth, and a GitHub task still refuses it',
+	JSON.stringify({ cloudflare, cloudflareGitHub }),
+)
+await until(async () => (await runs()).length === 6)
 
 const big = await send(push.task, 'x'.repeat(1_000_001), { Authorization: `Bearer ${push.secret}` })
 check(big.status === 413, 'a body over a megabyte is refused', JSON.stringify(big))

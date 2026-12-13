@@ -168,8 +168,15 @@ export function server(core) {
 		const { on } = record.input.schedule
 		const gitHub = on !== 'hook'
 		const signature = headers['x-hub-signature-256']
-		const bearer = /^Bearer (.+)$/.exec(headers.authorization ?? '')?.[1]
-		if (gitHub ? typeof signature !== 'string' : !bearer || !same(bearer, hook.secret))
+		const secret =
+			headers.authorization !== undefined
+				? /^Bearer (.+)$/.exec(String(headers.authorization))?.[1]
+				: headers['cf-webhook-auth']
+		if (
+			gitHub
+				? typeof signature !== 'string'
+				: typeof secret !== 'string' || !secret || !same(secret, hook.secret)
+		)
 			throw fail(403, WRONG_SECRET)
 		requireRoom(hook)
 		if (gitHub) {
