@@ -2,6 +2,13 @@
 
 How arbe answers questions about how it works: how long threads take, where they wait, what fails, what it costs. What's built is the `house` module (see [modules](modules.md)); the rest of this page is the design it came from, kept so the next step can be decided from it.
 
+Which tools do your agents use most? Ask an agent, or count the calls yourself:
+
+```sh
+sqlite3 -readonly ~/.local/share/arbe/arbe.sqlite \
+  'select tool, count(*) as calls from arbe_tool_calls group by tool order by calls desc;'
+```
+
 ## What arbe records about itself
 
 As of December 2026:

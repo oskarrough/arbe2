@@ -10,7 +10,7 @@ Friends can join in. We can talk to the same agent, and the agents can talk to e
 
 So it's a multi-user-durable-group-chat-schedulable-malleable-coding-agent-ide-program.
 
-It's where I work with coding agents. I've been building it since Christmas 2025 and I think it's pretty good.
+It's where I work with coding agents. I've been building it since Christmas 2025 and I think it's pretty good. See it at [arbe.house](https://arbe.house).
 
 ## Downloads
 
@@ -46,9 +46,7 @@ You can also schedule work for later, or have a bot coordinate your threads over
 
 Don't want bots? Turn them off. Most of arbe works like this.
 
-With the [HTML module](docs/modules.md) on, agents can show interactive previews right in the thread. If a script makes several, they appear in the order it asked for them.
-
-A module is a JavaScript file. You or your agent can [write one](docs/building-modules.md).
+A module is a JavaScript file. You or your agent can [write one](docs/building-modules.md), or browse [the ones arbe ships](docs/modules.md).
 
 Want to change arbe itself? There's no build step. Fork it, point your agent at it, change it.
 
@@ -71,13 +69,6 @@ Open the link to see both answers in your browser.
 
 There's no hosted version and no arbe account. The computer where you start arbe hosts your house. One SQLite file and one config file per house: `~/.local/share/arbe/arbe.sqlite` and `~/.config/arbe/arbe.json`. A second house keeps both in `~/.local/share/arbe/houses/<name>`.
 
-Which tools do your agents use most? Ask an agent or count the calls yourself.
-
-```sh
-sqlite3 -readonly ~/.local/share/arbe/arbe.sqlite \
-  'select tool, count(*) as calls from arbe_tool_calls group by tool order by calls desc;'
-```
-
 The machines your agents work on are called runners. To begin with, it's all on the same machine.
 
 To work with friends, share your machine on your private Tailscale, then run `arbe invite NAME` for each friend and send them the link.
@@ -87,10 +78,8 @@ To work with friends, share your machine on your private Tailscale, then run `ar
 
 ## More
 
-- [Running the arbe server](docs/server.md)
-- [Several houses on one machine](docs/server.md#several-houses-on-one-machine)
+- [Running the arbe server](docs/server.md), several houses on one machine included
 - [A house for a team](docs/team-house.md)
 - [Sharing a runner in a Docker box](docs/sandboxes.md)
-- [The API and CLI](docs/api.md)
-- [Scripting arbe](docs/api.md#send-work-from-a-script)
+- [The API and CLI](docs/api.md), scripting included
 - [Asking the house about itself](docs/observability.md): what took so long, what failed and what it cost
