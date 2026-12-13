@@ -35,27 +35,6 @@ Then try this in a new thread:
 
 Follow along in both threads, or wander off: if an agent needs you, it leaves a question in your inbox. You can also schedule work, or have a bot coordinate your threads overnight. Just ask.
 
-## Modules
-
-Don't want bots? Turn them off. Most of arbe works like this.
-
-A module is a JavaScript file. You or your agent can [write one](docs/building-modules.md), or browse [the ones arbe ships](docs/modules.md).
-
-Want to change arbe itself? There's no build step. Fork it, point your agent at it, change it.
-
-## From the terminal
-
-```sh
-arbe start --detach
-arbe new "What changed since the last release?"
-```
-
-`arbe new` prints the thread's link, like `http://localhost:3000/?thread=3`, then the answers as they come in. Continue it by its number:
-
-```sh
-arbe send 3 "Which of those would I notice?"
-```
-
 ## Your house
 
 There's no hosted version and no arbe account. The computer where you start arbe hosts your house. One SQLite file and one config file per house: `~/.local/share/arbe/arbe.sqlite` and `~/.config/arbe/arbe.json`. A second house keeps both in `~/.local/share/arbe/houses/<name>`.
@@ -66,6 +45,31 @@ To work with friends, share your machine on your private Tailscale, then run `ar
 
 > [!WARNING]
 > Anyone you invite can run commands on your house's runners. Invite people you'd hand your laptop to. Read [SECURITY.md](SECURITY.md) first.
+
+## Modules
+
+Don't want bots? Turn them off. Most of arbe works like this.
+
+A module is a JavaScript file. You or your agent can [write one](docs/building-modules.md), or browse [the ones arbe ships](docs/modules.md).
+
+Want to change arbe itself? There's no build step. Fork it, point your agent at it, change it.
+
+## From the terminal
+
+Everything works from a terminal too. Keep your house running in the background, and plan the same party:
+
+```sh
+arbe start --detach
+arbe new "Plan the first party on the Moon. Ask another agent to be the skeptic."
+```
+
+It prints the thread's link, like `http://localhost:3000/?thread=3`, then the answers as they come in. Reply by its number:
+
+```sh
+arbe send 3 "The skeptic has a point. Revise the plan."
+```
+
+`arbe --help` shows the rest.
 
 ## More
 
