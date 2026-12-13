@@ -62,7 +62,7 @@ server/
   update.js              gitHead, createUpdate: self-update, release staging, global install polling, checkout checks (POST /api/checkout/check, POST /api/update) and commit history (GET /api/changes and GET /api/changes/coming)
                          stageRelease prepares a desktop release; settings.js restart calls activateStagedRelease, and server.js drops the rollback copy only when the next release listens
   install.js             a global install (bun, npm, pnpm): findInstall from `.commit` (export-subst) and the package manager's
-                         global package.json, newestOf/newestIn (GitHub's refs, every minute), fetchNewest (POST /api/update);
+                         global package.json, newestOf/newestIn (npm's arbeCommit or GitHub's refs, every minute), fetchNewest (POST /api/update);
                          installed: a checkout's pnpm install when its lockfile moved, from bin.js and restart
                          copyAt, versionOf: the arbe a terminal runs (install, release, packed copy or checkout), its version and update
                          line, for bin.js `--version`, cli.js's unknown-command line and `update`

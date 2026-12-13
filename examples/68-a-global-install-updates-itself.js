@@ -88,7 +88,7 @@ check(
 check((await api('GET', '/api/server')).json.commit === after, 'and the server runs the new commit')
 await kill(srv)
 
-// npm keeps nothing, so its install follows releases, as the README's npm line does
+// npm installs from GitHub follow GitHub releases
 const prefix = path.join(tmp, 'npm')
 const viaNpm = path.join(prefix, 'lib', 'node_modules', 'arbe')
 installAt(viaNpm)
@@ -111,6 +111,45 @@ check(
 			`install -g --prefix ${prefix} --allow-git=all github:oskarrough/arbe2#semver:*`,
 	'and updates with npm, into the same prefix',
 	npmSaid,
+)
+await kill(srv)
+
+// The npm package names its commit in package.json as well as .commit.
+const manifest = path.join(viaNpm, 'package.json')
+const pkg = JSON.parse(readFileSync(manifest, 'utf8'))
+writeFileSync(manifest, JSON.stringify({ ...pkg, arbeCommit: before, version: '1.2.3' }))
+writeFileSync(path.join(viaNpm, '.commit'), before)
+writeFileSync(`${manifest}.next`, JSON.stringify({ ...pkg, arbeCommit: after, version: '1.2.4' }))
+const npmBin = path.join(bin, 'npm')
+writeFileSync(
+	npmBin,
+	`#!/bin/sh
+case "$*" in
+  'view arbe@latest arbeCommit --json') echo '"${after}"' ;;
+  'install -g --prefix ${prefix} arbe@latest') echo ${after} > "${viaNpm}/.commit"; cp "${manifest}.next" "${manifest}" ;;
+  *) exit 1 ;;
+esac
+`,
+)
+srv = await server(
+	{ PATH: `${bin}${path.delimiter}${process.env.PATH}` },
+	{ file: path.join(viaNpm, 'bin.js'), args: ['start', '--no-runner'] },
+)
+const registry = await until(async () => {
+	const { install } = (await api('GET', '/api/server')).json
+	return install?.checked && install
+}, 20000)
+check(
+	registry?.from === 'arbe@latest' && registry.tag === 'v1.2.3' && registry.newest === after,
+	'an npm package checks npm for the next release',
+	JSON.stringify(registry),
+)
+const registrySaid = await update()
+check(
+	registrySaid.includes(moved) &&
+		(await api('GET', '/api/server')).json.install?.from === 'arbe@latest',
+	'and installs it in the same prefix without Git',
+	registrySaid,
 )
 await kill(srv)
 
