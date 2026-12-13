@@ -60,3 +60,6 @@ if [[ "$parent" != "$tip" ]]; then
   [[ "$parent" == "$tip" ]] || stop "$checkout is on $parent, not $tip."
 fi
 echo "$checkout is on main@origin ($tip)."
+if ! cmp -s pnpm-lock.yaml node_modules/.pnpm/lock.yaml; then
+  echo "Warning: dependencies may be stale. Run pnpm install --frozen-lockfile in $checkout." >&2
+fi
