@@ -34,8 +34,10 @@
 		<main>
 			<section class="hero">
 				<div class="field" aria-hidden="true"></div>
-				<h1 class="wordmark">
-					<img src="./welcome/hane.jpg" alt="" width="800" height="999" />arbe
+				<h1 class="wordmark" aria-label="arbe">
+					<button type="button" aria-label="Replay the rooster thread">
+						<img src="./welcome/hane.jpg" alt="" width="800" height="999" /></button
+					>arbe
 				</h1>
 				<p class="tagline">A <mark>group chat</mark> where some of us are agents.</p>
 				<p class="lede">Multiplayer AI for you and your friends, on your own machines.</p>
@@ -46,14 +48,11 @@
 
 			<div class="stage">
 				<pre class="grain" aria-hidden="true"></pre>
-				<figure
-					class="picture"
-					aria-label="Two friends ask their bot Trevor about arbe's git history"
-				>
+				<figure class="picture" aria-label="Oskar and Lærke disagree about the size of the rooster">
 					<div class="app with-sidebar">
 						<aside class="sidebar">
 							<div>Inbox</div>
-							<div class="bot-list">
+							<div id="bot-list" class="bot-list">
 								Bots
 								<p style="--hue: 188">Arbe</p>
 								<p style="--hue: 103">Designer</p>
@@ -63,52 +62,39 @@
 							</div>
 							<div>
 								Threads
-								<p class="current">Who wrote it?</p>
-								<p>Make the rooster bigger</p>
+								<p class="current">Make the rooster bigger</p>
+								<p>Who wrote it?</p>
 								<p>Friday deploy postmortem</p>
 								<p>Where did Tuesday go?</p>
 							</div>
 						</aside>
 						<ol class="convo">
-							<li style="--step: 0">
-								<span class="who">lærke</span>
-								<p><b class="trevor">@Trevor</b> quiz us on who wrote what in the git log</p>
+							<li class="you" style="--step: 0">
+								<p><b class="trevor">@Trevor</b> make the rooster bigger</p>
 							</li>
 							<li class="bot" style="--step: 1">
 								<span class="who trevor">Trevor <i>opus@laptop</i></span>
-								<p>How far back?</p>
+								<p>Like this?</p>
 							</li>
-							<li class="you" style="--step: 2">
-								<p>all the way. no mercy</p>
+							<li style="--step: 2">
+								<span class="who">lærke</span>
+								<p>put him back</p>
 							</li>
 							<li class="bot" style="--step: 3">
-								<span class="who trevor">Trevor <i>opus@laptop</i></span>
-								<p>Who changed 15 files and called it “Improve UI”?</p>
+								<span class="who trevor">Trevor <i>gpt@laptop</i></span>
+								<p>As he was.</p>
 							</li>
-							<li style="--step: 4">
-								<span class="who">lærke</span>
-								<p>oskar</p>
-							</li>
-							<li class="you" style="--step: 5">
-								<p>let's play something else</p>
+							<li class="you" style="--step: 4">
+								<p>i liked him big</p>
 							</li>
 						</ol>
 					</div>
 				</figure>
 			</div>
 
-			<aside class="letter">
-				<p>
-					Hello, Oskar here. I've been building arbe since around Christmas 2025. Now I think it's
-					reaching a state where it actually makes a lot of sense. I hope you have fun with it. Let
-					me try to explain what you can do with it...
-				</p>
-			</aside>
-
-			<p>
-				Somehow I want to say that arbe is BASICALLY nothing else but inference from your favorite
-				providers in a single, consistent and durable API and UI. And it's multiplayer. That's the
-				core, it is stable and it allows for SO MANY THINGS TO HAPPEN.
+			<p class="letter">
+				From your terminal, you can ask Claude to make a change. A friend can open
+				<mark>the same thread</mark> on their phone and ask GPT to review it.
 			</p>
 
 			<article class="rows">
@@ -116,19 +102,19 @@
 					<div class="text">
 						<h2>Your bots</h2>
 						<p>
-							A bot is an assistant you can call into any thread by name, like @Trevor. It can learn
-							what matters to you and get to work while you're away.
+							A bot is an agent with a name and a home thread. Teach @Trevor how you like your code
+							reviewed and it can remember that in other threads.
 						</p>
 						<p>
-							If it needs you, it can leave a question in your inbox. You can answer from your
-							phone.
+							To schedule a task, just say what to do and when. If @Trevor leaves a question in your
+							inbox, you can answer from your phone.
 						</p>
 					</div>
 					<div class="schedules">
 						<div aria-live="polite" aria-atomic="true">
 							<span
-								><b>Every morning at eight</b>Read the issues that came in overnight. Pick the one
-								you think I'd start with and have a go at it.</span
+								><b>Every morning at eight</b>Get Claude and GPT to agree on where to look for
+								aliens tonight. Send me the coordinates.</span
 							>
 							<span hidden><b>Fridays at 16:00</b>Quiz us on this week's commits.</span>
 							<span hidden
@@ -172,37 +158,70 @@
 					<div class="text">
 						<h2>Where does it all run?</h2>
 						<p>
-							On your computer. You can use your Claude, ChatGPT or Antigravity subscription and
-							switch models mid-conversation. Connect another computer and you can switch machines
-							too.
+							On your computer. The <b>server</b> keeps your threads in one SQLite file. Thanks to
+							<a href="https://www.npmjs.com/package/@earendil-works/pi-durable">Pi Durable</a>,
+							your threads and scheduled tasks survive quits, crashes and restarts.
 						</p>
 						<p>
-							arbe keeps your threads in one SQLite file on your disk. They survive crashes and
-							restarts.
+							Your agents work on a <b>runner</b>. You start with one on the same computer. Connect
+							as many as you like, each with its own folders and model logins.
 						</p>
 					</div>
-					<figure
-						class="flow machines"
-						aria-label="Your house keeps the threads. Agents work on a laptop, a server and a desktop."
-					>
-						<div class="box ask">
-							<p class="bar">Your house</p>
-							<p>keeps the threads</p>
-						</div>
-						<div class="fan">
-							<div class="box">
-								<p class="bar">laptop</p>
-								<p>~/sites, Claude</p>
-							</div>
-							<div class="box">
-								<p class="bar">server</p>
-								<p>~/app, ChatGPT</p>
-							</div>
-							<div class="box">
-								<p class="bar">desktop</p>
-								<p>~/games, an API key</p>
-							</div>
-						</div>
+					<figure class="machines" aria-label="Choose where your agent works">
+						<svg class="cables" aria-hidden="true" viewBox="0 0 200 30" preserveAspectRatio="none">
+							<path d="M100 0 Q50 48 0 0" />
+							<path d="M100 0 Q150 48 200 0" />
+						</svg>
+						<button class="rooster" type="button" aria-label="Move your agent to the next machine">
+							<svg aria-hidden="true" viewBox="0 0 29 26" shape-rendering="crispEdges">
+								<path
+									fill="#286889"
+									d="M1 4h6v1h3v2h2v5H9V9H6V7H3V6H1zM0 10h2V8h4v2h3v2h3v3H8v-2H4v-1H2v3H0z"
+								/>
+								<path fill="#14465b" d="M4 13h7v4H6v-2H4v3H2v-3h2zM8 6h2V4h3v2h-1v6h-2V8H8z" />
+								<path fill="#e7a12d" d="M13 20h1v5h3v1h-4zM19 19h1v6h3v1h-4zM24 7h3v1h2v1h-5z" />
+								<path fill="#c84423" d="M7 12h8V9h3V5h6v11h-2v3h-2v2h-9v-2H9v-3H7z" />
+								<path fill="#f19726" d="M12 14h3v-4h3V5h6v9h-3v-1h-2v3h-2v2h-5z" />
+								<path fill="#df3326" d="M16 5V3h2V1h2v2h1V0h2v2h2v3zM23 9h2v1h1v3h-3z" />
+								<path
+									fill="#101214"
+									d="M21 6h2v2h-2zM8 13h2v-1h9v1h2v1h1v3h-1v1h-2v1h-9v-1H8v-1H7v-3h1z"
+								/>
+								<path fill="white" d="M10 13h5v5h-5v-1H9v-3h1zM18 14h1v1h-1z" />
+							</svg>
+						</button>
+						<button type="button" aria-pressed="true">
+							<svg aria-hidden="true" viewBox="0 0 104 72">
+								<rect x="14" y="1" width="76" height="55" rx="4" />
+								<rect class="screen" x="18" y="5" width="68" height="47" rx="1" />
+								<path d="M14 56h76l9 7v2H5v-2zM43 60h18" />
+								<path class="eyes" d="M46 26v4m12-4v4" />
+							</svg>
+							laptop
+						</button>
+						<button type="button" aria-pressed="false">
+							<svg aria-hidden="true" viewBox="0 0 104 72">
+								<rect class="screen" x="22" y="1" width="60" height="62" rx="4" />
+								<path
+									d="M22 25h60M22 44h60M29 33h23M29 37h23M29 52h23M29 56h23M28 64v2h8v-2M68 64v2h8v-2"
+								/>
+								<path stroke-width="4" d="M74 35h.1M74 54h.1" />
+								<path class="eyes" d="M46 12v4m12-4v4" />
+							</svg>
+							server
+						</button>
+						<button type="button" aria-pressed="false">
+							<svg aria-hidden="true" viewBox="0 0 104 72">
+								<rect x="11" y="1" width="82" height="53" rx="4" />
+								<rect class="screen" x="15" y="5" width="74" height="42" rx="2" />
+								<path d="M44 54l-2 10H34v3h36v-3h-8l-2-10M42 64h20" />
+								<path class="eyes" d="M46 24v4m12-4v4" />
+							</svg>
+							desktop
+						</button>
+						<figcaption aria-live="polite">
+							Your agent works on the <b>laptop</b>. The thread stays on the server.
+						</figcaption>
 					</figure>
 				</section>
 
@@ -246,7 +265,13 @@
 						<button type="button" role="switch" aria-checked="true" class="switch">
 							<span class="toggle" aria-hidden="true"></span>jump
 						</button>
-						<button type="button" role="switch" aria-checked="true" class="switch">
+						<button
+							type="button"
+							role="switch"
+							aria-checked="true"
+							class="switch"
+							aria-controls="bot-list"
+						>
 							<span class="toggle" aria-hidden="true"></span>bots
 						</button>
 						<button type="button" role="switch" aria-checked="true" class="switch">
@@ -257,48 +282,106 @@
 			</article>
 
 			<section id="start" class="start">
-				<h2>Start</h2>
-				<ol>
-					<li id="get">
-						<p>Get the app. It runs your house on this computer or connects to a friend's.</p>
-						<p class="downloads">
-							<a
-								class="button primary"
-								href="https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-mac.dmg"
-								>macOS</a
-							>
-							<a
-								class="button primary"
-								href="https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-windows.exe"
-								>Windows</a
-							>
-							<a
-								class="button primary"
-								href="https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-linux.tar.gz"
-								>Linux</a
-							>
-						</p>
-						<p class="mute">It isn't signed yet, so your computer might warn the first time.</p>
-					</li>
-					<li>
-						<p>
-							Pick <b>Log in to a model</b> in the model picker and type <code>/login</code>. Any
-							subscription or API key pi supports works; Claude and Antigravity need
-							<a
-								href="https://github.com/oskarrough/arbe2/blob/main/docs/server.md#claude-code-and-antigravity-in-pi"
-								>one extra command</a
-							>.
-						</p>
-					</li>
-					<li>
-						<p>Start a thread. You can invite a friend later.</p>
-					</li>
-				</ol>
-				<details>
-					<summary>Try it from the terminal</summary>
+				<h2 id="get">Get arbe</h2>
+				<p class="downloads">
+					<a
+						href="https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-mac.dmg"
+					>
+						<svg
+							aria-hidden="true"
+							viewBox="0 0 24 24"
+							width="48"
+							height="48"
+							shape-rendering="crispEdges"
+						>
+							<path fill="#a29986" d="M4 3h16v18h-1v2H5v-2H4z" />
+							<path fill="#e6dfc9" d="M4 2h15v18H4zM5 21h13v1H5z" />
+							<path fill="#494348" d="M6 4h11v10H6zm6 12h5v1h-5z" />
+							<path fill="#bce5ef" d="M7 5h9v8H7z" />
+							<path fill="#263a48" d="M9 7h1v2H9zM9 10h1v1h3v-1h1v1h-1v1h-3v-1H9z" />
+							<path class="wink" fill="#263a48" d="M13 7h1v2h-1z" />
+							<path class="blush" fill="#f18f91" d="M7 9h2v1H7zm7 0h2v1h-2z" />
+							<path fill="#d95033" d="M6 16h2v2H6z" />
+						</svg>
+						<span class="button">macOS</span>
+					</a>
+					<a
+						href="https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-windows.exe"
+					>
+						<svg
+							aria-hidden="true"
+							viewBox="24 0 24 24"
+							width="48"
+							height="48"
+							shape-rendering="crispEdges"
+						>
+							<path fill="#787b8d" d="M33 16h6v5h4v2H29v-2h4z" />
+							<path fill="#b1b5c3" d="M25 4h22v15H25zm5 17h12v1H30z" />
+							<path fill="#315cc8" d="M26 5h20v12H26z" />
+							<path fill="#67b8fa" d="M26 5h20v9H26z" />
+							<path class="sun" fill="#ffe574" d="M39 7h3v1h1v3h-1v1h-3v-1h-1V8h1z" />
+							<path class="clouds" fill="#fff" d="M29 9h1V8h1V7h3v1h1v1h2v1h-8zm12-2h3v1h-3z" />
+							<path fill="#457836" d="M26 15h7v-1h4v-1h4v-1h5v5H26z" />
+							<path fill="#95ce49" d="M26 12h4v1h4v1h4v1h3v1h2v1H26z" />
+						</svg>
+						<span class="button">Windows</span>
+					</a>
+					<a
+						href="https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-linux.tar.gz"
+					>
+						<svg
+							aria-hidden="true"
+							viewBox="48 0 24 24"
+							width="48"
+							height="48"
+							shape-rendering="crispEdges"
+						>
+							<path class="flipper" fill="#282538" d="M64 11h2v2h2v3h1v4h-3v-2h-2z" />
+							<path fill="#282538" d="M56 3h1V2h6v1h1v6h1v2h1v11H54v-2h-3v-4h1v-3h2v-2h1V9h1z" />
+							<path
+								fill="#f7f3e8"
+								d="M57 5h2v4h-2zm4 0h2v4h-2zm-4 5h6v2h1v2h1v5h-1v2h-8v-2h-1v-5h1v-2h1z"
+							/>
+							<path fill="#282538" d="M58 6h1v2h-1zm3 0h1v2h-1z" />
+							<path
+								fill="#efa524"
+								d="M58 8h4v1h1v1h-2v1h-2v-1h-2V9h1zM52 19h4v1h2v3h-7v-3h1zm16 0h-4v1h-2v3h7v-3h-1z"
+							/>
+						</svg>
+						<span class="button">Linux</span>
+					</a>
+				</p>
+				<p class="mute">
+					The apps aren't signed yet, so
+					<a href="https://github.com/oskarrough/arbe2/blob/main/desktop/README.md#unsigned-for-now"
+						>macOS and Windows will warn you</a
+					>
+					the first time.
+				</p>
+
+				<p>Or try it from the terminal with Node 24 or newer:</p>
+				<div class="command">
 					<pre>npx --engine-strict --allow-git=all 'github:oskarrough/arbe2#semver:*' start</pre>
-					<p>Open the link it prints.</p>
-				</details>
+					<button type="button" class="small" aria-label="Copy command" hidden>Copy</button>
+				</div>
+
+				<h2>Your first thread</h2>
+				<p>
+					If you don't see your models, pick <b>Log in to a model</b> and use your subscription or
+					an API key. Claude Code and Antigravity need
+					<a
+						href="https://github.com/oskarrough/arbe2/blob/main/docs/server.md#claude-code-and-antigravity-in-pi"
+						>one extra command</a
+					>.
+				</p>
+				<p>Start a thread and try this:</p>
+				<div class="command example">
+					<p>
+						Plan the first party on the Moon. You're an optimist. Ask another agent to be the
+						skeptic. Disagree politely.
+					</p>
+					<button type="button" class="small" aria-label="Copy message" hidden>Copy</button>
+				</div>
 			</section>
 
 			<section class="faq">
@@ -313,8 +396,9 @@
 				<details>
 					<summary>Why isn't there a hosted version?</summary>
 					<p>
-						I like having the whole thing on my own computer. No arbe account, no arbe cloud. The
-						annoying part is that someone in the group has to keep a machine running.
+						I want my data on a computer I control, and I want to keep arbe free. No arbe account,
+						no arbe cloud. The annoying part is that someone in the group has to keep a machine
+						running.
 					</p>
 				</details>
 				<details>
@@ -350,19 +434,8 @@
 				</button>
 				<p class="taglines">
 					<span class="on">pair vibing, basically</span>
-					<span>a multiplayer agent harness</span>
-					<span>your band, your family, your agents — one thread</span>
 					<span>houses for your people, threads for your plan(t)s</span>
 					<span>start something in the kitchen, follow it from the park</span>
-					<span>one shared record — people and agents, same log</span>
-					<span>a bot with a schedule is already an automation</span>
-					<span>agents that survive crashes and wait for your nod</span>
-					<span>pull the plug, the answer still lands, once</span>
-					<span>sonnet:high@laptop, opus@vps, whatever you like</span>
-					<span>no arbe cloud, no arbe accounts, nobody in between</span>
-					<span>pieces, yours to wire into whatever you need</span>
-					<span>web, cli or api — same house underneath</span>
-					<span>no build step: what you read is what runs</span>
 				</p>
 				<p class="cta"><a class="button primary" href="#get">Download arbe</a></p>
 				<p class="links">

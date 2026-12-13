@@ -32,7 +32,7 @@ npm i -g --engine-strict --allow-git=all 'github:oskarrough/arbe2#semver:*'
 
 ## Try it
 
-You can use your existing subscriptions (Claude, GPT, Antigravity, OpenRouter). arbe uses [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) to talk to the models, so you'll need pi installed on each machine where you want agents to work.
+You can use your existing subscriptions (Claude, GPT, Antigravity, OpenRouter). arbe comes with [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) to talk to the models.
 
 From a folder you'd like to work in, try arbe without installing it:
 

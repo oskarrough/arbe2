@@ -285,6 +285,12 @@ const snap = (column, row) => {
 }
 document.fonts.ready.then(() => new ResizeObserver(fill).observe(grain))
 
+document.querySelector('.wordmark button').addEventListener('click', () => {
+	for (const element of document.querySelectorAll('.wordmark img, .picture .convo li')) {
+		for (const animation of element.getAnimations()) animation.currentTime = 0
+	}
+})
+
 // The footer's one-liners: a new one every few seconds, a random one when the rooster is tapped.
 const taglines = [...document.querySelectorAll('.taglines span')]
 let shown = 0
@@ -310,6 +316,100 @@ document.querySelector('.hane').addEventListener('click', () => {
 	clearInterval(timer)
 	timer = rotate()
 })
+
+// The rooster can hop or be carried to another machine.
+const machines = document.querySelector('.machines')
+const perches = [...machines.querySelectorAll('[aria-pressed]')]
+const eyes = perches.map((button) => button.querySelector('svg'))
+const rooster = /** @type {HTMLButtonElement} */ (machines.querySelector('.rooster'))
+let perched = 0
+let dragged = false
+let startX, startY
+
+function follow(position) {
+	eyes.forEach((face, index) => {
+		const distance = Math.max(-1, Math.min(1, position - index))
+		face.style.setProperty('--look', `${distance * 10}px`)
+	})
+}
+follow(perched)
+
+function hop(index) {
+	follow(index)
+	const from = rooster.getBoundingClientRect()
+	for (const animation of rooster.getAnimations()) animation.cancel()
+	rooster.style.left = `${((index + 0.5) * 100) / perches.length}%`
+	rooster.style.top = ''
+	const to = rooster.getBoundingClientRect()
+	const across = from.left - to.left
+	const down = from.top - to.top
+	if (index !== perched) rooster.querySelector('svg').style.scale = index < perched ? '-1 1' : '1'
+	if (!still.matches) {
+		rooster.animate(
+			[
+				{ transform: `translate(${across}px, ${down}px)` },
+				{
+					transform: `translate(${across / 2}px, ${Math.min(0, down) - 36}px) rotate(${across > 0 ? -9 : 9}deg)`,
+					offset: 0.45,
+				},
+				{ transform: 'scale(1.12, 0.88)', offset: 0.88 },
+				{ transform: 'none' },
+			],
+			{ duration: 420, easing: 'ease-in-out' },
+		)
+	}
+	perches[perched].setAttribute('aria-pressed', 'false')
+	perched = index
+	perches[index].setAttribute('aria-pressed', 'true')
+	machines.querySelector('figcaption b').textContent = perches[index].textContent.trim()
+}
+
+perches.forEach((button, index) => button.addEventListener('click', () => hop(index)))
+rooster.onpointerdown = (event) => {
+	if (!event.isPrimary || event.button !== 0) return
+	rooster.setPointerCapture(event.pointerId)
+	dragged = false
+	startX = event.clientX
+	startY = event.clientY
+}
+rooster.onpointermove = (event) => {
+	if (!rooster.hasPointerCapture(event.pointerId)) return
+	if (!dragged && Math.hypot(event.clientX - startX, event.clientY - startY) < 5) return
+	dragged = true
+	const bounds = machines.getBoundingClientRect()
+	follow(((event.clientX - bounds.left) * perches.length) / bounds.width - 0.5)
+	rooster.style.left = `${Math.max(29, Math.min(bounds.width - 29, event.clientX - bounds.left))}px`
+	rooster.style.top = `${Math.max(-36, Math.min(96, event.clientY - bounds.top - 26))}px`
+}
+rooster.onpointerup = (event) => {
+	if (!dragged || !rooster.hasPointerCapture(event.pointerId)) return
+	const bounds = machines.getBoundingClientRect()
+	const index = Math.floor(((event.clientX - bounds.left) * perches.length) / bounds.width)
+	hop(Math.max(0, Math.min(perches.length - 1, index)))
+}
+rooster.onpointercancel = () => hop(perched)
+rooster.onclick = (event) => {
+	if (!dragged || !event.detail) hop((perched + 1) % perches.length)
+}
+
+if (navigator.clipboard) {
+	for (const command of document.querySelectorAll('.start .command')) {
+		const button = command.querySelector('button')
+		const content = command.firstElementChild
+		button.hidden = false
+		button.onclick = async () => {
+			try {
+				await navigator.clipboard.writeText(content.textContent.trim().replace(/\s+/g, ' '))
+				button.textContent = 'Copied'
+				setTimeout(() => {
+					button.textContent = 'Copy'
+				}, 1500)
+			} catch {
+				window.getSelection().selectAllChildren(content)
+			}
+		}
+	}
+}
 
 // The module switches flip, and that's all they do.
 for (const toggle of document.querySelectorAll('.toggles .switch'))
@@ -388,9 +488,10 @@ if (floor) {
 		settling = 24
 		width = floor.clientWidth - switchWidth
 		height = floor.clientHeight - switchHeight
+		const scatter = floor.clientWidth < 384 ? 10 : 24
 		for (const ball of marbles) {
-			ball.left = ball.button.offsetLeft + Math.random() * 48 - 24
-			ball.top = ball.button.offsetTop + Math.random() * 46 - 23
+			ball.left = ball.button.offsetLeft + (Math.random() * 2 - 1) * scatter
+			ball.top = ball.button.offsetTop + (Math.random() * 2 - 1) * scatter
 		}
 		if (!frame) roll()
 	}).observe(floor)
