@@ -1,10 +1,8 @@
 # Running the server
 
-1. Get [Node 24 or newer](https://nodejs.org/en/download) (`node -v` to check).
-2. Install arbe: `npm i -g --engine-strict --allow-git=all 'github:oskarrough/arbe2#semver:*'`.
+1. Get [Node 26 or newer](https://nodejs.org/en/download) (`node -v` to check).
+2. Install arbe: `curl -fsSL arbe.house/install | sh`. With a screen, use `curl -fsSL arbe.house/install | sh -s -- --cli` to skip the desktop app.
 3. Run `arbe start`.
-
-You can also install with `pnpm add -g 'github:oskarrough/arbe2#semver:*'`. npm and pnpm take the newest release. Bun doesn't resolve `#semver:*` to a tag, so `bun add -g oskarrough/arbe2#main` follows main, including commits between releases. Or fork or clone the repo and `npm link` (or `pnpm link`) it.
 
 ## Connect a runner
 
@@ -132,7 +130,7 @@ order by answer.id desc;
 
 ## Updates
 
-A global install checks for updates where it came from. The GitHub installs above follow main for Bun and release tags for npm and pnpm. A copy from the npm registry follows `arbe@latest` without needing Git. When there's something newer, Update appears at the foot of the list. It fetches the update with the package manager that installed arbe, then restarts into it; `arbe update` does the same from a terminal and says which commit came up. The server's own runner comes back with it, and runners started with the `curl … connect-runner` line follow on their own. A runner started with `arbe runner` from a global install of its own says when the server is newer: update that machine's copy (`bun update -g arbe`, or rerun the npm or pnpm install line), then start the runner again. The README's `npx …#semver:*` line fetches the newest release each time it starts arbe. The desktop app updates itself as [Releasing](releasing.md) describes.
+A global install checks for updates where it came from. The CLI from arbe.house follows releases there. Existing GitHub installs still follow their branch or release tags. When there's something newer, Update appears at the foot of the list. It fetches the update with the package manager that installed arbe, then restarts into it; `arbe update` does the same from a terminal and says which commit came up. The server's own runner comes back with it, and runners started with the `curl … connect-runner` line follow on their own. A runner started with `arbe runner` from a global install of its own says when the server is newer: update that machine's copy, then start the runner again. The desktop app updates itself as [Releasing](releasing.md) describes.
 
 For a house running from a checkout, open Settings to check origin's main. Update fast-forwards and restarts a clean checkout on main; for other Git checkouts Settings gives you the pull command, and for jj checkouts it shows where you stand. `arbe update` never pulls a checkout: it restarts the house on the code on disk once that changed, and otherwise says there's nothing newer.
 

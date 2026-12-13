@@ -22,5 +22,6 @@ owner.key
 
 /AGENTS.local.md
 
-# what `cf deploy client` builds before it uploads
+# Local Worker builds and previews
 .cloudflare/
+.wrangler/

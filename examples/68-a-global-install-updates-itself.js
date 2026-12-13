@@ -88,68 +88,38 @@ check(
 check((await api('GET', '/api/server')).json.commit === after, 'and the server runs the new commit')
 await kill(srv)
 
-// npm installs from GitHub follow GitHub releases
+// npm installs from GitHub and arbe.house both follow release tags.
 const prefix = path.join(tmp, 'npm')
 const viaNpm = path.join(prefix, 'lib', 'node_modules', 'arbe')
 installAt(viaNpm)
 const bin = path.join(tmp, 'bin')
 manager(path.join(bin, 'npm'), viaNpm)
+const release = `const original = fetch
+ globalThis.fetch = (url, options) => url === 'https://github.com/oskarrough/arbe2.git/info/refs?service=git-upload-pack'
+ ? new Response('0040${before} refs/tags/v1.9.9\\n0040${after} refs/tags/v1.10.0^{}\\n0040${before} refs/tags/v1.10.0\\n0040${before} refs/tags/desktop-v2.0.0\\n') : original(url, options)`
 srv = await server(
-	{ PATH: `${bin}${path.delimiter}${process.env.PATH}` },
+	{
+		PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+		NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(release)}`,
+	},
 	{ file: path.join(viaNpm, 'bin.js'), args: ['start', '--no-runner'] },
 )
-const { commit, install: npm } = (await api('GET', '/api/server')).json
-check(
-	commit === before && npm?.by === 'npm' && npm.from === 'github:oskarrough/arbe2#semver:*',
-	'an npm install knows its commit too, and follows releases',
-	JSON.stringify(npm),
-)
-const npmSaid = await update()
-check(
-	npmSaid.includes(moved) &&
-		readFileSync(path.join(bin, 'npm.ran'), 'utf8').split('\n')[0] ===
-			`install -g --prefix ${prefix} --allow-git=all github:oskarrough/arbe2#semver:*`,
-	'and updates with npm, into the same prefix',
-	npmSaid,
-)
-await kill(srv)
-
-// The npm package names its commit in package.json as well as .commit.
-const manifest = path.join(viaNpm, 'package.json')
-const pkg = JSON.parse(readFileSync(manifest, 'utf8'))
-writeFileSync(manifest, JSON.stringify({ ...pkg, arbeCommit: before, version: '1.2.3' }))
-writeFileSync(path.join(viaNpm, '.commit'), before)
-writeFileSync(`${manifest}.next`, JSON.stringify({ ...pkg, arbeCommit: after, version: '1.2.4' }))
-const npmBin = path.join(bin, 'npm')
-writeFileSync(
-	npmBin,
-	`#!/bin/sh
-case "$*" in
-  'view arbe@latest arbeCommit --json') echo '"${after}"' ;;
-  'install -g --prefix ${prefix} arbe@latest') echo ${after} > "${viaNpm}/.commit"; cp "${manifest}.next" "${manifest}" ;;
-  *) exit 1 ;;
-esac
-`,
-)
-srv = await server(
-	{ PATH: `${bin}${path.delimiter}${process.env.PATH}` },
-	{ file: path.join(viaNpm, 'bin.js'), args: ['start', '--no-runner'] },
-)
-const registry = await until(async () => {
+const website = await until(async () => {
 	const { install } = (await api('GET', '/api/server')).json
 	return install?.checked && install
 }, 20000)
 check(
-	registry?.from === 'arbe@latest' && registry.tag === 'v1.2.3' && registry.newest === after,
-	'an npm package checks npm for the next release',
-	JSON.stringify(registry),
+	website?.from === 'https://arbe.house/arbe.tgz' && website.newest === after,
+	'an install from arbe.house checks the newest house tag',
+	JSON.stringify(website),
 )
-const registrySaid = await update()
+const websiteSaid = await update()
 check(
-	registrySaid.includes(moved) &&
-		(await api('GET', '/api/server')).json.install?.from === 'arbe@latest',
+	websiteSaid.includes(moved) &&
+		readFileSync(path.join(bin, 'npm.ran'), 'utf8').split('\n')[0] ===
+			`install -g --prefix ${prefix} --prefer-online --engine-strict https://arbe.house/arbe.tgz`,
 	'and installs it in the same prefix without Git',
-	registrySaid,
+	websiteSaid,
 )
 await kill(srv)
 

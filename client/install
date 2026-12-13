@@ -1,0 +1,40 @@
+#!/bin/sh
+set -eu
+
+main() {
+	case "$*" in
+	'' | --cli) ;;
+	*) echo 'Usage: curl -fsSL arbe.house/install | sh -s -- [--cli]' >&2; exit 1 ;;
+	esac
+	if ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 26 ? 0 : 1)' 2>/dev/null || ! command -v npm >/dev/null; then
+		echo 'Install Node.js 26 or newer with npm from https://nodejs.org/en/download, then run this command again.' >&2
+		exit 1
+	fi
+
+	prefix="$HOME/.local/share/arbe-cli"
+	npm install -g --prefix "$prefix" --prefer-online --engine-strict https://arbe.house/arbe.tgz
+	mkdir -p "$HOME/.local/bin"
+	command_path="$HOME/.local/bin/arbe"
+	if [ ! -e "$command_path" ] && [ ! -L "$command_path" ]; then
+		ln -s "$prefix/bin/arbe" "$command_path"
+	elif cmp -s "$command_path" "$prefix/lib/node_modules/arbe/desktop/arbe-command.sh"; then
+		ln -sf "$prefix/bin/arbe" "$command_path"
+	elif [ ! "$command_path" -ef "$prefix/bin/arbe" ]; then
+		echo "Left $command_path alone. To use this copy of arbe: export PATH=\"$prefix/bin:\$PATH\""
+		command_path="$prefix/bin/arbe"
+	fi
+	if [ "$command_path" = "$HOME/.local/bin/arbe" ] && [ "$(command -v arbe || true)" != "$command_path" ]; then
+		echo 'To use this copy of arbe: export PATH="$HOME/.local/bin:$PATH"'
+	fi
+	echo 'Run arbe start in the folder you want to work in.'
+	[ "${1:-}" != --cli ] || return 0
+	case "$(uname -s)" in
+	Linux) [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || return 0 ;;
+	Darwin) [ -z "${SSH_CONNECTION:-}" ] && [ "$(stat -f %u /dev/console)" = "$(id -u)" ] || return 0 ;;
+	*) return 0 ;;
+	esac
+	desktop=$(curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.sh)
+	sh -c "$desktop"
+}
+
+main "$@"

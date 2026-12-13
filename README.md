@@ -18,27 +18,17 @@ It's where I work with coding agents. I've been building it since Christmas 2025
 
 The apps aren't signed yet, so Windows and macOS [warn you the first time](desktop/README.md#unsigned-for-now).
 
-Or, on Linux and macOS with a screen:
+Or install the CLI with Node 26 or newer. On Linux and macOS with a screen, this installs the app too:
 
 ```sh
-curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.sh | sh
-```
-
-For the CLI:
-
-```sh
-npm i -g --engine-strict --allow-git=all 'github:oskarrough/arbe2#semver:*'
+curl -fsSL arbe.house/install | sh
 ```
 
 ## Try it
 
 You can use your existing subscriptions (Claude, GPT, Antigravity, OpenRouter). arbe comes with [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) to talk to the models.
 
-From a folder you'd like to work in, try arbe without installing it:
-
-```sh
-npx --engine-strict --allow-git=all 'github:oskarrough/arbe2#semver:*' start
-```
+From a folder you'd like to work in, run `arbe start`.
 
 Open the link it prints. If you're already logged in with pi, you're good. Otherwise, pick **Log in to a model** in the model picker.
 

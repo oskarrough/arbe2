@@ -1,13 +1,10 @@
-/**
- * A global install follows its source. GitHub writes `.commit` as it packs an archive; only the npm package also
- * names that commit in package.json so the registry can tell us what we'd get without downloading it.
- */
+import { githubRefs, latestTag } from '../lib/releases.js'
 import { execFile, execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { promisify } from 'node:util'
 
+const TARBALL = 'https://arbe.house/arbe.tgz'
 const REPO = 'oskarrough/arbe2'
 /** A dependency on GitHub, as package managers write it: owner/repo and the ref after `#` */
 const GITHUB =
@@ -39,50 +36,41 @@ const readJson = (file) => {
 /**
  * How the arbe in `root` was installed: `by` which package manager, `from` the line it was installed from, the commit
  * it runs, and `run`, the command that fetches the newest; null for a checkout, a release or an install from before
- * `.commit`. bun and pnpm keep the line in their global folder's package.json; npm keeps nothing, so GitHub installs
+ * `.commit`. bun and pnpm keep the line in their global folder's package.json; npm keeps no line, so GitHub installs
  * there follow release tags.
  * @param {string} root
  */
 export function findInstall(root) {
 	const commit = commitIn(root)
 	if (!commit) return null
-	const pkg = readJson(path.join(root, 'package.json'))
-	const tag = pkg?.arbeCommit === commit ? `v${pkg.version}` : null
-	const latest = 'arbe@latest'
 	// pnpm runs `arbe` from its global folder through a link into its store, which is where `root` is
 	const entry = path.dirname(path.resolve(process.argv[1] ?? root))
 	for (const dir of new Set([...above(root), ...above(entry)])) {
 		const dependency = readJson(path.join(dir, 'package.json'))?.dependencies?.arbe
 		if (typeof dependency !== 'string') continue
 		const github = GITHUB.exec(dependency)
-		if (!github && !tag) return null
-		const from = tag ? latest : dependency
-		const source = { from, commit, tag, repo: github?.[1] ?? REPO, ref: github?.[2] ?? null }
+		if (!github) return null
+		const source = { from: dependency, commit, repo: github[1], ref: github[2] ?? null }
 		if (path.basename(dir) === 'global' && existsSync(path.join(dir, 'bun.lock'))) {
 			const home = path.dirname(path.dirname(dir))
 			const bun = path.join(home, 'bin', 'bun')
 			return {
 				by: 'bun',
 				...source,
-				run: [
-					existsSync(bun) ? bun : 'bun',
-					tag ? ['add', '-g', latest] : ['update', '-g', 'arbe'],
-				],
+				run: [existsSync(bun) ? bun : 'bun', ['update', '-g', 'arbe']],
 				env: { BUN_INSTALL: home },
 			}
 		}
 		if (dir.split(path.sep).includes('global') && existsSync(path.join(dir, 'pnpm-lock.yaml')))
-			return { by: 'pnpm', ...source, run: ['pnpm', ['add', '-g', from]], env: {} }
+			return { by: 'pnpm', ...source, run: ['pnpm', ['add', '-g', dependency]], env: {} }
 		return null
 	}
 	if (!root.endsWith(path.join('lib', 'node_modules', 'arbe'))) return null
-	const from = tag ? latest : `github:${REPO}#semver:*`
 	return {
 		by: 'npm',
-		from,
+		from: TARBALL,
 		repo: REPO,
-		ref: tag ? null : 'semver:*',
-		tag,
+		ref: 'semver:*',
 		commit,
 		run: [
 			'npm',
@@ -91,8 +79,9 @@ export function findInstall(root) {
 				'-g',
 				'--prefix',
 				path.resolve(root, '../../..'),
-				...(tag ? [] : ['--allow-git=all']),
-				from,
+				'--prefer-online',
+				'--engine-strict',
+				TARBALL,
 			],
 		],
 		env: {},
@@ -166,12 +155,8 @@ function newestIn(refs, ref) {
 	if (!ref) return refs.get('HEAD') ?? null
 	const tag = (name) => refs.get(`refs/tags/${name}^{}`) ?? refs.get(`refs/tags/${name}`)
 	if (ref.startsWith('semver:')) {
-		const releases = [...refs.keys()]
-			.map((name) => /^refs\/tags\/(v(\d+)\.(\d+)\.(\d+))$/.exec(name))
-			.filter(Boolean)
-			.map(([, name, ...parts]) => ({ name, parts: parts.map(Number) }))
-			.sort((a, b) => a.parts[0] - b.parts[0] || a.parts[1] - b.parts[1] || a.parts[2] - b.parts[2])
-		return releases.length ? (tag(releases.at(-1).name) ?? null) : null
+		const latest = latestTag(refs)
+		return latest ? (tag(latest) ?? null) : null
 	}
 	return refs.get(`refs/heads/${ref}`) ?? tag(ref) ?? null
 }
@@ -187,30 +172,10 @@ const tagIn = (refs, commit) =>
 
 /**
  * The newest commit of what `install` was installed from, and the release tag of the commit it runs, if it's one, from
- * npm or the refs GitHub lists for `git fetch`
+ * the refs GitHub lists for `git fetch`
  */
 export async function newestOf(install) {
-	if (install.tag) {
-		const { stdout } = await promisify(execFile)(
-			install.run[0],
-			[install.by === 'bun' ? 'info' : 'view', install.from, 'arbeCommit', '--json'],
-			{ env: { ...process.env, ...install.env }, timeout: 15_000 },
-		)
-		const newest = JSON.parse(stdout || 'null')
-		if (typeof newest !== 'string' || !/^[\da-f]{40}$/.test(newest))
-			throw new Error('npm did not name the commit of arbe@latest')
-		return { newest, tag: install.tag }
-	}
-	const response = await fetch(
-		`https://github.com/${install.repo}.git/info/refs?service=git-upload-pack`,
-		{ signal: AbortSignal.timeout(15_000) },
-	)
-	if (!response.ok) throw new Error(`GitHub answered ${response.status}`)
-	const refs = new Map()
-	for (const line of (await response.text()).split('\n')) {
-		const ref = /^(?:0000)?[\da-f]{4}([\da-f]{40}) ([^\0\s]+)/.exec(line)
-		if (ref) refs.set(ref[2], ref[1])
-	}
+	const refs = await githubRefs(install.repo)
 	return { newest: newestIn(refs, install.ref), tag: tagIn(refs, install.commit) }
 }
 
