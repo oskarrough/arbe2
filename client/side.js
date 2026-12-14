@@ -6,6 +6,7 @@
 import html from '@solidjs/html'
 import { createSignal, For, Show } from 'solid-js'
 import { PanelToggle } from './components/panel-toggle.js'
+import { blurTyping } from './components/popover.js'
 import { server } from './server.js'
 import { onKey } from './keys.js'
 import { current, page } from './router.js'
@@ -42,6 +43,7 @@ const keepLast = (id, key) => {
 /** Shows a page in the thread's column, or closes it with none */
 export const openSide = (id, key) => {
 	if (id && key) keepLast(id, key)
+	if (key && onPhone()) blurTyping()
 	setShown((pages) => {
 		const next = new Map(pages)
 		if (key) next.set(id, { key })

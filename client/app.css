@@ -2223,18 +2223,18 @@ svg.ring {
 	circle {
 		fill: none;
 		stroke: currentColor;
-		stroke-width: 2;
 	}
 
-	.track {
-		opacity: 0.25;
+	.face {
+		stroke-width: 1.5;
 	}
 
 	.done {
+		stroke-width: 9;
 		transition: stroke-dashoffset 1s linear;
 	}
 
-	/* Its run under way: a quarter of the ring turning, as a busy button's ↻ does. */
+	/* Its run under way: a quarter slice turning, as a busy button's ↻ does. */
 	&.running {
 		animation: spin 0.8s linear infinite;
 	}
@@ -3022,11 +3022,8 @@ svg.ring {
 		}
 	}
 
-	footer {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-1);
-		padding-top: var(--space-2);
+	> .rows .row {
+		justify-content: space-between;
 	}
 
 	.checkout-update {

@@ -101,11 +101,12 @@ const whenOf = (task) =>
 				.join(', ')
 
 /**
- * How far along the wait for its next run is, as a ring in the text's ink: full at its time, until the run lands and
- * a new wait starts it over. A task with no time to wait for shows it empty.
+ * How far along the wait for its next run is, as a timer's face in the text's ink: a slice that fills to a full disc at
+ * its time, until the run lands and a new wait starts it over. A task with no time to wait for shows it empty. A thin
+ * arc on a faint track read as a spinner; a filling slice reads as time.
  */
 function Ring(props) {
-	const R = 8
+	const R = 4.5
 	const LENGTH = 2 * Math.PI * R
 	const part = () => {
 		if (props.running) return 0.25
@@ -119,7 +120,7 @@ function Ring(props) {
 			viewBox="0 0 24 24"
 			aria-hidden="true"
 		>
-			<circle cx="12" cy="12" r=${R} class="track" />
+			<circle cx="12" cy="12" r="9" class="face" />
 			<circle
 				cx="12"
 				cy="12"

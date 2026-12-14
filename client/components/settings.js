@@ -34,7 +34,7 @@ export const shownSettingsSections = () => {
 	const modules = server().modules
 	return sections.filter((section) => {
 		const module = section.module ?? sections.find((parent) => parent.id === section.parent)?.module
-		return !module || modules.includes(module)
+		return !section.hidden && (!module || modules.includes(module))
 	})
 }
 
@@ -439,36 +439,27 @@ export function Settings() {
 						</div>
 						<${HouseVersion} checkout=${checkoutCheck} onChanges=${(_e) => setOpen('changes')} />
 					</header>
-					<footer>
+					<ul class="rows">
 						<${Show} when=${house}>
-							<button
-								type="button"
-								class="ghost small"
-								data-find="log"
-								onClick=${(_e) => houseControls.openLog()}
-							>
-								Open house log
-							</button>
+							<li data-find="log">
+								<button type="button" class="row" onClick=${(_e) => houseControls.openLog()}>
+									Open house log <${Icon} name="next" />
+								</button>
+							</li>
 						<//>
-						<button
-							type="button"
-							class="ghost small"
-							data-find="welcome"
-							onClick=${(_e) => location.assign('/welcome')}
-						>
-							Welcome page
-						</button>
+						<li data-find="welcome">
+							<button type="button" class="row" onClick=${(_e) => location.assign('/welcome')}>
+								Welcome page <${Icon} name="next" />
+							</button>
+						</li>
 						<${Show} when=${() => joinHouse}>
-							<button
-								type="button"
-								class="ghost small"
-								data-find="join"
-								onClick=${(_e) => joinHouse()}
-							>
-								Join another house…
-							</button>
+							<li data-find="join">
+								<button type="button" class="row" onClick=${(_e) => joinHouse()}>
+									Join another house <${Icon} name="next" />
+								</button>
+							</li>
 						<//>
-					</footer>
+					</ul>
 					<${Show} when=${commandPath}>
 						<details>
 							<summary>arbe command</summary>
@@ -703,6 +694,8 @@ export function Settings() {
 		{
 			id: 'keys',
 			label: 'Keybindings',
+			// A touch screen with no mouse or trackpad has no keyboard to bind, as a rule
+			hidden: !matchMedia('(any-pointer: fine)').matches,
 			also: 'keyboard shortcuts keys hotkeys',
 			find: keyFinds,
 			page: () => html`<${Keybindings} />`,

@@ -28,6 +28,15 @@ export function placePopover(panel, button, sheet = true, end = false) {
  * the popover, `onToggle` its toggle event. A `modal` one is a larger panel centred over a dimmed page instead, the
  * whole screen on a phone.
  */
+/**
+ * Lets go of the field being typed in, unless it's inside `inside`: on iOS a panel opened over a focused composer
+ * keeps its form bar floating at the bottom.
+ */
+export function blurTyping(inside) {
+	const field = /** @type {HTMLElement | null} */ (document.activeElement)
+	if (field?.matches('textarea, input, [contenteditable]') && !inside?.contains(field)) field.blur()
+}
+
 export function Popover(props) {
 	const button = props.button
 	button.setAttribute('aria-expanded', 'false')
@@ -49,6 +58,7 @@ export function Popover(props) {
 				const open = event.newState === 'open'
 				button.setAttribute('aria-expanded', String(open))
 				if (open) {
+					blurTyping(panel)
 					place()
 					resized.observe(panel)
 				} else resized.disconnect()
