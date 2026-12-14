@@ -120,6 +120,7 @@ const ownerKeyGiven = process.env.ARBE_OWNER_KEY
 delete process.env.ARBE_KEY
 delete process.env.ARBE_OWNER_KEY
 delete process.env.ARBE_LENT
+delete process.env.ARBE_LAUNCHER
 // Its agents need the house's address, not the settings that bind its listeners or start its desktop house.
 if (lent)
 	for (const name of ['PORT', 'SERVE_PORT', 'HOOK_PORT', 'HOST', 'ARBE_DESKTOP_HOUSE'])

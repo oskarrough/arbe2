@@ -33,6 +33,7 @@ for (const name of [
 	'ARBE_OWNER_KEY',
 	'ARBE_KEY',
 	'ARBE_LENT',
+	'ARBE_LAUNCHER',
 	'ARBE_AGENT_OF',
 	'ARBE_SERVER',
 	'SERVE_PORT',
