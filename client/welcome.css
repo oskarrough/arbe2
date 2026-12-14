@@ -405,7 +405,7 @@ body.welcome {
 	/* The picture plays once on load: the ask, each step, then the answer. */
 	.convo li {
 		animation: arrive 300ms var(--ease-out) both;
-		animation-delay: calc(400ms + var(--step) * 1100ms + var(--pause, 0ms));
+		animation-delay: calc(100ms + var(--step) * 1100ms + var(--pause, 0ms));
 
 		&:nth-child(n + 4) {
 			--pause: 500ms;
