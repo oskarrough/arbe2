@@ -14,6 +14,26 @@ import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { tryEcho } from '../scripts/echo.js'
 import { messageText, saidNothing } from '../client/message-text.js'
 
+/** Fetch where the agent works, inside its box if it has one. Bound the decoded body before it leaves the runner. */
+async function scriptFetch({ url, options }, signal) {
+	if (!['http:', 'https:'].includes(new URL(url).protocol))
+		throw new Error('fetch takes an HTTP or HTTPS URL')
+	if ((options.method ?? 'GET').toUpperCase() !== 'GET' || options.body != null)
+		throw new Error('fetch only supports GET')
+	const headers = new Headers(options.headers)
+	// The house must not mistake a local request for its owner.
+	headers.set('Forwarded', 'for=unknown')
+	const response = await fetch(url, { headers, signal, redirect: 'error' })
+	const chunks = []
+	let size = 0
+	for await (const chunk of response.body ?? []) {
+		size += chunk.length
+		if (size > 1024 * 1024) throw new Error('fetch response exceeds 1 MiB')
+		chunks.push(chunk)
+	}
+	return { ok: response.ok, status: response.status, body: Buffer.concat(chunks).toString() }
+}
+
 /** The three model refs, `provider/id` with or without `@runner`, whose ids look most like `asked`, best first,
  * none that share nothing: a shared run of letters counts, so `terra` finds `gpt-6.1-terra` and `sonet-5` finds
  * `claude-sonnet-5-5` */
@@ -556,6 +576,7 @@ export function serveRunner(config) {
 			if (readOnly) throw new Error(`${config.name} is read-only`)
 			return (await loadPiSessions()).writePiSession({ session, cwd: at(cwd), entries, title })
 		},
+		'script-fetch': ({ request }, context) => scriptFetch(request, context.abortSignal),
 		stream: (message, context) => stream(message, context.abortSignal),
 		env,
 		handle,

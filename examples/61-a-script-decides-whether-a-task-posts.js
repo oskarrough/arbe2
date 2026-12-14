@@ -13,6 +13,7 @@ import path from 'node:path'
 import {
 	answered,
 	api,
+	base,
 	check,
 	createThread,
 	dir,
@@ -38,6 +39,8 @@ const id = await createThread('builds')
 await sendEntry(id, 'hello', 'echo/echo@laptop')
 await answered(id)
 
+const invite = (await api('POST', '/api/invites', { name: 'sam' })).json
+writeFileSync(path.join(dir, 'key'), invite.key)
 const SCRIPT = String.raw`
 const n = (input.state ?? 0) + 1
 keep(n)
@@ -48,7 +51,13 @@ try {
 	refused = error.message
 }
 console.log('run', n, 'after', input.runs, refused)
-if (n === 2 && input.runs === 1) post('build ' + (await tools.bash({ command: 'cat build' })).output.trim())
+if (n === 2 && input.runs === 1) {
+	const url = '${base}/api/server'
+	const key = (await tools.read({ path: 'key' })).trim()
+	const response = await fetch(url, { headers: { Authorization: 'Bearer ' + key } })
+	if (response.ok && (await response.json()).me === '~sam')
+		post('build ' + (await tools.bash({ command: 'cat build' })).output.trim())
+}
 if (n === 3) done()
 `
 const made = await api('POST', '/api/schedule', {

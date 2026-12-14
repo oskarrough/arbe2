@@ -80,6 +80,10 @@ const source = (code, input) =>
 	[
 		`// @options: ${JSON.stringify({ timeout_ms: DEADLINE })}`,
 		`const input = ${JSON.stringify(input)}`,
+		`const fetch = async (url, options = {}) => {
+			const { ok, status, body } = await arbe_fetch({ url, options })
+			return { ok, status, text: async () => body, json: async () => JSON.parse(body) }
+		}`,
 		'const said = []',
 		'const post = (text) => void said.push(arbe_post(text))',
 		'const done = () => void said.push(arbe_done())',
@@ -166,6 +170,18 @@ export function server(core) {
 	const codemode = createCodemodeTool({
 		sandbox: new CodemodeSandbox({ memoryLimitBytes: 64 * 1024 * 1024 }),
 		globals: [
+			{
+				name: 'arbe_fetch',
+				execute: async (request, api, context) => {
+					const agent = await core.agentOf(api.conversationId)
+					if (!agent?.runner) throw new Error("This agent's runner is unknown")
+					return core.runners.call(
+						agent.runner,
+						{ op: 'script-fetch', request },
+						{ signal: AbortSignal.any([context.abortSignal, AbortSignal.timeout(30_000)]) },
+					)
+				},
+			},
 			scriptGlobal('arbe_post', (doc, text) => {
 				const said = String(text ?? '').trim()
 				if (!said) throw new Error('post takes the text this run asks with')

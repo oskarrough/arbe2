@@ -78,7 +78,7 @@ runner/
                          ready and mint, a free name and a key before it dials; again, the `arbe runner` line its errors print, ownName when a name clashes; resolve, what `--model` runs; offers and billing, the `models` op
   box.js                 `--docker` (checks: docs/check-the-docker-box.md): the box's image, its firewall, its home at the host's path as the host's user (`settle` hands the volume over as root with a no-follow chown, then `settle-home.cjs`, as the user, moves an old `/home/node` volume over and writes the box-home marker last), logins and the runner started inside it; piSettings, packageSources and carryDefaults bring over pi packages and defaults; boxLogin, `--login`'s shell; a house on the same Linux machine is dialled at its Serve port on Docker's bridge (dockerBridge in server/modules.js, which the server's Serve also listens on)
   runner-updater.js      what `curl <server>/connect-runner | sh` starts; keeps the runner up to date
-  protocol.js            the runner protocol: createRunners (server; a phase change or rename tells `changed`, the feed's `presence`; its `calls` are the feed's `runnerCalls`), serveRunner (runner, keeps Claude Code prompt updates in place after tool redefinitions), runnerProvider, remoteEnv, closest (models most like an asked name)
+  protocol.js            the runner protocol: createRunners (server; a phase change or rename tells `changed`, the feed's `presence`; its `calls` are the feed's `runnerCalls`), serveRunner (runner, scriptFetch for scheduled scripts, keeps Claude Code prompt updates in place after tool redefinitions), runnerProvider, remoteEnv, closest (models most like an asked name)
     FILE_METHODS                      Pi's remote file methods (including flushDir), read-only restrictions, and reader handles
 cli/
   house.js               `arbe house ls|remove`: the houses on this machine, each a folder under houses/ (`arbe start --house` makes one: makeHouse in server/modules.js); `arbe start -d`, which prints what the server printed as it started, from its log, and `arbe stop`
@@ -136,7 +136,7 @@ modules/                 one file each, or a folder with its server.js and clien
                          onward, Control, Hooked, Happened, triggerOf), run, whomToAsk, scheduleOf, startOf, firstRun, signalHappened, already, runIfAlready,
                          runner, uninvited, entryStored, live (tasks by Pi status), taskList (the API's list), taskForChange, cancel, control, scriptAgentKey, tellPaused, scriptOf, stillGoing (the overlap skip), steps (end, next, onward, post), the `scripted` phase; serve, ranUnder (`?ran`, a task's runs in new threads: children whose first message has a schedule_id, read by core.opening)
   script.js              a scheduled task's script: ScriptRun, Said doc, the `scheduled_script` tool (Code Mode with post, done
-                         and keep as globals, scriptGlobal), scriptRunIdOf (a call id's ScriptRun id), outcomeOf, the hook that keeps it from `schedule`
+                         and keep as globals, scriptGlobal; fetch via the runner’s scriptFetch), scriptRunIdOf (a call id's ScriptRun id), outcomeOf, the hook that keeps it from `schedule`
   hooks.js               outside events for scheduled tasks: Hook doc, issue, webhook (auth, admission, receipt, signal),
                          githubEvent and SHAPES (typed facts), liveHookTask and requireCurrentHook; serve (read, rotate, raw)
   web-search.js          `web_search`
