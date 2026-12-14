@@ -1487,23 +1487,29 @@ export function MessageMarkdown(props) {
 	> `
 }
 
-/** A Copy button in each code block's top right corner; gives back what disposes them */
+/** A Copy button pinned to each code block's top right corner, outside its sideways scroll; gives back what disposes them */
 function addCopyButtons(element) {
 	return [...element.querySelectorAll('pre:not([data-mermaid])')].map((pre) =>
 		createRoot((dispose) => {
 			const copy = busy(() =>
 				copyText(pre.querySelector('code')?.textContent.replace(/\n$/, '') ?? ''),
 			)
-			pre.prepend(
-				html`<button
-					type="button"
-					class="ghost copy-code"
-					aria-label="Copy"
-					title="Copy"
-					onClick=${(_e) => copy()}
-				>
-					<${Busy} state=${copy.state}><${Icon} name="copy" /><//>
-				</button>`,
+			const block = document.createElement('div')
+			block.className = 'code-block'
+			pre.replaceWith(block)
+			block.append(
+				pre,
+				/** @type {Node} */ (
+					html`<button
+						type="button"
+						class="ghost copy-code"
+						aria-label="Copy"
+						title="Copy"
+						onClick=${(_e) => copy()}
+					>
+						<${Busy} state=${copy.state}><${Icon} name="copy" /><//>
+					</button>`
+				),
 			)
 			return dispose
 		}),

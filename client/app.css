@@ -1616,24 +1616,43 @@ button.note-toggle {
 			background: none;
 			font-size: inherit;
 		}
+	}
 
-		/* Beside the floated Copy when every line fits there, else below it */
-		> code {
-			display: flow-root;
-			width: max-content;
+	/* A code block and its Copy, pinned to the top right while the code scrolls sideways; the end of each line scrolls clear of it. */
+	.code-block {
+		position: relative;
+		margin: var(--paragraph-gap, var(--space-2)) 0;
+
+		> pre {
+			margin: 0;
+			padding-right: calc(2 * var(--space-2) + var(--text-ui-line));
 		}
 
-		/* One line tall, floated, so it never covers code */
 		> .copy-code {
-			float: right;
+			position: absolute;
+			top: calc(var(--space-2) + 1px);
+			right: var(--space-2);
 			width: var(--text-ui-line);
 			height: var(--text-ui-line);
-			margin-left: var(--space-2);
 			padding: 0;
 			border: 0;
+			/* Code scrolling under it stops short of the glyph and doesn't peek out on its right */
+			background: var(--tint);
+			box-shadow:
+				0 0 0 var(--space-1) var(--tint),
+				calc(var(--space-2) - 1px) 0 0 var(--tint);
 
 			@media (hover: hover) and (pointer: fine) {
 				opacity: 0;
+			}
+
+			/* A fingertip's 44px to press, the glyph unchanged */
+			@media (pointer: coarse) {
+				&::before {
+					content: '';
+					position: absolute;
+					inset: calc((var(--text-ui-line) - 44px) / 2);
+				}
 			}
 		}
 
