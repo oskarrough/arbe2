@@ -11,6 +11,7 @@ import {
 	getOwner,
 	onFlush,
 	runWithOwner,
+	untrack,
 } from 'solid-js'
 
 /** Each thread's messages, once it has any: its paged feed's store, below */
@@ -64,6 +65,7 @@ function pagedFeed(thread, publish = (write) => write()) {
 		)
 		/** `queue`, the last send on its way, which the next one waits for so they reach the server in order */
 		feed = {
+			window,
 			setWindow,
 			setOlder,
 			setSends,
@@ -111,10 +113,19 @@ function heardThread(rows, frame, reset) {
 		setEarlier((all) => {
 			all[thread] = meta.earlier
 		})
-	const window = [...rows.entries()]
+	let window = [...rows.entries()]
 		.filter(([key]) => typeof key === 'number')
 		.map(([, row]) => row)
 		.sort((left, right) => left.id - right.id)
+	// A reset, as on opening the thread again, sends every message anew: one that hasn't changed stays the same object,
+	// so its row isn't built again
+	if (reset) {
+		const had = new Map(untrack(feed.window).map((entry) => [entry.id, entry]))
+		window = window.map((entry) => {
+			const before = had.get(entry.id)
+			return before && JSON.stringify(before) === JSON.stringify(entry) ? before : entry
+		})
+	}
 	for (const entry of window) if (sentAt.has(entry.data?.key)) landed.add(entry.data.key)
 	feed.setWindow(window)
 }
