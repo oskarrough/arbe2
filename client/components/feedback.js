@@ -8,7 +8,7 @@ import { server } from '../server.js'
 import { desktopVersion } from '../desktop.js'
 import { busy, Busy } from '../busy.js'
 
-const FEEDBACK_URL = 'https://inkast.0sk.ar/6p2svsdt'
+const FEEDBACK_URL = 'https://inkast.0sk.ar/bh264e8w'
 const MAX_BYTES = 4096
 
 const versionLabel = () => {

@@ -1,5 +1,5 @@
 # Settings for arbe-inkast-to-issues and arbe-autobot.
 repo = "oskarrough/arbe2"
-inbox = { inkast = "6p2svsdt", key = "~/.config/inkast/ade.env", label = "player-feedback" }
+inbox = { inkast = "bh264e8w", key = "~/.config/inkast/ade.env", label = "player-feedback" }
 github_username = "oskbot"
 hold = ["player-feedback"]
