@@ -41,7 +41,7 @@ import { EditInPlace } from './edit-in-place.js'
 import { copyText } from '../copy-text.js'
 import { withMenu } from './menu.js'
 import { onPhone, openSide } from '../side.js'
-import { openTaskForm, ScheduledTaskList } from './schedule.js'
+import { openTaskForm, ScheduledButton } from './schedule.js'
 import { RunnersButton, Settings } from './settings.js'
 import { BotItem, NewBot } from './bot.js'
 import { SearchField } from '../../modules/search/client.js'
@@ -179,7 +179,7 @@ export function ThreadList() {
 			<${GetApp} />
 			<footer>
 				<${RunnersButton} />
-				<${Show} when=${() => server().modules.includes('schedule')}><${ScheduledTaskList} /><//>
+				<${Show} when=${() => server().modules.includes('schedule')}><${ScheduledButton} /><//>
 				<${FootUpdate} />
 			</footer>
 		</nav>

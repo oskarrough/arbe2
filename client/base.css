@@ -829,14 +829,21 @@ button[data-danger]:focus-visible:not(:disabled) {
 	}
 }
 
-/* A modal one, Settings: larger, centred over a dimmed page, with its close button; the whole screen on a phone. Escape or a click outside still closes it. */
+/* A sheet (popover.js Sheet: Settings, Scheduled tasks, a login, a pi session's import): one frame for all. Centred
+   over a dimmed page at Settings' width and height whatever it holds, so moving between sheets or a page deeper never
+   changes the box, short content at its top; the whole screen on a phone. Escape or a click outside closes it. */
 .popover.modal {
-	--popover-width: 40rem;
+	--popover-width: 52rem;
 	--popover-close: block;
 	inset: 0;
 	margin: auto;
-	height: fit-content;
-	max-height: min(48rem, calc(100dvh - 4rem));
+	height: min(38rem, calc(100dvh - 4rem));
+	max-height: none;
+
+	&:popover-open {
+		display: flex;
+		flex-direction: column;
+	}
 
 	&::backdrop {
 		background: rgb(0 0 0 / 0.3);
@@ -846,8 +853,6 @@ button[data-danger]:focus-visible:not(:disabled) {
 		width: 100vw;
 		height: 100dvh;
 		max-height: 100dvh;
-		padding-top: max(var(--space-2), env(safe-area-inset-top));
-		padding-bottom: calc(var(--space-2) + var(--window-inset-bottom));
 		border: 0;
 		border-radius: 0;
 		--popover-closed-translate: 0 100%;

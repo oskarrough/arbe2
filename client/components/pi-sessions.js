@@ -6,7 +6,7 @@ import { runners } from '../lists.js'
 import { openThread } from '../router.js'
 import { report } from './notice.js'
 import { EditInPlace } from './edit-in-place.js'
-import { Popover } from './popover.js'
+import { Sheet } from './popover.js'
 import { Panes } from './panes.js'
 
 /** A new thread's way to start from a pi session instead: a quiet button and the sessions it opens */
@@ -14,9 +14,8 @@ export function ImportPiSession() {
 	let panel
 	const [opened, setOpened] = createSignal(false)
 	return html`<div class="import-pi">
-		<${Popover}
+		<${Sheet}
 			class="pi-import"
-			modal=${true}
 			button=${html`<button type="button" class="ghost small">Import a pi session</button>`}
 			ref=${(el) => (panel = el)}
 			onToggle=${(event) => setOpened(event.newState === 'open')}
@@ -25,6 +24,7 @@ export function ImportPiSession() {
 				title="Import a pi session"
 				open=${() => false}
 				onClose=${(_e) => panel.hidePopover()}
+				sheet=${true}
 			>
 				<${Show} when=${opened}><${PiSessionList} onStarted=${(_e) => panel.hidePopover()} /><//>
 			<//>

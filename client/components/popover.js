@@ -68,3 +68,20 @@ export function Popover(props) {
 			${props.children}
 		</div>`
 }
+
+/**
+ * A sheet: Settings, Scheduled tasks, a runner's login, a pi session's import. One frame for all of them, centred over a
+ * dimmed page at Settings' width, as tall as its content up to one height, the whole screen on a phone. Its Panes
+ * (or Sections) take `sheet`, for the one header: × at its start, the title, any action at its end, ‹ a page deeper.
+ * Anything else that opens from a button is a plain Popover.
+ */
+export const Sheet = (props) =>
+	html`<${Popover}
+		class=${() => `sheet ${props.class ?? ''}`}
+		modal=${true}
+		button=${() => props.button}
+		ref=${(el) => props.ref?.(el)}
+		onToggle=${(event) => props.onToggle?.(event)}
+		onClick=${(event) => props.onClick?.(event)}
+		>${() => props.children}<//
+	>`

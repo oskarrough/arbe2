@@ -14,8 +14,8 @@ import { bots, homeBot, runners, threadOf, threadRows, titleOf } from '../lists.
 import { hrefOf, openThread } from '../router.js'
 import { server } from '../server.js'
 import { Popover } from './popover.js'
+import { openSettings } from './settings.js'
 import { Sure } from './sure.js'
-import { Panes } from './panes.js'
 import { modelWord, shortLabel, thinkingWord } from '../agent.js'
 import { ModelPicker } from './model-picker.js'
 import { PlainStep } from './run.js'
@@ -523,33 +523,47 @@ export function ThreadTasks(props) {
 		</ul>
 	`
 }
-/** Asked to open the form from somewhere else, with its starting fields */
-const [asked, setAsked] = createSignal(null)
-/** Opens the New task form, for `thread` if given, else for the bot last used; given a task, its own form to edit */
-export const openTaskForm = (thread, task = undefined) => setAsked(formFor(thread, task))
+/** The task form Settings' Scheduled tasks shows a page deeper: a new task's starting fields, or a task to edit */
+const [taskForm, setTaskForm] = createSignal(null)
+export { taskForm, setTaskForm }
+/** Opens the New task form in Settings, for `thread` if given, else for the bot last used; given a task, its own form to edit */
+export const openTaskForm = (thread, task = undefined) => {
+	setTaskForm(formFor(thread, task))
+	openSettings('task')
+}
 
 /** A group shows this many tasks until its +N opens the rest */
 const FOLDED = 3
 
-let showList
-/** Opens every task in the house, from Jump */
-export const openScheduled = () => showList?.()
+/** Opens every task in the house: Settings on Scheduled tasks */
+const openScheduled = () => openSettings('scheduled')
+
+/** The list's foot's clock, straight to Settings' Scheduled tasks */
+export const ScheduledButton = () =>
+	html`<button
+		class="ghost small"
+		type="button"
+		aria-label="Scheduled tasks"
+		title="Scheduled tasks"
+		onClick=${(_event) => openScheduled()}
+	>
+		<${Icon} name="clock" />
+	</button>`
+
+/** Settings' Scheduled tasks header action: a new task's form, a page deeper */
+export const NewTaskButton = (props) =>
+	html`<button type="button" class="small" onClick=${(_event) => props.onForm(formFor(undefined))}>
+		New task
+	</button>`
 
 /**
- * Every task in the house, in a sheet like Settings from the list's foot, as one timetable per thread: the thread whose
- * next run comes first on top, each folded to its next three and a +N. New task opens the form over it. Fetched when it
- * opens and, while open, on each change.
+ * Every task in the house, Settings' Scheduled tasks page, as one timetable per thread: the thread whose next run
+ * comes first on top, each folded to its next three and a +N. Editing opens the form a page deeper (`onForm`);
+ * following a thread or a run leaves Settings (`onLeave`). Fetched while shown, and again on each change.
  */
-export function ScheduledTaskList() {
-	let panel
-	const [open, setOpen] = createSignal(false)
-	const [form, setForm] = createSignal(null)
+export function ScheduledTasks(props) {
 	const [unfolded, setUnfolded] = createSignal(new Set())
-	const tasks = withRunning(
-		feedView(() => (open() ? 'schedule' : null), {
-			sort: taskSort,
-		}),
-	)
+	const tasks = withRunning(feedView(() => 'schedule', { sort: taskSort }))
 	/** The tasks by thread, in the order of each thread's soonest */
 	const groups = createMemo(() => {
 		const byThread = new Map()
@@ -559,110 +573,55 @@ export function ScheduledTaskList() {
 		}
 		return [...byThread].map(([thread, list]) => ({ thread, tasks: list }))
 	})
-	showList = () => {
-		if (!panel.matches(':popover-open')) panel.showPopover()
-	}
-	// The thread's details or the jump list ask for the form
-	createEffect(asked, (wish) => {
-		if (!wish) return
-		setAsked(null)
-		setForm(wish)
-		if (!panel.matches(':popover-open')) panel.showPopover()
-	})
-	return html`
-		<${Popover}
-			class="schedule-list"
-			modal=${true}
-			button=${() =>
-				html`<button
-					class="ghost small"
-					type="button"
-					aria-label="Scheduled tasks"
-					title="Scheduled tasks"
-				>
-					<${Icon} name="clock" />
-				</button>`}
-			ref=${(el) => (panel = el)}
-			onToggle=${(event) => {
-				const opening = event.newState === 'open'
-				if (!opening) setForm(null)
-				setOpen(opening)
-			}}
+	return html`<div class="schedule-list">
+		<${For} each=${groups} keyed=${(group) => group.thread}
+			>${(group) => {
+				const whole = () => unfolded().has(group().thread)
+				const shown = () => (whole() ? group().tasks : group().tasks.slice(0, FOLDED))
+				const more = () => group().tasks.length - shown().length
+				return html`
+					<h3 class="task-group">
+						<a
+							class="thread-link"
+							href=${() => hrefOf(group().thread)}
+							onClick=${(event) => {
+								event.preventDefault()
+								props.onLeave()
+								openThread(group().thread)
+							}}
+							>${() => titleOf(group().thread)}</a
+						>
+					</h3>
+					<ul class="rows tasks">
+						<${For} each=${shown} keyed=${(task) => task.id}
+							>${(task) =>
+								html`<${TaskLine}
+									task=${() => task()}
+									path="/api/schedule"
+									onEdit=${(_e) => props.onForm(formFor(task().thread, task()))}
+									onOpen=${(_e) => props.onLeave()}
+								/>`}<//
+						>
+						<${Show} when=${() => more() > 0}>
+							<li class="more">
+								<button
+									type="button"
+									class="row"
+									aria-label=${() => `${more()} more in ${titleOf(group().thread)}`}
+									onClick=${(_e) => setUnfolded((was) => new Set([...was, group().thread]))}
+								>
+									${() => `+${more()}`}
+								</button>
+							</li>
+						<//>
+					</ul>
+				`
+			}}<//
 		>
-			<${Panes}
-				title="Scheduled tasks"
-				actions=${html`<button
-					type="button"
-					class="small"
-					onClick=${(_event) => setForm(formFor(undefined))}
-				>
-					New task
-				</button>`}
-				open=${() => Boolean(form())}
-				detailTitle=${() => (form()?.task ? 'Edit task' : 'New task')}
-				detail=${html`<${Show} when=${form} keyed
-					>${(asked) =>
-						html`<${TaskForm}
-							form=${asked}
-							onDone=${(_event) => setForm(null)}
-							onOpen=${(_event) => panel.hidePopover()}
-						/>`}<//
-				>`}
-				onBack=${(_event) => setForm(null)}
-				onClose=${(_event) => panel.hidePopover()}
-				sheet=${true}
-			>
-				<${Show} when=${open}>
-					<${For} each=${groups} keyed=${(group) => group.thread}
-						>${(group) => {
-							const whole = () => unfolded().has(group().thread)
-							const shown = () => (whole() ? group().tasks : group().tasks.slice(0, FOLDED))
-							const more = () => group().tasks.length - shown().length
-							return html`
-								<h3 class="task-group">
-									<a
-										class="thread-link"
-										href=${() => hrefOf(group().thread)}
-										onClick=${(event) => {
-											event.preventDefault()
-											panel.hidePopover()
-											openThread(group().thread)
-										}}
-										>${() => titleOf(group().thread)}</a
-									>
-								</h3>
-								<ul class="rows tasks">
-									<${For} each=${shown} keyed=${(task) => task.id}
-										>${(task) =>
-											html`<${TaskLine}
-												task=${() => task()}
-												path="/api/schedule"
-												onEdit=${(_e) => setForm(formFor(task().thread, task()))}
-												onOpen=${(_e) => panel.hidePopover()}
-											/>`}<//
-									>
-									<${Show} when=${() => more() > 0}>
-										<li class="more">
-											<button
-												type="button"
-												class="row"
-												aria-label=${() => `${more()} more in ${titleOf(group().thread)}`}
-												onClick=${(_e) => setUnfolded((was) => new Set([...was, group().thread]))}
-											>
-												${() => `+${more()}`}
-											</button>
-										</li>
-									<//>
-								</ul>
-							`
-						}}<//
-					>
-					<${Show} when=${() => tasks().length === 0}><p class="mute">Nothing scheduled.</p><//>
-				<//>
-			<//>
-		<//>
-	`
+		<${Show} when=${() => tasks().length === 0}><p class="mute">Nothing scheduled.</p><//>
+	</div>`
 }
+
 /** The bot used last, whose home a task from the list runs in unless you choose otherwise */
 const lastBot = () =>
 	[...bots].sort((a, b) => String(b.answeredAt ?? '').localeCompare(String(a.answeredAt ?? '')))[0]
@@ -762,7 +721,7 @@ const formFor = (thread, task = undefined) => {
  * next five as they'd come, redrawn as you type, then the thread it runs in. From a thread, it runs there; from the
  * list, with the bot used last.
  */
-function TaskForm(props) {
+export function TaskForm(props) {
 	let pickPanel
 	const initial = props.form
 	const { task } = initial

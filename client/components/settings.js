@@ -11,18 +11,19 @@ import { formatAgent, shownTo } from '../agent.js'
 import { agentTo } from '../to.js'
 import { busy, Busy } from '../busy.js'
 import { report } from './notice.js'
-import { Popover } from './popover.js'
+import { Sheet } from './popover.js'
 import { Dot, Switch } from './dot.js'
 import { aboutModule } from '../markdown.js'
 import { Icon } from './icons.js'
 import { HouseVersion, houseRestartShown, WhatChanged } from './version.js'
 import { Feedback } from './feedback.js'
 import { Runners } from './runner.js'
+import { Flow, Providers } from './login.js'
+import { NewTaskButton, ScheduledTasks, setTaskForm, TaskForm, taskForm } from './schedule.js'
 import { ThreadView, viewFinds } from './thread-view.js'
 import { keyFinds, Keybindings } from '../keys.js'
 import { house, houseControls, joinHouse } from '../desktop.js'
 import { EditInPlace } from './edit-in-place.js'
-import { onPhone } from '../side.js'
 import { copyText } from '../copy-text.js'
 
 let openPage
@@ -84,22 +85,6 @@ export function Settings() {
 			active = false
 		}
 	})
-	let gear
-	/**
-	 * Settings opens from its gear: on a wide screen the panel's top left lies so its × covers the gear, its header on
-	 * the list's and the thread's centre line. A phone's fills the screen with the × where the gear is already; with the
-	 * list shut it sits centred.
-	 */
-	const closeOverGear = () => {
-		panel.style.cssText = ''
-		const spot = gear.getBoundingClientRect()
-		if (onPhone() || !spot.width) return
-		const sheet = panel.getBoundingClientRect()
-		const own = panel.querySelector('header > button.close').getBoundingClientRect()
-		const left = Math.max(0, Math.round(spot.left - (own.left - sheet.left)))
-		const top = Math.max(0, Math.round(spot.top - (own.top - sheet.top)))
-		panel.style.cssText = `inset: ${top}px auto auto ${left}px; margin: 0; max-height: calc(100dvh - ${2 * top}px)`
-	}
 	/** The page a shortcut opened Settings on, whose back closes Settings, to where it was opened from */
 	let opened = ''
 	openPage = (page) => {
@@ -108,11 +93,17 @@ export function Settings() {
 		if (!panel.matches(':popover-open')) panel.showPopover()
 	}
 	/** Back from that page closes; picking another listed page makes the list the way back again */
-	const openSection = (id) => {
-		if (!id && opened) return panel.hidePopover()
+	const openSection = (id, back = false) => {
+		if (opened && (!id || (back && open() === opened))) return panel.hidePopover()
 		if (id && id !== opened && !sections.find((section) => section.id === id)?.parent) opened = ''
 		setOpen(id)
 	}
+	const showTaskForm = (form) => {
+		setTaskForm(form)
+		setOpen('task')
+	}
+	/** The runner logging in from Runners, and the provider picked */
+	const [logIn, setLogIn] = createSignal({ runner: '', chosen: null })
 	const [expanded, setExpanded] = createSignal('')
 	const expand = (module) => setExpanded((name) => (name === module.name ? '' : module.name))
 	/** A module's name in words: its settings page's label where it has one, else its own name in sentence case */
@@ -529,7 +520,78 @@ export function Settings() {
 					text: 'runner revoke version outdated',
 				})),
 			],
-			page: () => html`<${Runners} onSharing=${(_event) => setOpen('sharing')} />`,
+			page: () =>
+				html`<${Runners}
+					onSharing=${(_event) => setOpen('sharing')}
+					onLogIn=${(name) => {
+						setLogIn({ runner: name, chosen: null })
+						setOpen('log-in')
+					}}
+				/>`,
+		},
+		{
+			id: 'scheduled',
+			group: 'House',
+			label: 'Scheduled tasks',
+			module: 'schedule',
+			also: 'tasks timers later every',
+			find: () => [{ id: 'scheduled', label: 'Scheduled tasks', text: 'tasks later every daily' }],
+			actions: () => html`<${NewTaskButton} onForm=${(form) => showTaskForm(form)} />`,
+			page: () =>
+				html`<${ScheduledTasks}
+					onForm=${(form) => showTaskForm(form)}
+					onLeave=${(_event) => panel.hidePopover()}
+				/>`,
+		},
+		{
+			id: 'task',
+			parent: 'scheduled',
+			inner: true,
+			get label() {
+				return taskForm()?.task ? 'Edit task' : 'New task'
+			},
+			page: () =>
+				html`<${Show} when=${taskForm} keyed
+					>${(form) =>
+						html`<${TaskForm}
+							form=${form}
+							onDone=${(_event) => openSection('scheduled', true)}
+							onOpen=${(_event) => panel.hidePopover()}
+						/>`}<//
+				>`,
+		},
+		// A runner's login, a page deeper than Runners: its providers, then the one picked
+		{
+			id: 'log-in',
+			parent: 'runners',
+			inner: true,
+			get label() {
+				return `Log ${logIn().runner} in`
+			},
+			page: () =>
+				html`<${Providers}
+					runner=${logIn().runner}
+					onChoose=${(chosen) => {
+						setLogIn((was) => ({ ...was, chosen }))
+						setOpen('log-in-flow')
+					}}
+				/>`,
+		},
+		{
+			id: 'log-in-flow',
+			parent: 'log-in',
+			inner: true,
+			get label() {
+				return logIn().chosen?.name ?? ''
+			},
+			page: () =>
+				html`<div class="log-in-flow-page">
+					<${Flow}
+						runner=${logIn().runner}
+						chosen=${logIn().chosen}
+						onDone=${(_e) => setOpen('runners')}
+					/>
+				</div>`,
 		},
 		{
 			id: 'shared-instructions',
@@ -869,16 +931,14 @@ export function Settings() {
 		return () => void setSettingsSections([])
 	})
 	return html`
-		<${Popover}
+		<${Sheet}
 			class="settings"
-			modal=${true}
 			button=${() =>
 				html`<button
 					class="ghost small settings-gear"
 					type="button"
 					aria-label="Settings"
 					title="Settings"
-					ref=${(el) => (gear = el)}
 				>
 					<${Icon} name="settings" />
 				</button>`}
@@ -886,7 +946,6 @@ export function Settings() {
 			onToggle=${(event) => {
 				setSettingsOpen(event.newState === 'open')
 				if (event.newState === 'open') {
-					closeOverGear()
 					loadInvites()
 				} else {
 					opened = ''
@@ -900,7 +959,7 @@ export function Settings() {
 				sections=${shownSettingsSections}
 				start="house"
 				open=${open}
-				onOpen=${(id) => openSection(id)}
+				onOpen=${(id, back) => openSection(id, back)}
 				after=${moduleList()}
 				onClose=${(_event) => panel.hidePopover()}
 				sheet=${true}

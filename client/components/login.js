@@ -7,7 +7,7 @@ import { createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } fr
 import { api } from '../feed.js'
 import { copyText } from '../copy-text.js'
 import { report } from './notice.js'
-import { Popover } from './popover.js'
+import { Sheet } from './popover.js'
 import { Panes } from './panes.js'
 
 /** Counts finished logins, so pickers ask runners for their models again */
@@ -21,9 +21,8 @@ export function LogIn(props) {
 	let panel
 	const [opened, setOpened] = createSignal(false)
 	const [chosen, setChosen] = createSignal(null)
-	return html`<${Popover}
+	return html`<${Sheet}
 		class="log-in"
-		modal=${true}
 		button=${html`<button
 			type="button"
 			class="small"
@@ -52,6 +51,7 @@ export function LogIn(props) {
 				/>`}
 			onBack=${(_e) => setChosen(null)}
 			onClose=${(_e) => panel.hidePopover()}
+			sheet=${true}
 		>
 			<${Show} when=${opened}
 				><${Providers} runner=${props.runner} onChoose=${(choice) => setChosen(choice)}
@@ -61,7 +61,7 @@ export function LogIn(props) {
 }
 
 /** Subscriptions first, then every provider that takes a key, with a search over them */
-function Providers(props) {
+export function Providers(props) {
 	const [providers, setProviders] = createSignal(null)
 	const [error, setError] = createSignal('')
 	const [typed, setTyped] = createSignal('')
@@ -152,7 +152,7 @@ function Providers(props) {
 }
 
 /** One login under way: pi's latest word, a sign-in link or device code to open, and the field it waits on */
-function Flow(props) {
+export function Flow(props) {
 	const [step, setStep] = createSignal(null)
 	const [failed, setFailed] = createSignal('')
 	const [sending, setSending] = createSignal(false)

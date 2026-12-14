@@ -34,7 +34,7 @@ import { listKeys } from '../list-keys.js'
 import { focusSearch, markMatches, nearMatch, searchFor } from '../../modules/search/client.js'
 import { showMessage } from './thread.js'
 import { setArchivedPage, setCreatingBot, threadMenu } from './thread-list.js'
-import { openScheduled, openTaskForm } from './schedule.js'
+import { openTaskForm } from './schedule.js'
 import {
 	chooseTheme,
 	floating,
@@ -191,17 +191,15 @@ export function Jump() {
 					run: () => toggleShown(current()),
 				},
 			{ label: 'Settings', run: inList(openSettings) },
-			...shownSettingsSections().map(({ id, label, also }) => ({
-				key: `settings ${id}`,
-				label,
-				also,
-				note: 'Settings',
-				run: inList(() => openSettings(id)),
-			})),
-			on('schedule') && {
-				label: 'Scheduled tasks',
-				run: inList(openScheduled),
-			},
+			...shownSettingsSections()
+				.filter((section) => !section.inner)
+				.map(({ id, label, also }) => ({
+					key: `settings ${id}`,
+					label,
+					also,
+					note: 'Settings',
+					run: inList(() => openSettings(id)),
+				})),
 			// With a thread open, its own section's Schedule a task does this
 			on('schedule') &&
 				!current() && {

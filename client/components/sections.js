@@ -4,10 +4,10 @@
  * section's `find`, the rows its page holds, and a hit opens that section with the row marked: a row says which it is
  * with `data-find`.
  *
- * `sections` is a list of `{id, label, page, find?, parent?, foot?}`: one with a `parent` is a page opened from that
+ * `sections` is a list of `{id, label, page, find?, parent?, foot?, actions?}`, `actions` ending its page's header: one with a `parent` is a page opened from that
  * section, not listed; a `group` one is listed under that heading, an `unlisted` one only found; `after` follows the
  * groups, and a `foot` one sits at the list's end. `open` is the one open, '' for the list, and `onOpen`
- * picks another; on a wide screen nothing open shows `start`. `wide` overrides the screen's width, `search` false drops
+ * picks another, told when it's the back arrow; on a wide screen nothing open shows `start`. `wide` overrides the screen's width, `search` false drops
  * the search, and `closer` and `sheet` are Panes'.
  */
 import html from '@solidjs/html'
@@ -109,9 +109,10 @@ export function Sections(props) {
 			}
 			open=${shown}
 			detailTitle=${() => section()?.label}
+			detailActions=${() => section()?.actions?.()}
 			onClose=${(event) => props.onClose(event)}
 			onBack=${(_event) =>
-				props.onOpen(found && found === shown() ? '' : (section()?.parent ?? ''))}
+				props.onOpen(found && found === shown() ? '' : (section()?.parent ?? ''), true)}
 			detail=${() => {
 				const open = section()
 				return open && untrack(open.page)

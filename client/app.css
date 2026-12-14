@@ -2268,32 +2268,6 @@ svg.ring {
 	}
 }
 
-/* A detail keeps its list's frame; the form needs more room than a short list gives it. */
-/* A sheet fits its tasks, up to Settings' height, the list or a task's form scrolling inside it; a phone's fills the screen */
-.popover.modal.schedule-list {
-	max-height: min(38rem, calc(100dvh - 4rem));
-
-	/* The form opened over the list keeps the height a form needs */
-	.panes:has(> section + section) > section:first-child {
-		min-height: min(34rem, 80vh);
-	}
-
-	@media (max-width: 700px) {
-		height: 100dvh;
-		max-height: 100dvh;
-
-		> .panes,
-		> .panes > section {
-			height: 100%;
-			max-height: none;
-		}
-
-		> .panes > section > div {
-			flex: 1;
-		}
-	}
-}
-
 .rows.tasks {
 	--task-when-width: 5.5em;
 
@@ -2728,11 +2702,6 @@ svg.ring {
 		}
 	}
 
-	/* A login's steps sit over the providers, so the providers keep the height a long step needs */
-	&.log-in .panes > section:first-child {
-		min-height: min(30rem, calc(100dvh - 8rem));
-	}
-
 	.log-in-providers .rows {
 		grid-template-columns: minmax(0, 1fr);
 	}
@@ -2845,18 +2814,22 @@ svg.ring {
 	}
 }
 
-.popover.modal:has(> .sections) {
-	--popover-width: 52rem;
-	height: min(38rem, calc(100dvh - 4rem));
-
-	&:popover-open {
-		display: flex;
-		flex-direction: column;
+/* A sheet's lists and pages fill it, scrolling inside; a single column's text keeps a readable width in the middle */
+.popover.modal {
+	> :is(.panes, .sections) {
+		flex: 1;
+		min-height: 0;
 	}
 
-	@media (max-width: 700px) {
-		height: 100dvh;
-		padding-bottom: 0;
+	> .panes,
+	> .panes > section {
+		height: 100%;
+		max-height: none;
+	}
+
+	.panes:not(.beside) > section > div {
+		flex: 1;
+		padding-inline: max(var(--space-2), (100% - 40rem) / 2);
 	}
 
 	> footer {
@@ -3892,10 +3865,19 @@ svg.ring {
 			margin: 0;
 		}
 
-		/* A phone's bar already says which thread and goes back, so a header with no tabs to show isn't there */
-		@media (max-width: 700px) {
-			&:not(:has(> nav, > h2)) {
+		/* With no tabs to show the header is no row of its own: a phone's bar already says which thread and goes back,
+		   and on a wide screen the toggle floats in the corner, on the centre line */
+		&:not(:has(> nav, > h2)) {
+			@media (max-width: 700px) {
 				display: none;
+			}
+
+			@media (min-width: 701px) {
+				position: absolute;
+				top: 0;
+				right: 0;
+				z-index: 1;
+				padding-left: 0;
 			}
 		}
 
@@ -3918,6 +3900,21 @@ svg.ring {
 			> button {
 				flex: none;
 			}
+		}
+	}
+
+	/* Then the content starts level with the toggle, as a thread's messages start under its title chip: the first
+	   heading on the toggle's centre line, its end clear of it */
+	@media (min-width: 701px) {
+		.panes
+			> section:not(:has(> header > nav, > header > h2))
+			> div
+			> :is(h2, header.section):first-child {
+			display: flex;
+			align-items: center;
+			min-height: var(--control);
+			margin-top: 0;
+			margin-inline-end: calc(var(--control) + var(--space-2));
 		}
 	}
 
@@ -5211,18 +5208,15 @@ paper and accent over one 360px column, its middle 40% down the screen */
 	}
 }
 
-/* Settings (settings.js) opens with its × over its gear, so on a wide screen it only fades: a scale would carry the × off it */
-.popover.settings {
-	--popover-closed-scale: none;
-}
-
-/* A sheet (Settings, Scheduled tasks): its × leads its header. A phone's starts its top row where the list's does. */
+/* A sheet's × leads its header; a phone's starts its top row where the list's does, the × where the gear is */
 .popover.modal {
 	@media (max-width: 700px) {
 		padding-top: calc(var(--space-2) + var(--window-inset-top));
 	}
 
+	/* Its glyph on the rows' text edge, where the gear's is */
 	.panes > section > header > button.close:first-child {
+		margin-left: calc(-1 * var(--space-2));
 		display: block;
 		flex: none;
 		inline-size: var(--control);
@@ -5300,4 +5294,9 @@ paper and accent over one 360px column, its middle 40% down the screen */
 /* A thread's title chip, on a phone too: its dot on the middle of the capitals beside it, not of the line */
 .thread-name > .dot::before {
 	vertical-align: calc(0.5cap - var(--dot) / 2);
+}
+
+/* A runner's login as Settings' pages: its text on the other pages' text edge */
+.sections section + section :is(.log-in-providers, .log-in-flow-page) {
+	padding: var(--space-2);
 }

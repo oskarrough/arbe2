@@ -11,7 +11,6 @@ import { Sure } from './sure.js'
 import { busy, Busy } from '../busy.js'
 import { Dot } from './dot.js'
 import { EditInPlace } from './edit-in-place.js'
-import { LogIn } from './login.js'
 
 const dotOf = (runner) =>
 	runner.status && runner.status !== 'idle' ? runner.status : runner.online ? 'on' : ''
@@ -34,7 +33,12 @@ export function Runners(props) {
 	return html`
 		<ul class="rows runner-page">
 			<${For} each=${() => runners}
-				>${(runner) => html`<${RunnerItem} runner=${() => runner} active=${() => active()} />`}<//
+				>${(runner) =>
+					html`<${RunnerItem}
+						runner=${() => runner}
+						active=${() => active()}
+						onLogIn=${(name) => props.onLogIn(name)}
+					/>`}<//
 			>
 			<li data-find="add-runner">
 				<div>
@@ -114,8 +118,16 @@ function RunnerItem(props) {
 			/>
 			<span class="actions">
 				<${Show} when=${() => props.runner.online && !props.runner.readOnly}
-					><${LogIn} runner=${() => props.runner.name}
-				/><//>
+					><button
+						type="button"
+						class="small"
+						title=${() =>
+							`Log ${props.runner.name} in to a model provider, with a subscription or an API key`}
+						onClick=${(_event) => props.onLogIn(props.runner.name)}
+					>
+						Log in to a model
+					</button><//
+				>
 				<${Sure}
 					class="ghost small quiet-action"
 					title=${() =>
