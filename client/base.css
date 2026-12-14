@@ -442,17 +442,25 @@ button:has(> svg.icon:only-child) {
 	justify-content: center;
 }
 
-/* A button waiting on the server: what it says gives way to ↻ turning, then a check for a moment, in the same cell, so nothing moves. */
+/* A button waiting on the server: what it says gives way to ↻ turning, then a check for a moment that fades back, in the same cell, so nothing moves. */
 .busy {
 	display: inline-grid;
 	place-items: center;
 
 	> * {
 		grid-area: 1 / 1;
+		transition:
+			opacity 0.3s,
+			visibility 0.3s;
+	}
+
+	&[data-state] > * {
+		transition: none;
 	}
 
 	&:not([data-state]) > svg.icon,
 	&[data-state] > span {
+		opacity: 0;
 		visibility: hidden;
 	}
 

@@ -1491,8 +1491,9 @@ export function MessageMarkdown(props) {
 function addCopyButtons(element) {
 	return [...element.querySelectorAll('pre:not([data-mermaid])')].map((pre) =>
 		createRoot((dispose) => {
-			const copy = busy(() =>
-				copyText(pre.querySelector('code')?.textContent.replace(/\n$/, '') ?? ''),
+			const copy = busy(
+				() => copyText(pre.querySelector('code')?.textContent.replace(/\n$/, '') ?? ''),
+				{ instant: true },
 			)
 			const block = document.createElement('div')
 			block.className = 'code-block'

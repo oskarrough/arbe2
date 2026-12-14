@@ -110,11 +110,14 @@ function CopyWithQR(props) {
 
 function CopyInviteLink(props) {
 	const [copied, setCopied] = createSignal(false)
-	const copy = busy(async () => {
-		await copyText(props.link)
-		setCopied(true)
-		setTimeout(() => setCopied(false), 2000)
-	})
+	const copy = busy(
+		async () => {
+			await copyText(props.link)
+			setCopied(true)
+			setTimeout(() => setCopied(false), 2000)
+		},
+		{ instant: true },
+	)
 	return html`<button
 		type="button"
 		class="small"

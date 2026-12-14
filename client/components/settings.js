@@ -258,7 +258,7 @@ export function Settings() {
 		...(moduleOn(name) ? rows() : []),
 	]
 	const address = () => houseAddress() || location.origin
-	const copyAddress = busy(() => copyText(address()))
+	const copyAddress = busy(() => copyText(address()), { instant: true })
 
 	const matrix = () => server().settings?.matrix
 	const matrixPasswordShown = () => !matrix()?.signedIn || draft.matrix.user !== undefined
