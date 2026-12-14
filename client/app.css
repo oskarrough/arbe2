@@ -3879,6 +3879,8 @@ svg.ring {
 	/* No divider: the header holds only the toggle, or the tabs between pages, and the content starts under it */
 	.panes > section > header {
 		border-bottom: 0;
+		/* No divider to make room for, so its centre is the thread header's */
+		min-height: var(--header-height);
 
 		/* The header's own title, not one of the details' section labels, so on its centre line */
 		> h2 {
@@ -4775,7 +4777,7 @@ svg.ring {
 	}
 
 	.side .panes > section > header {
-		min-height: calc(max(var(--header-height), var(--mygo-titlebar-height, 0px)) + 1px);
+		min-height: max(var(--header-height), var(--mygo-titlebar-height, 0px));
 	}
 
 	.threads > .side:not(:has(~ .thread)) {
@@ -5116,13 +5118,30 @@ svg.ring {
 			min-height: calc(var(--header-height) + var(--card-top));
 		}
 
+		/* The two panel toggles mirror each other: each stands as far from its window edge as from the top, open or
+		   shut, the list's with the list's top row after it, the side panel's in its card's header */
+		--corner: calc(var(--pane-gap) + var(--card-top));
+
 		button.list-toggle {
 			top: calc(var(--card-top) + (var(--header-height) - var(--control)) / 2);
+			left: calc(var(--corner) + var(--mygo-titlebar-inset-left, 0px));
 		}
 
-		/* With the list shut it stands inside the first card's header, where the gear was */
-		body.list-shut button.list-toggle {
-			left: calc(var(--pane-gap) + var(--card-top));
+		.thread-list > menu:first-of-type {
+			padding-left: calc(
+				var(--mygo-titlebar-inset-left, 0px) + var(--card-top) + var(--control) + var(--space-1)
+			);
+		}
+
+		.thread > header > :is(button.side-toggle, button.note-toggle) {
+			right: calc(var(--corner) - var(--card-top) + var(--under-controls, 0px));
+		}
+
+		.thread > header:has(> .side-toggle) > button.note-toggle {
+			right: calc(
+				var(--corner) - var(--card-top) + var(--under-controls, 0px) + var(--control) +
+					var(--space-1)
+			);
 		}
 
 		.side .panes > section > header > button.side-toggle {
@@ -5226,4 +5245,9 @@ svg.ring {
 			background: linear-gradient(Canvas var(--header-height), transparent);
 		}
 	}
+}
+
+/* A thread's title chip, on a phone too: its dot on the middle of the capitals beside it, not of the line */
+.thread-name > .dot::before {
+	vertical-align: calc(0.5cap - var(--dot) / 2);
 }
