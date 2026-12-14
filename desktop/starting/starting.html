@@ -547,7 +547,8 @@
 				feedbackError.textContent = ''
 				const message = feedbackForm.message.value.trim()
 				const includeLog = feedbackForm.includeLog.checked
-				const hasLog = Boolean(latest.note?.trim())
+				const log = [latest.note, latest.diagnostics].filter(Boolean).join('\n')
+				const hasLog = Boolean(log.trim())
 				if (!message && !(includeLog && hasLog)) {
 					feedbackError.textContent = 'Write a note first.'
 					return
@@ -558,7 +559,7 @@
 				const parts = [`[${meta}]`]
 				if (includeLog && latest.server) parts.push(`House: ${latest.server}`)
 				if (message) parts.push(message)
-				if (includeLog && hasLog) parts.push(`---\n${latest.note.trim()}`)
+				if (includeLog && hasLog) parts.push(`---\n${log.trim()}`)
 				feedbackSend.disabled = true
 				feedbackSend.textContent = 'Sending…'
 				try {

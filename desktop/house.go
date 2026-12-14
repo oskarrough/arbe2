@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -141,23 +142,67 @@ func runHouse(action string, h house, timeout time.Duration, vars ...string) (st
 
 var errSlow = errors.New("It gave no answer in time.")
 
-// whyNotStarted is the error page's note when house.sh start failed: what it
-// said, under a line to act on when it's a failure we know.
-func whyNotStarted(h house, err error) string {
+// ports.json can be stale or shared with a different store in the same folder.
+// Trust only the live lock holder and a local port that answers as arbe.
+func openRunningHouse(h house, expectedPID string) bool {
+	out, err := runHouse("serving", h, 5*time.Second)
+	line := out[strings.LastIndex(out, "\n")+1:]
+	holder, ports, ok := strings.Cut(strings.TrimPrefix(line, "serving "), " ")
+	if expectedPID != "" && holder != expectedPID {
+		return false
+	}
+	var listener struct{ PID, Port int }
+	if err != nil || !ok || json.Unmarshal([]byte(ports), &listener) != nil ||
+		listener.PID <= 0 || fmt.Sprint(listener.PID) != holder || listener.Port < 1 || listener.Port > 65535 {
+		return false
+	}
+	address := fmt.Sprintf("http://127.0.0.1:%d", listener.Port)
+	client := http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if identifyHouse(&client, address) != starting {
+		boot.fail(fmt.Sprintf("The house is running on port %d, but Arbe can't reach it.", listener.Port), true)
+		return true
+	}
+	// The window trusts just one origin. Relaunch as Join does, without taking
+	// ownership of the running process or interrupting a switch in progress.
+	if address != origin && switching.CompareAndSwap(false, true) {
+		_ = relaunchAt(address, "")
+	}
+	return true
+}
+
+func startupFailed(h house, err error) {
 	said := err.Error()
-	first := ""
+	note := "The house stopped during startup. Open the house log for details."
 	switch {
+	case strings.Contains(said, " is served by process "):
+		_, after, _ := strings.Cut(said, " is served by process ")
+		pid, _, _ := strings.Cut(after, ";")
+		if openRunningHouse(h, pid) {
+			return
+		}
+		note = "Another house is using this store, but Arbe couldn't find its address."
 	case errors.Is(err, errSlow):
-		first = "The house took too long to start."
+		note = "The house took too long to start."
 	case strings.Contains(said, "No folder "):
-		first = "The house's folder, " + h.dir() + ", isn't there. Create it, or change dir in house.json."
+		note = "The house's folder, " + h.dir() + ", isn't there. Create it, or change dir in house.json."
+	case strings.Contains(said, "EADDRINUSE"):
+		note = "Another service is using a port the house needs."
+	case strings.Contains(said, "ENOSPC"):
+		note = "There's no space left on the drive."
+	case strings.Contains(said, "EACCES") || strings.Contains(said, "Permission denied"):
+		note = "Arbe doesn't have permission to open a file or folder it needs."
 	case strings.Contains(said, ": not found") || strings.Contains(said, "command not found"):
-		first = "The command " + h.command() + " wasn't found in the login shell. Check that it runs in a terminal there."
+		note = "The command " + h.command() + " wasn't found. Check that it runs in a terminal."
+	default:
+		for _, line := range strings.Split(said, "\n") {
+			for _, prefix := range []string{"House release ", "Signature check failed", "Couldn't find the latest", "Couldn't reach ", "No Node download", "The house is running on port ", "Error: "} {
+				if strings.HasPrefix(line, prefix) {
+					note = strings.TrimPrefix(line, "Error: ")
+				}
+			}
+		}
 	}
-	if first == "" {
-		return said
-	}
-	return first + "\n\n" + said
+	boot.failDetails(note, true, said)
 }
 
 // logPath is the log house.sh named, as a path this machine opens: on
@@ -188,7 +233,8 @@ func startHouse(manual bool) {
 	if runtime.GOOS == "windows" {
 		boot.set("Waking WSL")
 		if err := wakeWSL(); err != nil {
-			boot.fail(err.Error(), true)
+			note, detail, _ := strings.Cut(err.Error(), "\n\n")
+			boot.failDetails(strings.ReplaceAll(note, "\n", " "), true, detail)
 			return
 		}
 		boot.set("Connecting to the house")
@@ -197,9 +243,12 @@ func startHouse(manual bool) {
 	if !local(origin) || listening() {
 		return
 	}
+	if h.command() == "arbe" && openRunningHouse(h, "") {
+		return
+	}
 	out, err := runHouse("start", h, 30*time.Second)
 	if err != nil {
-		boot.fail(whyNotStarted(h, err), true)
+		startupFailed(h, err)
 		return
 	}
 	boot.Lock()
@@ -246,6 +295,7 @@ type bootState struct {
 	failed      bool
 	stopped     bool // local startup stopped and won't auto-retry until Try again
 	note        string
+	diagnostics string
 	choosing    bool // a first launch asks whether to start a house here or join one
 }
 
@@ -272,9 +322,13 @@ func (b *bootState) waitForStart() {
 
 // fail turns the starting page into the error page.
 func (b *bootState) fail(note string, stopped bool) {
+	b.failDetails(note, stopped, "")
+}
+
+func (b *bootState) failDetails(note string, stopped bool, diagnostics string) {
 	b.Lock()
 	b.manualStart = false
-	b.failed, b.stopped, b.note = true, stopped, note
+	b.failed, b.stopped, b.note, b.diagnostics = true, stopped, note, diagnostics
 	b.Unlock()
 	b.tell()
 }
@@ -322,6 +376,7 @@ type Boot struct {
 	Failed           bool   `json:"failed"`
 	Stopped          bool   `json:"stopped"`
 	Note             string `json:"note"`
+	Diagnostics      string `json:"diagnostics,omitempty"`
 	Choosing         bool   `json:"choosing"`
 	App              string `json:"app"`
 	Platform         string `json:"platform"`
@@ -339,6 +394,9 @@ func (Desktop) Boot() Boot {
 		App:      mygo.App.Version(),
 		Platform: runtime.GOOS + "/" + runtime.GOARCH,
 	}
+	if runtime.GOOS == "windows" && local(origin) {
+		state.Platform += " (app) · Linux via WSL (house)"
+	}
 	if boot.choosing {
 		state.Choosing = true
 		return state
@@ -347,6 +405,9 @@ func (Desktop) Boot() Boot {
 		state.Failed = true
 		state.Stopped = boot.stopped
 		state.Note = boot.note
+		if !boot.manualStart {
+			state.Diagnostics = boot.diagnostics
+		}
 		state.ManualStart = boot.manualStart
 		state.StartsWhenDown = houseState().StartsWhenDown
 		preferences.Get("houseVersion:"+origin, &state.LastHouseVersion)
@@ -390,18 +451,15 @@ func (attempt attemptLog) tail(n int) string {
 	return strings.Join(lines[max(0, len(lines)-n):], "\n")
 }
 
-func (b *bootState) failWithLog(note string, stopped bool) {
+func (b *bootState) failWithLog(note string) {
 	b.Lock()
 	log := b.log
 	b.Unlock()
-	if tail := log.tail(10); tail != "" {
-		note += "\nLog: " + log.path + "\n\n" + tail
-	}
-	b.fail(note, stopped)
+	b.failDetails(note, false, log.tail(10))
 }
 
 // houseStopped turns the starting page into the error page when the house it
-// waits for stops, with the log's last lines; Try again starts it again.
+// waits for stops, with the reason; Try again starts it again.
 func houseStopped() bool {
 	boot.Lock()
 	starting := boot.starting
@@ -414,9 +472,10 @@ func houseStopped() bool {
 		return false
 	}
 	boot.Lock()
+	log := boot.log
 	boot.starting, boot.installing = false, false
 	boot.Unlock()
-	boot.failWithLog("The house stopped during startup.", true)
+	startupFailed(loadHouse(), errors.New(log.tail(15)))
 	return true
 }
 

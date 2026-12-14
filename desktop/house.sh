@@ -494,10 +494,25 @@ verify)
 	# For scripts/release.sh, which checks the tag it's about to push
 	verify "$2" "$3" "$4"
 	;;
-key)
-	# The owner key, from beside the store as the CLI reads it, for the window to come in as the owner
-	store="${DB_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/arbe/arbe.sqlite}"
-	cat "$(dirname "$store")/owner.key" 2> /dev/null
+key | serving)
+	case "${DB_PATH:-/}" in /*) ;; *) cd "$HOUSE_DIR" || exit 1 ;; esac
+	data="${XDG_DATA_HOME:-$HOME/.local/share}/arbe"
+	store="${DB_PATH:-$data/arbe.sqlite}"
+	case "${ARBE_HOUSE:-default}" in
+	default) ;;
+	*[!a-z0-9-]* | -*) exit 1 ;;
+	*) store="$data/houses/$ARBE_HOUSE/arbe.sqlite" ;;
+	esac
+	if [ "$1" = key ]; then
+		cat "$(dirname "$store")/owner.key" 2> /dev/null
+		exit $?
+	fi
+	# ports.json is the last listener, not necessarily the current holder of this store.
+	holder="$(cat "$store.lock" 2> /dev/null)" || exit 1
+	case "$holder" in '' | *[!0-9]* | 0) exit 1 ;; esac
+	kill -0 "$holder" 2> /dev/null || exit 1
+	printf 'serving %s ' "$holder"
+	cat "$(dirname "$store")/ports.json"
 	;;
 login)
 	# pi in a terminal of its own, where you log in to a model with /login; the runner reads its logins as they change

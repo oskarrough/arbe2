@@ -296,6 +296,10 @@ func (Desktop) SetServer(raw string) error {
 		}
 		return err
 	}
+	return relaunchAt(found, key)
+}
+
+func relaunchAt(found, key string) error {
 	s := loadSettings()
 	s.URL, s.Last = found, ""
 	saveSettings(s)
@@ -439,9 +443,8 @@ const (
 // to its name.
 const arbeSays = "#!/bin/sh\n# Connects a machine without "
 
-func probeHouse(wait time.Duration) houseAnswer {
-	client := http.Client{Timeout: wait}
-	resp, err := client.Get(origin + "/connect-runner")
+func identifyHouse(client *http.Client, address string) houseAnswer {
+	resp, err := client.Get(address + "/connect-runner")
 	if err != nil {
 		return silent
 	}
@@ -451,6 +454,14 @@ func probeHouse(wait time.Duration) houseAnswer {
 	if resp.StatusCode != http.StatusOK || err != nil || string(head) != arbeSays {
 		return stranger
 	}
+	return starting
+}
+
+func probeHouse(wait time.Duration) houseAnswer {
+	client := http.Client{Timeout: wait}
+	if found := identifyHouse(&client, origin); found != starting {
+		return found
+	}
 	req, err := http.NewRequest("GET", origin+"/api/threads", nil)
 	if err != nil {
 		return starting
@@ -458,7 +469,7 @@ func probeHouse(wait time.Duration) houseAnswer {
 	if houseKey != "" {
 		req.Header.Set("Authorization", "Bearer "+houseKey)
 	}
-	resp, err = client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return starting
 	}
@@ -650,7 +661,7 @@ func untilReady(home bool) (waited bool) {
 			}
 			boot.set("Loading your threads")
 			if time.Since(answered) > stuck {
-				boot.failWithLog("The house answers at "+origin+" but hasn't loaded your threads in "+stuck.String()+".", false)
+				boot.failWithLog("The house answers at " + origin + " but hasn't loaded your threads in " + stuck.String() + ".")
 			}
 		} else {
 			answered = time.Time{}
@@ -668,7 +679,7 @@ func untilReady(home bool) (waited bool) {
 			if down && !attempting && (!houseState().StartsWhenDown || stoppedByHand.Load()) {
 				boot.waitForStart()
 			} else if !manualStart && home && time.Since(began) > limit {
-				boot.failWithLog("The house hasn't answered at "+origin+" in "+limit.String()+".", false)
+				boot.failWithLog("The house hasn't answered at " + origin + " in " + limit.String() + ".")
 			}
 		}
 		select {
