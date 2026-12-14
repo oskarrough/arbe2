@@ -845,8 +845,43 @@ button[data-danger]:focus-visible:not(:disabled) {
 		flex-direction: column;
 	}
 
+	/* The dim fades with the sheet's own motion, so it leaves the page with it rather than after */
 	&::backdrop {
-		background: rgb(0 0 0 / 0.3);
+		background-color: rgb(0 0 0 / 0.3);
+
+		@media (prefers-reduced-motion: no-preference) {
+			transition:
+				background-color var(--duration-press) var(--ease-out),
+				display var(--duration-press) allow-discrete,
+				overlay var(--duration-press) allow-discrete;
+
+			@media (max-width: 700px) {
+				transition:
+					background-color var(--duration-sheet) var(--ease-sheet),
+					display var(--duration-sheet) allow-discrete,
+					overlay var(--duration-sheet) allow-discrete;
+			}
+		}
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		&:popover-open::backdrop {
+			transition-duration: var(--duration-popover);
+
+			@media (max-width: 700px) {
+				transition-duration: var(--duration-sheet);
+			}
+		}
+
+		&:not(:popover-open)::backdrop {
+			background-color: transparent;
+		}
+
+		@starting-style {
+			&:popover-open::backdrop {
+				background-color: transparent;
+			}
+		}
 	}
 
 	@media (max-width: 700px) {
