@@ -60,12 +60,10 @@ onKey('side', () => {
 	toggleShown(current())
 })
 
-/** The column's head: the tabs between its pages, the active one closing the column, or the page's name when it's alone */
+/** The column's head: the tabs between its pages, the active one closing the column; nothing when it's alone, as the
+ * thread's name already says whose details these are */
 export const PageTabs = (props) => html`
-	<${Show}
-		when=${() => pagesOf(props.id).length > 1}
-		fallback=${html`<h2>${() => sideOf(props.id)?.label}</h2>`}
-	>
+	<${Show} when=${() => pagesOf(props.id).length > 1} fallback="">
 		<nav>
 			<${For} each=${() => pagesOf(props.id)}>
 				${(page) => html`

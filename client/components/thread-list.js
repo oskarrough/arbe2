@@ -88,18 +88,19 @@ export function ThreadList() {
 	return html`
 		<nav class="thread-list" aria-label="Threads">
 			<${HoverFrame} />
+			<menu>
+				<li><${Settings} /></li>
+				<${Show} when=${() => server().modules.includes('search')}>
+					<${SearchField} />
+				<//>
+				<${NewRow}
+					label="New"
+					title="New thread"
+					// Ctrl or Cmd puts the new thread beside every pane open now, as it does a thread
+					onPick=${(event) => startNewThread(besideKey(event))}
+				/>
+			</menu>
 			<${Show} when=${() => !archivedPage()} fallback=${html`<${ArchivedPage} />`}>
-				<menu>
-					<${Show} when=${() => server().modules.includes('search')}>
-						<${SearchField} />
-					<//>
-					<${NewRow}
-						label="New"
-						title="New thread"
-						// Ctrl or Cmd puts the new thread beside every pane open now, as it does a thread
-						onPick=${(event) => startNewThread(besideKey(event))}
-					/>
-				</menu>
 				<${Show} when=${sidebarReady}>
 					<${Show} when=${() => server().modules.includes('inbox')}>
 						<menu>
@@ -177,7 +178,6 @@ export function ThreadList() {
 			<//>
 			<${GetApp} />
 			<footer>
-				<${Settings} />
 				<${RunnersButton} />
 				<${Show} when=${() => server().modules.includes('schedule')}><${ScheduledTaskList} /><//>
 				<${FootUpdate} />

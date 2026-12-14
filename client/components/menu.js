@@ -7,7 +7,6 @@
 import html from '@solidjs/html'
 import { createEffect, createSignal, For, onSettled, Show } from 'solid-js'
 import { desktopMenu } from '../desktop.js'
-import { Icon } from './icons.js'
 import { listKeys } from '../list-keys.js'
 import { report } from './notice.js'
 
@@ -62,24 +61,6 @@ const below = (element) => {
 	const rect = element.getBoundingClientRect()
 	return { x: rect.left, y: rect.bottom + 4, right: rect.right, opener: element }
 }
-
-/** The title pill's "…": the open thread's menu, for whoever doesn't know to right-click; a second press closes it */
-export const MoreButton = (props) => html`
-	<button
-		type="button"
-		class="ghost more"
-		aria-label="More"
-		title="More"
-		aria-haspopup="listbox"
-		onClick=${(event) => {
-			const button = event.currentTarget
-			if (open()?.opener === button && panel?.matches(':popover-open')) return close()
-			showMenu(props.items, below(button))
-		}}
-	>
-		<${Icon} name="more" />
-	</button>
-`
 
 /**
  * A `ref` that gives `element` its menu. `itemsOf(element, target)` builds the items when it opens; returning nothing

@@ -47,16 +47,21 @@ export const focusSearch = () => {
 }
 onKey('search', focusSearch)
 
-/** Results follow each letter under the field on a phone, beside it elsewhere. Enter closes the phone's drawer. */
+/** Results follow each letter under the field on a phone, beside it elsewhere; Enter puts the phone's keyboard away. The
+ * field's icon turns into its × while results show. */
 export function SearchField() {
 	const [draft, setDraft] = createSignal(untrack(searchQuery) ?? '')
 	// Closed from anywhere else it empties; brought back by Back or Forward it shows its words again
 	createEffect(searchQuery, (text) => {
 		if (text !== untrack(draft)) setDraft(text ?? '')
 	})
+	// A phone stays home, where the field is
 	const close = () => {
 		setDraft('')
-		if (latest(searchQuery) !== null) openThread(current())
+		if (latest(searchQuery) === null) return
+		const home = document.body.classList.contains('list')
+		openThread(current())
+		if (home) drawer('list')
 	}
 	const typed = (text) => {
 		setDraft(text)
@@ -71,10 +76,17 @@ export function SearchField() {
 				aria-current=${() => (searchQuery() !== null ? 'page' : undefined)}
 				onSubmit=${(event) => {
 					event.preventDefault()
-					drawer(null)
+					field.blur()
 				}}
 			>
-				<span class="plus" aria-hidden="true"><${Icon} name="search" /></span>
+				<${Show}
+					when=${() => searchQuery() !== null}
+					fallback=${html`<span class="plus" aria-hidden="true"><${Icon} name="search" /></span>`}
+				>
+					<button type="button" class="ghost small plus" aria-label="Close search" onClick=${close}>
+						<${Icon} name="close" />
+					</button>
+				<//>
 				<input
 					type="search"
 					class="bare"
@@ -127,15 +139,6 @@ export function Search() {
 						<span>${() => `Search: ${searchQuery() ?? ''}`}</span>
 					</button>
 				</h2>
-				<button
-					type="button"
-					class="close"
-					title="Back to the thread"
-					aria-label="Close"
-					onClick=${() => openThread(current())}
-				>
-					<${Icon} name="close" />
-				</button>
 			</header>
 			<ul>
 				<${Loading} fallback=${html`<li class="mute">Searching…</li>`}>

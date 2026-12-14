@@ -118,7 +118,7 @@ button.list-toggle {
 }
 
 @media (min-width: 701px) {
-	.thread-list > :is(menu:first-of-type, header) {
+	.thread-list > menu:first-of-type {
 		padding-left: calc(var(--mygo-titlebar-inset-left, 0px) + var(--control) + var(--space-1));
 	}
 
@@ -192,11 +192,22 @@ button.list-toggle {
 			padding-inline: var(--space-2);
 		}
 
-		@media (min-width: 701px) {
-			input::-webkit-search-cancel-button {
-				display: none;
-			}
+		input::-webkit-search-cancel-button {
+			display: none;
 		}
+
+		/* Its × stands where the magnifier did, in the same width */
+		button.plus {
+			width: var(--dot);
+			height: var(--dot);
+			padding: 0;
+			color: var(--ink);
+		}
+	}
+
+	/* Settings' gear, beside Search, the size of the sidebar toggle */
+	> li:has(> .settings-gear) {
+		display: flex;
 	}
 
 	/* New is quiet like New bot's +; nothing in the list shouts */
@@ -207,6 +218,22 @@ button.list-toggle {
 
 		> .plus {
 			width: auto;
+		}
+	}
+
+	/* New's + and Search's magnifier are a line of text tall and centred on it, then lifted to the middle of the
+	   capitals, which sit half a pixel above the line's middle */
+	> li > .row {
+		display: flex;
+		align-items: center;
+
+		> .plus {
+			align-items: center;
+			height: var(--text-ui-line);
+
+			> svg.icon {
+				translate: 0 -0.5px;
+			}
 		}
 	}
 
@@ -457,26 +484,6 @@ button.list-toggle {
 		flex: 0 1 auto;
 	}
 
-	> .house-name {
-		flex: 0 100 auto;
-		min-width: var(--small-button);
-
-		&[hidden] {
-			display: none;
-		}
-	}
-
-	&:has(> input) > :not(input) {
-		display: none;
-	}
-
-	> input {
-		flex: 1;
-		min-width: 0;
-		height: var(--small-button);
-		font-size: var(--text-small);
-	}
-
 	/* Keep Update the same width when its label becomes Restarting…, at the foot's far end. */
 	> .update {
 		display: grid;
@@ -495,7 +502,9 @@ button.list-toggle {
 
 :where(
 	.thread > header > button.close,
+	.popover button.ghost.small.close,
 	button.panel-toggle,
+	button.settings-gear,
 	button.note-toggle,
 	.app-bar > button:not(.thread-name),
 	.lightbox button.close
@@ -645,19 +654,7 @@ button.note-toggle {
 				}
 			}
 
-			> button.more {
-				flex: none;
-				margin-inline-start: 1px;
-				border-start-start-radius: 0;
-				border-end-start-radius: 0;
-			}
-
-			> button:has(+ button.more) {
-				border-start-end-radius: 0;
-				border-end-end-radius: 0;
-			}
-
-			> button:not(.more) {
+			> button {
 				flex: 1;
 				max-width: none;
 				margin: 0;
@@ -2174,10 +2171,18 @@ button.note-toggle {
 		line-height: var(--text-small-line);
 	}
 
+	/* Schedule stays in reach at the foot while the form scrolls, as Settings' Save does */
 	> .actions {
+		position: sticky;
+		bottom: calc(-1 * var(--space-2));
+		z-index: 1;
 		display: flex;
 		justify-content: end;
 		margin-top: var(--space-4);
+		margin-bottom: calc(-1 * var(--space-2));
+		padding-block: var(--space-2);
+		border-top: 1px solid var(--line);
+		background: Canvas;
 	}
 }
 
@@ -2259,8 +2264,29 @@ svg.ring {
 }
 
 /* A detail keeps its list's frame; the form needs more room than a short list gives it. */
-.schedule-list .panes:has(> section + section) > section:first-child {
-	min-height: min(34rem, 80vh);
+/* A sheet fits its tasks, up to Settings' height, the list or a task's form scrolling inside it; a phone's fills the screen */
+.popover.modal.schedule-list {
+	max-height: min(38rem, calc(100dvh - 4rem));
+
+	/* The form opened over the list keeps the height a form needs */
+	.panes:has(> section + section) > section:first-child {
+		min-height: min(34rem, 80vh);
+	}
+
+	@media (max-width: 700px) {
+		height: 100dvh;
+		max-height: 100dvh;
+
+		> .panes,
+		> .panes > section {
+			height: 100%;
+			max-height: none;
+		}
+
+		> .panes > section > div {
+			flex: 1;
+		}
+	}
 }
 
 .rows.tasks {
@@ -2867,8 +2893,6 @@ svg.ring {
 	min-height: 0;
 
 	.panes > section > header {
-		height: var(--header-height);
-
 		> h2 {
 			margin: 0;
 		}
@@ -2879,6 +2903,10 @@ svg.ring {
 			border: 0;
 			background: none;
 			outline: none;
+
+			&::-webkit-search-cancel-button {
+				display: none;
+			}
 		}
 	}
 
@@ -2902,9 +2930,26 @@ svg.ring {
 			background: var(--tint);
 		}
 
-		> ul + ul {
+		> ul.foot {
 			margin-top: auto;
 			padding-top: var(--space-4);
+		}
+
+		/* A module's row: its name, leading on to its settings when it has any, then its switch at the end */
+		.rows.modules > li {
+			align-items: center;
+			justify-content: space-between;
+			gap: var(--space-2);
+
+			padding: 0;
+
+			> :first-child {
+				flex: 1;
+			}
+
+			> :last-child {
+				margin-inline-end: var(--space-2);
+			}
 		}
 	}
 
@@ -3733,9 +3778,11 @@ svg.ring {
 		}
 
 		/* Under the list rather than over it, so the keyboard resizing the window moves nothing else. */
+		/* At the foot even with no messages above it, as on a wide screen: a new thread's too */
 		form.compose {
 			position: static;
 			width: calc(100% - 2 * var(--space-4));
+			margin-top: auto;
 			margin-bottom: calc(var(--space-4) + var(--window-inset-bottom));
 		}
 
@@ -3788,8 +3835,19 @@ svg.ring {
 		padding-bottom: max(var(--space-2), var(--window-inset-bottom));
 	}
 
-	:is(.list-edge, .side-edge, .server > .body > button.list-toggle) {
+	:is(.list-edge, .side-edge, .server > .body > button.list-toggle, .side button.side-toggle) {
 		display: none;
+	}
+
+	/* Details is a step further in, sliding over its thread as the thread does over the list */
+	@media (prefers-reduced-motion: no-preference) {
+		.threads > .side {
+			transition: translate var(--duration-sheet) var(--ease-sheet);
+
+			@starting-style {
+				translate: 100% 0;
+			}
+		}
 	}
 
 	@media (prefers-reduced-motion: no-preference) {
@@ -3818,8 +3876,21 @@ svg.ring {
 		border-right: 0;
 	}
 
+	/* No divider: the header holds only the toggle, or the tabs between pages, and the content starts under it */
 	.panes > section > header {
-		min-height: var(--header-height);
+		border-bottom: 0;
+
+		/* The header's own title, not one of the details' section labels, so on its centre line */
+		> h2 {
+			margin: 0;
+		}
+
+		/* A phone's bar already says which thread and goes back, so a header with no tabs to show isn't there */
+		@media (max-width: 700px) {
+			&:not(:has(> nav, > h2)) {
+				display: none;
+			}
+		}
 
 		/* The toggle stands at its header's end, in place of a ×, by its frame rather than its glyph, so it lands where the thread's header had it. */
 		> button.side-toggle {
@@ -3845,7 +3916,8 @@ svg.ring {
 
 	.panes > section > div {
 		flex: 1;
-		padding: var(--space-2) var(--space-4) var(--space-5);
+		/* Its rows' text on the header's text edge, as in Settings */
+		padding: var(--space-2) var(--space-2) var(--space-5);
 	}
 }
 
@@ -4499,8 +4571,7 @@ svg.ring {
 			position: relative;
 			inset: auto;
 
-			> :not(menu:first-of-type),
-			> menu:first-of-type > li:not(:has(> [role='search'])) {
+			> :not(menu:first-of-type) {
 				display: none;
 			}
 		}
@@ -4694,17 +4765,17 @@ svg.ring {
 :root[data-desktop] {
 	.thread > header,
 	.side .panes > section > header,
-	.thread-list > :is(menu:first-of-type, header) {
+	.thread-list > menu:first-of-type {
 		min-height: max(var(--header-height), var(--mygo-titlebar-height, 0px));
 		--app-region: drag;
 	}
 
-	.thread-list > header {
-		margin-left: 0;
-	}
-
 	.thread > header {
 		pointer-events: auto;
+	}
+
+	.side .panes > section > header {
+		min-height: calc(max(var(--header-height), var(--mygo-titlebar-height, 0px)) + 1px);
 	}
 
 	.threads > .side:not(:has(~ .thread)) {
@@ -4724,7 +4795,7 @@ svg.ring {
 			--app-region: drag;
 		}
 
-		.thread-list > :is(menu:first-of-type, header) {
+		.thread-list > menu:first-of-type {
 			padding-left: var(--mygo-titlebar-inset-left, 0px);
 		}
 
@@ -4994,7 +5065,7 @@ svg.ring {
 
 /* Keep long-press menus from fighting the system's selection or link preview. */
 @media (pointer: coarse) {
-	:is(.thread-list .row, .thread-name, button.more) {
+	:is(.thread-list .row, .thread-name) {
 		-webkit-touch-callout: none;
 		-webkit-user-select: none;
 		user-select: none;
@@ -5036,32 +5107,26 @@ svg.ring {
 			padding-left: var(--pane-gap);
 		}
 
-		/* With the list shut the toggle sits in the first card's corner, so that corner is the card's */
+		/* A card's header starts inside its 1px edge a pane gap down, so the list's top row starts there too: the
+		   toggles, gear, Search, New and a thread's title share one centre line across the window */
+		--card-top: calc(var(--pane-gap) + 1px);
+
+		.thread-list > menu:first-of-type {
+			padding-top: var(--card-top);
+			min-height: calc(var(--header-height) + var(--card-top));
+		}
+
+		button.list-toggle {
+			top: calc(var(--card-top) + (var(--header-height) - var(--control)) / 2);
+		}
+
+		/* With the list shut it stands inside the first card's header, where the gear was */
 		body.list-shut button.list-toggle {
-			border-top-left-radius: var(--radius-large);
-		}
-
-		/* The side panel's toggle sits in its card's top right corner, inside the 1px edge, as the list's does in the top left; the note's sits beside it */
-		.thread > header > :is(button.side-toggle, button.note-toggle) {
-			top: 0;
-			right: var(--under-controls, 0px);
-			translate: none;
-		}
-
-		.thread > header:has(> .side-toggle) > button.note-toggle {
-			right: calc(var(--under-controls, 0px) + var(--control) + var(--space-1));
-		}
-
-		.thread > header > button.side-toggle,
-		.thread > header:not(:has(> .side-toggle)) > button.note-toggle,
-		.side .panes > section > header > button.side-toggle {
-			border-top-right-radius: calc(var(--radius-large) - 1px);
+			left: calc(var(--pane-gap) + var(--card-top));
 		}
 
 		.side .panes > section > header > button.side-toggle {
-			align-self: flex-start;
-			margin-block-start: calc(-1 * var(--space-1));
-			margin-inline-end: calc(-1 * var(--space-4));
+			margin-inline-end: calc(-1 * var(--space-2));
 		}
 
 		:is(.thread, .side) {
@@ -5073,6 +5138,92 @@ svg.ring {
 		/* The resize handle stays centred in the gap instead of adding its own */
 		:is(.side-edge, .column-edge) {
 			margin-inline: calc(-3px - var(--pane-gap) / 2) calc(-4px - var(--pane-gap) / 2);
+		}
+	}
+}
+
+/* Settings (settings.js) opens with its × over its gear, so on a wide screen it only fades: a scale would carry the × off it */
+.popover.settings {
+	--popover-closed-scale: none;
+}
+
+/* A sheet (Settings, Scheduled tasks): its × leads its header. A phone's starts its top row where the list's does. */
+.popover.modal {
+	@media (max-width: 700px) {
+		padding-top: calc(var(--space-2) + var(--window-inset-top));
+	}
+
+	.panes > section > header > button.close:first-child {
+		display: block;
+		flex: none;
+		inline-size: var(--control);
+		block-size: var(--control);
+	}
+}
+
+/* A phone's corner buttons reach their corner: each one's tap area runs to the screen's edges and its row's full
+   height, at least 44px square, without moving its glyph or reaching the control beside it */
+@media (max-width: 700px) {
+	:is(
+		.app-bar > button.back,
+		.thread-list .settings-gear,
+		.thread-list > menu:first-of-type > li:last-child > button.row,
+		.popover.modal .panes > section > header > button.ghost:first-child
+	) {
+		position: relative;
+
+		&::before {
+			content: '';
+			position: absolute;
+			/* Measured from the button's border box: the inset starts inside its 1px border */
+			inset: calc(var(--reach-top) - 1px) calc(var(--reach-right) - 1px)
+				calc(var(--reach-bottom) - 1px) calc(var(--reach-left) - 1px);
+		}
+	}
+
+	.app-bar > button.back {
+		--reach-top: calc(-1 * (var(--space-2) + var(--window-inset-top)));
+		--reach-left: calc(-1 * var(--space-2));
+		--reach-bottom: calc(-1 * var(--space-2));
+		--reach-right: -4px;
+	}
+
+	/* The list's top row: the gear in the left corner, New in the right */
+	.thread-list :is(.settings-gear, menu:first-of-type > li:last-child > button.row) {
+		--reach-top: calc(-1 * (2 * var(--space-2) + var(--window-inset-top)));
+		--reach-bottom: calc(-1 * (var(--header-height) - var(--control)) / 2);
+	}
+
+	.thread-list .settings-gear {
+		--reach-left: calc(-1 * var(--space-2));
+		--reach-right: -4px;
+	}
+
+	/* A row has no border to measure from, so New's reach gives the 1px back */
+	.thread-list > menu:first-of-type > li:last-child > button.row {
+		--reach-top: calc(1px - 2 * var(--space-2) - var(--window-inset-top));
+		--reach-bottom: calc(1px - (var(--header-height) - var(--control)) / 2);
+		--reach-left: 1px;
+		--reach-right: calc(1px - var(--space-2));
+	}
+
+	/* Settings' × and a page's ‹, in the full-screen sheet's top left corner */
+	.popover.modal .panes > section > header > button.ghost:first-child {
+		--reach-top: calc(-1 * (2 * var(--space-2) + var(--window-inset-top)));
+		--reach-left: calc(1px + var(--space-2) - var(--space-4));
+		--reach-bottom: calc(-1 * var(--space-2));
+		--reach-right: -5px;
+	}
+}
+
+/* On a wide screen the thread's header is a row of its own: messages scrolling up pass under a solid band as tall as
+   the header, so its buttons never sit on a time stamp, then fade out below it */
+@media (min-width: 701px) {
+	.thread {
+		--fade-top: calc(var(--header-height) + var(--space-4));
+
+		&::before {
+			background: linear-gradient(Canvas var(--header-height), transparent);
 		}
 	}
 }

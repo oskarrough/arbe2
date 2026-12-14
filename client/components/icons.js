@@ -21,8 +21,6 @@ const paths = {
 	pin: 'M9 4h6M10 4v5l-3 4h10l-3-4V4M12 13v7',
 	// A sticky note with its corner turned up
 	note: 'M4 4h16v10l-6 6H4zM14 20v-6h6',
-	// Three dots in a row, a menu of more
-	more: 'M5 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M11 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M17 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
 	search: 'M20 20l-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0',
 	// A screen on its stand, a machine that runs agents
 	computer:
@@ -30,6 +28,8 @@ const paths = {
 	// The clock's face is the schedule ring's circle
 	clock: 'M12 8v4l2.5 2.5M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
 	again: 'M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5',
+	// A bin and its lid, for what deletes; × only closes
+	trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
 	// Six teeth and an open hub, few enough to stay a gear at 16px
 	settings:
 		'M9.69 5.66L10.24 2.92L13.76 2.92L14.31 5.66L16.34 6.83L18.98 5.93L20.75 8.99L18.65 10.83L18.65 13.17L20.75 15.01L18.98 18.07L16.34 17.17L14.31 18.34L13.76 21.08L10.24 21.08L9.69 18.34L7.66 17.17L5.02 18.07L3.25 15.01L5.35 13.17L5.35 10.83L3.25 8.99L5.02 5.93L7.66 6.83ZM14.25 12a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 1 1 4.5 0',

@@ -180,7 +180,7 @@ export function Usage() {
 				</h2>
 				<button
 					type="button"
-					class="close"
+					class="ghost close"
 					title="Back to the thread"
 					aria-label="Close"
 					onClick=${() => openThread(current())}

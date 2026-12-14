@@ -22,7 +22,7 @@ import { ThreadView, viewFinds } from './thread-view.js'
 import { keyFinds, Keybindings } from '../keys.js'
 import { house, houseControls, joinHouse } from '../desktop.js'
 import { EditInPlace } from './edit-in-place.js'
-import { withMenu } from './menu.js'
+import { onPhone } from '../side.js'
 import { copyText } from '../copy-text.js'
 
 let openPage
@@ -84,19 +84,44 @@ export function Settings() {
 			active = false
 		}
 	})
+	let gear
+	/**
+	 * Settings opens from its gear: on a wide screen the panel's top left lies so its × covers the gear, its header on
+	 * the list's and the thread's centre line. A phone's fills the screen with the × where the gear is already; with the
+	 * list shut it sits centred.
+	 */
+	const closeOverGear = () => {
+		panel.style.cssText = ''
+		const spot = gear.getBoundingClientRect()
+		if (onPhone() || !spot.width) return
+		const sheet = panel.getBoundingClientRect()
+		const own = panel.querySelector('header > button.close').getBoundingClientRect()
+		const left = Math.max(0, Math.round(spot.left - (own.left - sheet.left)))
+		const top = Math.max(0, Math.round(spot.top - (own.top - sheet.top)))
+		panel.style.cssText = `inset: ${top}px auto auto ${left}px; margin: 0; max-height: calc(100dvh - ${2 * top}px)`
+	}
+	/** The page a shortcut opened Settings on, whose back closes Settings, to where it was opened from */
+	let opened = ''
 	openPage = (page) => {
+		opened = page
 		setOpen(page)
 		if (!panel.matches(':popover-open')) panel.showPopover()
 	}
+	/** Back from that page closes; picking another listed page makes the list the way back again */
+	const openSection = (id) => {
+		if (!id && opened) return panel.hidePopover()
+		if (id && id !== opened && !sections.find((section) => section.id === id)?.parent) opened = ''
+		setOpen(id)
+	}
 	const [expanded, setExpanded] = createSignal('')
 	const expand = (module) => setExpanded((name) => (name === module.name ? '' : module.name))
+	/** A module's name in words: its settings page's label where it has one, else its own name in sentence case */
+	const moduleLabel = (name) =>
+		sections.find((section) => section.id === name && section.module === name)?.label ??
+		{ html: 'HTML' }[name] ??
+		name[0].toUpperCase() + name.slice(1).replaceAll('-', ' ')
 	const listedModules = () =>
 		[...server().modules, ...(server().off ?? [])].map((name) => ({ name }))
-	const [naming, setNaming] = createSignal(false)
-	const houseMenu = () => [
-		{ label: 'Rename…', run: () => setNaming(true) },
-		{ label: 'Settings', run: () => openPage('house') },
-	]
 	const commandPath = () => house()?.commandPath
 	const commandPathHint = () => {
 		const bin = (commandPath() ?? '').slice(0, -'/arbe'.length)
@@ -401,6 +426,7 @@ export function Settings() {
 	const sections = [
 		{
 			id: 'house',
+			group: 'House',
 			label: 'House',
 			also: 'name server address version',
 			find: () => [
@@ -471,6 +497,7 @@ export function Settings() {
 		},
 		{
 			id: 'sharing',
+			group: 'House',
 			label: 'Sharing',
 			also: 'share invite guest people device',
 			find: () => [
@@ -491,6 +518,7 @@ export function Settings() {
 		},
 		{
 			id: 'runners',
+			group: 'House',
 			label: 'Runners',
 			also: 'machines connect runner key',
 			find: () => [
@@ -505,6 +533,7 @@ export function Settings() {
 		},
 		{
 			id: 'shared-instructions',
+			group: 'House',
 			label: 'Shared instructions',
 			also: 'prompt agents',
 			find: () => [
@@ -548,15 +577,8 @@ export function Settings() {
 			),
 		},
 		{
-			id: 'bots',
-			label: 'Bots',
-			module: 'bots',
-			also: 'named agents',
-			find: () => [{ id: 'bots', label: 'Bots', text: MODULE_ABOUT.bots }],
-			page: rowsPage(() => moduleRow('bots', 'Bots', MODULE_ABOUT.bots)),
-		},
-		{
 			id: 'memory',
+			unlisted: true,
 			label: 'Memory',
 			module: 'memory',
 			also: 'compaction context',
@@ -600,6 +622,7 @@ export function Settings() {
 		},
 		{
 			id: 'director',
+			unlisted: true,
 			label: 'Director',
 			module: 'director',
 			also: 'group replies jev',
@@ -660,6 +683,7 @@ export function Settings() {
 		},
 		{
 			id: 'matrix',
+			unlisted: true,
 			label: 'Matrix',
 			module: 'matrix',
 			also: 'rooms bridge sign in',
@@ -676,6 +700,7 @@ export function Settings() {
 		},
 		{
 			id: 'sentry',
+			unlisted: true,
 			label: 'Sentry',
 			module: 'sentry',
 			also: 'errors crashes dsn',
@@ -686,6 +711,7 @@ export function Settings() {
 		},
 		{
 			id: 'thread-view',
+			group: 'This browser',
 			label: 'Thread view',
 			also: 'transcript display',
 			find: viewFinds,
@@ -693,6 +719,7 @@ export function Settings() {
 		},
 		{
 			id: 'keys',
+			group: 'This browser',
 			label: 'Keybindings',
 			// A touch screen with no mouse or trackpad has no keyboard to bind, as a rule
 			hidden: !matchMedia('(any-pointer: fine)').matches,
@@ -702,12 +729,13 @@ export function Settings() {
 		},
 		{
 			id: 'modules',
+			unlisted: true,
 			label: 'Modules',
 			also: 'enable disable extensions',
 			find: () =>
 				listedModules().map((module) => ({
 					id: `module-${module.name}`,
-					label: module.name,
+					label: moduleLabel(module.name),
 					text: server().about?.[module.name],
 				})),
 			page: () => html`
@@ -732,7 +760,7 @@ export function Settings() {
 										}}
 									>
 										<button type="button" aria-expanded=${() => String(expanded() === module.name)}>
-											${() => module.name}
+											${() => moduleLabel(module.name)}
 										</button>
 										${
 											// Its own template: the markdown it fills in would throw off the walk to what follows
@@ -749,6 +777,7 @@ export function Settings() {
 		},
 		{
 			id: 'usage',
+			unlisted: true,
 			label: 'Usage',
 			also: 'tokens cost spend limits',
 			module: 'usage',
@@ -802,6 +831,39 @@ export function Settings() {
 			page: () => html`<${Feedback} />`,
 		},
 	]
+	/** Every module, on or off, in the list itself; those with settings of their own lead on to them */
+	const ownPage = (name) =>
+		['memory', 'director', 'usage', 'matrix', 'sentry'].includes(name) &&
+		shownSettingsSections().some((section) => section.id === name)
+	const moduleList = () => html`
+		<h2>Modules</h2>
+		<${Show} when=${() => overridden('MODULES')}>
+			<p class="mute">${lockNote('MODULES')}</p>
+		<//>
+		<ul class="rows modules">
+			<${For} each=${listedModules}
+				>${(module) => html`
+					<li data-find=${() => `module-${module.name}`}>
+						<${Show}
+							when=${() => ownPage(module.name)}
+							fallback=${html`<span class="row">${() => moduleLabel(module.name)}</span>`}
+						>
+							<button
+								type="button"
+								class="row"
+								aria-current=${() => (open() === module.name ? 'page' : undefined)}
+								onClick=${(_event) => openSection(module.name)}
+							>
+								${() => moduleLabel(module.name)}
+								<${Icon} name="next" />
+							</button>
+						<//>
+						${moduleSwitch(module.name)}
+					</li>
+				`}<//
+			>
+		</ul>
+	`
 	onSettled(() => {
 		setSettingsSections(sections)
 		return () => void setSettingsSections([])
@@ -812,22 +874,22 @@ export function Settings() {
 			modal=${true}
 			button=${() =>
 				html`<button
-					class="ghost small house-name"
+					class="ghost small settings-gear"
 					type="button"
-					aria-label=${() => `Settings for ${server().house}`}
-					title=${() => `${server().house}: settings`}
-					hidden=${naming}
-					ref=${withMenu(houseMenu)}
+					aria-label="Settings"
+					title="Settings"
+					ref=${(el) => (gear = el)}
 				>
 					<${Icon} name="settings" />
-					<span>${() => server().house}</span>
 				</button>`}
 			ref=${(el) => (panel = el)}
 			onToggle=${(event) => {
 				setSettingsOpen(event.newState === 'open')
 				if (event.newState === 'open') {
+					closeOverGear()
 					loadInvites()
 				} else {
+					opened = ''
 					setOpen('')
 					forgetLinks()
 				}
@@ -838,8 +900,10 @@ export function Settings() {
 				sections=${shownSettingsSections}
 				start="house"
 				open=${open}
-				onOpen=${setOpen}
+				onOpen=${(id) => openSection(id)}
+				after=${moduleList()}
 				onClose=${(_event) => panel.hidePopover()}
+				sheet=${true}
 			/>
 			<${Show} when=${() => changes()}>
 				<footer role="status">
@@ -873,9 +937,6 @@ export function Settings() {
 					</button>
 				</footer>
 			<//>
-		<//>
-		<${Show} when=${naming}>
-			<${HouseName} focused onDone=${(_e) => setNaming(false)} />
 		<//>
 	`
 }

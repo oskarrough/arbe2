@@ -97,9 +97,19 @@ addEventListener('popstate', (event) => {
 	setCurrent(id)
 	showColumns(id, columnsIn(search))
 	setPage(pageIn(search))
-	if (event.state?.list) document.body.classList.add('list')
+	if (event.state?.list || (search.get('search') && matchMedia('(max-width: 700px)').matches))
+		document.body.classList.add('list')
 	else drawer(null)
 })
+
+/** A phone starts at home, the list, unless the address names a thread or a page; search's results show under its field there */
+if (
+	matchMedia('(max-width: 700px)').matches &&
+	(untrack(page).kind === 'search' || (untrack(page).kind === 'threads' && !untrack(current)))
+) {
+	history.replaceState({ list: true }, '', location.href)
+	document.body.classList.add('list')
+}
 
 /** A link to a thread opens it here, and still opens in a new tab or window when the click asks for one */
 /** Ctrl-click, or Cmd-click on a Mac, opens a thread in a column beside the ones on screen */

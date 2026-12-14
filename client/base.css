@@ -948,7 +948,9 @@ button[data-danger]:focus-visible:not(:disabled) {
 			align-items: center;
 			gap: var(--space-2);
 			flex: none;
-			min-height: 2.25rem;
+			/* One header for every panel: a thread's height above its divider, so all of them share the list's and the
+			   thread's centre line */
+			min-height: calc(var(--header-height) + 1px);
 			font-size: var(--text-small);
 			color: var(--mute);
 			padding: var(--space-1) var(--space-4);

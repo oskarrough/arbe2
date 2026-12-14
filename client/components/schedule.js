@@ -14,6 +14,7 @@ import { bots, homeBot, runners, threadOf, threadRows, titleOf } from '../lists.
 import { hrefOf, openThread } from '../router.js'
 import { server } from '../server.js'
 import { Popover } from './popover.js'
+import { Sure } from './sure.js'
 import { Panes } from './panes.js'
 import { modelWord, shortLabel, thinkingWord } from '../agent.js'
 import { ModelPicker } from './model-picker.js'
@@ -309,19 +310,16 @@ function Controls(props) {
 				>
 					<${Busy} state=${resume.state}>${() => (props.task.paused ? 'resume' : 'pause')}<//>
 				</button>
-				<button
-					type="button"
-					class="ghost small"
-					aria-label="Cancel this task"
-					title="Cancel this task"
-					disabled=${() => cancel.state() === 'busy'}
-					onClick=${(event) => {
-						stop(event)
-						cancel()
-					}}
-				>
-					<${Busy} state=${cancel.state}><${Icon} name="close" /><//>
-				</button>
+				<span onClick=${stop}>
+					<${Sure}
+						class="ghost small"
+						title="Cancel this task"
+						ask="Cancel?"
+						disabled=${() => cancel.state() === 'busy'}
+						onConfirm=${(_event) => cancel()}
+						><${Busy} state=${cancel.state}><${Icon} name="trash" /><//
+					><//>
+				</span>
 			`}
 		>
 			<form
@@ -538,8 +536,8 @@ let showList
 export const openScheduled = () => showList?.()
 
 /**
- * Every task in the house, in a popover from the list's foot, as one timetable per thread: the thread whose next run
- * comes first on top, each folded to its next three and a +N. New task opens the form over it. Fetched when it
+ * Every task in the house, in a sheet like Settings from the list's foot, as one timetable per thread: the thread whose
+ * next run comes first on top, each folded to its next three and a +N. New task opens the form over it. Fetched when it
  * opens and, while open, on each change.
  */
 export function ScheduledTaskList() {
@@ -574,6 +572,7 @@ export function ScheduledTaskList() {
 	return html`
 		<${Popover}
 			class="schedule-list"
+			modal=${true}
 			button=${() =>
 				html`<button
 					class="ghost small"
@@ -611,6 +610,7 @@ export function ScheduledTaskList() {
 				>`}
 				onBack=${(_event) => setForm(null)}
 				onClose=${(_event) => panel.hidePopover()}
+				sheet=${true}
 			>
 				<${Show} when=${open}>
 					<${For} each=${groups} keyed=${(group) => group.thread}

@@ -215,6 +215,7 @@ export function Sharing() {
 					/>
 					<button
 						type="submit"
+						class="small"
 						disabled=${() => invite.state() === 'busy'}
 						aria-busy=${() => invite.state() === 'busy'}
 					>

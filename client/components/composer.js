@@ -178,7 +178,8 @@ export function Composer(props) {
 	)
 	createEffect(active, (on) => {
 		if (!on) return
-		input.focus()
+		// Not while a phone's list lies over it: the focus would scroll the hidden thread into view
+		if (!document.body.classList.contains('list')) input.focus()
 		openComposerPicker = (from) => {
 			if (picker.matches(':popover-open')) return picker.hidePopover()
 			anchor = from

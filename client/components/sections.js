@@ -5,9 +5,10 @@
  * with `data-find`.
  *
  * `sections` is a list of `{id, label, page, find?, parent?, foot?}`: one with a `parent` is a page opened from that
- * section, not listed; a `foot` one sits at the list's end. `open` is the one open, '' for the list, and `onOpen`
+ * section, not listed; a `group` one is listed under that heading, an `unlisted` one only found; `after` follows the
+ * groups, and a `foot` one sits at the list's end. `open` is the one open, '' for the list, and `onOpen`
  * picks another; on a wide screen nothing open shows `start`. `wide` overrides the screen's width, `search` false drops
- * the search, and `closer` stands in for the ×, as for Panes.
+ * the search, and `closer` and `sheet` are Panes'.
  */
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show, untrack } from 'solid-js'
@@ -31,7 +32,17 @@ export function Sections(props) {
 	const shown = () => props.open || (beside() ? props.start : '')
 	const sectionOf = (id) => props.sections.find((section) => section.id === id)
 	const section = createMemo(() => sectionOf(shown()))
-	const listed = () => props.sections.filter((section) => !section.parent && !section.foot)
+	const listed = () =>
+		props.sections.filter((section) => !section.parent && !section.foot && !section.unlisted)
+	/** The listed sections under their `group` headings, in the order the groups first come */
+	const groups = () => {
+		const byGroup = new Map()
+		for (const section of listed())
+			byGroup.set(section.group ?? '', [...(byGroup.get(section.group ?? '') ?? []), section])
+		return [...byGroup].map(([name, sections]) => ({ name, sections }))
+	}
+	/** A page a search hit opened, whose back returns to the hits */
+	let found = ''
 	const footed = () => props.sections.filter((section) => section.foot)
 	/** The listed section a page belongs to, itself or the one it was opened from */
 	const home = () => section()?.parent ?? shown()
@@ -48,15 +59,16 @@ export function Sections(props) {
 		)
 	})
 	/** Opens a section; with a row, scrolls to it and marks it until something else is opened */
-	const go = (id, row) => {
+	const go = (id, row, hit = false) => {
+		found = hit ? id : ''
 		props.onOpen(id)
 		for (const marked of frame.querySelectorAll('[data-found]'))
 			marked.removeAttribute('data-found')
 		if (!row) return
 		requestAnimationFrame(() => {
-			const found = frame.querySelector(`section + section [data-find="${CSS.escape(row)}"]`)
-			found?.setAttribute('data-found', '')
-			found?.scrollIntoView({ block: 'nearest' })
+			const marked = frame.querySelector(`section + section [data-find="${CSS.escape(row)}"]`)
+			marked?.setAttribute('data-found', '')
+			marked?.scrollIntoView({ block: 'nearest' })
 		})
 	}
 	const item = (section) =>
@@ -77,6 +89,7 @@ export function Sections(props) {
 			beside=${beside}
 			back=${() => Boolean(section()?.parent)}
 			closer=${props.closer}
+			sheet=${props.sheet}
 			head=${
 				props.search === false
 					? undefined
@@ -89,14 +102,16 @@ export function Sections(props) {
 							value=${query}
 							onInput=${(event) => setQuery(event.currentTarget.value)}
 							onKeyDown=${(event) => {
-								if (event.key === 'Enter' && hits().length) go(hits()[0].section.id, hits()[0].id)
+								if (event.key === 'Enter' && hits().length)
+									go(hits()[0].section.id, hits()[0].id, true)
 							}}
 						/>`
 			}
 			open=${shown}
 			detailTitle=${() => section()?.label}
 			onClose=${(event) => props.onClose(event)}
-			onBack=${(_event) => props.onOpen(section()?.parent ?? '')}
+			onBack=${(_event) =>
+				props.onOpen(found && found === shown() ? '' : (section()?.parent ?? ''))}
 			detail=${() => {
 				const open = section()
 				return open && untrack(open.page)
@@ -104,10 +119,16 @@ export function Sections(props) {
 		>
 			<${Show}
 				when=${() => query().trim()}
-				fallback=${html`<ul class="rows">
-						<${For} each=${listed}>${item}<//>
-					</ul>
-					<ul class="rows">
+				fallback=${html`<${For} each=${groups}
+						>${(group) => html`
+							<${Show} when=${() => group.name}><h2>${() => group.name}</h2><//>
+							<ul class="rows">
+								<${For} each=${() => group.sections}>${item}<//>
+							</ul>
+						`}<//
+					>
+					${() => props.after}
+					<ul class="rows foot">
 						<${For} each=${footed}>${item}<//>
 					</ul>`}
 			>
@@ -119,7 +140,7 @@ export function Sections(props) {
 									<button
 										type="button"
 										class="row"
-										onClick=${(_event) => go(hit.section.id, hit.id)}
+										onClick=${(_event) => go(hit.section.id, hit.id, true)}
 									>
 										<div>
 											<span>${() => hit.label}</span>

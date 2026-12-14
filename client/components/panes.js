@@ -2,7 +2,8 @@
  * A thing you open: its top page, a page opened from it that leads back, and a close on both. The popovers and the side
  * column share it. The top page stays mounted under the one opened over it, keeping its scroll and draft. Its head is
  * its `title`, or `head` in its place (the side column's tabs), then its `actions`. `closer` makes what stands in for
- * the × on both, as the side column's toggle does. `beside` sets the two side by side, as on a wide screen: the top page stays live, and the opened one shows its back
+ * the × on both, as the side column's toggle does. A `sheet` (Settings, Scheduled tasks) has one header for both pages:
+ * the × leads the top page's, and the opened page's leads with its ‹ alone. `beside` sets the two side by side, as on a wide screen: the top page stays live, and the opened one shows its back
  * arrow only when `back` says it leads somewhere.
  */
 import html from '@solidjs/html'
@@ -23,8 +24,7 @@ export function Panes(props) {
 	})
 	const covered = () => Boolean(props.open) && !props.beside
 	const backs = () => !props.beside || Boolean(props.back)
-	const close = () =>
-		props.closer?.() ??
+	const cross = () =>
 		html`<button
 			type="button"
 			class="ghost small close"
@@ -33,6 +33,7 @@ export function Panes(props) {
 		>
 			<${Icon} name="close" />
 		</button>`
+	const close = () => (props.sheet ? '' : (props.closer?.() ?? cross()))
 	return html`
 		<div
 			class=${() => ['panes', { beside: props.beside }]}
@@ -52,6 +53,7 @@ export function Panes(props) {
 				style=${() => ({ visibility: covered() ? 'hidden' : 'visible' })}
 			>
 				<header>
+					${() => (props.sheet ? cross() : '')}
 					${() => props.head ?? html`<h2>${() => props.title}</h2>`} ${() => props.actions}
 					${close()}
 				</header>

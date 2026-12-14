@@ -82,7 +82,7 @@ import { Break, Stamp } from '../time.js'
 import { appendQuote, Composer } from './composer.js'
 import { selectedIn } from '../desktop.js'
 import { copyText } from '../copy-text.js'
-import { MoreButton, withMenu } from './menu.js'
+import { withMenu } from './menu.js'
 import { threadMenu } from './thread-list.js'
 import { Dot } from './dot.js'
 import { ImportPiSession } from './pi-sessions.js'
@@ -921,15 +921,12 @@ export function Thread(props) {
 						>
 						<${Show} when=${() => props.id}><${Dot} state=${() => thread()?.status} /><//>
 					</button>
-					<${Show} when=${() => props.id}>
-						<${MoreButton} items=${titleMenu} />
-					<//>
 				</h2>
 				${noteToggle(() => props.id)}
 				<${Show} when=${() => columns().length > 1}>
 					<button
 						type="button"
-						class="close"
+						class="ghost close"
 						title="Close"
 						aria-label="Close"
 						onClick=${() => closeColumn(props.id)}

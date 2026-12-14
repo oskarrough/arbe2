@@ -10,11 +10,11 @@ import { backToList, current, drawer, page, params } from './router.js'
 import { server } from './server.js'
 import { notifyChanges } from './desktop.js'
 import { updateFromDesktop } from './components/version.js'
-import { sideOf, toggleShown } from './side.js'
+import { openSide, sideOf, toggleShown } from './side.js'
 import { Dot } from './components/dot.js'
 import { System } from './components/house-layout.js'
-import { Jump, openJump } from './components/jump.js'
-import { Menu, MoreButton, withMenu } from './components/menu.js'
+import { Jump } from './components/jump.js'
+import { Menu, withMenu } from './components/menu.js'
 import { threadMenu } from './components/thread-list.js'
 import { noteToggle } from '../modules/notes/client.js'
 import { caught, startSentry } from '../modules/sentry/client.js'
@@ -41,6 +41,8 @@ function Client() {
 			phone.removeEventListener('change', resize)
 		}
 	})
+	/** A phone's Details lies over its thread, a step further in, so the bar's back returns to the thread */
+	const detailsOpen = () => page().kind === 'threads' && Boolean(sideOf(current()))
 	const titleMenu = () =>
 		page().kind === 'threads' && current() && threadMenu(current(), { open: false })
 	return html`<${Show} when=${() => !shutOut()} fallback=${html`<${ShutOut} />`}
@@ -63,11 +65,14 @@ function Client() {
 					<header class="app-bar">
 						<button
 							type="button"
+							class="ghost back"
 							aria-label=${() =>
-								page().kind === 'threads' && history.state?.backTo === 'inbox'
-									? 'Back to Inbox'
-									: 'All threads'}
-							onClick=${backToList}
+								detailsOpen()
+									? 'Back to the thread'
+									: page().kind === 'threads' && history.state?.backTo === 'inbox'
+										? 'Back to Inbox'
+										: 'All threads'}
+							onClick=${() => (detailsOpen() ? openSide(current(), null) : backToList())}
 						>
 							<${Icon} name="back" />
 						</button>
@@ -93,16 +98,8 @@ function Client() {
 									}}</span
 								>
 							</button>
-							<${Show} when=${() => page().kind === 'threads' && current()}>
-								<${MoreButton} items=${titleMenu} />
-							<//>
 							${noteToggle(() => page().kind === 'threads' && current())}
 						</div>
-						<${Show} when=${() => server().modules.includes('jump')}>
-							<button type="button" aria-label="Jump to…" onClick=${() => openJump()}>
-								<${Icon} name="search" />
-							</button>
-						<//>
 					</header>
 					<${System} />
 					<${Show} when=${() => server().modules.includes('jump')}><${Jump} /><//>
