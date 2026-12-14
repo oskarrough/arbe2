@@ -912,10 +912,6 @@ body.welcome {
 			scroll-margin-block-start: var(--space-7);
 		}
 
-		h2:not(:first-child) {
-			margin-top: var(--space-7);
-		}
-
 		.downloads {
 			display: flex;
 			gap: var(--space-3);
@@ -993,39 +989,10 @@ body.welcome {
 			margin-bottom: var(--space-6);
 		}
 
-		.command {
-			margin-block: var(--space-2);
-
-			button {
-				background: var(--paper);
-			}
-
-			pre {
-				@media (max-width: 28rem) {
-					font-size: var(--text-small);
-					padding-inline-start: var(--space-2);
-				}
-				word-break: normal;
-				overflow-wrap: anywhere;
-				user-select: all;
-			}
-		}
-
-		p:has(+ .command) {
-			margin-bottom: 0;
-		}
-
-		.example {
-			background: var(--lavender);
-			border-radius: 1em;
-			padding: 0.65em 4.5rem 0.65em 1em;
-			font-size: 1rem;
-
-			p {
-				margin: 0;
-				user-select: all;
-				text-wrap: pretty;
-			}
+		.install {
+			max-inline-size: 100%;
+			justify-content: center;
+			margin: 0;
 		}
 	}
 

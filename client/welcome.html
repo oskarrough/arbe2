@@ -50,6 +50,7 @@
 						<span class="busy"
 							><span
 								><svg
+									id="copy-command"
 									class="icon"
 									viewBox="0 0 24 24"
 									fill="none"
@@ -63,6 +64,7 @@
 										d="M10 9h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM15 9V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h4"
 									/></svg></span
 							><svg
+								id="command-copied"
 								class="icon"
 								viewBox="0 0 24 24"
 								fill="none"
@@ -124,18 +126,24 @@
 				</figure>
 			</div>
 
-			<p class="letter">
-				From your terminal, you can ask Claude to make a change. A friend can open
-				<mark>the same thread</mark> on their phone and ask GPT to review it.
-			</p>
+			<div class="letter">
+				<p>
+					You and your friends share the same threads, agents and machines. <mark>Anyone</mark> can
+					pick up where someone else left off.
+				</p>
+				<p>
+					Your agents edit files, run commands and keep working when you close the tab. You can even
+					ask them to change arbe itself.
+				</p>
+			</div>
 
 			<article class="rows">
 				<div class="row" id="bots">
 					<div class="text">
 						<h2>Your bots</h2>
 						<p>
-							A bot is an agent with a name and a home thread. Teach @Trevor how you like your code
-							reviewed and it can remember that in other threads.
+							A bot is an agent with a name and a thread that never ends. You can @mention your bots
+							in any thread, and they bring what they've learned with them.
 						</p>
 						<p>
 							To schedule a task, just say what to do and when. If @Trevor leaves a question in your
@@ -156,7 +164,9 @@
 							<span hidden><b>Every full moon</b>Read last month’s poem. Write a rebuttal.</span>
 							<span hidden><b>Every full moon</b>Write a love poem to the oldest open issue.</span>
 							<span hidden><b>When my laptop comes online</b>Remind me what I was doing.</span>
-							<span hidden><b>When a thread is archived</b>Write it a one-sentence obituary.</span>
+							<span hidden
+								><b>When a thread is archived</b>Tell me how long it took us to agree.</span
+							>
 							<span hidden
 								><b>When the build fails</b>Tell me if it was me before I ask whose fault it
 								was.</span
@@ -317,6 +327,30 @@
 				<h2 id="get">Get arbe</h2>
 				<p class="downloads">
 					<a
+						href="https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-linux.tar.gz"
+					>
+						<svg
+							aria-hidden="true"
+							viewBox="48 0 24 24"
+							width="48"
+							height="48"
+							shape-rendering="crispEdges"
+						>
+							<path class="flipper" fill="#282538" d="M64 11h2v2h2v3h1v4h-3v-2h-2z" />
+							<path fill="#282538" d="M56 3h1V2h6v1h1v6h1v2h1v11H54v-2h-3v-4h1v-3h2v-2h1V9h1z" />
+							<path
+								fill="#f7f3e8"
+								d="M57 5h2v4h-2zm4 0h2v4h-2zm-4 5h6v2h1v2h1v5h-1v2h-8v-2h-1v-5h1v-2h1z"
+							/>
+							<path fill="#282538" d="M58 6h1v2h-1zm3 0h1v2h-1z" />
+							<path
+								fill="#efa524"
+								d="M58 8h4v1h1v1h-2v1h-2v-1h-2V9h1zM52 19h4v1h2v3h-7v-3h1zm16 0h-4v1h-2v3h7v-3h-1z"
+							/>
+						</svg>
+						<span class="button">Linux</span>
+					</a>
+					<a
 						href="https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-mac.dmg"
 					>
 						<svg
@@ -358,30 +392,6 @@
 						</svg>
 						<span class="button">Windows</span>
 					</a>
-					<a
-						href="https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-linux.tar.gz"
-					>
-						<svg
-							aria-hidden="true"
-							viewBox="48 0 24 24"
-							width="48"
-							height="48"
-							shape-rendering="crispEdges"
-						>
-							<path class="flipper" fill="#282538" d="M64 11h2v2h2v3h1v4h-3v-2h-2z" />
-							<path fill="#282538" d="M56 3h1V2h6v1h1v6h1v2h1v11H54v-2h-3v-4h1v-3h2v-2h1V9h1z" />
-							<path
-								fill="#f7f3e8"
-								d="M57 5h2v4h-2zm4 0h2v4h-2zm-4 5h6v2h1v2h1v5h-1v2h-8v-2h-1v-5h1v-2h1z"
-							/>
-							<path fill="#282538" d="M58 6h1v2h-1zm3 0h1v2h-1z" />
-							<path
-								fill="#efa524"
-								d="M58 8h4v1h1v1h-2v1h-2v-1h-2V9h1zM52 19h4v1h2v3h-7v-3h1zm16 0h-4v1h-2v3h7v-3h-1z"
-							/>
-						</svg>
-						<span class="button">Linux</span>
-					</a>
 				</p>
 				<p class="mute">
 					The apps aren't signed yet, so
@@ -391,27 +401,30 @@
 					the first time.
 				</p>
 
-				<h2>Your first thread</h2>
-				<p>
-					If you don't see your models, pick <b>Log in to a model</b> and use your subscription or
-					an API key. Claude Code and Antigravity need
-					<a
-						href="https://github.com/oskarrough/arbe2/blob/main/docs/server.md#claude-code-and-antigravity-in-pi"
-						>one extra command</a
-					>.
+				<p class="install">
+					<code>curl -fsSL arbe.house/install | sh</code>
+					<button type="button" class="ghost small" aria-label="Copy command" title="Copy" hidden>
+						<span class="busy"
+							><span
+								><svg class="icon" aria-hidden="true"><use href="#copy-command" /></svg></span
+							><svg class="icon" aria-hidden="true"><use href="#command-copied" /></svg
+						></span>
+					</button>
 				</p>
-				<p>Start a thread and try this:</p>
-				<div class="command example">
-					<p>
-						Plan the first party on the Moon. You're an optimist. Ask another agent to be the
-						skeptic. Disagree politely.
-					</p>
-					<button type="button" class="small" aria-label="Copy message" hidden>Copy</button>
-				</div>
 			</section>
 
 			<section class="faq">
 				<h2>Questions</h2>
+				<details>
+					<summary>What can the people I invite do?</summary>
+					<p>
+						They're in the house with you: every thread, every agent, every runner, yours included,
+						and their agents run as you on your machines. So invite people you'd hand your laptop
+						to, and read
+						<a href="https://github.com/oskarrough/arbe2/blob/main/SECURITY.md">SECURITY.md</a>
+						first.
+					</p>
+				</details>
 				<details>
 					<summary>Do my friends have to install anything?</summary>
 					<p>
@@ -420,11 +433,14 @@
 					</p>
 				</details>
 				<details>
-					<summary>Why isn't there a hosted version?</summary>
+					<summary>How do I use my subscription?</summary>
 					<p>
-						I want my data on a computer I control, and I want to keep arbe free. No arbe account,
-						no arbe cloud. The annoying part is that someone in the group has to keep a machine
-						running.
+						Pick <b>Log in to a model</b> and use your subscription or an API key. Claude Code and
+						Antigravity need
+						<a
+							href="https://github.com/oskarrough/arbe2/blob/main/docs/server.md#claude-code-and-antigravity-in-pi"
+							>one extra command</a
+						>.
 					</p>
 				</details>
 				<details>
@@ -436,13 +452,11 @@
 					</p>
 				</details>
 				<details>
-					<summary>What can the people I invite do?</summary>
+					<summary>Why isn't there a hosted version?</summary>
 					<p>
-						They're in the house with you: every thread, every agent, every runner, yours included,
-						and their agents run as you on your machines. So invite people you'd hand your laptop
-						to, and read
-						<a href="https://github.com/oskarrough/arbe2/blob/main/SECURITY.md">SECURITY.md</a>
-						first.
+						I want my data on a computer I control, and I want to keep arbe free. No arbe account,
+						no arbe cloud. The annoying part is that someone in the group has to keep a machine
+						running.
 					</p>
 				</details>
 			</section>

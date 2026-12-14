@@ -393,39 +393,20 @@ rooster.onclick = (event) => {
 }
 
 if (navigator.clipboard) {
-	for (const command of document.querySelectorAll('.start .command')) {
-		const button = command.querySelector('button')
-		const content = command.firstElementChild
+	for (const install of document.querySelectorAll('.install')) {
+		const button = install.querySelector('button')
+		const busy = /** @type {HTMLElement} */ (button.querySelector('.busy'))
+		let timer
 		button.hidden = false
 		button.onclick = async () => {
 			try {
-				await navigator.clipboard.writeText(content.textContent.trim().replace(/\s+/g, ' '))
-				button.textContent = 'Copied'
-				setTimeout(() => {
-					button.textContent = 'Copy'
-				}, 1500)
+				await navigator.clipboard.writeText(install.querySelector('code').textContent)
+				clearTimeout(timer)
+				busy.dataset.state = 'done'
+				timer = setTimeout(() => delete busy.dataset.state, 1000)
 			} catch {
-				window.getSelection().selectAllChildren(content)
+				window.getSelection().selectAllChildren(install.querySelector('code'))
 			}
-		}
-	}
-}
-
-// The hero's one-liner copies with the app's instant check
-const install = document.querySelector('.hero .install')
-if (navigator.clipboard && install) {
-	const button = install.querySelector('button')
-	const busy = /** @type {HTMLElement} */ (button.querySelector('.busy'))
-	let timer
-	button.hidden = false
-	button.onclick = async () => {
-		try {
-			await navigator.clipboard.writeText(install.querySelector('code').textContent)
-			clearTimeout(timer)
-			busy.dataset.state = 'done'
-			timer = setTimeout(() => delete busy.dataset.state, 1000)
-		} catch {
-			window.getSelection().selectAllChildren(install.querySelector('code'))
 		}
 	}
 }
