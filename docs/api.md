@@ -94,10 +94,12 @@ In `agents/<id>`, each of the thread's agents has three kinds of row, keyed by i
 GET    /api/server                     modules, settings, `me`, who the server takes you for, `house`, its name, `client`, what a reload of the page gets,
                                        `startedCommit`, the checkout’s commit at startup (null outside a checkout),
                                        `commit`, the checkout's current HEAD or the global install's commit (null for a release), and
-                                       `install`, a global install's {by, from, tag, newest, checked}: its package manager,
+                                       `install`, a global install's {by, from, tag, newest, newestTag, checked}: its package manager,
                                        the line it was installed from, the release tag of its commit if it's one, the newer
-                                       commit that line has now, if any, and {at, error}, when it last looked and why that
-                                       failed; `checkout` is `git` or `jj` if the house runs from a checkout, otherwise null
+                                       commit that line has now, its tag if any, and {at, error}, when it last looked and why that
+                                       failed; `release` and `staged` name the running and waiting releases, `releaseChecked`
+                                       gives {at, error} for the last release check, null until it finishes;
+                                       `checkout` is `git` or `jj` if the house runs from a checkout, otherwise null
 GET    /api/changes?since=<commit>     {commits: [{subject, at}]}: the commits since that one, newest first; without
                                        `since`, the newest 20; an installed release gives its release notes instead
 GET    /api/changes/coming             {commits: [{subject, at}]}: what an update brings that the house doesn't run yet,
@@ -121,8 +123,9 @@ DELETE /api/invites/:name              from the next request the key opens nothi
                                        keys go and the scheduled tasks that run as them end
 POST   /api/backup                     the owner’s: {folder}, an absolute path on the server's machine, new or empty; writes a consistent copy of the store and arbe.json there, readable only by the server's user, as {folder, files: [{file, bytes}], ms}; 409 when it holds anything
 POST   /api/restart                    {restarts: true}; anyone in the house can restart it
-POST   /api/checkout/check             fetches origin's main in a checkout: {ahead, behind, at, canUpdate}, with counts
-                                       against HEAD and when it checked; {error, at} if it couldn't check, null outside a checkout
+POST   /api/checkout/check             fetches origin's main in a checkout: {ahead, behind, at, canUpdate, newest, dirty, onMain}, with counts
+                                       against HEAD, the tip of origin/main, whether there are local edits and whether HEAD is on main;
+                                       {error, at} if it couldn't check, null outside a checkout
 POST   /api/update                     the owner’s: stages the newest release, has a global install fetch its newest, or
                                        fast-forwards a clean checkout on main after checking origin again, then restarts.
                                        A checkout that can't fast-forward or restart in place is refused

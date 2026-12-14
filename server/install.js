@@ -176,7 +176,10 @@ const tagIn = (refs, commit) =>
  */
 export async function newestOf(install) {
 	const refs = await githubRefs(install.repo)
-	return { newest: newestIn(refs, install.ref), tag: tagIn(refs, install.commit) }
+	const newest = newestIn(refs, install.ref)
+	if (!newest && !/^[a-f0-9]{7,40}$/i.test(install.ref ?? ''))
+		throw new Error('GitHub did not list the installed branch or tag')
+	return { newest, newestTag: newest && tagIn(refs, newest), tag: tagIn(refs, install.commit) }
 }
 
 /** GitHub's answers by URL: a commit range never changes, and a house without a login may ask 60 times an hour */

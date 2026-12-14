@@ -73,6 +73,17 @@ const readRelease = (dir) => {
 
 const releaseChanges = ({ notes, at }) => notes.map((subject) => ({ subject, at }))
 
+// The script’s stderr can include private paths and npm output. Only send the remedy to pages.
+function releaseFailure(stderr) {
+	if (stderr.includes('needs Arbe')) return 'update the Arbe app on this machine'
+	if (stderr.includes('Signature check failed')) return 'wait for a correctly signed release'
+	if (stderr.includes('stopped during startup'))
+		return 'wait for a newer release after the failed restart'
+	if (stderr.includes("Couldn't find the latest house release"))
+		return 'check the house’s connection to GitHub'
+	return 'check the house log on this machine'
+}
+
 export async function createUpdate({
 	root,
 	startedCommit,
@@ -98,7 +109,8 @@ export async function createUpdate({
 	const nextDir = `${root}.next`
 	const oldDir = `${root}.old`
 	const stagedRelease = feed.source(release && readRelease(nextDir))
-	serverSources.push(stagedRelease)
+	const releaseChecked = feed.source(null)
+	serverSources.push(stagedRelease, releaseChecked)
 	if (release) {
 		watchFiles(path.dirname(nextDir), (_event, name) => {
 			if (name === path.basename(nextDir)) stagedRelease.value = readRelease(nextDir)
@@ -121,13 +133,16 @@ export async function createUpdate({
 					timeout: 10 * 60_000,
 				},
 				(error, _out, err) => {
-					if (error)
+					if (error) {
+						releaseChecked.value = { at: Date.now(), error: releaseFailure(err) }
 						return reject(
 							Object.assign(new Error(err.trim().split(/\n/).at(-1) || error.message), {
 								status: 502,
 							}),
 						)
+					}
 					stagedRelease.value = readRelease(nextDir)
+					releaseChecked.value = { at: Date.now(), error: null }
 					resolve()
 				},
 			),
@@ -163,24 +178,26 @@ export async function createUpdate({
 
 	const install = release ? null : findInstall(root)
 	const stagedCommit = feed.source(null)
-	// The feed changes only when the result does; the time of the last check lives outside it.
-	const installCheck = feed.source({ newest: null, tag: null, error: undefined })
-	let installCheckedAt = 0
+	const installCheck = feed.source({ newest: null, newestTag: null, tag: null, checked: null })
 	serverSources.push(stagedCommit, installCheck)
 	if (install) {
 		const checkInstall = () =>
 			newestOf(install).then(
 				(found) => {
-					installCheckedAt = Date.now()
 					installCheck.value = {
 						newest: found.newest && found.newest !== install.commit ? found.newest : null,
+						newestTag: found.newest !== install.commit ? found.newestTag : null,
 						tag: found.tag,
-						error: null,
+						checked: { at: Date.now(), error: null },
 					}
 				},
 				(error) => {
-					installCheckedAt = Date.now()
-					installCheck.value = { ...installCheck.value, error: error.message }
+					installCheck.value = {
+						...installCheck.value,
+						newest: null,
+						newestTag: null,
+						checked: { at: Date.now(), error: error.message },
+					}
 				},
 			)
 		checkInstall()
@@ -211,11 +228,12 @@ export async function createUpdate({
 	}
 
 	let checkoutCheck = null
-	/** Only a fresh fetch of main can tell Settings whether the checkout is current. */
+	/** @type {Promise<string> | null} All tabs reload together. Share the fetch, not the check for edits before Update. */
+	let fetching = null
 	async function checkCheckout() {
 		if (!checkout) return null
 		try {
-			await runGit(
+			fetching ??= runGit(
 				[
 					'fetch',
 					'--no-tags',
@@ -227,8 +245,11 @@ export async function createUpdate({
 					'+refs/heads/main:refs/remotes/origin/main',
 				],
 				15_000,
-			)
-			const [counts, branch, status] = await Promise.all([
+			).finally(() => {
+				fetching = null
+			})
+			await fetching
+			const [counts, branch, status, newest] = await Promise.all([
 				runGit(['rev-list', '--left-right', '--count', 'HEAD...refs/remotes/origin/main']),
 				runGit(['rev-parse', '--abbrev-ref', 'HEAD']),
 				runGit([
@@ -238,11 +259,15 @@ export async function createUpdate({
 					'--untracked-files=normal',
 					'--ignore-submodules=none',
 				]),
+				runGit(['rev-parse', 'refs/remotes/origin/main']),
 			])
 			const [ahead, behind] = counts.split(/\s+/).map(Number)
 			checkoutCheck = {
 				ahead,
 				behind,
+				newest,
+				dirty: Boolean(status),
+				onMain: branch === 'main',
 				at: Date.now(),
 				canUpdate: branch === 'main' && !status && !ahead && behind > 0,
 			}
@@ -336,16 +361,12 @@ export async function createUpdate({
 			startedCommit: release || install ? null : startedCommit,
 			checkout,
 			release: release?.tag ?? null,
+			releaseChecked: releaseChecked.value,
 			staged: stagedRelease.value?.tag ?? stagedCommit.value ?? null,
 			install: install && {
 				by: install.by,
 				from: install.from,
-				tag: installCheck.value.tag,
-				newest: installCheck.value.newest,
-				checked:
-					installCheck.value.error === undefined
-						? null
-						: { at: installCheckedAt, error: installCheck.value.error },
+				...installCheck.value,
 			},
 		}
 	}

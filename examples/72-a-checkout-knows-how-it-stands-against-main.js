@@ -54,9 +54,14 @@ git('commit', '-q', '--allow-empty', '-m', 'on main')
 const newest = git('rev-parse', 'HEAD')
 git('push', '-q', origin, 'main')
 git('reset', '-q', '--hard', started)
-const behind = await settingsCheck()
+const tabs = await Promise.all(Array.from({ length: 4 }, settingsCheck))
 check(
-	behind.behind === 1 && behind.canUpdate,
+	tabs.every((tab) => tab.canUpdate && tab.newest === newest),
+	'tabs checking at once all see the same update',
+)
+const behind = tabs[0]
+check(
+	behind.behind === 1 && behind.canUpdate && behind.newest === newest,
 	'checking finds a new commit on origin and offers Update',
 	behind,
 )
@@ -79,7 +84,7 @@ git('remote', 'set-url', 'origin', origin)
 const edit = path.join(checkout, 'local-edit')
 writeFileSync(edit, 'keep me')
 check(
-	!(await settingsCheck()).canUpdate && (await update()).status === 409,
+	(await settingsCheck()).dirty && (await update()).status === 409,
 	'an untracked file blocks Update',
 )
 rmSync(edit)

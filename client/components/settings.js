@@ -14,7 +14,7 @@ import { report } from './notice.js'
 import { Sheet } from './popover.js'
 import { Dot, Switch } from './dot.js'
 import { Icon } from './icons.js'
-import { HouseVersion, houseRestartShown, WhatChanged } from './version.js'
+import { checkCheckout, HouseVersion, houseRestartShown, WhatChanged } from './version.js'
 import { Feedback } from './feedback.js'
 import { Runners } from './runner.js'
 import { Flow, Providers } from './login.js'
@@ -66,20 +66,12 @@ export function Settings() {
 	let panel
 	const [open, setOpen] = createSignal('')
 	const [settingsOpen, setSettingsOpen] = createSignal(false)
-	const [checkoutCheck, setCheckoutCheck] = createSignal(null)
-	const shouldCheckCheckout = createMemo(() => settingsOpen() && Boolean(server().checkout))
-	createEffect(shouldCheckCheckout, (check) => {
-		setCheckoutCheck(null)
-		if (!check) return
-		let active = true
-		api('/api/checkout/check', {}).then(
-			(found) => active && setCheckoutCheck(found),
-			() => active && setCheckoutCheck({ error: "Couldn't check" }),
-		)
-		return () => {
-			active = false
-		}
-	})
+	createEffect(
+		() => settingsOpen() && server().checkout,
+		(check) => {
+			if (check) void checkCheckout()
+		},
+	)
 	/** The page a shortcut opened Settings on, whose back closes Settings, to where it was opened from */
 	let opened = ''
 	openPage = (page) => {
@@ -416,9 +408,7 @@ export function Settings() {
 				{ id: 'address', label: 'Address', text: 'copy link url server' },
 				{ id: 'version', label: 'Version', text: 'update about arbe app desktop' },
 				{ id: 'changes', label: 'Changes', text: 'what changed changelog news' },
-				...(houseRestartShown(checkoutCheck())
-					? [{ id: 'restart', label: 'Restart', text: 'server' }]
-					: []),
+				...(houseRestartShown() ? [{ id: 'restart', label: 'Restart', text: 'server' }] : []),
 				...(house() ? [{ id: 'log', label: 'Open house log', text: 'server crash startup' }] : []),
 				...(joinHouse
 					? [
@@ -455,7 +445,7 @@ export function Settings() {
 							</div>
 						</li>
 						<li>
-							<${HouseVersion} checkout=${checkoutCheck} onChanges=${(_e) => setOpen('changes')} />
+							<${HouseVersion} onChanges=${(_e) => setOpen('changes')} />
 						</li>
 						<li>
 							<button type="button" class="row" onClick=${(_e) => setOpen('modules')}>
@@ -864,7 +854,7 @@ export function Settings() {
 			label: 'What changed',
 			also: 'changelog version update news',
 			parent: 'house',
-			page: () => html`<${WhatChanged} checkout=${checkoutCheck} />`,
+			page: () => html`<${WhatChanged} />`,
 		},
 		{
 			id: 'feedback',

@@ -109,7 +109,9 @@ const website = await until(async () => {
 	return install?.checked && install
 }, 20000)
 check(
-	website?.from === 'https://arbe.house/arbe.tgz' && website.newest === after,
+	website?.from === 'https://arbe.house/arbe.tgz' &&
+		website.newest === after &&
+		website.newestTag === 'v1.10.0',
 	'an install from arbe.house checks the newest house tag',
 	JSON.stringify(website),
 )
@@ -139,12 +141,25 @@ echo '{"tag":"v1.10.0","notes":["New release"]}' > "$next/.release"
 )
 srv = await server({}, { file: path.join(desktop, 'bin.js'), args: ['start', '--no-runner'] })
 const ready = await until(async () => {
-	const { release, staged } = (await api('GET', '/api/server')).json
-	return release === 'v1.9.9' && staged === 'v1.10.0'
+	const { release, staged, releaseChecked } = (await api('GET', '/api/server')).json
+	return (
+		release === 'v1.9.9' && staged === 'v1.10.0' && releaseChecked?.at > 0 && !releaseChecked.error
+	)
 })
 check(
 	ready && (await api('GET', '/api/changes/coming')).json.commits[0]?.subject === 'New release',
 	'the browser gets the next release and its notes without the app or a restart',
+)
+await kill(srv)
+
+writeFileSync(
+	path.join(desktop, 'desktop', 'house.sh'),
+	'echo "Could not reach GitHub" >&2; exit 1',
+)
+srv = await server({}, { file: path.join(desktop, 'bin.js'), args: ['start', '--no-runner'] })
+check(
+	await until(async () => (await api('GET', '/api/server')).json.releaseChecked?.error),
+	'a failed release check is distinct from being current',
 )
 await kill(srv)
 

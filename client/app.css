@@ -424,8 +424,19 @@ button.list-toggle {
 	box-shadow: 0 var(--space-2) 0 Canvas;
 	align-items: center;
 	gap: var(--space-1);
-	/* Same height and padding as the composer's bar below it, so the two rows share a baseline across the divider. */
-	height: var(--foot-height);
+	min-height: var(--foot-height);
+	flex-wrap: wrap;
+
+	> .update-status {
+		order: -1;
+		flex: 1 0 100%;
+		box-sizing: border-box;
+		padding-inline: var(--space-2);
+		inline-size: 0;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
 
 	/* Its dot where a row's sits, so the words line up with the threads above; a row has no border to make up for. */
 	> button {
@@ -3729,7 +3740,7 @@ svg.ring {
 			display: none;
 		}
 
-		&:not(:has(> .update)) {
+		&:not(:has(> .update, > .update-status)) {
 			display: none;
 		}
 	}

@@ -242,7 +242,11 @@ fetch_arbe() {
 	for dir in "$release" "$release.next"; do
 		[ "$(release_of "$dir")" = "$tag" ] && rm -rf "$staging" && return 2
 	done
-	[ "$(cat "$release.bad" 2> /dev/null)" = "$tag" ] && rm -rf "$staging" && return 2
+	if [ "$(cat "$release.bad" 2> /dev/null)" = "$tag" ]; then
+		rm -rf "$staging"
+		echo "House release $tag stopped during startup. Wait for a newer release." >&2
+		return 4
+	fi
 	echo "Downloading house release $tag"
 	curl -fsSL --connect-timeout 30 --speed-limit 1 --speed-time 30 "https://codeload.github.com/${ARBE_REPO:-oskarrough/arbe2}/tar.gz/$commit" | tar -xz -C "$staging" --strip-components=1 || return 1
 	if ! verify "$staging" "$tag" "$(field "$found" signature)"; then
@@ -442,7 +446,7 @@ update | stage)
 	code=$?
 	if [ "$1" = stage ]; then
 		case $code in
-		0 | 2 | 3) echo "staged $(release_of "$release.next")" ;;
+		0 | 2 | 3 | 4) echo "staged $(release_of "$release.next")" ;;
 		*) exit 1 ;;
 		esac
 	else

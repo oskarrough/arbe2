@@ -59,7 +59,7 @@ server/
   images.js              addressed, serveImage, imageList (a post's images, checked): image URLs and dimensions in thread pages, cached bytes at GET /api/threads/:id/images/:entry-:n
   image-store.js         openImageStorage: one payload per identical image in Pi entries; withImages restores them for Pi's reads and replay
   version.js             watchVersion: the client version and whether server code changed since startup
-  update.js              gitHead, createUpdate: self-update, release staging, global install polling, checkout checks (POST /api/checkout/check, POST /api/update) and commit history (GET /api/changes and GET /api/changes/coming)
+  update.js              gitHead, createUpdate: self-update, release staging and releaseFailure, global install polling, checkout checks (POST /api/checkout/check, POST /api/update) and commit history (GET /api/changes and GET /api/changes/coming)
                          stageRelease prepares a desktop release; settings.js restart calls activateStagedRelease, and server.js drops the rollback copy only when the next release listens
   install.js             a global install (bun, npm, pnpm): findInstall from `.commit` (export-subst) and the package manager's
                          global package.json, newestOf/newestIn (GitHub's refs, every minute), fetchNewest (POST /api/update);
@@ -243,7 +243,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     thread-list.js         ThreadList, Inbox toggle, creatingBot, threadMenu,
                            sidebarThreads (open threads with no open parent, excluding bot homes), archivedTitles (parent labels), ArchivedPage; ThreadItem is shared with thread-details.js PieceItem,
                            ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder), GetApp (the desktop download)
-    version.js             FootUpdate (the foot's Update, which restarts straight away), WhatChanged (Settings' page), HouseVersion (House’s status, Restart and Update; a checkout’s fresh check from Settings), houseRestartShown (the Restart search entry); updateShown, restartUpdate, updateFromDesktop for the tray's Update and restart
+    version.js             updateStatus (the same check result and updateLabel in FootUpdate, HouseVersion and WhatChanged), checkCheckout (on page load and opening Settings), FootUpdate (the foot’s Update, which restarts straight away), WhatChanged (Settings' page), HouseVersion (House’s status, Restart and Update; a checkout’s fresh check from Settings), houseRestartShown (the Restart search entry); updateShown, restartUpdate, updateFromDesktop for the tray's Update and restart
     feedback.js            Feedback (Settings' Send feedback pane, also opened from Cmd-K; posts to inkast)
     hover-card.js          HoverCard, HoverFrame, cards: one card frame that glides beside the hovered row, fine pointers only
     schedule.js            ScheduledTasks (Settings' Scheduled tasks page, grouped by thread, folded past three; ScheduledButton, the foot's clock, opens it), NewTaskButton, TaskLine, ThreadTasks, OfflineRunner, TaskForm (its timeline), openTaskForm,
