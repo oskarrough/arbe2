@@ -17,6 +17,8 @@ const paths = {
 	'panel-right-open':
 		'M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM15 5v14M17.5 7v10',
 	check: 'M5 12l5 5 9-10',
+	// Two sheets, the copy on top
+	copy: 'M10 9h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM15 9V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h4',
 	// A pushpin, head up, point down
 	pin: 'M9 4h6M10 4v5l-3 4h10l-3-4V4M12 13v7',
 	// A sticky note with its corner turned up

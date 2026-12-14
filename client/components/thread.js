@@ -1450,11 +1450,22 @@ export function MessageMarkdown(props) {
 	})
 	return html`<${Show} when=${() => markup() !== null} fallback=${() => props.text}>
 		${() => {
-			let draw
-			createEffect(markup, (markup) => draw?.(markup))
+			let draw, element
+			let copyButtons = []
+			const clearCopyButtons = () => {
+				for (const dispose of copyButtons) dispose()
+				copyButtons = []
+			}
+			onCleanup(clearCopyButtons)
+			const owner = getOwner()
+			createEffect(markup, (markup) => {
+				clearCopyButtons()
+				draw?.(markup)
+				if (element) copyButtons = runWithOwner(owner, () => addCopyButtons(element))
+			})
 			return html`<div
 				class="body markdown"
-				ref=${(element) => (draw = messageDiagrams(element))}
+				ref=${(body) => (draw = messageDiagrams((element = body)))}
 				onClick=${(event) => {
 					const link = event.target.closest('a[href]')
 					if (!link) return
@@ -1474,6 +1485,29 @@ export function MessageMarkdown(props) {
 			/>`
 		}}<//
 	> `
+}
+
+/** A Copy button in each code block's top right corner; gives back what disposes them */
+function addCopyButtons(element) {
+	return [...element.querySelectorAll('pre:not([data-mermaid])')].map((pre) =>
+		createRoot((dispose) => {
+			const copy = busy(() =>
+				copyText(pre.querySelector('code')?.textContent.replace(/\n$/, '') ?? ''),
+			)
+			pre.prepend(
+				html`<button
+					type="button"
+					class="ghost copy-code"
+					aria-label="Copy"
+					title="Copy"
+					onClick=${(_e) => copy()}
+				>
+					<${Busy} state=${copy.state}><${Icon} name="copy" /><//>
+				</button>`,
+			)
+			return dispose
+		}),
+	)
 }
 
 export const Images = (props) => html`

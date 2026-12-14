@@ -1616,6 +1616,31 @@ button.note-toggle {
 			background: none;
 			font-size: inherit;
 		}
+
+		/* Beside the floated Copy when every line fits there, else below it */
+		> code {
+			display: flow-root;
+			width: max-content;
+		}
+
+		/* One line tall, floated, so it never covers code */
+		> .copy-code {
+			float: right;
+			width: var(--text-ui-line);
+			height: var(--text-ui-line);
+			margin-left: var(--space-2);
+			padding: 0;
+			border: 0;
+
+			@media (hover: hover) and (pointer: fine) {
+				opacity: 0;
+			}
+		}
+
+		&:hover > .copy-code,
+		> .copy-code:focus-visible {
+			opacity: 1;
+		}
 	}
 
 	table {
