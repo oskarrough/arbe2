@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.27
+
+- Opening Arbe while your house is already running opens that house instead of failing.
+- When your house can't start, Arbe says why in one line.
+- The app names your platform correctly.
+
 ## 0.1.26
 
 - A successful house update or restart no longer shows an error.
