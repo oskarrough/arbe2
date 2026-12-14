@@ -385,47 +385,51 @@ run)
 		rm -rf "$release" && mv "$release.old" "$release" || exit 1
 	done
 	;;
-update)
+needs-shell)
+	# Only the house looks for releases. Tell the app if the last one it found needs a newer app.
 	own_arbe && [ -f "$release/bin.js" ] || exit 0
-	if [ -n "$HOUSE_SCRIPT" ]; then
-		# A release this app is too old for, told here so the app can say so; fetching it takes too long to wait for
-		node_on_path || exit 1
-		newest="$(newest_release "$state/newest.json")" || exit 1
-		need="$(field "$state/newest.json" shell)"
-		if too_old "$HOUSE_SHELL" "$need" && [ "$(release_of "$release")" != "${newest% *}" ]; then
-			echo "needs-shell ${newest% *} $need"
-			exit 0
-		fi
-		log="$state/update.log" again update
-		echo updating
-		exit 0
-	fi
-	lock="$own/update.lock"
-	if ! mkdir "$lock" 2> /dev/null; then
-		read -r holder < "$lock/pid" 2> /dev/null && kill -0 "$holder" 2> /dev/null && exit 0
-	fi
-	echo $$ > "$lock/pid"
-	trap 'rm -rf "$lock"' EXIT
+	found="$state/newest.json"
+	tag="$(field "$found" tag)"
+	need="$(field "$found" shell)"
+	[ -n "$need" ] && [ "$(release_of "$release")" != "$tag" ] || exit 0
 	node_on_path || exit 1
-	fetch_arbe
-	case $? in
-	0) echo "$(date '+%F %T'): House release $tag is ready to install." ;;
-	2) exit 0 ;;
-	*) exit 1 ;;
-	esac
+	if too_old "$HOUSE_SHELL" "$need"; then echo "needs-shell $tag $need"; fi
 	;;
-stage)
-	# The newest release the app version HOUSE_NEXT runs, staged while the app waits, after any look under way; prints
-	# the staged release's tag, or nothing
-	own_arbe && [ -f "$release/bin.js" ] || exit 0
+update | stage)
+	if [ "$1" = stage ]; then
+		# The app is about to update itself and wants the newest release HOUSE_NEXT runs.
+		own_arbe && [ -f "$release/bin.js" ] || exit 0
+	else
+		[ -f "$release/.release" ] || exit 1
+	fi
 	node_on_path || exit 1
 	lock="$own/update.lock"
+	# Publish the folder and its pid together: an app already installed reads update.lock/pid.
+	holder="$(mktemp -d "$own/update.XXXXXX")" || exit 1
+	echo $$ > "$holder/pid" || exit 1
+	trap 'rm -rf "$holder"' EXIT
 	tries=0
-	until mkdir "$lock" 2> /dev/null; do
-		if ! { read -r holder < "$lock/pid" && kill -0 "$holder"; } 2> /dev/null; then
-			rm -rf "$lock"
-			continue
-		fi
+	until node -e '
+		const { symlinkSync } = require("node:fs")
+		try { symlinkSync(process.argv[1], process.argv[2]) }
+		catch (error) { if (error.code !== "EEXIST") throw error; process.exit(1) }
+	' "$holder" "$lock"; do
+		# Only the waiter that removes the dead holder's own pid file can release its lock.
+		previous="$(readlink "$lock" 2> /dev/null)"
+		case "$previous" in
+		"$own"/update.??????)
+			if read -r pid < "$previous/pid" && ! kill -0 "$pid" 2> /dev/null; then
+				rm "$previous/pid" && rm "$lock" && rmdir "$previous"
+			fi
+			;;
+		'')
+			# An older app claims a directory first, then writes pid. Leave an empty one alone.
+			(
+				cd "$lock" && [ ! -L "$lock" ] && [ . -ef "$lock" ] &&
+					read -r pid < pid && ! kill -0 "$pid" && rm pid && rmdir "$lock"
+			) 2> /dev/null
+			;;
+		esac
 		[ $tries -lt 600 ] || {
 			echo "Another house update has been running for ten minutes" >&2
 			exit 1
@@ -433,14 +437,21 @@ stage)
 		sleep 1
 		tries=$((tries + 1))
 	done
-	echo $$ > "$lock/pid"
-	trap 'rm -rf "$lock"' EXIT
+	trap 'rm -f "$lock"; rm -rf "$holder"' EXIT
 	fetch_arbe
-	case $? in
-	0 | 2 | 3) ;;
-	*) exit 1 ;;
-	esac
-	echo "staged $(release_of "$release.next")"
+	code=$?
+	if [ "$1" = stage ]; then
+		case $code in
+		0 | 2 | 3) echo "staged $(release_of "$release.next")" ;;
+		*) exit 1 ;;
+		esac
+	else
+		case $code in
+		0) echo "$(date '+%F %T'): House release $tag is ready to install." ;;
+		2) exit 0 ;;
+		*) exit 1 ;;
+		esac
+	fi
 	;;
 cancel-setup)
 	# First-time setup only, as run marked it; a house with arbe set up serves agents, and keeps running

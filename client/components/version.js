@@ -71,7 +71,7 @@ const houseHead = () => {
 /** 3m ago, or just now */
 const sinceThen = (at) => (lasted(at) ? `${lasted(at)} ago` : 'just now')
 
-/** Where an installed house stands against a newer arbe. A release leaves update checks to the app. */
+/** Where an installed house stands against a newer arbe. */
 const standing = (checked) => {
 	const { stale, staged, install, release } = server()
 	if (stale || staged || install?.newest) return 'Waiting for the owner to update'

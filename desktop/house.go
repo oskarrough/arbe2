@@ -420,16 +420,13 @@ func houseStopped() bool {
 	return true
 }
 
-// updateHouse stages arbe's newest release beside the one the app keeps, when
-// watchUpdates looks; the page then offers Update, which restarts into it.
-// A house running arbe you installed is left alone. A release that needs a
-// newer app than this one isn't staged: the app says so, once a release.
-func updateHouse() {
+// checkAppVersion reads the house's last result without looking for releases itself.
+func checkAppVersion() {
 	h := loadHouse()
 	if !h.starts() || !local(origin) {
 		return
 	}
-	out, _ := runHouse("update", h, 30*time.Second)
+	out, _ := runHouse("needs-shell", h, 30*time.Second)
 	last := out[strings.LastIndex(out, "\n")+1:]
 	if fields := strings.Fields(last); len(fields) == 3 && fields[0] == "needs-shell" && fields[1] != toldTooOld {
 		toldTooOld = fields[1]

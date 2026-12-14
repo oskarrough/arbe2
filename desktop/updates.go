@@ -19,12 +19,8 @@ import (
 	"github.com/egoist/mygo/plugins/updater"
 )
 
-// Both updates, the app's and arbe's, are looked for 10 seconds after launch,
-// every 10 minutes, and when the window comes to the front, unless the last
-// look was under 5 minutes ago. Neither look uses GitHub's API, which allows
-// 60 requests an hour per address without a login: the app reads the
-// manifest of the repo's latest release, a plain download, and house.sh lists
-// arbe's tags the way git does, asking the API only once a new tag shows up.
+// Look for app updates 10 seconds after launch, every 10 minutes and on
+// focus unless the last look was under 5 minutes ago.
 const (
 	lookEvery = 10 * time.Minute
 	lookAgain = 5 * time.Minute
@@ -40,14 +36,14 @@ func wantLook() {
 	}
 }
 
-// watchUpdates looks for both updates, forever. Its clock is the wall's, so a
+// watchUpdates looks for app updates, forever. Its clock is the wall's, so a
 // computer that slept for an hour looks as soon as it wakes.
 func watchUpdates() {
 	time.Sleep(10 * time.Second)
 	tick := time.NewTicker(time.Minute)
 	for {
 		lookForApp()
-		updateHouse()
+		checkAppVersion()
 		last := time.Now().Round(0)
 		for since := time.Duration(0); since < lookEvery; {
 			select {

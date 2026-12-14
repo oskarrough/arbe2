@@ -123,6 +123,31 @@ check(
 )
 await kill(srv)
 
+// A release started from a terminal, with the desktop app closed. Its downloader has a newer release.
+const desktop = path.join(tmp, 'arbe-desktop', 'arbe')
+installAt(desktop)
+writeFileSync(path.join(desktop, '.release'), JSON.stringify({ tag: 'v1.9.9' }))
+mkdirSync(path.join(desktop, 'desktop'))
+writeFileSync(
+	path.join(desktop, 'desktop', 'house.sh'),
+	`set -eu
+[ "$1" = update ]
+next="$XDG_DATA_HOME/arbe-desktop/arbe.next"
+mkdir "$next"
+echo '{"tag":"v1.10.0","notes":["New release"]}' > "$next/.release"
+`,
+)
+srv = await server({}, { file: path.join(desktop, 'bin.js'), args: ['start', '--no-runner'] })
+const ready = await until(async () => {
+	const { release, staged } = (await api('GET', '/api/server')).json
+	return release === 'v1.9.9' && staged === 'v1.10.0'
+})
+check(
+	ready && (await api('GET', '/api/changes/coming')).json.commits[0]?.subject === 'New release',
+	'the browser gets the next release and its notes without the app or a restart',
+)
+await kill(srv)
+
 // A terminal's arbe can be another copy than the house's: here a bun install behind a house run from a checkout
 writeFileSync(path.join(viaBun, '.commit'), `${before}\n`)
 srv = await server()

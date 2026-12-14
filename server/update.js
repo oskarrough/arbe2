@@ -107,7 +107,7 @@ export async function createUpdate({
 
 	// Use the desktop script to check the release signature and minimum app version.
 	/** @returns {Promise<void>} */
-	const stageRelease = () =>
+	const fetchRelease = () =>
 		new Promise((resolve, reject) =>
 			execFile(
 				'sh',
@@ -132,6 +132,20 @@ export async function createUpdate({
 				},
 			),
 		)
+
+	/** @type {Promise<void> | null} */
+	let staging = null
+	const stageRelease = () =>
+		(staging ??= fetchRelease().finally(() => {
+			staging = null
+		}))
+
+	if (release) {
+		const checkRelease = () =>
+			stageRelease().catch((error) => console.warn('House update:', error.message))
+		checkRelease()
+		setInterval(checkRelease, 10 * 60_000).unref()
+	}
 
 	// Keep the previous release for the desktop app to restore if this one never listens.
 	const activateStagedRelease = () => {
