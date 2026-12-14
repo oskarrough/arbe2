@@ -136,16 +136,17 @@ export function server(core) {
 			const opening =
 				fresh && key !== AGENT && openingBots.size > 1 && (args.to === undefined || namedBot)
 			const opener = opening ? await core.botAgent(name) : undefined
-			// What that thread asked here and wasn't answered yet, none of it older than the thread
+			// Once the latest request is answered, earlier posts don't become open requests again.
 			const questions =
 				fresh || member
 					? []
 					: await core.messages(from, {
 							since: row.createdAt,
+							last: 1,
 							matches: (entry) => entry.data.from === thread && !entry.data.re,
 						})
 			const done = await answeredQuestions(thread, from, questions)
-			const asked = questions.findLast((entry) => !done.has(entry.id))
+			const asked = questions.find((entry) => !done.has(entry.id))
 			const askerKey = asked && (await core.writerKey(row, asked.data))
 			const asker = askerKey && (await agentOf(row.agents[askerKey].conversation, askerKey))
 			/** An answer goes back to its asker; any other message to a thread asks the bots it @mentions there, or with no `to`, whom the director picks */

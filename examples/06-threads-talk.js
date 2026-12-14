@@ -218,5 +218,26 @@ check(
 	brief(await view(byPostThread)),
 )
 
+/** A repeated request from outside the family gets one answer, even across pages. */
+for (const thread of [human, human, asker, asker]) {
+	await sendEntry(thread, `post again to ${thread === human ? asker : human}`)
+	await quiet()
+}
+const posts = (await view(human)).entries.filter((entry) => entry.data.from === asker)
+check(
+	posts.length === 2 && posts[0].data.re && !posts[1].data.re,
+	'answering the repeated request does not leave the first copy open',
+	JSON.stringify(posts.map((entry) => entry.data.re)),
+)
+const sent = (await view(asker)).entries.find(
+	(entry) => entry.voice === 'sent' && entry.otherThread === human,
+)
+const alone = (await api('GET', `/api/messages/${sent?.id}`)).json.entry
+check(
+	alone?.voice === 'sent' && alone.otherThread === human,
+	'a reply stays folded even when the question is outside the page',
+	JSON.stringify(alone),
+)
+
 bot.close()
 done()

@@ -305,6 +305,15 @@ export function createThreadViews({
 			!botSet.has(data.author)
 		const all = seed ? [seed, ...list] : list
 		const byId = new Map(all.map((entry) => [entry.id, entry]))
+		// A send back to another thread is still a reply when its question is off the page.
+		for (const { data } of list) {
+			if (data.from || !data.conversation || data.error) continue
+			for (const id of data.re ?? []) {
+				if (byId.has(id)) continue
+				const question = (await storage.entry(id, context))?.entry
+				if (question?.kind === KIND && question.data.from) byId.set(id, question)
+			}
+		}
 		const firstAnswer = new Map()
 		const sentMap = new Map()
 		const otherIds = new Set()
