@@ -25,8 +25,8 @@
  * makes them again now. `GET /api/read?check` compares them with Pi's records, both as one transaction sees them:
  * `{seq, differences: [{check, table, id, differs}]}`, none when they agree. `rebuild` is the tables against ones
  * made afresh, every column of every row; `pi` is their facts and links against Pi's records, in SQL that shares
- * nothing with the code that wrote them. The check also runs a minute after start and once a day, and logs what it
- * finds.
+ * nothing with the code that wrote them. The check also runs a minute after start and once a day, and logs only
+ * differences and failures.
  */
 import { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
@@ -1526,13 +1526,16 @@ export function createSqlTables(file, harness) {
 			kept().postMessage({ check: asked })
 		})
 	async function checked() {
-		const { seq: at, moving, error, differences } = await check()
-		if (error) return console.error(`read: the check failed: ${error}`)
-		if (moving)
-			return console.log('read: the check found commits still landing; it runs again tomorrow')
-		if (!differences.length)
-			return console.log(`read: checked against Pi's records at commit ${at}: no differences`)
-		console.error(`read: ${differences.length} differences from Pi's records at commit ${at}:`)
+		const { seq: at, error, differences } = await check()
+		if (error)
+			return console.error(
+				`read: the check failed: ${error}. Retry with GET /api/read?check to verify the thread list, search and stats.`,
+			)
+		if (!differences.length) return
+		console.error(
+			`read: the tables differ from Pi's records at commit ${at}. The thread list, search and stats may be off. ` +
+				`Rebuild with POST /api/read {"rebuild":true}. Differences: ${differences.length}`,
+		)
 		for (const one of differences.slice(0, 20))
 			console.error(`read:   ${one.check}  ${one.table}  ${one.id ?? ''}  ${one.differs}`)
 	}
