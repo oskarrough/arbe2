@@ -3,7 +3,7 @@
  * Settings' House.
  */
 import html from '@solidjs/html'
-import { createEffect, createSignal, For, onSettled, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
 import { api, restart, restarting, update } from '../feed.js'
 import { isOwner, server } from '../server.js'
 import { report } from './notice.js'
@@ -134,7 +134,10 @@ export function FootUpdate() {
 			if (checkout) void checkCheckout()
 		},
 	)
-	const status = () => updateStatus(true)
+	// While it restarts the line keeps what it said, so the foot and its button don't move up a line
+	const status = createMemo((last) =>
+		restarting() && restarting() !== 'stopped' ? last : updateStatus(true),
+	)
 	return html`<${Show} when=${status}
 			><small class="mute update-status" title=${() => updateStatus()}>${status}</small><//
 		>
