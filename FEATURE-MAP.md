@@ -275,6 +275,7 @@ scripts/
   try.js                 scratch server with a real runner using echo/try; `exec --` runs one check in an isolated environment and stops the house; `--detach` prints its own log and stop command
   fuzz.js, fuzz-spec.js  `pnpm fuzz`: Bombadil against a fresh try.js, its one-screen failure story, replay, repeat and per-machine lock, and the properties it holds the client to
   fuzz-crash.js          `pnpm fuzz --crash`: kills a busy scratch server 100 times and checks a crash loses nothing
+  perf.js                `pnpm perf`: five client moments, a separate Solid replay (`--solid`), and API and socket load probes (skipped by `--client`)
   page-spy.js            browser init script: fetches, socket frames, stalls
   solid-attribution.js   browser init script: Solid's cost warnings and costs()
   vendor-canvas-agent.js refreshes canvas_act's schema
