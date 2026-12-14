@@ -308,7 +308,7 @@ func (Desktop) SetServer(raw string) error {
 	return nil
 }
 
-const feedbackURL = "https://inkast.0sk.ar/bh264e8w"
+const feedbackURL = "https://inkast.0sk.ar/6p2svsdt"
 
 // SendFeedback posts plain-text feedback to inkast from Go so it never hits
 // custom-scheme CORS quirks in the system webview.
