@@ -2028,6 +2028,7 @@ const core = {
 	conversation,
 	thread,
 	home,
+	beforeRun: (agent, signal) => beforeRun?.(agentThreads.get(agent), agent, signal),
 	threadList,
 	threadRows,
 	threadStates,

@@ -199,6 +199,10 @@ export function server(core) {
 	const script = defineTool({
 		...rest,
 		name: TOOL,
+		async execute(args, api, context) {
+			await core.beforeRun(api.conversationId, context.abortSignal)
+			return codemode.execute(args, api, context)
+		},
 		description: "A scheduled task's script; only a script run runs it",
 		callers: ['tools'],
 		deferred: true,

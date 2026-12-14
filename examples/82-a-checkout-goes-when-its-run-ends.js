@@ -71,6 +71,28 @@ check(
 	back,
 )
 
+const watcher = await own('Watcher', 'shell pwd')
+const folder = (await said(watcher)).trim()
+check(
+	(await settled(watcher, 'removed')) && !existsSync(folder),
+	'the idle watcher lost its checkout',
+)
+const { json: task } = await api('POST', '/api/schedule', {
+	thread: watcher,
+	instructions: 'Read the notes',
+	in: '1h',
+	script: `post((await tools.bash({ command: 'pwd && cat notes.txt' })).output.trim())`,
+})
+await api('POST', '/api/schedule', { run: task.id })
+const run = await until(async () =>
+	(await api('GET', '/api/schedule')).json.find((item) => item.id === task.id)?.runs.at(-1),
+)
+check(
+	(await view(watcher)).entries.some((entry) => entry.data.found === `${folder}\nnew from main`),
+	'its scheduled script runs bash in the recreated checkout before the agent wakes',
+	JSON.stringify({ folder, run }),
+)
+
 const asker = await own('Asker', 'ask Which colour?')
 const removed = await settled(asker, 'removed')
 const { path: askedAt } = await checkout(asker)
