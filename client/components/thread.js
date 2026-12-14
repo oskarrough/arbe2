@@ -1106,7 +1106,10 @@ function Message(props) {
 							></small
 						>
 					<//>
-					<${Show} when=${() => row().clamp} fallback=${html`<${Body} data=${() => data()} />`}>
+					<${Show}
+						when=${() => row().clamp}
+						fallback=${() => html`<${Body} data=${() => data()} />`}
+					>
 						<${Clamp}><${Body} data=${() => data()} /><//>
 					<//>
 					<${Images} images=${() => data().images} />

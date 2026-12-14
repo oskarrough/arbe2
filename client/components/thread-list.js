@@ -108,7 +108,7 @@ export function ThreadList() {
 					onPick=${(event) => startNewThread(besideKey(event))}
 				/>
 			</menu>
-			<${Show} when=${() => !archivedPage()} fallback=${html`<${ArchivedPage} />`}>
+			<${Show} when=${() => !archivedPage()} fallback=${() => html`<${ArchivedPage} />`}>
 				<${Show} when=${sidebarReady}>
 					<${Show} when=${() => server().modules.includes('inbox')}>
 						<menu>

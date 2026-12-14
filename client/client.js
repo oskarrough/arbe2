@@ -45,7 +45,7 @@ function Client() {
 	const detailsOpen = () => page().kind === 'threads' && Boolean(sideOf(current()))
 	const titleMenu = () =>
 		page().kind === 'threads' && current() && threadMenu(current(), { open: false })
-	return html`<${Show} when=${() => !shutOut()} fallback=${html`<${ShutOut} />`}
+	return html`<${Show} when=${() => !shutOut()} fallback=${() => html`<${ShutOut} />`}
 		>${html`
 			<${Show} when=${() => !sidebarReady()}>
 				<div class="starting" role="status">
