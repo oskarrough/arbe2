@@ -10,7 +10,7 @@ import { backToList, current, drawer, page, params } from './router.js'
 import { server } from './server.js'
 import { notifyChanges } from './desktop.js'
 import { updateFromDesktop } from './components/version.js'
-import { openSide, sideOf, toggleShown } from './side.js'
+import { sideBack, sideDeeper, sideOf, toggleShown } from './side.js'
 import { Dot } from './components/dot.js'
 import { System } from './components/house-layout.js'
 import { Jump } from './components/jump.js'
@@ -68,11 +68,13 @@ function Client() {
 							class="ghost round back"
 							aria-label=${() =>
 								detailsOpen()
-									? 'Back to the thread'
+									? sideDeeper(current())
+										? 'Back'
+										: 'Back to the thread'
 									: page().kind === 'threads' && history.state?.backTo === 'inbox'
 										? 'Back to Inbox'
 										: 'All threads'}
-							onClick=${() => (detailsOpen() ? openSide(current(), null) : backToList())}
+							onClick=${() => (detailsOpen() ? sideBack(current()) : backToList())}
 						>
 							<${Icon} name="back" />
 						</button>

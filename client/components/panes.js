@@ -2,7 +2,8 @@
  * A thing you open: its top page, a page opened from it that leads back, and a close on both. The popovers and the side
  * column share it. The top page stays mounted under the one opened over it, keeping its scroll and draft. Its head is
  * its `title`, or `head` in its place (the side column's tabs), then its `actions`; the opened page's header ends with its `detailActions`. `closer` makes what stands in for
- * the × on both; `closeLeads` puts it first, at the top left, as the side column does. A `sheet` (Settings, Scheduled tasks) has one header for both pages:
+ * the × on both; `closeLeads` puts it first on the top page, at the top left, as the side column does, and leaves a page
+ * opened over it its ‹ alone. A `sheet` (Settings, Scheduled tasks) has one header for both pages:
  * the × leads the top page and ‹ leads the opened page. `beside` sets them side by side: the × ends the opened
  * page's header instead, and ‹ appears only when `back` says it leads somewhere.
  */
@@ -76,7 +77,8 @@ export function Panes(props) {
 							</button>
 						<//>
 						<h2>${() => props.detailTitle}</h2>
-						${() => props.detailActions} ${() => (props.sheet && props.beside ? cross() : close())}
+						${() => props.detailActions}
+						${() => (props.sheet && props.beside ? cross() : props.closeLeads ? '' : close())}
 					</header>
 					<div>${() => props.detail}</div>
 				</section>

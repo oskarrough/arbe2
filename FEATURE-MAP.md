@@ -252,7 +252,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     usage.js               Usage, Mix, Days, ThreadUsage
     inbox.js               Inbox, brief, InboxQuestion (the QuestionCard from thread.js, its line starting with the thread's title), FailedRun (a failure, with up to three linked lines and Dismiss), FinishedThread (one line per thread under the folded Finished), InboxRow, InboxWhen
     checkouts.js           CheckoutChoice (the picker's main or its own), CheckoutDetails (a thread's details); newThreadCheckout is in router.js
-    thread-details.js      DetailsPage: threads as pieces (pieces, stateOf, URGENCY, PieceItem: your move first, the question under it, live branches visible, quiet branches folded), scheduled, then Settings and Usage folded, for a thread and a bot's home
+    thread-details.js      DetailsPage: a Sections list of pages (Threads, Scheduled tasks, Settings with What the agent gets under it, Usage), each row with its count or total (schedule.js threadTasks, usage.js threadSpent); above it only urgent, the threads waiting on you or failed; the Threads page holds the pieces (pieces, stateOf, URGENCY, PieceItem); a phone's bar ‹ steps back a page through side.js onSideBack/sideBack
     pi-sessions.js         PiSessionList, ImportPiSession (a new thread's Import a pi session), PiSource
     agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)
     icons.js               Icon, the stroke icons
@@ -260,7 +260,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     thread-view.js         ThreadView and viewFinds: Settings → Thread view and its search entries; stageOn and PIPELINE build a thread's rows from the stages enabled in this browser (localStorage)
     people.js              Settings' Sharing: loadInvites on open, otherInvites for guest rows and Settings search, forgetLinks on close; houseAddress also supplies House
                            DeviceLink is Open on another device (POST /api/link); CopyWithQR shows that link or Copy message for a new invite; Unreachable shows invites.js's serveFix
-    sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
+    sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and Details, drilling down in the column with `wide` false; `note` a row's count, `above` what sits over the list)
     menu.js                Menu, withMenu, MoreButton, showMenu, placeMenu: a thing's menu on right-click, long press or Shift-F10, the title pill's …
     house-layout.js        the server's box: the thread list beside the threads and their side pages
     panel-toggle.js        PanelToggle, the two panels' mirrored icon; the thread list's ListToggle, listShut (this device's), toggleList, its key through keys.js

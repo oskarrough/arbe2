@@ -500,7 +500,7 @@ function withRunning(rows) {
 	})
 }
 
-const threadTasks = (props) =>
+export const threadTasks = (props) =>
 	withRunning(
 		feedView(() => (props.thread ? `schedule/${props.thread}` : null), {
 			sort: taskSort,

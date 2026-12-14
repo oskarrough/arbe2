@@ -314,13 +314,7 @@ export function ThreadUsage(props) {
 	const shown = () => (unfolded() ? models() : models().slice(0, shownCount()))
 	const rest = () => models().slice(shownCount())
 	return html`
-		<details class="fold thread-usage">
-			<summary>
-				<h2>Usage</h2>
-				<${Show} when=${() => usage() && spent(usage())}>
-					<small title=${LIST_PRICE}>${() => `${dollars(headline(usage()).cost)}${over()}`}</small>
-				<//>
-			</summary>
+		<div class="thread-usage">
 			<${Range} range=${range} onPick=${setRange} />
 			<${Show} when=${usage} fallback=${html`<p class="mute">Counting…</p>`}
 				>${(found) => html`
@@ -328,26 +322,28 @@ export function ThreadUsage(props) {
 						when=${() => spent(found())}
 						fallback=${html`<p class="mute">No model calls in this time.</p>`}
 					>
-						<${Show} when=${() => found().withChildren || headline(found()).billed >= 0.005}>
-							<dl title=${LIST_PRICE}>
-								<${Show} when=${() => found().withChildren}>
-									<div>
-										<dt>This thread</dt>
-										<dd>${() => dollars(found().total.cost)}</dd>
-									</div>
-									<div>
-										<dt>Child threads</dt>
-										<dd>${() => dollars(found().withChildren.cost - found().total.cost)}</dd>
-									</div>
-								<//>
-								<${Show} when=${() => headline(found()).billed >= 0.005}>
-									<div>
-										<dt>Paid via API key</dt>
-										<dd>${() => dollars(headline(found()).billed)}</dd>
-									</div>
-								<//>
-							</dl>
-						<//>
+						<dl title=${LIST_PRICE}>
+							<div class="total">
+								<dt>${() => `Total${over()}`}</dt>
+								<dd>${() => dollars(headline(found()).cost)}</dd>
+							</div>
+							<${Show} when=${() => found().withChildren}>
+								<div>
+									<dt>This thread</dt>
+									<dd>${() => dollars(found().total.cost)}</dd>
+								</div>
+								<div>
+									<dt>Child threads</dt>
+									<dd>${() => dollars(found().withChildren.cost - found().total.cost)}</dd>
+								</div>
+							<//>
+							<${Show} when=${() => headline(found()).billed >= 0.005}>
+								<div>
+									<dt>Paid via API key</dt>
+									<dd>${() => dollars(headline(found()).billed)}</dd>
+								</div>
+							<//>
+						</dl>
 						<${Show} when=${() => models().length > 1}>
 							<${Show} when=${() => found().withChildren}><h3>This thread's models</h3><//>
 							<ul class="usage-models">
@@ -398,6 +394,16 @@ export function ThreadUsage(props) {
 					<//>
 				`}<//
 			>
-		</details>
+		</div>
 	`
+}
+
+/** What a thread has cost in all, its child threads' too, for Details' Usage row; nothing before its first model call */
+export function threadSpent(thread) {
+	const usage = feedItem(() => (thread() ? `usage/${thread()}?since=${sinceOf('all')}` : null))
+	return () => {
+		const found = usage()
+		if (!found || !(found.total.calls || found.withChildren?.calls)) return ''
+		return dollars((found.withChildren ?? found.total).cost)
+	}
 }

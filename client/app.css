@@ -1688,6 +1688,19 @@ button.note-toggle {
 }
 
 /* Thread details and scheduled tasks (thread-details.js, bot.js, schedule.js) */
+/* Details is Settings' sibling: its rows and pages at the list's size. On a phone the bar's ‹ steps back a page, so a
+   page's header keeps only its title and actions. */
+.thread-details .sections {
+	font-size: var(--text-ui);
+	line-height: var(--text-ui-line);
+
+	@media (max-width: 700px) {
+		.panes > section + section > header > button.round:first-child {
+			display: none;
+		}
+	}
+}
+
 /* A hook's copy buttons, on a task's row and in its form, their words on the text's edge */
 .hook {
 	display: flex;
@@ -1695,13 +1708,15 @@ button.note-toggle {
 	gap: var(--space-1);
 }
 
-.thread-details :is(.bot, .fold) > :is(textarea, input, button),
-.thread-details :is(.bot, .fold) > .sure > *,
+.thread-details :is(.bot, .thread-settings) > :is(textarea, input, button),
+.thread-details :is(.bot, .thread-settings) > .sure > *,
 .task-form > :is(textarea, select, button, .when, .actions) {
 	margin: 0 var(--space-2);
 }
 
-.thread-details :is(.bot, .fold) > :is(input.bot-name, button.bot-model, button.thread-model),
+.thread-details
+	:is(.bot, .thread-settings)
+	> :is(input.bot-name, button.bot-model, button.thread-model),
 .task-form > :is(select, button.bot-model) {
 	display: block;
 	background: var(--tint);
@@ -1785,7 +1800,7 @@ button.note-toggle {
 		margin-top: var(--space-4);
 	}
 
-	:is(.bot, .fold) > .sure > :is(.forget, .archive) {
+	:is(.bot, .thread-settings) > .sure > :is(.forget, .archive) {
 		margin-top: var(--space-4);
 	}
 
@@ -1814,24 +1829,7 @@ button.note-toggle {
 		}
 	}
 
-	/* A section heading with its one action at the end of the line */
-	header.section {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-block: var(--space-4) var(--space-2);
-
-		> h2 {
-			margin-block: 0;
-		}
-	}
-
-	/* All threads reads as a way in, muted like the list's Archived */
-	.thread-family > li.new > .row {
-		color: var(--mute);
-	}
-
-	:is(.bot, .fold) > .prompt-link {
+	:is(.bot, .thread-settings) > .prompt-link {
 		display: block;
 		margin-top: var(--space-1);
 	}
@@ -1960,17 +1958,10 @@ button.note-toggle {
 
 	/* A thread's usage: its cost on the closed line, then the split, its models by cost and a muted foot, all at
 	   the pane's own size. A model is one line, its share of the cost a faint bar under it. */
-	details.thread-usage {
+	.thread-usage {
 		font-size: var(--text-ui);
 		line-height: var(--text-ui-line);
 		font-variant-numeric: tabular-nums;
-
-		> summary > small {
-			order: 1;
-			margin-inline: auto var(--space-2);
-			color: CanvasText;
-			font-size: var(--text-ui);
-		}
 
 		> dl {
 			margin: var(--space-2) 0 0;
@@ -2844,6 +2835,18 @@ svg.ring {
 
 		.row {
 			justify-content: space-between;
+		}
+
+		/* A row's count or total stands by its arrow */
+		.rows > li > .row:has(> small) {
+			> span {
+				flex: 1;
+			}
+
+			> small {
+				color: var(--mute);
+				font-variant-numeric: tabular-nums;
+			}
 		}
 
 		li:has(> [aria-current]) {
@@ -3808,10 +3811,7 @@ svg.ring {
 	/* Then the content starts level with the toggle, as a thread's messages start under its title chip: the first
 	   heading on the toggle's centre line, its end clear of it */
 	@media (min-width: 701px) {
-		.panes
-			> section:not(:has(> header > nav, > header > h2))
-			> div
-			> :is(h2, header.section):first-child {
+		.panes > section:not(:has(> header > nav, > header > h2)) > div > h2:first-child {
 			display: flex;
 			align-items: center;
 			min-height: var(--control);

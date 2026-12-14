@@ -4,10 +4,11 @@
  * section's `find`, the rows its page holds, and a hit opens that section with the row marked: a row says which it is
  * with `data-find`.
  *
- * `sections` is a list of `{id, label, page, find?, parent?, foot?, actions?}`, `actions` ending its page's header: one with a `parent` is a page opened from that
+ * `sections` is a list of `{id, label, page, find?, parent?, foot?, actions?, note?}`, `actions` ending its page's header and `note` (a count, a total)
+ * standing before its row's arrow: one with a `parent` is a page opened from that
  * section, not listed; a `group` one is listed under that heading, and a `foot` one sits at the list's end. `open` is the one open, '' for the list, and `onOpen`
  * picks another, told when it's the back arrow; on a wide screen nothing open shows `start`. `wide` overrides the screen's width, `search` false drops
- * the search, and `closer` and `sheet` are Panes'.
+ * the search, and `head`, `closer`, `closeLeads` and `sheet` are Panes'; `above` sits over the list.
  */
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show, untrack } from 'solid-js'
@@ -81,7 +82,8 @@ export function Sections(props) {
 				aria-current=${() => (home() === section.id ? 'page' : undefined)}
 				onClick=${(_event) => go(section.id)}
 			>
-				${() => section.label}
+				<span>${() => section.label}</span>
+				<${Show} when=${() => section.note?.()}><small>${() => section.note()}</small><//>
 				<${Icon} name="next" />
 			</button>
 		</li>`
@@ -91,10 +93,11 @@ export function Sections(props) {
 			beside=${beside}
 			back=${() => Boolean(section()?.parent)}
 			closer=${props.closer}
+			closeLeads=${() => props.closeLeads}
 			sheet=${props.sheet}
-			head=${
+			head=${() =>
 				props.search === false
-					? undefined
+					? props.head
 					: html`<input
 							type="search"
 							placeholder=${() => `Search ${props.title.toLowerCase()}`}
@@ -108,8 +111,7 @@ export function Sections(props) {
 								event.preventDefault()
 								go(hits()[0].section.id, hits()[0].id, true)
 							}}
-						/>`
-			}
+						/>`}
 			open=${shown}
 			detailTitle=${() => section()?.label}
 			detailActions=${() => section()?.actions?.()}
@@ -123,7 +125,7 @@ export function Sections(props) {
 		>
 			<${Show}
 				when=${() => query().trim()}
-				fallback=${html`<${For} each=${groups}
+				fallback=${html`${() => props.above}<${For} each=${groups}
 						>${(group) => html`
 							<${Show} when=${() => group.name}><h2>${() => group.name}</h2><//>
 							<ul class="rows">

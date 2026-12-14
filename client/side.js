@@ -52,6 +52,22 @@ export const openSide = (id, key) => {
 		return next
 	})
 }
+/** A side page opened a page deeper says how to step back, which a phone's bar ‹ takes before closing the column */
+const [deeper, setDeeper] = createSignal(new Map())
+export const onSideBack = (id, way) => {
+	setDeeper((ways) => new Map(ways).set(id, way))
+	return () =>
+		setDeeper((ways) => {
+			if (ways.get(id) !== way) return ways
+			const next = new Map(ways)
+			next.delete(id)
+			return next
+		})
+}
+/** Whether the column shows a page deeper than its list */
+export const sideDeeper = (id) => Boolean(deeper().get(id)?.open())
+/** The bar's ‹ beside the column: a page back, or the column shut */
+export const sideBack = (id) => (sideDeeper(id) ? deeper().get(id).back() : openSide(id, null))
 export const toggleSide = (id, key) => openSide(id, sideOf(id)?.key === key ? null : key)
 /** Opens the column on the page last used, or shuts it */
 export const toggleShown = (id) => openSide(id, sideOf(id) ? null : (lastOf(id) ?? 'details'))

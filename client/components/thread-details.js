@@ -1,11 +1,12 @@
 /** Details and tools for the thread on screen, or the one about to start. */
 import html from '@solidjs/html'
-import { createMemo, createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, onSettled, Show } from 'solid-js'
 import { statusReason } from '../../modules/thread-status/lines.js'
 import { lasted } from '../time.js'
 import { Icon } from './icons.js'
 import { Panes } from './panes.js'
-import { PageTabs, SideClose } from '../side.js'
+import { Sections } from './sections.js'
+import { onSideBack, openSide, PageTabs, SideClose } from '../side.js'
 import { api, feedView } from '../feed.js'
 import { colorOf } from '../hues.js'
 import {
@@ -15,7 +16,6 @@ import {
 	setMentionsOnly,
 	renameThread,
 	threadOf,
-	titleOf,
 	regenerateTitle,
 	retitling,
 } from '../lists.js'
@@ -27,8 +27,8 @@ import { Prompt, BotSettings, botThreads, ForgetBot } from './bot.js'
 import { ThreadItem } from './thread-list.js'
 import { Switch } from './dot.js'
 import { PiSource } from './pi-sessions.js'
-import { ThreadUsage } from './usage.js'
-import { openTaskForm, ThreadTasks } from './schedule.js'
+import { threadSpent, ThreadUsage } from './usage.js'
+import { openTaskForm, ThreadTasks, threadTasks } from './schedule.js'
 import { agent, folderOf, openPicker } from './composer.js'
 import { EditInPlace } from './edit-in-place.js'
 import { Sure } from './sure.js'
@@ -76,9 +76,10 @@ function PieceItem(props) {
 }
 
 /**
- * A thread's details as a page of the side column, the same four parts for a thread and a bot's home: its threads,
- * its scheduled tasks, then its settings and usage folded away. A bot's settings add the bot's own; its threads open
- * over the page.
+ * A thread's details as a page of the side column, the same list for a thread and a bot's home, built as Settings is:
+ * its threads, its scheduled tasks, its settings and its usage, each a row with its count or total that opens its own
+ * page in the column, with ‹ back. Above the rows, only what needs you: a thread around this one waiting on you, or
+ * one that failed. A bot's settings add the bot's own.
  */
 export function DetailsPage(props) {
 	const id = () => props.id
@@ -124,9 +125,15 @@ export function DetailsPage(props) {
 			(member) => member === id() || ancestors.has(member) || descendants.has(member),
 		)
 	}
-	// A bot's threads are a page of their own: a bot with hundreds of them must not push the rest off the page; so is
-	// what it gets, 'prompt'
-	const [page, setPage] = createSignal(/** @type {false | 'threads' | 'prompt'} */ (false))
+	/** The page open in the column: '' for the list, or a row's id */
+	const [page, setPage] = createSignal('')
+	// A phone's bar ‹ steps back a page; the page's own ‹ is for a wide screen
+	onSettled(() =>
+		onSideBack(props.id, {
+			open: () => Boolean(page()),
+			back: () => setPage(page() === 'prompt' ? 'settings' : ''),
+		}),
+	)
 	const botFamily = createMemo(() => (bot() ? botThreads(bot()) : { own: [], elsewhere: [] }))
 	/** Every thread around this one: the bot's, or the thread's own line without itself */
 	const others = createMemo(() =>
@@ -231,9 +238,12 @@ export function DetailsPage(props) {
 			})
 			.sort((a, b) => URGENCY(a.lead.state) - URGENCY(b.lead.state) || b.latest - a.latest)
 	})
-	/** Only the pieces still moving; quiet ones and finished ones wait behind All threads, unread or not */
-	const live = () =>
-		pieces().filter((piece) => piece.root.visible || !['idle', 'done'].includes(piece.lead.state))
+	/** The threads around this one that need you: one waiting on your answer, or one that failed */
+	const urgent = () =>
+		pieces()
+			.flatMap((piece) => [piece.root, ...piece.threads])
+			.filter((member) => ['waiting', 'error'].includes(member.state))
+			.sort((a, b) => URGENCY(a.state) - URGENCY(b.state) || b.thread.latest - a.thread.latest)
 	/** Pieces opened to show their quiet branches too */
 	const [unfolded, setUnfolded] = createSignal(new Set())
 	const fold = (id) =>
@@ -249,133 +259,157 @@ export function DetailsPage(props) {
 			onFold=${(_event) => fold(piece.root.thread.id)}
 		/>`
 	const scheduling = () => server().modules.includes('schedule')
+	const tasks = threadTasks({
+		get thread() {
+			return scheduling() ? id() : null
+		},
+	})
+	const spent = threadSpent(() => (server().modules.includes('usage') ? id() : null))
+	const settings = () =>
+		html`<div class="thread-settings">
+			<${Show} when=${() => server().modules.includes('pi-sessions')}>
+				<${PiSource} thread=${id()} />
+			<//>
+			<${Show} when=${() => !bot()}><${Title} thread=${id()} /><//>
+			<${Show} when=${() => members().length > 1}>
+				<h3>In this thread</h3>
+				<p id="members">
+					<${For} each=${() => members()}>
+						${(name, index) => [
+							() => (index() ? ', ' : ''),
+							html`<span title=${() => name} style=${() => colorOf(name)}
+								>${() => shortLabel(name)}</span
+							>`,
+						]}
+					<//>
+				</p>
+			<//>
+			<${Show}
+				when=${bot}
+				keyed
+				fallback=${html`<h3>Model</h3>
+					<button
+						type="button"
+						class="thread-model"
+						onClick=${(event) => openPicker(event.currentTarget)}
+					>
+						${() => (agent(id()) ? formatAgent(agent(id())) : 'Pick a model')}
+					</button>
+					<button
+						type="button"
+						class="ghost small prompt-link"
+						onClick=${(_event) => setPage('prompt')}
+					>
+						See what the agent gets
+					</button>`}
+				>${(found) =>
+					html`<${BotSettings} bot=${() => found} onPrompt=${(_event) => setPage('prompt')} />`}<//
+			>
+			<h3>Folder</h3>
+			<p class="folder" title="The model picker moves it">
+				${() => folderOf(id()) ?? 'Its runner’s own'}
+			</p>
+			<${Show} when=${() => server().modules.includes('checkouts')}>
+				<${CheckoutDetails} thread=${id()} />
+			<//>
+			<h3>Tools</h3>
+			<${Tools} thread=${id()} />
+			<${Show} when=${() => !bot()}>
+				<${Sure}
+					class="archive"
+					title=${() => (here()?.archived ? 'Bring this thread back' : 'Move it out of the list')}
+					disabled=${() => archive.state() === 'busy'}
+					onConfirm=${(_event) => archive()}
+					><${Busy} state=${archive.state}
+						>${() => (here()?.archived ? 'Unarchive this thread' : 'Archive this thread')}<//
+					><//
+				>
+			<//>
+			<${Show} when=${bot} keyed>${(found) => html`<${ForgetBot} bot=${() => found} />`}<//>
+		</div>`
+	const sections = () =>
+		[
+			others().length && {
+				id: 'threads',
+				label: 'Threads',
+				note: () => String(others().length),
+				page: () =>
+					html`<ul class="thread-family">
+						<${For} each=${pieces}>${pieceItem}<//>
+					</ul>`,
+			},
+			scheduling() && {
+				id: 'tasks',
+				label: 'Scheduled tasks',
+				note: () => String(tasks().length || ''),
+				actions: () =>
+					html`<button
+						type="button"
+						class="ghost small"
+						aria-label="New task"
+						title="New task"
+						onClick=${(_event) => openTaskForm(id())}
+					>
+						<${Icon} name="plus" />
+					</button>`,
+				page: () =>
+					html`<${ThreadTasks} thread=${id()} />
+						<${Show} when=${() => !tasks().length}><p class="mute">No tasks yet.</p><//>`,
+			},
+			{ id: 'settings', label: 'Settings', page: settings },
+			{
+				id: 'prompt',
+				parent: 'settings',
+				label: bot() ? 'What the bot gets' : 'What the agent gets',
+				page: () => html`<${Prompt} bot=${bot} thread=${id} />`,
+			},
+			server().modules.includes('usage') && {
+				id: 'usage',
+				label: 'Usage',
+				note: spent,
+				page: () => html`<${ThreadUsage} thread=${id()} />`,
+			},
+		].filter(Boolean)
 	return html`
 		<aside class="side thread-details" aria-label="Thread details">
-			<${Panes}
-				title=${() => (id() ? titleOf(id()) : 'New thread')}
-				head=${html`<${PageTabs} id=${id()} />`}
-				closer=${(_) => html`<${SideClose} id=${id()} />`}
-				closeLeads=${true}
-				open=${page}
-				onBack=${(_event) => setPage(false)}
-				detailTitle=${() =>
-					page() === 'prompt' ? (bot() ? 'What the bot gets' : 'What the agent gets') : 'Threads'}
-				detail=${() =>
-					page() === 'prompt'
-						? html`<${Prompt} bot=${bot} thread=${id} />`
-						: html`<ul class="thread-family">
-								<${For} each=${pieces}>${pieceItem}<//>
-							</ul>`}
-			>
-				<${Show}
-					when=${id}
-					fallback=${html`<h2>New thread</h2>
-						<${Tools} />`}
+			<${Show}
+				when=${id}
+				fallback=${html`<${Panes}
+					title="New thread"
+					head=${html`<${PageTabs} id=${id()} />`}
+					closer=${(_) => html`<${SideClose} id=${id()} />`}
+					closeLeads=${true}
 				>
-					<${Show} when=${() => server().modules.includes('pi-sessions')}>
-						<${PiSource} thread=${id()} />
-					<//>
-					<${Show} when=${() => others().length}>
-						<h2>Threads</h2>
-						<ul class="thread-family">
-							<${For} each=${live}>${pieceItem}<//>
-							<li class="new">
-								<button
-									type="button"
-									class="row"
-									aria-label=${() =>
-										`All ${others().length} ${others().length === 1 ? 'thread' : 'threads'}`}
-									onClick=${(_event) => setPage('threads')}
-								>
-									<span class="plus" aria-hidden="true"></span>
-									All threads
-									<small aria-hidden="true">${() => others().length}</small>
-								</button>
-							</li>
+					<h2>New thread</h2>
+					<${Tools} />
+				<//>`}
+			>
+				<${Sections}
+					title="Details"
+					sections=${sections}
+					open=${page}
+					onOpen=${(next) => setPage(next)}
+					wide=${false}
+					search=${false}
+					head=${html`<${PageTabs} id=${id()} />`}
+					closer=${(_) => html`<${SideClose} id=${id()} />`}
+					closeLeads=${true}
+					onClose=${(_event) => openSide(id(), null)}
+					above=${html`<${Show} when=${() => urgent().length}>
+						<ul class="thread-family urgent">
+							<${For} each=${urgent}
+								>${(member) =>
+									html`<${ThreadItem}
+										thread=${() => member.thread}
+										state=${() => member.state}
+										statusLabel=${() => member.label}
+										note=${() => member.note}
+										address=${() => member.address}
+									/>`}<//
+							>
 						</ul>
-					<//>
-					<${Show} when=${scheduling}>
-						<header class="section">
-							<h2>Scheduled</h2>
-							<button
-								type="button"
-								class="ghost small"
-								aria-label="New task"
-								title="New task"
-								onClick=${(_event) => openTaskForm(id())}
-							>
-								<${Icon} name="plus" />
-							</button>
-						</header>
-						<${ThreadTasks} thread=${id()} />
-					<//>
-					<details class="fold settings">
-						<summary><h2>Settings</h2></summary>
-						<${Show} when=${() => !bot()}><${Title} thread=${id()} /><//>
-						<${Show} when=${() => members().length > 1}>
-							<h3>In this thread</h3>
-							<p id="members">
-								<${For} each=${() => members()}>
-									${(name, index) => [
-										() => (index() ? ', ' : ''),
-										html`<span title=${() => name} style=${() => colorOf(name)}
-											>${() => shortLabel(name)}</span
-										>`,
-									]}
-								<//>
-							</p>
-						<//>
-						<${Show}
-							when=${bot}
-							keyed
-							fallback=${html`<h3>Model</h3>
-								<button
-									type="button"
-									class="thread-model"
-									onClick=${(event) => openPicker(event.currentTarget)}
-								>
-									${() => (agent(id()) ? formatAgent(agent(id())) : 'Pick a model')}
-								</button>
-								<button
-									type="button"
-									class="ghost small prompt-link"
-									onClick=${(_event) => setPage('prompt')}
-								>
-									See what the agent gets
-								</button>`}
-							>${(found) =>
-								html`<${BotSettings}
-									bot=${() => found}
-									onPrompt=${(_event) => setPage('prompt')}
-								/>`}<//
-						>
-						<h3>Folder</h3>
-						<p class="folder" title="The model picker moves it">
-							${() => folderOf(id()) ?? 'Its runner’s own'}
-						</p>
-						<${Show} when=${() => server().modules.includes('checkouts')}>
-							<${CheckoutDetails} thread=${id()} />
-						<//>
-						<h3>Tools</h3>
-						<${Tools} thread=${id()} />
-						<${Show} when=${() => !bot()}>
-							<${Sure}
-								class="archive"
-								title=${() =>
-									here()?.archived ? 'Bring this thread back' : 'Move it out of the list'}
-								disabled=${() => archive.state() === 'busy'}
-								onConfirm=${(_event) => archive()}
-								><${Busy} state=${archive.state}
-									>${() => (here()?.archived ? 'Unarchive this thread' : 'Archive this thread')}<//
-								><//
-							>
-						<//>
-						<${Show} when=${bot} keyed>${(found) => html`<${ForgetBot} bot=${() => found} />`}<//>
-					</details>
-					<${Show} when=${() => server().modules.includes('usage')}>
-						<${ThreadUsage} thread=${id()} />
-					<//>
-				<//>
+					<//>`}
+				/>
 			<//>
 		</aside>
 	`
