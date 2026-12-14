@@ -151,6 +151,14 @@
 	scrollbar-color: var(--edge) transparent;
 }
 
+/* The welcome page's paper, ink and accent, which the page a guest sees before they're in shares */
+:is(body.welcome, .shut-out) {
+	--paper: light-dark(hsl(40 14% 99%), hsl(30 4% 6%));
+	--forest: light-dark(hsl(120 25% 14%), hsl(120 30% 92%));
+	--lavender-mark: light-dark(lch(76 19 286), lch(34 18 286));
+	--lavender-ink: light-dark(lch(44 22 286), lch(70 22 286));
+}
+
 /* Feels installed, not browsed: no tap flash, no font inflation, no double-tap delay, no zoom into a small input. */
 html {
 	-webkit-tap-highlight-color: transparent;

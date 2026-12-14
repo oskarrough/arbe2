@@ -16,6 +16,10 @@ export function ShutOut() {
 		event.preventDefault()
 		setError('')
 		const pasted = link().trim()
+		if (!pasted) {
+			event.currentTarget.elements.namedItem('link').focus()
+			return setError('Paste your invite link first.')
+		}
 		let key = pasted
 		setOpening(true)
 		try {
@@ -27,13 +31,13 @@ export function ShutOut() {
 					return location.assign(address.href)
 				}
 				key = new URLSearchParams(address.hash.slice(1)).get('key')
-				if (!key) return setError('That link has no key in it; an invite link ends in #key=…')
+				if (!key) return setError('That link has no key in it.')
 			}
 			const response = await fetch(`${url}/api/me`, {
 				method: 'POST',
 				headers: { authorization: `Bearer ${key}` },
 			})
-			if (!response.ok) return setError('That doesn’t open this house. Ask for a new link.')
+			if (!response.ok) return setError('That link doesn’t open this house.')
 			location.reload()
 		} catch (failure) {
 			setError(failure.message ?? String(failure))
@@ -43,10 +47,13 @@ export function ShutOut() {
 	}
 	const reason = () => (shutOut() === noKeyYet ? '' : shutOut())
 	return html`<div class="shut-out">
-		<h1>arbe</h1>
+		<h1 class="wordmark" aria-label="arbe">
+			<img src="/welcome/hane.jpg" alt="" width="800" height="999" />arbe
+		</h1>
 		<p role="alert">${reason}</p>
 		<form onSubmit=${submit}>
 			<input
+				name="link"
 				aria-label="Invite link"
 				placeholder="Paste your invite link"
 				autocomplete="off"
@@ -61,15 +68,10 @@ export function ShutOut() {
 					setError('')
 				}}
 			/>
-			<button type="submit" class="primary" disabled=${() => opening() || !link().trim()}>
-				Come in
-			</button>
+			<button type="submit" class="primary" disabled=${opening}>Join</button>
 		</form>
-		<small role="status">${error}</small>
-		<p>No link? Ask whoever invited you.</p>
-		<details>
-			<summary>It’s my house</summary>
-			On its machine, run <code>arbe invite</code> and paste what it prints.
-		</details>
+		<p role="status" class=${() => (error() ? 'failed' : '')}>
+			${() => error() || html`Ask the owner for an invite, or run <code>arbe invite</code>.`}
+		</p>
 	</div>`
 }

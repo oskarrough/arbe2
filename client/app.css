@@ -4944,35 +4944,57 @@ svg.ring {
 	}
 }
 
-/* Shut out (shut-out.js), and the page when the client couldn't start (client.html) */
+/* Shut out (shut-out.js), and the page when the client couldn't start (client.html): /welcome's rooster, wordmark,
+paper and accent over one 360px column, its middle 40% down the screen */
 .shut-out {
-	margin: 24vh auto 0;
-	max-width: 24rem;
-	padding: 0 var(--space-4);
+	box-sizing: border-box;
+	height: 100%;
+	overflow: auto;
 	display: grid;
-	gap: var(--space-3);
+	align-content: center;
+	justify-items: center;
+	padding: var(--space-5) var(--space-4) max(20svh, var(--space-5));
+	background: var(--paper);
 	text-align: center;
+	/* The app's UI size, the field's, for everything but the logo */
+	font-size: var(--text-ui);
+	line-height: var(--text-ui-line);
 
-	> h1 {
-		margin: 0 0 var(--space-2);
-		font-size: 1.5rem;
-		font-weight: 500;
+	> * {
+		inline-size: min(100%, 360px);
+	}
+
+	> .wordmark {
+		inline-size: auto;
+		display: flex;
+		align-items: baseline;
+		gap: 0.2em;
+		margin: 0 0 calc(var(--space-6) + var(--space-2));
+		font-size: clamp(2rem, 7vw, 4rem);
+		font-weight: 800;
+		line-height: 1;
+		color: var(--forest);
+		transform: skew(10deg);
+
+		img {
+			inline-size: 0.85em;
+			block-size: 0.85em;
+			object-fit: cover;
+		}
 	}
 
 	> p {
 		margin: 0;
 		color: var(--mute);
-		font-size: var(--text-small);
-		line-height: var(--text-small-line);
 
 		&:empty {
 			display: none;
 		}
 	}
 
-	> p[role='alert']:only-of-type {
+	> p[role='alert'] {
+		margin-block-end: var(--space-5);
 		color: var(--ink);
-		font-size: 1.25rem;
 	}
 
 	> form {
@@ -4980,37 +5002,43 @@ svg.ring {
 		gap: var(--space-2);
 	}
 
-	> small {
-		color: var(--mute);
-		overflow-wrap: anywhere;
+	button.primary {
+		background: var(--lavender-ink);
+		color: var(--paper);
 
-		&:empty {
-			display: none;
+		&:hover {
+			background: color-mix(in srgb, var(--lavender-ink) 85%, CanvasText);
+		}
+
+		&:disabled {
+			opacity: 0.7;
+			background: var(--lavender-ink);
 		}
 	}
 
-	> details {
+	/* The hint under the field, which a failed link's reason takes the place of */
+	> p[role='status'] {
+		margin-block-start: var(--space-5);
+		overflow-wrap: anywhere;
+
+		&.failed {
+			color: var(--ink);
+		}
+	}
+
+	> p[role='status'] code {
+		font-size: 1em;
+		white-space: nowrap;
+	}
+
+	/* Why the client couldn't start, and its Reload (client.html) */
+	> small {
 		color: var(--mute);
-		font-size: var(--text-small);
-		line-height: var(--text-small-line);
+		overflow-wrap: anywhere;
+	}
 
-		> summary {
-			list-style: none;
-			cursor: pointer;
-			width: fit-content;
-			margin: 0 auto var(--space-1);
-			text-decoration: underline;
-			text-decoration-color: var(--line);
-			text-underline-offset: 0.2em;
-
-			&::-webkit-details-marker {
-				display: none;
-			}
-		}
-
-		code {
-			white-space: nowrap;
-		}
+	> small + div {
+		margin-block-start: var(--space-5);
 	}
 }
 
