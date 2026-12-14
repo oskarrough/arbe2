@@ -248,7 +248,7 @@ const commands = {
 		summary: 'Update arbe and restart the house onto the new code',
 		usage: 'arbe update',
 		about:
-			'For the owner. This arbe updates with what installed it: bun, npm, pnpm or the Arbe app. Then the house: a release or a global install restarts into the newest, and a checkout restarts on the code on disk once it changed. A checkout is never pulled.',
+			'For the owner. This arbe updates with bun, npm or pnpm. If the Arbe app installed it, it fetches the latest signed release even when the app is closed. Then the house: a release or a global install restarts into the newest, and a checkout restarts on the code on disk once it changed. A checkout is never pulled.',
 	},
 	backup: {
 		summary: 'Copy the store and settings into a new folder',

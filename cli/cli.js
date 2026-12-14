@@ -29,7 +29,8 @@ const size = (bytes) => {
 }
 
 /** The arbe running this command, which needn't be the house's */
-const thisCopy = () => copyAt(path.dirname(import.meta.dirname))
+const root = path.dirname(import.meta.dirname)
+const thisCopy = () => copyAt(root)
 
 /** A link as a QR code in half-height blocks, its light squares in the terminal's text colour, for a dark terminal */
 const qr = (link) => renderUnicodeCompact(link, { border: 2 })
@@ -712,8 +713,14 @@ const commands = {
 				}
 			}
 		} else if (mine.release) {
-			// The Arbe app's copy is its house's release, which the house's own update below swaps
-			if (!house?.release) lines.push(['arbe', mine.release, mine.update])
+			if (!house?.release) {
+				const { fetchRelease, activateRelease } = await import('../server/update.js')
+				const tag = activateRelease(root, await fetchRelease(root))
+				if (tag) {
+					moved = true
+					lines.push(['arbe', `${mine.release} → ${tag}`, 'updated'])
+				} else lines.push(['arbe', mine.release, 'the newest release'])
+			}
 		} else if (mine.checkout)
 			lines.push(['arbe', short(mine.commit), 'your checkout, as it is on disk'])
 		else lines.push(['arbe', short(mine.commit), mine.update])

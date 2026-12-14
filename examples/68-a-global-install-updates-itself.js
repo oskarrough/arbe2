@@ -127,19 +127,35 @@ await kill(srv)
 
 // A release started from a terminal, with the desktop app closed. Its downloader has a newer release.
 const desktop = path.join(tmp, 'arbe-desktop', 'arbe')
-installAt(desktop)
-writeFileSync(path.join(desktop, '.release'), JSON.stringify({ tag: 'v1.9.9' }))
-mkdirSync(path.join(desktop, 'desktop'))
+const appRelease = (folder, tag) => {
+	installAt(folder)
+	mkdirSync(path.join(folder, 'desktop'))
+	cpSync(path.join(repo, 'desktop/house.sh'), path.join(folder, 'desktop/house.sh'))
+	writeFileSync(path.join(folder, '.release'), JSON.stringify({ tag, notes: ['New release'] }))
+}
+const env = {
+	XDG_STATE_HOME: tmp,
+	XDG_DATA_HOME: tmp,
+	XDG_CONFIG_HOME: tmp,
+	NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(release)}`,
+}
+const fromApp = (...args) =>
+	promisify(execFile)(process.execPath, [path.join(desktop, 'bin.js'), 'update', ...args], {
+		env: { ...process.env, ...env, DB_PATH: db },
+		timeout: 30000,
+	})
+appRelease(desktop, 'v1.9.9')
+appRelease(`${desktop}.next`, 'v1.10.0')
 writeFileSync(
-	path.join(desktop, 'desktop', 'house.sh'),
-	`set -eu
-[ "$1" = update ]
-next="$XDG_DATA_HOME/arbe-desktop/arbe.next"
-mkdir "$next"
-echo '{"tag":"v1.10.0","notes":["New release"]}' > "$next/.release"
-`,
+	path.join(tmp, 'arbe-desktop/newest.json'),
+	JSON.stringify({ tag: 'v1.10.0', commit: after }),
 )
-srv = await server({}, { file: path.join(desktop, 'bin.js'), args: ['start', '--no-runner'] })
+const named = path.join(tmp, 'arbe/houses/test/arbe.sqlite')
+mkdirSync(path.dirname(named), { recursive: true })
+srv = await server(
+	{ ...env, DB_PATH: named },
+	{ file: path.join(desktop, 'bin.js'), args: ['start', '--no-runner'] },
+)
 const ready = await until(async () => {
 	const { release, staged, releaseChecked } = (await api('GET', '/api/server')).json
 	return (
@@ -149,6 +165,32 @@ const ready = await until(async () => {
 check(
 	ready && (await api('GET', '/api/changes/coming')).json.commits[0]?.subject === 'New release',
 	'the browser gets the next release and its notes without the app or a restart',
+)
+await fromApp('--house', 'test')
+check(
+	(await api('GET', '/api/server')).json.release === 'v1.10.0',
+	'a named house restarts on the new release without the app',
+)
+await kill(srv)
+
+// Updating the shared copy while the first house is stopped doesn't restart another house.
+writeFileSync(path.join(desktop, '.release'), JSON.stringify({ tag: 'v1.9.9' }))
+appRelease(`${desktop}.next`, 'v1.10.0')
+srv = await server(
+	{ ...env, DB_PATH: named },
+	{ file: path.join(desktop, 'bin.js'), args: ['start', '--no-runner'] },
+)
+writeFileSync(path.join(tmp, 'ports.json'), JSON.stringify({ port: 1 }))
+await fromApp()
+check(
+	JSON.parse(readFileSync(path.join(desktop, '.release'), 'utf8')).tag === 'v1.10.0' &&
+		(await api('GET', '/api/server')).json.release === 'v1.9.9',
+	'the terminal installs the release without a listening house',
+)
+await fromApp('--house', 'test')
+check(
+	(await api('GET', '/api/server')).json.release === 'v1.10.0',
+	'a house still on the previous release restarts on the installed one',
 )
 await kill(srv)
 

@@ -59,7 +59,7 @@ server/
   images.js              addressed, serveImage, imageList (a post's images, checked): image URLs and dimensions in thread pages, cached bytes at GET /api/threads/:id/images/:entry-:n
   image-store.js         openImageStorage: one payload per identical image in Pi entries; withImages restores them for Pi's reads and replay
   version.js             watchVersion: the client version and whether server code changed since startup
-  update.js              gitHead, createUpdate: self-update, release staging and releaseFailure, global install polling, checkout checks (POST /api/checkout/check, POST /api/update) and commit history (GET /api/changes and GET /api/changes/coming)
+  update.js              gitHead, fetchRelease and activateRelease (also for the CLI), createUpdate: self-update, release staging and releaseFailure, global install polling, checkout checks (POST /api/checkout/check, POST /api/update) and commit history (GET /api/changes and GET /api/changes/coming)
                          stageRelease prepares a desktop release; settings.js restart calls activateStagedRelease, and server.js drops the rollback copy only when the next release listens
   install.js             a global install (bun, npm, pnpm): findInstall from `.commit` (export-subst) and the package manager's
                          global package.json, newestOf/newestIn (GitHub's refs, every minute), fetchNewest (POST /api/update);

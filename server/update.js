@@ -84,6 +84,46 @@ function releaseFailure(stderr) {
 	return 'check the house log on this machine'
 }
 
+/** The app's signed release downloader, also used by the terminal without a running house. */
+export function fetchRelease(root) {
+	return new Promise((resolve, reject) =>
+		execFile(
+			'sh',
+			[path.join(root, 'desktop', 'house.sh'), 'update'],
+			{
+				env: { ...process.env, HOUSE_SCRIPT: '', XDG_DATA_HOME: path.dirname(path.dirname(root)) },
+				timeout: 10 * 60_000,
+			},
+			(error, _out, err) => {
+				if (error)
+					return reject(
+						Object.assign(new Error(err.trim().split(/\n/).at(-1) || error.message), {
+							status: 502,
+							remedy: releaseFailure(err),
+						}),
+					)
+				resolve(readRelease(`${root}.next`))
+			},
+		),
+	)
+}
+
+// Keep the previous release for the desktop app to restore if this one never listens.
+export function activateRelease(root, staged) {
+	const nextDir = `${root}.next`
+	const oldDir = `${root}.old`
+	if (!staged || readRelease(nextDir)?.tag !== staged.tag) return
+	rmSync(oldDir, { recursive: true, force: true })
+	renameSync(root, oldDir)
+	try {
+		renameSync(nextDir, root)
+	} catch (error) {
+		renameSync(oldDir, root)
+		throw error
+	}
+	return staged.tag
+}
+
 export async function createUpdate({
 	root,
 	startedCommit,
@@ -117,43 +157,23 @@ export async function createUpdate({
 		}).unref()
 	}
 
-	// Use the desktop script to check the release signature and minimum app version.
-	/** @returns {Promise<void>} */
-	const fetchRelease = () =>
-		new Promise((resolve, reject) =>
-			execFile(
-				'sh',
-				[path.join(root, 'desktop', 'house.sh'), 'update'],
-				{
-					env: {
-						...process.env,
-						HOUSE_SCRIPT: '',
-						XDG_DATA_HOME: path.dirname(path.dirname(root)),
-					},
-					timeout: 10 * 60_000,
-				},
-				(error, _out, err) => {
-					if (error) {
-						releaseChecked.value = { at: Date.now(), error: releaseFailure(err) }
-						return reject(
-							Object.assign(new Error(err.trim().split(/\n/).at(-1) || error.message), {
-								status: 502,
-							}),
-						)
-					}
-					stagedRelease.value = readRelease(nextDir)
-					releaseChecked.value = { at: Date.now(), error: null }
-					resolve()
-				},
-			),
-		)
-
 	/** @type {Promise<void> | null} */
 	let staging = null
 	const stageRelease = () =>
-		(staging ??= fetchRelease().finally(() => {
-			staging = null
-		}))
+		(staging ??= fetchRelease(root)
+			.then(
+				(staged) => {
+					stagedRelease.value = staged
+					releaseChecked.value = { at: Date.now(), error: null }
+				},
+				(error) => {
+					releaseChecked.value = { at: Date.now(), error: error.remedy }
+					throw error
+				},
+			)
+			.finally(() => {
+				staging = null
+			}))
 
 	if (release) {
 		const checkRelease = () =>
@@ -162,18 +182,9 @@ export async function createUpdate({
 		setInterval(checkRelease, 10 * 60_000).unref()
 	}
 
-	// Keep the previous release for the desktop app to restore if this one never listens.
 	const activateStagedRelease = () => {
-		if (!stagedRelease.value || readRelease(nextDir)?.tag !== stagedRelease.value.tag) return
-		rmSync(oldDir, { recursive: true, force: true })
-		renameSync(root, oldDir)
-		try {
-			renameSync(nextDir, root)
-		} catch (error) {
-			renameSync(oldDir, root)
-			throw error
-		}
-		console.log(`restart: from ${release.tag} to ${stagedRelease.value.tag}`)
+		const tag = activateRelease(root, stagedRelease.value)
+		if (tag) console.log(`restart: from ${release.tag} to ${tag}`)
 	}
 
 	const install = release ? null : findInstall(root)
@@ -348,10 +359,13 @@ export async function createUpdate({
 				},
 			)
 		await stageRelease()
+		// Another house or the terminal may already have swapped the shared copy.
+		const next = stagedRelease.value ?? readRelease(root)
+		const staged = next && next.tag !== release.tag ? next.tag : null
 		return {
 			release: release.tag,
-			staged: stagedRelease.value?.tag ?? null,
-			...(stagedRelease.value && restartSoon(`updating to ${stagedRelease.value.tag}`)),
+			staged,
+			...(staged && restartSoon(`updating to ${staged}`)),
 		}
 	}
 
