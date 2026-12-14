@@ -1,7 +1,7 @@
 /** Renders Mermaid code blocks as diagrams in messages. */
 import { defineExtension } from '@earendil-works/pi-durable'
 
-export const on = false
+export const on = true
 
 export function server() {
 	return {

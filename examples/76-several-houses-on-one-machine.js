@@ -146,7 +146,6 @@ const asOwner = async (name, route, body) =>
 	).json()
 const initialModules = (await asOwner('north', '/api/server')).modules
 check(initialModules.includes('search'), 'a new house starts with Search on')
-check(initialModules.includes('thread-status'), 'a new house starts with thread status on')
 // Save north's address in south's runner settings, then name south again without --server.
 for (const target of ['north', 'south']) {
 	const server = target === 'north' ? ['--server', env.ARBE_SERVER] : []
@@ -203,7 +202,6 @@ const again = await arbe(
 started.add(where('north').pid)
 const restartedModules = (await asOwner('north', '/api/server')).modules
 check(!restartedModules.includes('search'), 'an existing house keeps Search off')
-check(!restartedModules.includes('thread-status'), 'an existing house keeps thread status off')
 check(
 	(await arbe('thread', 'ls', '--house', 'north')).includes('about the north'),
 	'a house started again has its threads, on the port it kept',

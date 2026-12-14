@@ -2127,7 +2127,7 @@ const [defaults, settings, storedInvites] = await Promise.all([
 ])
 convertSharedInstructions(settings)
 if (newHouse && settings.config.modules === undefined) {
-	settings.config.modules = ['+search', '+thread-status']
+	settings.config.modules = ['+search']
 	writeFileSync(settings.file, `${JSON.stringify(settings.config, null, '\t')}\n`, { mode: 0o600 })
 }
 core.config = settings.config

@@ -22,7 +22,7 @@ import {
 	normalizeTitle,
 } from './document.js'
 
-export const on = false
+export const on = true
 
 const HTML_EXT = /\.html?$/i
 const MAX_PAGES_PER_THREAD = 100

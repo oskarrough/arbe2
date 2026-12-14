@@ -2,6 +2,8 @@
 import { firstLine } from '../../lib/messages.js'
 import { SCHEDULED_TASK } from '../schedule.js'
 
+export const on = true
+
 export function server(core) {
 	async function threadStatusList(under) {
 		if (!Number.isSafeInteger(under) || under < 1)

@@ -1,5 +1,5 @@
 /** Shows what threads spent and, if you choose to share them, the limits on your subscriptions. */
-export const on = false
+export const on = true
 export { runner } from './usage/sources.js'
 
 export async function server(core) {

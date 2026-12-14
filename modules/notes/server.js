@@ -7,7 +7,7 @@ import { lineOf } from './lines.js'
 import { stateLabel } from './mentions.js'
 import { lineEdits, merge } from './merge.js'
 
-export const on = false
+export const on = true
 
 /** The most a pad holds, so a runaway agent can't fill every prompt in the thread */
 const MOST = 20000
