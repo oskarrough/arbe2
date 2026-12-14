@@ -49,7 +49,6 @@ import {
 	renameModules,
 	houseDir,
 	houseStore,
-	warnAboutShellServer,
 	whereHouse,
 	withHouseFolder,
 	dockerBridge,
@@ -3005,8 +3004,8 @@ for (const host of process.env.HOST ? [process.env.HOST] : ['127.0.0.1', '::1'])
 			if (offNote) lines[lines.length - 1] = `${lines.at(-1)} ${offNote}`
 			say('modules', lines.join(',\n           '))
 			await houseRunners.connectSelf(here).catch((error) => console.error(error))
-			console.log('Let someone in: arbe invite NAME')
-			warnAboutShellServer(link)
+			const house = process.env.ARBE_HOUSE
+			console.log(`Let someone in: arbe invite NAME${house ? ` --house ${house}` : ''}`)
 		})()
 	})
 }

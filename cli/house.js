@@ -11,7 +11,6 @@ import {
 	houseDir,
 	houseName,
 	housesDir,
-	warnAboutShellServer,
 	whereHouse,
 	withHouseFolder,
 } from '../server/modules.js'
@@ -159,7 +158,7 @@ async function startInBackground() {
 		if (end >= 0) {
 			const start = said.findIndex((line) => /^\S+ {2}\S+:\/\//.test(line))
 			console.log(said.slice(Math.max(start, 0), end + 1).join('\n'))
-			return warnAboutShellServer(said[start]?.split('  ')[1])
+			return
 		}
 		if (!alive(child.pid)) {
 			const where = whereHouse(one.store)

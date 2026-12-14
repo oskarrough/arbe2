@@ -1249,7 +1249,6 @@ function keep(file) {
 	}
 
 	function make() {
-		const begun = performance.now()
 		project = undefined
 		tell({ state: 'being made', seq: null })
 		try {
@@ -1268,14 +1267,7 @@ function keep(file) {
 			db.exec('commit')
 			settle(true)
 			seq = at.seq
-			const elapsed = Math.round(performance.now() - begun)
-			tell({
-				state: 'current',
-				seq,
-				...(elapsed >= 500 && {
-					log: `read: made from Pi's records at commit ${seq} in ${elapsed} ms`,
-				}),
-			})
+			tell({ state: 'current', seq })
 		} catch (error) {
 			if (db.isTransaction) db.exec('rollback')
 			project = undefined
@@ -1460,7 +1452,6 @@ export function createSqlTables(file, harness) {
 		keeper = new Worker(new URL(import.meta.url), { workerData: { sqlTables: { file } } })
 		keeper.unref()
 		keeper.on('message', (message) => {
-			if (message.log) console.log(message.log)
 			if (message.error) console.error(message.error)
 			if (message.state) {
 				state = message.state
