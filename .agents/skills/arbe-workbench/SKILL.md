@@ -33,6 +33,10 @@ When a change to transcript rows, sidebar dots or reply labels warrants checking
 
 To share a scratch house on the same tailnet without changing Serve, start `server/server.js` directly with `HOST=$(tailscale ip -4)` and share its key link at `http://<tailnet-ip>:<port>`; `try.js` binds to localhost only.
 
+## Run examples
+
+`pnpm examples 64 81 83` runs just those examples together. If a number names more than one, use the exact filename, with or without `.js` (for example, `pnpm examples 68-a-restart-is-quiet`). With no arguments, `pnpm examples` runs the full suite; examples that use a real model still need `REAL=1`.
+
 ## The CLI
 
 `node bin.js send --to bot1 --to bot2 "hi"` starts a thread and prints the answers; `send --thread N "@bot3 …"` writes and waits; `--no-wait` then `wait N`; `read N --after id`; `threads`. Naming a bot invites it.

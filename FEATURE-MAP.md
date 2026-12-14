@@ -279,7 +279,7 @@ scripts/
   solid-attribution.js   browser init script: Solid's cost warnings and costs()
   vendor-canvas-agent.js refreshes canvas_act's schema
   replay-pi.js           replays pi sessions into a thread
-examples/all.js          the suite runner
+examples/all.js          `pnpm examples`: runs the full suite, or just the numbers or exact filenames given
 examples/lib.js          shared: start, command, kill, server, runner, scriptedRunner, api, createThread, sendEntry,
                          view, until, quiet, settled, online, executing, check
 examples/NN-*.js         one user promise each

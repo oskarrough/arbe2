@@ -1,4 +1,4 @@
-/** Every example, as many at once as there are cores, each with its own server, port and store. The slowest start
+/** Run examples, as many at once as there are cores, each with its own server, port and store. The slowest start
  * first, by the times the last run wrote to .work/examples-took.json, so the run ends when its longest example does.
  * While the machine is busier than its cores, as when another thread runs them too, it starts no more than half as
  * many: crowded examples miss their timing checks */
@@ -6,9 +6,32 @@ import { execFile } from 'node:child_process'
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { availableParallelism, loadavg } from 'node:os'
 
-const files = readdirSync(import.meta.dirname)
-	.filter((f) => /^\d{2,}-.*\.js$/.test(f) && (process.env.REAL || !f.includes('real-model')))
+const examples = readdirSync(import.meta.dirname)
+	.filter((file) => /^\d{2,}-.*\.js$/.test(file))
 	.sort()
+const eligible = (file) => process.env.REAL || !file.includes('real-model')
+const selectors = process.argv.slice(2)
+const files = []
+for (const selector of selectors) {
+	const matches = examples.filter((file) =>
+		/^\d+$/.test(selector)
+			? file.startsWith(`${selector}-`)
+			: file === selector || file === `${selector}.js`,
+	)
+	const [file] = matches
+	if (!file)
+		console.error(`Unknown example ${JSON.stringify(selector)}; use a number or exact filename.`)
+	else if (matches.length > 1)
+		console.error(`Example ${selector} is ambiguous; use an exact filename: ${matches.join(', ')}`)
+	else if (!eligible(file)) console.error(`${file} requires REAL=1.`)
+	else if (files.includes(file)) console.error(`${file} was selected more than once.`)
+	else {
+		files.push(file)
+		continue
+	}
+	process.exit(1)
+}
+if (!selectors.length) files.push(...examples.filter(eligible))
 const timesPath = `${import.meta.dirname}/../.work/examples-took.json`
 let took = {}
 try {
