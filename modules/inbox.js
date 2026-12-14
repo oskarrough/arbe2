@@ -5,6 +5,7 @@
 import { num, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { writtenTo } from '../client/to.js'
+import { firstLine } from '../lib/messages.js'
 import { isReply } from '../client/reply.js'
 import { addressed } from '../server/images.js'
 
@@ -219,11 +220,17 @@ export function server(core) {
 		const dismiss = body?.dismiss
 		if (!Number.isInteger(dismiss)) throw new Error('dismiss is the question message id')
 		await core.conversation(threadId)
-		const waits = (await openQuestions(threadId)).some((question) => question.id === dismiss)
 		const request = `dismiss ${threadId}`
 		return core.once(core.scopedKey(request, body.key), request, async (tx) => {
 			const row = await core.threadIn(tx, threadId)
-			if (!waits || row.dismissed.includes(dismiss)) return { dismissed: null }
+			const [question] = await questions(threadId, row, dismiss, tx)
+			if (!question || question.outcome) return { dismissed: null }
+			await core.send(tx, threadId, {
+				author: 'Inbox',
+				posted: true,
+				dismisses: dismiss,
+				body: `Dismissed: “${firstLine(question.entry.data.body)}”`,
+			})
 			row.dismissed.push(dismiss)
 			await core.trailed(tx, threadId, dismiss, 'question-dismissed', {
 				by: reader,

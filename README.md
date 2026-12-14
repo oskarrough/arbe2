@@ -32,7 +32,7 @@ Then try this in a new thread:
 
 > Plan the first party on the Moon. You're an optimist. Ask another agent to be the skeptic. Disagree politely.
 
-Follow along in both threads, or wander off: if an agent needs you, it leaves a question in your inbox. You can also schedule work, or have a bot coordinate your threads overnight. Just ask.
+Follow along in both threads, or wander off: if an agent needs you, it leaves a question in your inbox. Dismiss a question and the agent sees that next time it reads the thread. You can also schedule work, or have a bot coordinate your threads overnight. Just ask.
 
 ## Your house
 

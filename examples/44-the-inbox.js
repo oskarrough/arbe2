@@ -245,6 +245,20 @@ check(
 	JSON.stringify([dismissed.json, items, row.status, row.dismissed]),
 )
 
+const quiet = await view(ship)
+const notice = quiet.entries.at(-1).data
+const next = await settled(ship, await post(ship, 'what changed?'))
+check(
+	!quiet.busy &&
+		notice.dismisses === shipped.question.id &&
+		!notice.re &&
+		notice.body.includes(shipped.question.data.body) &&
+		next.entries.at(-1).data.body.includes(notice.body) &&
+		next.entries.filter((entry) => entry.data.answer).length === 2,
+	'dismissal leaves one line naming the question for the next turn without asking for an answer',
+	JSON.stringify([notice, next.entries.at(-1).data]),
+)
+
 await post(ship, 'ask: tomorrow, then?')
 items = await until(async () => ((list) => list.length === 1 && list)(await inbox()))
 check(
@@ -253,7 +267,7 @@ check(
 	JSON.stringify(items),
 )
 await answer(ship, items[0], 'yes')
-await answered(ship, 3)
+await answered(ship, 4)
 
 // An answer from the inbox goes to the agent that asked: the item names its conversation
 await api('POST', '/api/bots', { name: 'bot1', to: 'echo/echo@laptop' })

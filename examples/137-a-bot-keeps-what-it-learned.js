@@ -13,10 +13,17 @@ import {
 	sendEntry,
 	server,
 	text,
+	until,
+	view,
 } from './lib.js'
 
 await server({ MODULES: '+bots,+dreams' })
-await scriptedRunner('laptop', () => say('ok'))
+await scriptedRunner('laptop', (request) => {
+	const last = request.messages.findLast((message) => message.role !== 'system')
+	return last.role === 'user' && text(last) === 'ask me'
+		? call('ask_person', { body: 'Which harbour?\nPortsmouth or Plymouth?' })
+		: say('ok')
+})
 const made = await api('POST', '/api/bots', {
 	name: 'bot1',
 	to: 'echo/echo@laptop',
@@ -95,8 +102,28 @@ check(
 	JSON.stringify([dreams.json, listed, opened.agents]),
 )
 
-await sendEntry(thread, 'hi', 'bot1')
-await answered(thread)
+const port = await createThread('harbour')
+await sendEntry(port, 'ask me', 'bot1')
+const question = await until(async () => {
+	const row = await view(port)
+	return !row.busy && row.entries.find((entry) => entry.data.waitingOnPerson)
+})
+await api('POST', `/api/threads/${port}/inbox`, { dismiss: question.id })
+await api('POST', '/api/schedule', {
+	edit: dreams.json.task,
+	script: `post(JSON.parse(await tools.dream_gate({ after: ${question.id} })).found || 'nothing')`,
+})
+await api('POST', '/api/schedule', { run: dreams.json.task })
+const night = await answered(thread)
+const found = night.entries.find((entry) => entry.data.scheduledTask)?.data.found
+check(
+	found?.includes('Which harbour?') &&
+		!found.includes('Portsmouth') &&
+		!found.includes('correction'),
+	"a bot's dream sees its dismissed question by subject, not as a correction",
+	JSON.stringify(found),
+)
+
 const there = opened.agents.find((agent) => agent.name === 'bot1').conversation
 const dreaming = (await api('GET', `/api/conversations/${there}/prompt`)).json
 check(
