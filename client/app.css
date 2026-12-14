@@ -3696,12 +3696,21 @@ svg.ring {
 		visibility: hidden;
 	}
 
+	/* Runners and Scheduled tasks are a tap away in Settings; the foot shows only an update */
 	.thread-list > footer {
 		box-sizing: content-box;
 		padding-top: var(--space-2);
 		margin: auto calc(-1 * var(--space-2)) 0;
 		padding-inline: var(--space-2);
 		padding-bottom: max(var(--space-2), var(--window-inset-bottom));
+
+		> button:not(.update) {
+			display: none;
+		}
+
+		&:not(:has(> .update)) {
+			display: none;
+		}
 	}
 
 	:is(.list-edge, .side-edge, .server > .body > button.list-toggle, .side button.side-toggle) {
