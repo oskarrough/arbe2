@@ -5114,8 +5114,8 @@ paper and accent over one 360px column, its middle 40% down the screen */
 			);
 		}
 
-		:is(.thread > header, .side .panes > section > header)
-			> :is(button.side-toggle, button.note-toggle) {
+		.thread > header > :is(button.side-toggle, button.note-toggle),
+		.side .panes > section > header > button.side-toggle {
 			right: calc(var(--corner) - var(--card-top) + var(--under-controls, 0px));
 		}
 
