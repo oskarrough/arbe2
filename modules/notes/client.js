@@ -435,13 +435,20 @@ function Line(props) {
 /** A notes call, after the agent's turn: who changed what, and the notes a click away */
 export function NotesRow(props) {
 	const said = () => {
-		const { add = [], tick = [], edit = [], remove = [] } = props.step.args ?? {}
-		const quote = (lines) => lines.map((line) => `"${line.replace(TICK, '$3')}"`).join(', ')
+		// The transcript keeps the raw call. Pi accepts a single item as a list and drops optional nulls.
+		const items = (value) => [].concat(value ?? [])
+		const { add, tick, edit, remove } = props.step.args ?? {}
+		const change = (verb, lines) =>
+			lines.length &&
+			`${verb} ${lines.map((line) => `"${String(line).replace(TICK, '$3')}"`).join(', ')}`
 		const did = [
-			tick.length && `ticked ${quote(tick)}`,
-			add.length && `added ${quote(add)}`,
-			edit.length && `edited ${quote(edit.map((one) => one.line))}`,
-			remove.length && `removed ${quote(remove)}`,
+			change('ticked', items(tick)),
+			change('added', items(add)),
+			change(
+				'edited',
+				items(edit).map((one) => one.line),
+			),
+			change('removed', items(remove)),
 		]
 			.filter(Boolean)
 			.join(', ')

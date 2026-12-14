@@ -51,7 +51,7 @@ await scriptedRunner('laptop', async (request) => {
 	if (text(last) === 'fail the delivery')
 		return fauxAssistantMessage([], { stopReason: 'error', errorMessage: 'no delivery' })
 	return text(last).includes('tick milk')
-		? call('notes', { tick: ['milk'], add: ['- [ ] call the vet'] })
+		? call('notes', { tick: 'milk', add: ['- [ ] call the vet'] })
 		: say('ok')
 })
 
