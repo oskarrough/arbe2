@@ -111,6 +111,7 @@ modules/                 one file each, or a folder with its server.js and clien
   context.js             AGENTS.md, skills and cwd from the runner; expand, skillCommand
   director.js            the `direct` hook and Pick task: directing, picks, typing, beatOf, typingIn, sent, Nudge,
                          pick, decide, covers, turns, botTurns, section; off, settle: leftover picks once it's off
+  feedback.js            Send feedback in Settings and Cmd-K
   mermaid.js             nudges agents toward Mermaid diagrams
   html/                  interactive HTML pages rendered inline in threads
     server.js            Html doc, `html_render` tool (inline `html` or runner `path`), `afterTool` collects previews from scripts, prompt section, serve (`GET /api/threads/:id/html`)

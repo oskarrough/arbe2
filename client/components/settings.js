@@ -858,6 +858,7 @@ export function Settings() {
 		},
 		{
 			id: 'feedback',
+			module: 'feedback',
 			label: 'Send feedback',
 			also: 'bug report idea',
 			foot: true,
