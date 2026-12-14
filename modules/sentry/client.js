@@ -77,10 +77,15 @@ export function startSentry(/** @type {{dsn?: string, release?: string} | undefi
 				return span
 			},
 		})
+		for (const error of queued) Sentry.captureException(error)
+		queued.length = 0
 		moments(Sentry)
 	}
 	document.head.append(script)
 }
+
+/** Errors caught before Sentry's script has loaded; flushed in `script.onload` */
+const queued = []
 
 function moments(Sentry) {
 	const span = (name, from, to, attributes = {}) =>
@@ -130,5 +135,6 @@ function moments(Sentry) {
 export function caught(error) {
 	const { Sentry } = /** @type {any} */ (window)
 	console.error(error)
-	Sentry?.captureException(error)
+	if (Sentry) Sentry.captureException(error)
+	else queued.push(error)
 }
