@@ -3,9 +3,9 @@
  * under it, prints no errors: what reads the store stops before the store closes
  */
 import WebSocket from 'ws'
-import { api, base, check, createThread, done, server, until } from './lib.js'
+import { api, base, check, createThread, done, home, server, until } from './lib.js'
 
-const srv = await server({ MODULES: '+schedule' }, { args: [] })
+const srv = await server({ MODULES: '+schedule', HOME: home }, { args: [] })
 let said = ''
 srv.stderr.on('data', (chunk) => (said += chunk))
 const own = await until(async () =>
