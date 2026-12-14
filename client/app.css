@@ -169,39 +169,14 @@ button.list-toggle {
 		}
 	}
 
-	> li:has([role='search']) {
+	/* Search takes the row's room, its word where a field's placeholder would be; it opens Jump */
+	> li.search {
 		flex: 1;
 		min-width: 0;
 
-		input {
-			min-width: 0;
-
-			/* A phone zooms into a field under 16px, so Search keeps its 16px and is drawn at New's 14px, on New's line. */
-			@media (pointer: coarse) {
-				transform: scale(0.875);
-				transform-origin: left center;
-				margin-inline-end: calc(-100% / 7);
-			}
-		}
-
-		.plus {
-			color: var(--mute);
-		}
-
-		> form.row {
+		> button.row {
+			width: 100%;
 			padding-inline: var(--space-2);
-		}
-
-		input::-webkit-search-cancel-button {
-			display: none;
-		}
-
-		/* Its × stands where the magnifier did, in the same width */
-		button.plus {
-			width: var(--dot);
-			height: var(--dot);
-			padding: 0;
-			color: var(--ink);
 		}
 	}
 
@@ -2587,6 +2562,12 @@ svg.ring {
 		}
 	}
 
+	/* As a phone's sheet, Jump's × stands where Settings' does, its field on the same line */
+	&.jump.modal > .model-controls > search {
+		min-height: var(--header-height);
+		padding-bottom: 0;
+	}
+
 	/* Jump matches the composer on desktop; mentions fit the field at every size. */
 	@media (min-width: 701px) {
 		&.jump {
@@ -4491,56 +4472,11 @@ svg.ring {
 	}
 }
 
-/* Search (modules/search/client.js) */
-@media (max-width: 700px) {
-	/* Keep the drawer's field focused and give the rest of the visible stage to the same results pane. */
-	:where(body.list) .server > .body:has(> .thread-list [role='search'][aria-current='page']) {
-		display: grid;
-		grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
-
-		> .thread-list {
-			position: relative;
-			inset: auto;
-
-			> :not(menu:first-of-type) {
-				display: none;
-			}
-		}
-
-		> .threads {
-			transform: none;
-			transition: none;
-		}
-
-		.thread.search {
-			&::before {
-				display: none;
-			}
-
-			> ul {
-				padding-top: var(--space-3);
-			}
-		}
-	}
-}
-
-.thread.search > ul > li.result {
-	margin: 0;
-	padding: var(--space-2) var(--space-2) var(--space-4);
-	white-space: normal;
-
-	> a.snippet {
-		display: block;
-		color: inherit;
-		text-decoration: none;
-		overflow-wrap: anywhere;
-	}
-
-	mark {
-		color: inherit;
-		background: color-mix(in srgb, var(--pick) 20%, Canvas);
-		border-radius: 2px;
-	}
+/* A message Jump found: its matched words tinted */
+.jump mark {
+	color: inherit;
+	background: color-mix(in srgb, var(--pick) 20%, Canvas);
+	border-radius: 2px;
 }
 
 /* Usage (usage.js) */
@@ -5143,7 +5079,8 @@ paper and accent over one 360px column, its middle 40% down the screen */
 		.app-bar > button.back,
 		.thread-list .settings-gear,
 		.thread-list > menu:first-of-type > li:last-child > button.row,
-		.popover.modal .panes > section > header > button.ghost:first-child
+		.popover.modal .panes > section > header > button.ghost:first-child,
+		.jump.modal search > button.close
 	) {
 		position: relative;
 
@@ -5182,8 +5119,11 @@ paper and accent over one 360px column, its middle 40% down the screen */
 		--reach-right: calc(1px - var(--space-2));
 	}
 
-	/* Settings' × and a page's ‹, in the full-screen sheet's top left corner */
-	.popover.modal .panes > section > header > button.ghost:first-child {
+	/* Settings' × and a page's ‹, and Jump's ×, in the full-screen sheet's top left corner */
+	:is(
+		.popover.modal .panes > section > header > button.ghost:first-child,
+		.jump.modal search > button.close
+	) {
 		--reach-top: calc(-1 * (2 * var(--space-2) + var(--window-inset-top)));
 		--reach-left: calc(1px + var(--space-2) - var(--space-4));
 		--reach-bottom: calc(-1 * var(--space-2));

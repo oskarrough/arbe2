@@ -24,11 +24,10 @@ const columnsIn = (search) => [
 const [current, setCurrent] = createSignal(Number(params.get('thread')) || null)
 export { current }
 
-/** What takes the threads' place: threads, inbox, usage, or search results. */
-const PAGE_PARAMS = ['inbox', 'search', 'usage']
+/** What takes the threads' place: threads, inbox or usage. */
+const PAGE_PARAMS = ['inbox', 'usage']
 const pageIn = (search) => {
 	if (search.has('inbox')) return { kind: 'inbox' }
-	if (search.get('search')) return { kind: 'search', query: search.get('search') }
 	if (search.has('usage')) return { kind: 'usage' }
 	return { kind: 'threads' }
 }
@@ -61,18 +60,11 @@ function showPage(next, { closeDrawer = true, replace = false } = {}) {
 	if (closeDrawer) drawer(null)
 	const address = new URL(location.href)
 	for (const key of PAGE_PARAMS) address.searchParams.delete(key)
-	if (next.kind === 'search') address.searchParams.set('search', next.query)
-	else if (next.kind !== 'threads') address.searchParams.set(next.kind, '')
+	if (next.kind !== 'threads') address.searchParams.set(next.kind, '')
 	go(address, { backTo, replace })
 }
 
 export const openInbox = () => showPage({ kind: 'inbox' })
-/** `typing` is the search field's next letter, which rewrites the results' step instead of adding one */
-export const openSearch = (query, { typing = false } = {}) =>
-	showPage(
-		{ kind: 'search', query },
-		{ closeDrawer: false, replace: typing && untrack(page).kind === 'search' },
-	)
 export const openUsage = () => showPage({ kind: 'usage' })
 
 /** Focus a thread already on screen, or open it alone. A fork can bring its original beside it, a new thread every pane open. */
@@ -97,15 +89,15 @@ addEventListener('popstate', (event) => {
 	setCurrent(id)
 	showColumns(id, columnsIn(search))
 	setPage(pageIn(search))
-	if (event.state?.list || (search.get('search') && matchMedia('(max-width: 700px)').matches))
-		document.body.classList.add('list')
+	if (event.state?.list) document.body.classList.add('list')
 	else drawer(null)
 })
 
-/** A phone starts at home, the list, unless the address names a thread or a page; search's results show under its field there */
+/** A phone starts at home, the list, unless the address names a thread or a page */
 if (
 	matchMedia('(max-width: 700px)').matches &&
-	(untrack(page).kind === 'search' || (untrack(page).kind === 'threads' && !untrack(current)))
+	untrack(page).kind === 'threads' &&
+	!untrack(current)
 ) {
 	history.replaceState({ list: true }, '', location.href)
 	document.body.classList.add('list')

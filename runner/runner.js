@@ -36,7 +36,7 @@ import {
 	load,
 	ownerKeyHere,
 	readConfig,
-	renameModules,
+	convertModuleList,
 	whereHouse,
 } from '../server/modules.js'
 import { box, boxLogin } from './box.js'
@@ -451,8 +451,8 @@ const { version } = await runnerBundle(path.dirname(import.meta.dirname)).catch(
 	version: '',
 }))
 
-const modulesRenamed = renameModules()
-if (modulesRenamed) console.log(modulesRenamed)
+const moduleListConverted = convertModuleList()
+if (moduleListConverted) console.log(moduleListConverted)
 const settings = await readConfig()
 const modules = await load(
 	'runner',

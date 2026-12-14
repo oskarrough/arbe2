@@ -228,12 +228,15 @@ export async function readConfig() {
 
 /** Built-in modules that took a new name: old → new */
 const RENAMED = { sql: 'house', talk: 'send', status: 'terminal-status' }
+/** Modules that became part of arbe itself, so a list naming them, on or off, names nothing */
+const CORE = ['jump']
 
 /**
- * An arbe.json whose `modules` names a module by its old name (RENAMED), converted once when a house or runner starts,
- * after a copy goes beside it. Returns what changed for the log, or nothing. Throws if it cannot back up or replace the file.
+ * An arbe.json whose `modules` names a module by its old name (RENAMED) or one that is now core (CORE), converted once
+ * when a house or runner starts, after a copy goes beside it. Returns what changed for the log, or nothing. Throws if it
+ * cannot back up or replace the file.
  */
-export function renameModules() {
+export function convertModuleList() {
 	const file = path.join(configDir(), 'arbe.json')
 	if (!existsSync(file)) return undefined
 	let text
@@ -244,20 +247,29 @@ export function renameModules() {
 	} catch {
 		return undefined
 	}
-	if (!Array.isArray(config?.modules)) return undefined
+	// A list the house would refuse anyway is left for its error to explain
+	if (!Array.isArray(config?.modules) || config.modules.some((name) => typeof name !== 'string'))
+		return undefined
+	const signOf = (name) => (/^[+-]/.test(name) ? name[0] : '')
+	const bareOf = (name) => name.slice(signOf(name).length)
+	const core = (name) => CORE.includes(bareOf(name))
 	const rename = (name) => {
-		if (typeof name !== 'string') return name
-		const sign = /^[+-]/.test(name) ? name[0] : ''
-		const bare = name.slice(sign.length)
-		return Object.hasOwn(RENAMED, bare) ? sign + RENAMED[bare] : name
+		const bare = bareOf(name)
+		return Object.hasOwn(RENAMED, bare) ? signOf(name) + RENAMED[bare] : name
 	}
-	const names = config.modules.filter((name) => rename(name) !== name)
-	if (!names.length) return undefined
-	const change = `${file} named ${names.join(', ')}, now ${names.map(rename).join(', ')}`
+	const renamed = config.modules.filter((name) => rename(name) !== name)
+	const dropped = config.modules.filter(core)
+	if (!renamed.length && !dropped.length) return undefined
+	const change = [
+		renamed.length && `${file} named ${renamed.join(', ')}, now ${renamed.map(rename).join(', ')}`,
+		dropped.length && `${file} named ${dropped.join(', ')}, now always on, so no longer listed`,
+	]
+		.filter(Boolean)
+		.join('; ')
 	const real = realpathSync(file) // Keep a symlink pointing at the converted file.
 	const unique = randomUUID()
 	const next = `${real}.converting-${unique}`
-	let backup = `${file}.before-module-renames`
+	let backup = `${file}.before-module-list`
 	try {
 		const options = { mode: 0o600, flag: 'wx' }
 		try {
@@ -267,15 +279,21 @@ export function renameModules() {
 			backup += `-${unique}`
 			writeFileSync(backup, text, options)
 		}
-		const modules = config.modules.map(rename)
+		const modules = config.modules.filter((name) => !core(name)).map(rename)
 		// If both the old and new names were listed bare, keep that module on just once.
-		const picked = modules.some((name) => /^[+-]/.test(name)) ? modules : [...new Set(modules)]
-		writeFileSync(next, `${JSON.stringify({ ...config, modules: picked }, null, '\t')}\n`, options)
+		const signed = config.modules.some((name) => /^[+-]/.test(name))
+		// Switches change the defaults and an empty list turns them all off, so losing the last switch means no list
+		const { modules: _, ...rest } = config
+		const converted =
+			signed && !modules.length
+				? rest
+				: { ...config, modules: signed ? modules : [...new Set(modules)] }
+		writeFileSync(next, `${JSON.stringify(converted, null, '\t')}\n`, options)
 		renameSync(next, real)
 	} catch (error) {
 		rmSync(next, { force: true })
 		throw new Error(
-			`${change}, but it couldn't be changed (${error.message}); rename them there by hand`,
+			`${change}, but it couldn't be changed (${error.message}); change them there by hand`,
 			{
 				cause: error,
 			},

@@ -44,14 +44,14 @@ import { onPhone, openSide } from '../side.js'
 import { openTaskForm, ScheduledButton } from './schedule.js'
 import { RunnersButton, Settings } from './settings.js'
 import { BotItem, NewBot } from './bot.js'
-import { SearchField } from '../../modules/search/client.js'
+import { openJump } from './jump.js'
 import { cards, HoverCard, HoverFrame } from './hover-card.js'
 import { FootUpdate } from './version.js'
 import { addressOf } from '../address.js'
 import { followMessage, messageHref } from './thread.js'
 import { openPicker } from './composer.js'
 import { excerpt, questionName } from '../markdown.js'
-import { onKey } from '../keys.js'
+import { keyHint, onKey } from '../keys.js'
 
 /** Whether New bot's name field shows at the top of the bots; jump.js opens it too */
 const [creatingBot, setCreatingBot] = createSignal(false)
@@ -90,9 +90,17 @@ export function ThreadList() {
 			<${HoverFrame} />
 			<menu>
 				<li><${Settings} /></li>
-				<${Show} when=${() => server().modules.includes('search')}>
-					<${SearchField} />
-				<//>
+				<li class="search">
+					<button
+						type="button"
+						class="row"
+						title=${() => `Search ${keyHint('jump')}`}
+						onClick=${(_e) => openJump()}
+					>
+						<span class="plus" aria-hidden="true"><${Icon} name="search" /></span>
+						<span>Search</span>
+					</button>
+				</li>
 				<${NewRow}
 					label="New"
 					title="New thread"

@@ -69,7 +69,7 @@ server/
   modules.js             builtIn, dataDir, arbe.json, MODULES; loads each module's server and runner half;
                          localServer: CLI and runner check whether the server URL is local before reading the owner key
                          leftovers: an off module's `off(core)` settles the tasks it left; configureModule: a module's own `configure` for its section of POST /api/settings
-                         renameModules: on house and runner startup, rewrites old module names in arbe.json (RENAMED), after a backup
+                         convertModuleList: on house and runner startup, rewrites old module names in arbe.json (RENAMED) and drops ones now core (CORE), after a backup
                          selectHouse, houseDir, configDir, housesDir, houseStore, whereHouse, withHouseFolder, houseUrl, serverFor, insteadOfHouse: which house ARBE_HOUSE (bin.js `--house`) means,
                          its folder, and where it listens (ports.json beside the store, which server.js writes as it listens)
 runner/
@@ -144,8 +144,7 @@ modules/                 one file each, or a folder with its server.js and clien
   matrix.js              the Matrix bot: configure (Settings → Matrix signs it in), MatrixBridge (which Matrix thread is which arbe thread) and forgetOld (drops those unused for 30 days), sync (whoami, then the long poll), answerInvites, readBatch and messageOf (what a sync brought), mentionsOf (what counts as a mention), relay (a mention asks a bot or a named thread; replies continue it), posted and MatrixSend (answers back to the room), status (what Settings shows), section and serve (a thread's rooms, for its agent and its header); client/components/settings.js matrixPage, client/components/thread.js matrixRooms ("in Matrix: …" at a thread's top)
   search/                search over the read model's FTS5 index of messages (sql-tables.js)
     server.js            search, matchOf (what's typed as an FTS5 query), find (the SQL; a question's withdrawal is left out), toolLine; serve, the `search` tool
-    client.js            SearchField, Search, Result; searchFor, markMatches and nearMatch, which Jump's Messages use too; client/app.css keeps the field above the results in the phone's drawer
-  jump.js                Cmd-K's switch; the client does the rest
+    client.js            searchFor, markMatches and nearMatch, for Jump's Messages
   sentry/                errors to Sentry, with the DSN from Settings → Sentry
     server.js            configure, start (@sentry/node; no request, user or breadcrumbs), server (`error`, a request
                          that answered 500, from http.js handleRequest), runner (its own arbe.json's DSN)
@@ -195,7 +194,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   reply.js               isReply: a person's own message, the one kind whose `re` answers an agent's question, shared with the server
   side.js                the side column: pagesOf, sideOf, openSide, toggleSide, toggleShown (last page used), PageTabs (its tabs, scrolling sideways when cramped), SideToggle
   title.js               defaultTitle
-  keys.js                Keybindings: KEYED (the four actions with a key and their defaults), keysOf and keyHint (this browser's binding, kept in localStorage), onKey (what a key does; components/panel-toggle.js, side.js, search's client.js and components/jump.js register), the one keydown listener that skips plain keys while you type, and Keybindings/keyFinds, Settings → Keybindings
+  keys.js                Keybindings: KEYED (the actions with a key and their defaults), keysOf and keyHint (this browser's binding, kept in localStorage), onKey (what a key does; components/panel-toggle.js, side.js and components/jump.js register), the one keydown listener that skips plain keys while you type, and Keybindings/keyFinds, Settings → Keybindings
   desktop.js             desktopMenu, the Arbe app's native menus; clearOfControls, pane headers clear of the window buttons
   busy.js                busy, Busy
   list-keys.js           listKeys: one keyboard for the lists you type above (Cmd-K, @ and /, the model picker)
@@ -249,7 +248,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     hover-card.js          HoverCard, HoverFrame, cards: one card frame that glides beside the hovered row, fine pointers only
     schedule.js            ScheduledTasks (Settings' Scheduled tasks page, grouped by thread, folded past three; ScheduledButton, the foot's clock, opens it), NewTaskButton, TaskLine, ThreadTasks, OfflineRunner, TaskForm (its timeline), openTaskForm,
                            Ring, LastRun, Controls, ScheduledTaskSet, ScheduledRun
-    jump.js                Jump (Cmd-K), openJump, go; fit, fitAction and fittingActions rank rows, found the threads, TIE the sections; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms; Settings pages come from settings.js `shownSettingsSections`; Settings and its pages, Scheduled tasks among them, open through settings.js `openSettings`; schedule.js `openTaskForm` opens its form page
+    jump.js                Jump (Cmd-K, and the sidebar's Search; a full-screen sheet on phones), openJump, go; fit, fitAction and fittingActions rank rows, found the threads, TIE the sections; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms; Settings pages come from settings.js `shownSettingsSections`; Settings and its pages, Scheduled tasks among them, open through settings.js `openSettings`; schedule.js `openTaskForm` opens its form page
     usage.js               Usage, Mix, Days, ThreadUsage
     inbox.js               Inbox, brief, InboxQuestion (the QuestionCard from thread.js, its line starting with the thread's title), FailedRun (a failure, with up to three linked lines and Dismiss), FinishedThread (one line per thread under the folded Finished), InboxRow, InboxWhen
     checkouts.js           CheckoutChoice (the picker's main or its own), CheckoutDetails (a thread's details); newThreadCheckout is in router.js

@@ -26,7 +26,7 @@ await server({ MODULES: '' })
 check(
 	(await api('GET', '/api/server')).json.modules.includes('house') &&
 		JSON.parse(readFileSync(settings, 'utf8')).modules.join() === '+house,+bots' &&
-		JSON.parse(readFileSync(`${settings}.before-module-renames`, 'utf8')).modules.join() ===
+		JSON.parse(readFileSync(`${settings}.before-module-list`, 'utf8')).modules.join() ===
 			'+sql,+bots',
 	'an arbe.json that turned on the sql module turns on house instead, and keeps the old file beside it',
 	readFileSync(settings, 'utf8'),

@@ -5,7 +5,7 @@ import { api, check, configDir, done, runner, server, until } from './lib.js'
 
 const config = path.join(configDir, 'arbe.json')
 const original = JSON.stringify({
-	modules: ['+talk', '+status', '-memory'],
+	modules: ['+talk', '+status', '-memory', '+jump'],
 	memory: { compactAt: 50 },
 })
 const runnerHome = path.join(configDir, 'runner')
@@ -30,10 +30,10 @@ check(
 			modules: ['+send', '+terminal-status', '-memory'],
 			memory: { compactAt: 50 },
 		}),
-	'the house changes only the saved switch names',
+	'the house renames the saved switches and drops one for a module now always on',
 )
 check(
-	readFileSync(`${config}.before-module-renames`, 'utf8') === original,
+	readFileSync(`${config}.before-module-list`, 'utf8') === original,
 	'the house backs up the old settings verbatim',
 )
 
@@ -49,7 +49,7 @@ const enabled = await startRunner('enabled')
 const disabled = await startRunner('disabled', { XDG_CONFIG_HOME: runnerHome })
 check(
 	JSON.parse(readFileSync(runnerConfig, 'utf8')).modules.join() === '-terminal-status' &&
-		readFileSync(`${runnerConfig}.before-module-renames`, 'utf8') === runnerOriginal,
+		readFileSync(`${runnerConfig}.before-module-list`, 'utf8') === runnerOriginal,
 	'a standalone runner converts and backs up its own settings',
 )
 await until(async () => enabled.text.includes(']7501;state=idle'))
@@ -61,7 +61,7 @@ check(!disabled.text.includes(']7501;'), 'terminal status stays off on the stand
 
 await server({ MODULES: '-send' })
 check(
-	readdirSync(configDir).filter((name) => name.startsWith('arbe.json.before-module-renames'))
+	readdirSync(configDir).filter((name) => name.startsWith('arbe.json.before-module-list'))
 		.length === 1,
 	'the next startup does not convert or back up the settings again',
 )

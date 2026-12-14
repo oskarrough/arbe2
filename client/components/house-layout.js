@@ -4,7 +4,6 @@ import { createMemo, For, onSettled, Show } from 'solid-js'
 import { columns, current, page } from '../router.js'
 import { server } from '../server.js'
 import { Inbox } from './inbox.js'
-import { Search } from '../../modules/search/client.js'
 import { Thread } from './thread.js'
 import { Canvas } from '../../modules/canvas/client.js'
 import { Notes } from '../../modules/notes/client.js'
@@ -43,9 +42,6 @@ export function System() {
 					<div class="threads">
 						<${Show} when=${() => activePage() === 'inbox'}>
 							<${Inbox} />
-						<//>
-						<${Show} when=${() => activePage() === 'search'}>
-							<${Search} />
 						<//>
 						<${Show} when=${() => activePage() === 'usage'}>
 							<${Usage} />

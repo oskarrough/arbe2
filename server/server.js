@@ -46,7 +46,7 @@ import {
 	load,
 	loadEnvFile,
 	readConfig,
-	renameModules,
+	convertModuleList,
 	houseDir,
 	houseStore,
 	whereHouse,
@@ -188,8 +188,8 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, startupStop)
 // Seed module switches only for a new house. A second DB_PATH can share the first house's settings.
 const newHouse = !existsSync(file) && !existsSync(path.join(dataDir(), 'arbe.sqlite'))
 convertStore(file)
-const modulesRenamed = renameModules()
-if (modulesRenamed) console.log(modulesRenamed)
+const moduleListConverted = convertModuleList()
+if (moduleListConverted) console.log(moduleListConverted)
 
 /** `--dir` folders for the server's own runner, the first where threads start; `--no-runner` lends no runner */
 const { values: flags } = parseArgs({

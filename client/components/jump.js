@@ -1,10 +1,10 @@
 /**
- * Jump: Cmd-K or Ctrl-K (and -O), or the key it's rebound to, opens one field over everything, the model picker's frame. Empty, it lists the threads
+ * Jump: the sidebar's Search, Cmd-K or Ctrl-K (and -O), or the key it's rebound to, opens one field over everything, the model picker's frame. Empty, it lists the threads
  * you opened last, the thread in view's own menu under its name, then the actions; typed, the threads whose title has
  * every word (archived ones too), the bots, the actions, found by their name or a word they also answer to ("new task"),
  * and with search on, the messages that match. The arrows walk the rows, Enter goes, Escape closes. An action can open a
  * second step in the same list, like "Choose theme"'s three choices; Escape there goes back to the first
- * step instead of closing. On a phone it's a sheet, opened from the bar's search button.
+ * step instead of closing. On a phone it's a full-screen sheet, Settings' frame, its × in the top left corner.
  */
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js'
@@ -18,7 +18,6 @@ import {
 	page,
 	openBeside,
 	openInbox,
-	openSearch,
 	openThread,
 	openUsage,
 } from '../router.js'
@@ -31,7 +30,7 @@ import { Dot } from './dot.js'
 import { Icon } from './icons.js'
 import { placePopover } from './popover.js'
 import { listKeys } from '../list-keys.js'
-import { focusSearch, markMatches, nearMatch, searchFor } from '../../modules/search/client.js'
+import { markMatches, nearMatch, searchFor } from '../../modules/search/client.js'
 import { showMessage } from './thread.js'
 import { setArchivedPage, setCreatingBot, threadMenu } from './thread-list.js'
 import { openTaskForm } from './schedule.js'
@@ -60,12 +59,11 @@ const readRecent = () => {
 const [recent, setRecent] = createSignal(readRecent())
 
 let show
-/** The phone bar's search button */
+/** The sidebar's Search */
 export const openJump = () => show?.()
 
-/** How long what's typed must be before the Messages section asks the server, and how many matches it shows */
-const SEARCH_FROM = 3
-const MESSAGES = 6
+/** How long what's typed must be before the Messages section asks the server; it shows every match the server sends */
+const SEARCH_FROM = 1
 /** How well a name fits what's typed: 0 it is it, 1 it starts with it, 2 a word of it does, 3 it's somewhere */
 const fit = (text, name) => {
 	const typed = text.toLowerCase()
@@ -83,7 +81,6 @@ const ALSO = {
 	'Scheduled tasks': 'timers cron jobs',
 	'Schedule a task': 'new task timer cron remind later',
 	'Choose theme': 'dark light mode appearance colors',
-	'Search messages': 'find',
 	'Show the side panel': 'details right column',
 	'Hide the side panel': 'details right column',
 	Rename: 'title name',
@@ -122,7 +119,11 @@ const fittingActions = (text, actions) =>
 const opens = (id) => (event) => (besideKey(event) ? openBeside : openThread)(id)
 /** An open popover that Jump opening would close: any but a manual one, like the @ list */
 const OTHER_OPEN = '[popover]:not([popover="manual"], .jump):popover-open'
-const phone = () => matchMedia('(max-width: 700px)').matches
+const phoneWidth = matchMedia('(max-width: 700px)')
+const phone = () => phoneWidth.matches
+/** On a phone it's a full-screen sheet; switched before it opens, and when the width crosses while it's shut */
+const [narrow, setNarrow] = createSignal(phone())
+phoneWidth.addEventListener('change', () => setNarrow(phone()))
 const on = (module) => server().modules.includes(module)
 /** Opens one of the list foot's popovers; on a phone the list comes in first, since they sit in it */
 const inList = (open) => () => {
@@ -159,7 +160,7 @@ export function Jump() {
 		(text) => {
 			if (text.length < SEARCH_FROM) return void setHits({ for: '', rows: [] })
 			searchFor(text).then(
-				(rows) => search() === text && setHits({ for: text, rows: rows.slice(0, MESSAGES) }),
+				(rows) => search() === text && setHits({ for: text, rows }),
 				() => {},
 			)
 		},
@@ -179,11 +180,6 @@ export function Jump() {
 				label: 'Inbox',
 				note: String(inboxWaits() || ''),
 				run: openInbox,
-			},
-			on('search') && {
-				label: 'Search messages',
-				note: keyHint('search'),
-				run: focusSearch,
 			},
 			!phone() && { label: listLabel(), note: keyHint('list'), run: toggleList },
 			!phone() &&
@@ -340,23 +336,13 @@ export function Jump() {
 			{
 				title: 'Messages',
 				options: on('search')
-					? [
-							...shown.map((hit) => ({
-								key: `message ${hit.message}`,
-								label: markMatches(nearMatch(hit.snippet)),
-								note: hit.title,
-								run: () => showMessage(hit.thread, hit.message),
-							})),
-							...(text.length >= SEARCH_FROM
-								? [
-										{
-											key: 'search',
-											label: `All messages with “${text}”`,
-											run: () => openSearch(text),
-										},
-									]
-								: []),
-						]
+					? shown.map((hit) => ({
+							key: `message ${hit.message}`,
+							label: markMatches(nearMatch(hit.snippet)),
+							note: hit.archived ? `${hit.title}, archived` : hit.title,
+							run: (event) =>
+								besideKey(event) ? openBeside(hit.thread) : showMessage(hit.thread, hit.message),
+						}))
 					: [],
 			},
 		]
@@ -391,7 +377,7 @@ export function Jump() {
 
 	return html`
 		<div
-			class="popover model-picker jump"
+			class=${() => ['popover model-picker jump', { 'modal sheet': narrow() }]}
 			popover
 			ref=${(el) => (panel = el)}
 			onToggle=${(event) => {
@@ -408,12 +394,15 @@ export function Jump() {
 		>
 			<div class="model-controls">
 				<search>
+					<button type="button" class="ghost small close" aria-label="Close" onClick=${close}>
+						<${Icon} name="close" />
+					</button>
 					<input
 						type="search"
 						role="combobox"
-						aria-label=${() => (step() === 'theme' ? 'Choose a theme' : 'Jump to a thread, bot or action')}
+						aria-label=${() => (step() === 'theme' ? 'Choose a theme' : 'Search threads, bots, actions and messages')}
 						aria-expanded="true"
-						placeholder="Jump to…"
+						placeholder="Search"
 						enterkeyhint="go"
 						autocomplete="off"
 						autocapitalize="none"
@@ -423,9 +412,6 @@ export function Jump() {
 						onInput=${(event) => setTyped(event.currentTarget.value)}
 						onKeyDown=${keys.keydown}
 					/>
-					<button type="button" class="ghost small close" aria-label="Close" onClick=${close}>
-						<${Icon} name="close" />
-					</button>
 				</search>
 				<ul
 					role="listbox"

@@ -92,7 +92,6 @@ function Client() {
 									>${() => {
 										const here = page()
 										if (here.kind === 'inbox') return inboxTitle()
-										if (here.kind === 'search') return `Search: ${here.query}`
 										if (here.kind === 'usage') return 'Usage'
 										return current() ? titleOf(current()) : 'New thread'
 									}}</span
@@ -102,7 +101,7 @@ function Client() {
 						</div>
 					</header>
 					<${System} />
-					<${Show} when=${() => server().modules.includes('jump')}><${Jump} /><//>
+					<${Jump} />
 					<${Menu} />
 				<//>
 			<//>
