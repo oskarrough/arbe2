@@ -1,4 +1,4 @@
-// The welcome page's toys: strands behind the name that the pointer stirs and a tap blooms, the footer's one-liners, and module switches that flip.
+// The welcome page's toys: strands behind the name that the pointer stirs and a tap blooms, the one-liners to copy, and module switches that flip.
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
 const STRANDS = 220
 const STEPS = 110
@@ -407,6 +407,25 @@ if (navigator.clipboard) {
 			} catch {
 				window.getSelection().selectAllChildren(content)
 			}
+		}
+	}
+}
+
+// The hero's one-liner copies with the app's instant check
+const install = document.querySelector('.hero .install')
+if (navigator.clipboard && install) {
+	const button = install.querySelector('button')
+	const busy = /** @type {HTMLElement} */ (button.querySelector('.busy'))
+	let timer
+	button.hidden = false
+	button.onclick = async () => {
+		try {
+			await navigator.clipboard.writeText(install.querySelector('code').textContent)
+			clearTimeout(timer)
+			busy.dataset.state = 'done'
+			timer = setTimeout(() => delete busy.dataset.state, 1000)
+		} catch {
+			window.getSelection().selectAllChildren(install.querySelector('code'))
 		}
 	}
 }

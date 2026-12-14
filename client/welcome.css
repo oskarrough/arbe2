@@ -157,6 +157,30 @@ body.welcome {
 		margin-block-start: var(--space-4) !important;
 	}
 
+	/* The terminal's way in, quiet under the button: one line that scrolls rather than wraps on a phone. */
+	.install {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		max-inline-size: calc(100% - 2 * var(--space-5));
+		font-family: var(--font-mono);
+		font-size: var(--text-small);
+		color: var(--mute);
+
+		code {
+			min-inline-size: 0;
+			overflow-x: auto;
+			white-space: nowrap;
+			scrollbar-width: none;
+			font: inherit;
+			user-select: all;
+		}
+
+		button {
+			color: inherit;
+		}
+	}
+
 	/* v1's button: wide and low, square-ish corners. */
 	a.button {
 		display: inline-block;
