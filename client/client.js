@@ -7,7 +7,7 @@ import { shutOut } from './feed.js'
 import { tintOf } from './hues.js'
 import { inboxTitle, sidebarReady, threadOf, threadRows, titleOf } from './lists.js'
 import { backToList, current, drawer, page, params } from './router.js'
-import { server } from './server.js'
+import { clientVersion, server } from './server.js'
 import { notifyChanges } from './desktop.js'
 import { updateFromDesktop } from './components/version.js'
 import { sideBack, sideDeeper, sideOf, toggleShown } from './side.js'
@@ -57,7 +57,10 @@ function Client() {
 				fallback=${(error, retry) => {
 					caught(error())
 					return html`
-						<p class="mute">${() => String(error())} <button onClick=${retry}>Retry</button></p>
+						<p class="mute">
+							${() => String(error())} · client ${clientVersion()}
+							<button onClick=${retry}>Retry</button>
+						</p>
 					`
 				}}
 			>

@@ -14,7 +14,7 @@ const DEFAULT_SERVER = {
 	},
 }
 
-export const { server, behind, changes } = createRoot(() => {
+export const { server, behind, changes, clientVersion } = createRoot(() => {
 	const serverSub = subscribeView('server')
 	/** The `client` and `commit` of the first answer this page got: what it was loaded with */
 	let loadedWith, loadedAt
@@ -82,7 +82,7 @@ export const { server, behind, changes } = createRoot(() => {
 			)
 		},
 	)
-	return { server, behind, changes }
+	return { server, behind, changes, clientVersion: () => loadedWith }
 })
 
 /** Who the server takes this page for, to show which messages are yours; the server decides who writes, not this */

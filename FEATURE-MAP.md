@@ -173,7 +173,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   edit-welcome.js   edit the page in place at /welcome?edit in a house and save it to client/welcome.html
   client.js              root: the app's bar (on a phone, its title pill and titleMenu), the system under it, and what opens over them
   feed.js                api, write (retry ServerUnreachable on reconnect), connectSocket (resume /ws views; stop reconnecting on 401), restart and restarting (reload once it’s back); in-memory views: applyFrame, subscribeView (with heard), requestView, viewStore, feedView, feedItem, caughtUp
-  server.js              the `server` view: server, behind, changes, me, isOwner, isPerson
+  server.js              the `server` view: server, clientVersion, behind, changes, me, isOwner, isPerson
   messages.js            each thread's messages as one store per thread, derived from the feed's window, older pages and an optimistic store of sends on their way: entries, earlier, people, loadEarlier, prependOlder, watchThread, sendMessage (an action)
   lists.js               the lists and their actions: threads, archivedThreads, threadRows, bots, runners, inboxQuestions (`inbox` feed), inboxUnread (`threads` feed, split into replies, failures and Finished), inboxWaits (badge count),
                          `archiveRow`, `renameThread`, `setMentionsOnly`, `dismissQuestion`, `markRead`, `saveBot`, `forgetBotRow`, `revokeRunner`; threadOf, homeOf, homeBot, familyOf, forksIn, titleOf
