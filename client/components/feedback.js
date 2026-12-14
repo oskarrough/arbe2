@@ -9,7 +9,7 @@ import { desktopVersion } from '../desktop.js'
 import { busy, Busy } from '../busy.js'
 
 const FEEDBACK_URL = 'https://inkast.0sk.ar/6p2svsdt'
-const MAX_BYTES = 3900
+const MAX_BYTES = 4096
 
 const versionLabel = () => {
 	const arbe = server().release ?? server().commit?.slice(0, 7)
@@ -20,13 +20,17 @@ const versionLabel = () => {
 		.join(' · ')
 }
 
-/** Posts plain text to inkast, trimmed to its 4 KB limit. */
+/** Posts plain text to inkast, which keeps strings of up to 4 KB */
 async function postFeedback(text) {
-	const response = await fetch(FEEDBACK_URL, {
-		method: 'POST',
-		body: text.slice(0, MAX_BYTES),
+	const response = await fetch(FEEDBACK_URL, { method: 'POST', body: text }).catch(() => {
+		throw new Error(
+			'Couldn’t reach the feedback server. Your note is still here; try again in a moment.',
+		)
 	})
-	if (!response.ok) throw new Error(`Feedback server answered ${response.status}`)
+	if (!response.ok)
+		throw new Error(
+			`The feedback server answered ${response.status}. Your note is still here; try again later.`,
+		)
 }
 
 export function Feedback() {
@@ -37,14 +41,17 @@ export function Feedback() {
 	const [problem, setProblem] = createSignal('')
 	onSettled(() => field?.focus())
 
+	// The note comes first, so its first line is what the inbox shows as its title
+	const body = () => {
+		const note = text().trim()
+		return includeContext() ? `${note}\n\n[${versionLabel() || 'arbe'}]` : note
+	}
+	const tooLong = () => new TextEncoder().encode(body()).length > MAX_BYTES
+
 	const send = busy(
 		async () => {
 			setProblem('')
-			const note = text().trim()
-			if (!note) return
-			const meta = includeContext() ? `[${versionLabel() || 'arbe'}]` : ''
-			const body = meta ? [meta, '', note].join('\n') : note
-			await postFeedback(body)
+			await postFeedback(body())
 			setText('')
 			setSent(true)
 		},
@@ -53,11 +60,7 @@ export function Feedback() {
 
 	const submit = (event) => {
 		event.preventDefault()
-		if (!text().trim()) {
-			setProblem('Write a note first.')
-			return
-		}
-		send()
+		if (text().trim() && !tooLong()) send()
 	}
 
 	return html`<form class="feedback-pane" onSubmit=${submit}>
@@ -90,7 +93,7 @@ export function Feedback() {
 				type="submit"
 				class="primary"
 				data-fuzz-skip
-				disabled=${() => send.state() === 'busy' || !text().trim()}
+				disabled=${() => send.state() === 'busy' || !text().trim() || tooLong()}
 			>
 				<${Busy} state=${() => send.state()}>Send feedback<//>
 			</button>
@@ -98,6 +101,9 @@ export function Feedback() {
 				<span class="mute" role="status">Sent — thanks.</span>
 			<//>
 		</div>
+		<${Show} when=${tooLong}>
+			<p role="alert">That’s over the 4 KB a note can hold. Trim it a little to send it.</p>
+		<//>
 		<${Show} when=${problem}>
 			<p role="alert">${problem}</p>
 		<//>
