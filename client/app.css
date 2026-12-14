@@ -411,7 +411,7 @@ button.list-toggle {
 }
 
 .thread-list > aside {
-	bottom: var(--foot-height);
+	bottom: calc(var(--foot-height) + var(--space-2) + 1px);
 
 	+ footer {
 		margin-top: 0;
@@ -425,6 +425,8 @@ button.list-toggle {
 	align-items: center;
 	gap: var(--space-1);
 	min-height: var(--foot-height);
+	/* Up by what the composer's bar sits on, its form's margin and the thread's border, so the two rows share a line */
+	padding-bottom: calc(var(--space-2) + 1px);
 	flex-wrap: wrap;
 
 	> .update-status {
@@ -442,6 +444,8 @@ button.list-toggle {
 	> button {
 		position: relative;
 		flex: none;
+		/* A row as tall as the composer's bar, under a status line too */
+		margin-block: calc((var(--foot-height) - var(--small-button)) / 2);
 
 		> span:last-child {
 			overflow: hidden;
@@ -3779,6 +3783,10 @@ svg.ring {
 		margin: auto calc(-1 * var(--space-2)) 0;
 		padding-inline: var(--space-2);
 		padding-bottom: max(var(--space-2), var(--window-inset-bottom));
+
+		> button {
+			margin-block: 0;
+		}
 
 		> button:not(.update) {
 			display: none;

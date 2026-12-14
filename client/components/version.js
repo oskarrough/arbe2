@@ -78,19 +78,23 @@ const updateStatus = (foot = false) => {
 	const { stale, staged, install, release, releaseChecked, checkout, commit, startedCommit } =
 		server()
 	const checked = checkout ? checkoutCheck() : (install?.checked ?? releaseChecked)
+	// In the foot, Update says it on its own
+	const waiting = (line) => (foot && updateShown() ? '' : line)
 	const next =
 		staged ||
 		install?.newestTag ||
 		install?.newest ||
 		(checkout && checked?.canUpdate && checked.newest)
-	if (next) return `${shownVersion(next)} is ready`
+	if (next) return waiting(`${shownVersion(next)} is ready`)
 	if (checkout && checked?.dirty)
 		return foot ? "Can't update: local changes" : "Can't update: this checkout has local changes"
 	if (stale)
-		return commit && commit !== startedCommit
-			? `${shownVersion(commit)} is ready`
-			: 'Restart to use local changes'
-	if (shellUpdate()) return `App ${shownVersion(shellUpdate())} is ready`
+		return waiting(
+			commit && commit !== startedCommit
+				? `${shownVersion(commit)} is ready`
+				: 'Restart to use local changes',
+		)
+	if (shellUpdate()) return waiting(`App ${shownVersion(shellUpdate())} is ready`)
 	if (!checkout && !install && !release) return ''
 	if (!checked) return foot ? '' : 'Checking for updates…'
 	if (checked.error) {
