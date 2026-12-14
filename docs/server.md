@@ -1,8 +1,7 @@
 # Running the server
 
-1. Get [Node 26 or newer](https://nodejs.org/en/download) (`node -v` to check).
-2. Install arbe: `curl -fsSL arbe.house/install | sh`. With a screen, use `curl -fsSL arbe.house/install | sh -s -- --cli` to skip the desktop app.
-3. Run `arbe start`.
+1. Install arbe: `curl -fsSL arbe.house/install | sh`. With a screen, use `curl -fsSL arbe.house/install | sh -s -- --cli` to skip the desktop app.
+2. Run `arbe start`.
 
 ## Connect a runner
 

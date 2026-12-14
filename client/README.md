@@ -19,6 +19,6 @@ npx wrangler build --experimental-new-config --experimental-cf-build-output
 cf deploy --prebuilt
 ```
 
-[The asset list](.assetsignore) leaves the app and editor out. [The routes](_redirects) serve the page at `https://arbe.house/`. The [installer](install) gets `/arbe.tgz` from the [Worker](../worker.js), which redirects to GitHub's newest house release, not its newest desktop app.
+[The asset list](.assetsignore) leaves the app and editor out. [The routes](_redirects) serve the page at `https://arbe.house/`. The [installer](install) downloads a signed house release (and Node.js 26 if needed) into `~/.local/share/arbe-desktop`, shared with the desktop app; the [Worker](../worker.js) redirects `/arbe.tgz` to GitHub's newest house release for npm installs.
 
 In a house, open `/welcome?edit` to edit the text in place. The browser keeps a draft as you type. Save to `client/welcome.html` or download a copy.

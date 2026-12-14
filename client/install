@@ -1,40 +1,774 @@
 #!/bin/sh
+# Installs arbe for the current user, without root: a signed house release,
+# its own Node.js 26 if your machine does not have Node 24+ with npm, the
+# `arbe` command, and (on macOS or Linux with a screen) the Arbe desktop app.
+#
+#   curl -fsSL arbe.house/install | sh
+#   curl -fsSL arbe.house/install | sh -s -- --cli
+#   curl -fsSL arbe.house/install | sh -s -- --dry-run
+#   curl -fsSL arbe.house/install | sh -s -- --uninstall
 set -eu
 
-main() {
-	case "$*" in
-	'' | --cli) ;;
-	*) echo 'Usage: curl -fsSL arbe.house/install | sh -s -- [--cli]' >&2; exit 1 ;;
+REPO="${ARBE_REPO:-oskarrough/arbe2}"
+TAGS="${ARBE_TAGS:-v}"
+UPDATE_KEY='0IOUbgQBfrOBWn+70aFQIM2KcbLbWm/nZBzKTYg8vVg='
+DESKTOP_INSTALL_URL="https://github.com/$REPO/releases/latest/download/install.sh"
+
+CLI_ONLY=0
+DRY_RUN=0
+UNINSTALL=0
+
+WORK=''
+STAGING=''
+NODE_STAGING=''
+LAUNCHER_TMP=''
+LOCK_DIR=''
+
+usage() {
+	cat <<'EOF'
+Usage: curl -fsSL arbe.house/install | sh -s -- [options]
+
+Options:
+  --cli        Install or uninstall only the command-line tool, not the desktop app
+  --dry-run    Print what would happen without changing anything
+  --uninstall  Remove arbe and its managed Node.js, leaving your house data in place
+  -h, --help   Show this help
+EOF
+}
+
+say() {
+	printf '%s\n' "$*"
+}
+
+fail() {
+	printf 'install: %s\n' "$*" >&2
+	exit 1
+}
+
+release_lock() {
+	if [ -n "$LOCK_DIR" ]; then
+		rm -f "$LOCK_DIR/pid"
+		rmdir "$LOCK_DIR" 2>/dev/null || true
+		LOCK_DIR=''
+	fi
+}
+
+cleanup() {
+	[ -z "$WORK" ] || rm -rf "$WORK"
+	[ -z "$STAGING" ] || rm -rf "$STAGING"
+	[ -z "$NODE_STAGING" ] || rm -rf "$NODE_STAGING"
+	[ -z "$LAUNCHER_TMP" ] || rm -f "$LAUNCHER_TMP"
+	release_lock
+}
+
+fetch() {
+	curl --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 30 --speed-limit 1 --speed-time 30 "$@"
+}
+
+sha256_file() {
+	if command -v sha256sum >/dev/null 2>&1; then
+		sha256sum "$1" | awk '{ print $1 }'
+	else
+		shasum -a 256 "$1" | awk '{ print $1 }'
+	fi
+}
+
+is_musl() {
+	[ "$OS" = Linux ] || return 1
+	[ -f /etc/alpine-release ] && return 0
+	if command -v ldd >/dev/null 2>&1 && ldd --version 2>&1 | grep -qi musl; then
+		return 0
+	fi
+	return 1
+}
+
+detect_platform() {
+	OS="$(uname -s)"
+	ARCH="$(uname -m)"
+	case "$OS" in
+	Darwin)
+		case "$ARCH" in
+		arm64) NODE_PLATFORM='darwin-arm64' ;;
+		x86_64)
+			if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 1 ]; then
+				NODE_PLATFORM='darwin-arm64'
+			else
+				NODE_PLATFORM='darwin-x64'
+			fi
+			;;
+		*) fail "arbe is not built for macOS $ARCH." ;;
+		esac
+		;;
+	Linux)
+		case "$ARCH" in
+		x86_64 | amd64) NODE_PLATFORM='linux-x64' ;;
+		aarch64 | arm64) NODE_PLATFORM='linux-arm64' ;;
+		*) fail "arbe is not built for Linux $ARCH." ;;
+		esac
+		;;
+	*)
+		fail "arbe installs on macOS and Linux (found $OS). On Windows, download the desktop app from https://arbe.house."
+		;;
 	esac
-	if ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 26 ? 0 : 1)' 2>/dev/null || ! command -v npm >/dev/null; then
-		echo 'Install Node.js 26 or newer with npm from https://nodejs.org/en/download, then run this command again.' >&2
-		exit 1
+}
+
+node_is_usable() {
+	command -v node >/dev/null 2>&1 || return 1
+	command -v npm >/dev/null 2>&1 || return 1
+	[ "$(node -p 'Number(process.versions.node.split(".")[0]) >= 24' 2>/dev/null || echo false)" = true ]
+}
+
+own_node_is_usable() {
+	[ -x "$OWN/node/bin/node" ] && [ -x "$OWN/node/bin/npm" ] || return 1
+	[ "$("$OWN/node/bin/node" -p 'Number(process.versions.node.split(".")[0]) >= 24' 2>/dev/null || echo false)" = true ]
+}
+
+check_tools() {
+	need='curl tar gzip mktemp sed grep awk'
+	if ! node_is_usable && ! own_node_is_usable; then
+		if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
+			need="$need sha256sum"
+		fi
+	fi
+	missing=''
+	count=0
+	for tool in $need; do
+		if ! command -v "$tool" >/dev/null 2>&1; then
+			missing="${missing:+$missing, }$tool"
+			count=$((count + 1))
+		fi
+	done
+	if [ -n "$missing" ]; then
+		if [ "$count" -eq 1 ]; then pronoun=it; else pronoun=them; fi
+		fail "This installer needs $missing. Install $pronoun, then run this command again. Nothing was changed."
+	fi
+}
+
+ensure_node() {
+	if node_is_usable; then
+		return 0
+	fi
+	if own_node_is_usable; then
+		PATH="$OWN/node/bin:$PATH"
+		export PATH
+		return 0
+	fi
+	if is_musl; then
+		fail 'Install Node.js 24 or newer with npm (for example: apk add nodejs npm), then run this command again.'
+	fi
+	if [ "$DRY_RUN" = 1 ]; then
+		say "Would download Node.js 26 ($NODE_PLATFORM) into $OWN/node"
+		return 0
 	fi
 
-	prefix="$HOME/.local/share/arbe-cli"
-	npm install -g --prefix "$prefix" --prefer-online --engine-strict https://arbe.house/arbe.tgz
-	mkdir -p "$HOME/.local/bin"
-	command_path="$HOME/.local/bin/arbe"
-	if [ ! -e "$command_path" ] && [ ! -L "$command_path" ]; then
-		ln -s "$prefix/bin/arbe" "$command_path"
-	elif cmp -s "$command_path" "$prefix/lib/node_modules/arbe/desktop/arbe-command.sh"; then
-		ln -sf "$prefix/bin/arbe" "$command_path"
-	elif [ ! "$command_path" -ef "$prefix/bin/arbe" ]; then
-		echo "Left $command_path alone. To use this copy of arbe: export PATH=\"$prefix/bin:\$PATH\""
-		command_path="$prefix/bin/arbe"
+	dist='https://nodejs.org/dist/latest-v26.x'
+	fetch "$dist/SHASUMS256.txt" >"$WORK/node-shasums.txt" || fail "Could not reach nodejs.org to download Node.js."
+	node_line="$(grep " node-v[0-9.]*-$NODE_PLATFORM.tar.gz$" "$WORK/node-shasums.txt" | head -n 1 || true)"
+	[ -n "$node_line" ] || fail "No Node.js 26 archive found for $NODE_PLATFORM."
+	node_sha="${node_line%% *}"
+	node_file="${node_line##* }"
+
+	say "Downloading ${node_file%.tar.gz}..."
+	fetch "$dist/$node_file" >"$WORK/$node_file" || fail "Could not download $dist/$node_file."
+	[ "$(sha256_file "$WORK/$node_file")" = "$node_sha" ] || fail "$node_file failed its SHA-256 check; nothing was installed."
+
+	mkdir -p "$OWN"
+	NODE_STAGING="$(mktemp -d "$OWN/.node.install.XXXXXX")"
+	tar -xzf "$WORK/$node_file" -C "$NODE_STAGING" --strip-components=1 || fail "Could not extract $node_file."
+	[ -x "$NODE_STAGING/bin/node" ] && [ -x "$NODE_STAGING/bin/npm" ] || fail "$node_file is missing node or npm."
+
+	rm -rf "$OWN/node.old"
+	if [ -d "$OWN/node" ]; then
+		mv "$OWN/node" "$OWN/node.old" || fail "Could not replace $OWN/node."
+		if ! mv "$NODE_STAGING" "$OWN/node"; then
+			mv "$OWN/node.old" "$OWN/node" 2>/dev/null || true
+			fail "Could not install Node.js into $OWN/node."
+		fi
+		rm -rf "$OWN/node.old"
+	else
+		mv "$NODE_STAGING" "$OWN/node" || fail "Could not install Node.js into $OWN/node."
 	fi
-	if [ "$command_path" = "$HOME/.local/bin/arbe" ] && [ "$(command -v arbe || true)" != "$command_path" ]; then
-		echo 'To use this copy of arbe: export PATH="$HOME/.local/bin:$PATH"'
-	fi
-	echo 'Run arbe start in the folder you want to work in.'
-	[ "${1:-}" != --cli ] || return 0
-	case "$(uname -s)" in
-	Linux) [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || return 0 ;;
-	Darwin) [ -z "${SSH_CONNECTION:-}" ] && [ "$(stat -f %u /dev/console)" = "$(id -u)" ] || return 0 ;;
-	*) return 0 ;;
+	NODE_STAGING=''
+
+	PATH="$OWN/node/bin:$PATH"
+	export PATH
+	node_is_usable || fail "Installed Node.js at $OWN/node/bin/node could not run."
+}
+
+pid_is_dead() {
+	case "$1" in
+	'' | 0* | *[!0-9]*) return 1 ;;
 	esac
-	desktop=$(curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.sh)
-	sh -c "$desktop"
+	! kill -0 "$1" 2>/dev/null
+}
+
+acquire_lock() {
+	mkdir -p "$OWN"
+	lock="$OWN/update.lock"
+	if mkdir "$lock" 2>/dev/null; then
+		LOCK_DIR="$lock"
+		printf '%s\n' "$$" >"$lock/pid"
+		return 0
+	fi
+
+	# Clear a stale lock left by a crashed house.sh (symlink) or installer (directory).
+	if [ -L "$lock" ]; then
+		previous="$(readlink "$lock" 2>/dev/null || true)"
+		case "$previous" in
+		"$OWN"/update.??????)
+			if read -r prev_pid <"$previous/pid" 2>/dev/null && pid_is_dead "$prev_pid"; then
+				if rm "$previous/pid" 2>/dev/null; then
+					rm -f "$lock"
+					rmdir "$previous" 2>/dev/null || true
+				fi
+			fi
+			;;
+		esac
+	elif [ -d "$lock" ]; then
+		if read -r prev_pid <"$lock/pid" 2>/dev/null && pid_is_dead "$prev_pid"; then
+			if rm "$lock/pid" 2>/dev/null; then
+				rmdir "$lock" 2>/dev/null || true
+			fi
+		fi
+	fi
+
+	mkdir "$lock" 2>/dev/null || fail "Another arbe install or update is already in progress."
+	LOCK_DIR="$lock"
+	printf '%s\n' "$$" >"$lock/pid"
+}
+
+field() {
+	[ -r "$1" ] || return 0
+	if command -v node >/dev/null 2>&1; then
+		node -e '
+			const fs = require("node:fs")
+			try {
+				const value = JSON.parse(fs.readFileSync(process.argv[1], "utf8"))?.[process.argv[2]]
+				if (typeof value === "string") process.stdout.write(value)
+			} catch {}
+		' "$1" "$2" 2>/dev/null && return 0
+	fi
+	sed -n "s/.*\"$2\":\"\([^\"]*\)\".*/\1/p" "$1" 2>/dev/null | head -n 1
+}
+
+release_of() {
+	field "$1/.release" tag
+}
+
+newest_release() {
+	node --input-type=module -e '
+		const { readFileSync, writeFileSync } = await import("node:fs")
+		const [file, repo, prefix] = process.argv.slice(1)
+		const get = async (route) => {
+			const response = await fetch(`https://api.github.com/repos/${repo}/git/${route}`, {
+				headers: { accept: "application/vnd.github+json" },
+				signal: AbortSignal.timeout(30_000),
+			})
+			if (!response.ok) throw new Error(`GitHub answered ${response.status}`)
+			return response.json()
+		}
+		const listed = await fetch(`https://github.com/${repo}.git/info/refs?service=git-upload-pack`, {
+			signal: AbortSignal.timeout(30_000),
+		})
+		if (!listed.ok) throw new Error(`GitHub answered ${listed.status}`)
+		const refs = new Map()
+		for (const [, sha, name, peeled] of (await listed.text()).matchAll(/([0-9a-f]{40}) refs\/tags\/([^\s^]+)(\^\{\})?/g)) {
+			const ref = refs.get(name) ?? { tag: name, sha, commit: sha }
+			if (peeled) ref.commit = sha
+			else ref.sha = sha
+			refs.set(name, ref)
+		}
+		const version = (tag) => tag.slice(prefix.length).split(".").map(Number)
+		const newer = (a, b) => version(a.tag).reduce((sign, n, i) => sign || Math.sign(n - version(b.tag)[i]), 0) > 0
+		const tags = [...refs.values()].filter(({ tag }) => tag.startsWith(prefix) && /^\d+\.\d+\.\d+$/.test(tag.slice(prefix.length)))
+		if (!tags.length) throw new Error(`${repo} has no release yet`)
+		const { tag, sha, commit } = tags.reduce((best, ref) => (newer(ref, best) ? ref : best))
+		let known
+		try {
+			known = JSON.parse(readFileSync(file, "utf8"))
+		} catch {}
+		if (known?.tag !== tag || known?.commit !== commit) {
+			let at = "", notes = [], signature = ""
+			if (sha !== commit) {
+				const object = await get(`tags/${sha}`)
+				at = object.tagger.date
+				notes = object.message.split("\n").map((line) => line.trim()).filter(Boolean)
+				signature = notes.find((line) => line.startsWith("Signature: "))?.slice("Signature: ".length) ?? ""
+				notes = notes.filter((line) => !line.startsWith("Signature: "))
+			}
+			const shell = await fetch(`https://raw.githubusercontent.com/${repo}/${commit}/package.json`, {
+				signal: AbortSignal.timeout(30_000),
+			})
+				.then((response) => response.json())
+				.then((json) => json.engines?.["arbe-desktop"]?.match(/\d+\.\d+\.\d+/)?.[0] ?? "", () => "")
+			writeFileSync(file, JSON.stringify({ tag, commit, at, notes, signature, shell }) + "\n")
+		}
+		console.log(`${tag} ${commit}`)
+	' "$1" "$REPO" "$TAGS"
+}
+
+verify_release() {
+	node --input-type=module -e '
+		const { createHash, createPublicKey, verify } = await import("node:crypto")
+		const { lstatSync, readdirSync, readFileSync, readlinkSync } = await import("node:fs")
+		const path = await import("node:path")
+		const [dir, tag, signature, key] = process.argv.slice(1)
+		const sha = (data) => createHash("sha256").update(data).digest("hex")
+		const files = readdirSync(dir, { recursive: true, withFileTypes: true })
+			.filter((entry) => !entry.isDirectory())
+			.map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"))
+			.sort()
+		const lines = files.map((file) => {
+			const full = path.join(dir, file)
+			return `${sha(lstatSync(full).isSymbolicLink() ? readlinkSync(full) : readFileSync(full))} ${file}\n`
+		})
+		const digest = sha(`${tag}\n${lines.join("")}`)
+		const x = Buffer.from(key, "base64").toString("base64url")
+		const publicKey = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x }, format: "jwk" })
+		try {
+			process.exit(verify(null, Buffer.from(digest, "hex"), publicKey, Buffer.from(signature, "base64")) ? 0 : 1)
+		} catch {
+			process.exit(1)
+		}
+	' "$1" "$2" "$3" "$UPDATE_KEY"
+}
+
+path_is_writable_or_creatable() {
+	check_path="$1"
+	while [ ! -e "$check_path" ] && [ ! -L "$check_path" ]; do
+		parent="${check_path%/*}"
+		if [ -z "$parent" ] || [ "$parent" = "$check_path" ]; then
+			return 1
+		fi
+		check_path="$parent"
+	done
+	[ -d "$check_path" ] && [ -w "$check_path" ]
+}
+
+is_our_command() {
+	cmd_path="$1"
+	if [ -L "$cmd_path" ]; then
+		target="$(readlink "$cmd_path" 2>/dev/null || true)"
+		case "$target" in
+		"$HOME/.local/share/arbe-cli/bin/arbe" | "$DATA_HOME/arbe-cli/bin/arbe") return 0 ;;
+		esac
+		return 1
+	fi
+	[ -f "$cmd_path" ] || return 1
+	grep -Fq 'arbe-desktop' "$cmd_path" 2>/dev/null && grep -Fq 'entry="$own/arbe/bin.js"' "$cmd_path" 2>/dev/null
+}
+
+bin_dir_is_free() {
+	cand="$1/arbe"
+	if [ ! -e "$cand" ] && [ ! -L "$cand" ]; then
+		return 0
+	fi
+	is_our_command "$cand"
+}
+
+in_path() {
+	case ":$PATH:" in
+	*":$1:"* | *":$1/:"*) return 0 ;;
+	*) return 1 ;;
+	esac
+}
+
+pick_bin_dir() {
+	if [ -n "${ARBE_BIN_DIR:-}" ]; then
+		if [ "$ARBE_BIN_DIR" = / ]; then
+			printf '/'
+		else
+			printf '%s' "${ARBE_BIN_DIR%/}"
+		fi
+		return 0
+	fi
+
+	# Reuse a directory that already holds our arbe command.
+	existing="$(command -v arbe 2>/dev/null || true)"
+	if [ -n "$existing" ] && is_our_command "$existing"; then
+		existing_dir="${existing%/*}"
+		if path_is_writable_or_creatable "$existing_dir"; then
+			printf '%s' "$existing_dir"
+			return 0
+		fi
+	fi
+	for dir in "$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin "$HOME/bin" "$HOME/.bin"; do
+		if is_our_command "$dir/arbe" && path_is_writable_or_creatable "$dir"; then
+			printf '%s' "$dir"
+			return 0
+		fi
+	done
+
+	# Prefer a writable user-local directory already on PATH.
+	for dir in "$HOME/.local/bin" "$HOME/bin" "$HOME/.bin"; do
+		if in_path "$dir" && path_is_writable_or_creatable "$dir" && bin_dir_is_free "$dir"; then
+			printf '%s' "$dir"
+			return 0
+		fi
+	done
+
+	# On macOS, Homebrew's bin directory is writable and on PATH by default.
+	if [ "$OS" = Darwin ]; then
+		for dir in /opt/homebrew/bin /usr/local/bin; do
+			if in_path "$dir" && [ -d "$dir" ] && [ -w "$dir" ] && bin_dir_is_free "$dir"; then
+				printf '%s' "$dir"
+				return 0
+			fi
+		done
+	fi
+
+	printf '%s' "$HOME/.local/bin"
+}
+
+write_launcher() {
+	dest="$1"
+	dest_dir="${dest%/*}"
+	mkdir -p "$dest_dir"
+	tmp="$(mktemp "$dest_dir/.arbe.install.XXXXXX")"
+	LAUNCHER_TMP="$tmp"
+	cat >"$tmp" <<'EOF'
+#!/bin/sh
+own="${XDG_DATA_HOME:-$HOME/.local/share}/arbe-desktop"
+entry="$own/arbe/bin.js"
+if [ ! -f "$entry" ]; then
+	echo 'Arbe is not set up here yet. Run curl -fsSL arbe.house/install | sh, or open the Arbe app, then try again.' >&2
+	exit 1
+fi
+if [ "$(node -p 'process.versions.node.split(".")[0] >= 24' 2> /dev/null)" = true ]; then
+	exec node "$entry" "$@"
+fi
+if [ -x "$own/node/bin/node" ]; then
+	PATH="$own/node/bin:$PATH"
+	export PATH
+	exec "$own/node/bin/node" "$entry" "$@"
+fi
+echo 'The arbe command needs Node 24 or newer on your PATH.' >&2
+exit 1
+EOF
+	chmod 755 "$tmp"
+	mv -f "$tmp" "$dest"
+	LAUNCHER_TMP=''
+}
+
+same_file() {
+	[ "$1" = "$2" ] && return 0
+	if command -v node >/dev/null 2>&1; then
+		node -e '
+			const fs = require("node:fs")
+			try { process.exit(fs.realpathSync(process.argv[1]) === fs.realpathSync(process.argv[2]) ? 0 : 1) }
+			catch { process.exit(1) }
+		' "$1" "$2" && return 0
+	fi
+	return 1
+}
+
+path_hint_line() {
+	dir="$1"
+	if [ "$dir" = "$HOME/.local/bin" ]; then
+		expr='$HOME/.local/bin'
+	else
+		expr="$dir"
+	fi
+	case "$(basename "${SHELL:-sh}")" in
+	fish) printf 'fish_add_path "%s"' "$expr" ;;
+	*) printf 'export PATH="%s:$PATH"' "$expr" ;;
+	esac
+}
+
+print_path_notice() {
+	installed="$1"
+	dir="${installed%/*}"
+	found="$(command -v arbe 2>/dev/null || true)"
+	if [ -n "$found" ] && same_file "$found" "$installed"; then
+		return 0
+	fi
+	if ! in_path "$dir"; then
+		say "Add $dir to your PATH to run arbe:"
+		say "  $(path_hint_line "$dir")"
+	elif [ -n "$found" ]; then
+		say "Note: 'arbe' currently runs $found, which comes before $dir on your PATH."
+		say "Run $installed directly, or put $dir earlier on your PATH."
+	fi
+}
+
+has_screen() {
+	case "$OS" in
+	Linux)
+		[ -z "${WSL_DISTRO_NAME:-}" ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]
+		;;
+	Darwin)
+		[ -z "${SSH_CONNECTION:-}" ] && [ "$(stat -f %u /dev/console 2>/dev/null || true)" = "$(id -u)" ]
+		;;
+	*) return 1 ;;
+	esac
+}
+
+desktop_app_installed() {
+	case "$OS" in
+	Linux)
+		[ -d "$HOME/.local/arbe-desktop.app" ]
+		;;
+	Darwin)
+		for app in /Applications/Arbe.app "$HOME/Applications/Arbe.app"; do
+			if [ -d "$app" ] && [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist" 2>/dev/null || true)" = 'run.arbe.desktop' ]; then
+				return 0
+			fi
+		done
+		return 1
+		;;
+	*) return 1 ;;
+	esac
+}
+
+remove_our_command() {
+	dir="$1"
+	[ "$dir" = / ] || dir="${dir%/}"
+	[ -n "$dir" ] || return 0
+	case "$UNINSTALL_SEEN" in
+	*"
+$dir
+"*) return 0 ;;
+	esac
+	UNINSTALL_SEEN="$UNINSTALL_SEEN$dir
+"
+	cand="$dir/arbe"
+	if is_our_command "$cand"; then
+		if [ -L "$cand" ]; then
+			target="$(readlink "$cand" 2>/dev/null || true)"
+			case "$target" in
+			*/bin/arbe) LEGACY_CLI_DIR="${target%/bin/arbe}" ;;
+			esac
+		fi
+		if [ "$DRY_RUN" = 1 ]; then
+			say "Would remove $cand"
+		else
+			rm -f "$cand"
+		fi
+	fi
+}
+
+do_uninstall() {
+	if [ "$DRY_RUN" = 0 ] && [ -d "$OWN" ]; then
+		acquire_lock
+	fi
+	LEGACY_CLI_DIR=''
+	UNINSTALL_SEEN='
+'
+	active="$(command -v arbe 2>/dev/null || true)"
+	[ -z "$active" ] || remove_our_command "${active%/*}"
+	[ -z "${ARBE_BIN_DIR:-}" ] || remove_our_command "$ARBE_BIN_DIR"
+	remove_our_command "$HOME/.local/bin"
+	remove_our_command /opt/homebrew/bin
+	remove_our_command /usr/local/bin
+	remove_our_command "$HOME/bin"
+	remove_our_command "$HOME/.bin"
+	remove_our_command "$OWN/bin"
+
+	for path in "$RELEASE" "$RELEASE.next" "$RELEASE.old" "$RELEASE.bad" "$OWN/node" "$OWN/node.next" "$OWN/node.old" "$OWN/bin" "$STATE/newest.json"; do
+		if [ -e "$path" ] || [ -L "$path" ]; then
+			if [ "$DRY_RUN" = 1 ]; then
+				say "Would remove $path"
+			else
+				rm -rf "$path"
+			fi
+		fi
+	done
+	if [ -n "$LEGACY_CLI_DIR" ] && [ -d "$LEGACY_CLI_DIR" ]; then
+		if [ "$DRY_RUN" = 1 ]; then
+			say "Would remove $LEGACY_CLI_DIR"
+		else
+			rm -rf "$LEGACY_CLI_DIR"
+		fi
+	fi
+	if [ "$DRY_RUN" = 0 ]; then
+		release_lock
+		rmdir "$OWN" 2>/dev/null || true
+	fi
+
+	if [ "$CLI_ONLY" = 0 ] && desktop_app_installed; then
+		if [ "$DRY_RUN" = 1 ]; then
+			say "Would uninstall the Arbe desktop app."
+		else
+			command -v curl >/dev/null 2>&1 || fail "Uninstalling the desktop app needs curl."
+			fetch "$DESKTOP_INSTALL_URL" >"$WORK/desktop-install.sh" || fail "Could not download the desktop uninstaller."
+			sh "$WORK/desktop-install.sh" --uninstall
+		fi
+	fi
+
+	if [ "$DRY_RUN" = 1 ]; then
+		say 'Dry run: nothing was changed.'
+	else
+		say "Removed arbe. Your house data in $DATA_HOME/arbe stays in place."
+	fi
+}
+
+main() {
+	while [ $# -gt 0 ]; do
+		case "$1" in
+		--cli) CLI_ONLY=1 ;;
+		--dry-run) DRY_RUN=1 ;;
+		--uninstall) UNINSTALL=1 ;;
+		-h | --help)
+			usage
+			return 0
+			;;
+		*)
+			usage >&2
+			exit 2
+			;;
+		esac
+		shift
+	done
+
+	[ "$(id -u)" != 0 ] || fail 'Run this as your user, not as root.'
+	detect_platform
+
+	DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+	STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
+	OWN="$DATA_HOME/arbe-desktop"
+	STATE="$STATE_HOME/arbe-desktop"
+	RELEASE="$OWN/arbe"
+
+	trap cleanup EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	trap 'exit 129' HUP
+
+	if [ "$UNINSTALL" = 1 ]; then
+		if [ "$DRY_RUN" = 0 ]; then
+			WORK="$(mktemp -d)"
+		fi
+		do_uninstall
+		return 0
+	fi
+
+	check_tools
+	bin_dir="$(pick_bin_dir)"
+	command_path="$bin_dir/arbe"
+
+	if [ "$DRY_RUN" = 1 ]; then
+		ensure_node
+		old_tag="$(release_of "$RELEASE")"
+		if node_is_usable; then
+			WORK="$(mktemp -d)"
+			[ ! -r "$STATE/newest.json" ] || cp "$STATE/newest.json" "$WORK/newest.json"
+			newest="$(newest_release "$WORK/newest.json")" || fail "Could not find the latest arbe release."
+			tag="${newest% *}"
+			if [ -n "$old_tag" ] && [ "$old_tag" = "$tag" ] && [ -f "$RELEASE/bin.js" ]; then
+				say "arbe $tag is already installed."
+			elif [ -n "$old_tag" ]; then
+				say "Would upgrade arbe from $old_tag to $tag in $RELEASE"
+			else
+				say "Would install arbe $tag in $RELEASE"
+			fi
+		else
+			say "Would download and verify the latest arbe release in $RELEASE"
+		fi
+		if [ -e "$command_path" ] || [ -L "$command_path" ]; then
+			if is_our_command "$command_path"; then
+				say "Would update $command_path"
+			else
+				say "Would leave unmanaged $command_path alone and install $OWN/bin/arbe instead"
+			fi
+		else
+			say "Would install $command_path"
+		fi
+		if [ "$CLI_ONLY" = 0 ] && has_screen; then
+			say 'Would install the Arbe desktop app.'
+		fi
+		say 'Dry run: nothing was changed.'
+		return 0
+	fi
+
+	WORK="$(mktemp -d)"
+	acquire_lock
+	ensure_node
+
+	old_tag="$(release_of "$RELEASE")"
+	found="$WORK/newest.json"
+	[ ! -r "$STATE/newest.json" ] || cp "$STATE/newest.json" "$found"
+	newest="$(newest_release "$found")" || fail "Could not find the latest arbe release."
+	tag="${newest% *}"
+	commit="${newest#* }"
+	signature="$(field "$found" signature)"
+
+	already_current=0
+	if [ -n "$old_tag" ] && [ "$old_tag" = "$tag" ] && [ -f "$RELEASE/bin.js" ] && node "$RELEASE/bin.js" --version >/dev/null 2>&1; then
+		already_current=1
+		rm -rf "$RELEASE.next" "$RELEASE.bad"
+	fi
+
+	if [ "$already_current" = 0 ]; then
+		[ -n "$signature" ] || fail "Release $tag has no signature; refusing to install."
+		say "Downloading arbe $tag..."
+		archive="$WORK/release.tar.gz"
+		fetch "https://codeload.github.com/$REPO/tar.gz/$commit" >"$archive" || fail "Could not download arbe $tag."
+		tar -tzf "$archive" >"$WORK/names" 2>/dev/null || fail "Downloaded file for arbe $tag is not a valid archive."
+		if grep -Eq '^/|(^|/)\.\.(/|$)' "$WORK/names"; then
+			fail "Archive for arbe $tag contains unsafe paths; refusing to install."
+		fi
+		if tar -tvzf "$archive" 2>/dev/null | grep -Eq '^[lh].*(->|link to) (/|.*\.\.(/|$))'; then
+			fail "Archive for arbe $tag contains unsafe links; refusing to install."
+		fi
+
+		STAGING="$(mktemp -d "$OWN/.arbe.install.XXXXXX")"
+		tar -xzf "$archive" -C "$STAGING" --strip-components=1 || fail "Could not extract arbe $tag."
+		verify_release "$STAGING" "$tag" "$signature" || fail "Signature check failed for arbe $tag; refusing to install."
+
+		say 'Installing packages...'
+		if ! (cd "$STAGING" && npm install --omit=dev --ignore-scripts --no-audit --no-fund --no-update-notifier --loglevel=error >"$WORK/npm.log" 2>&1); then
+			cat "$WORK/npm.log" >&2
+			fail "Could not install packages for arbe $tag."
+		fi
+		cp "$found" "$STAGING/.release"
+
+		reported="$(node "$STAGING/bin.js" --version 2>"$WORK/smoke.err")" || {
+			cat "$WORK/smoke.err" >&2
+			fail "Downloaded arbe $tag could not start."
+		}
+		case "$reported" in
+		"arbe $tag"*) ;;
+		*) fail "Downloaded arbe reported unexpected version: $reported" ;;
+		esac
+
+		rm -rf "$RELEASE.old" "$RELEASE.next" "$RELEASE.bad"
+		if [ -d "$RELEASE" ]; then
+			mv "$RELEASE" "$RELEASE.old" || fail "Could not replace $RELEASE."
+			if ! mv "$STAGING" "$RELEASE"; then
+				mv "$RELEASE.old" "$RELEASE" 2>/dev/null || true
+				fail "Could not move arbe $tag into $RELEASE."
+			fi
+			rm -rf "$RELEASE.old"
+		else
+			mv "$STAGING" "$RELEASE" || fail "Could not move arbe $tag into $RELEASE."
+		fi
+		STAGING=''
+		mkdir -p "$STATE"
+		cp "$found" "$STATE/newest.json"
+	fi
+
+	if { [ -e "$command_path" ] || [ -L "$command_path" ]; } && ! is_our_command "$command_path"; then
+		say "Left $command_path alone because this installer did not create it."
+		command_path="$OWN/bin/arbe"
+	fi
+	write_launcher "$command_path"
+
+	if [ "$already_current" = 1 ]; then
+		say "arbe $tag is already installed at $command_path."
+	elif [ -n "$old_tag" ]; then
+		say "Upgraded arbe from $old_tag to $tag at $command_path."
+	else
+		say "Installed arbe $tag at $command_path."
+	fi
+	print_path_notice "$command_path"
+	if [ "$already_current" = 0 ] && [ -z "$old_tag" ]; then
+		say 'Start a house in any folder with: arbe start'
+	fi
+
+	if [ "$CLI_ONLY" = 0 ] && has_screen; then
+		fetch "$DESKTOP_INSTALL_URL" >"$WORK/desktop-install.sh" || fail "Could not download the desktop installer."
+		sh "$WORK/desktop-install.sh"
+	fi
 }
 
 main "$@"

@@ -16,7 +16,7 @@ It's where I work with coding agents. I've been building it since Christmas 2025
 
 [Linux](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-linux.tar.gz) · [macOS](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-mac.dmg) · [Windows](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-windows.exe)
 
-Or install the CLI with Node 26 or newer. On Linux and macOS with a screen, this installs the app too:
+Or install from the terminal. On Linux and macOS with a screen, this installs the app too:
 
 ```sh
 curl -fsSL arbe.house/install | sh
