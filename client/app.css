@@ -3797,7 +3797,7 @@ svg.ring {
 		}
 	}
 
-	:is(.list-edge, .side-edge, .server > .body > button.list-toggle, .side button.side-close) {
+	:is(.list-edge, .side-edge, .server > .body > button.list-toggle, .side button.side-toggle) {
 		display: none;
 	}
 
@@ -3838,11 +3838,25 @@ svg.ring {
 		border-right: 0;
 	}
 
-	/* No divider: the header holds the ×, and the tabs between pages, and the content starts under it */
+	/* No divider: the header holds the toggle, and the tabs between pages, and the content starts under it */
 	.panes > section > header {
+		position: relative;
 		border-bottom: 0;
 		/* No divider to make room for, so its centre is the thread header's */
 		min-height: var(--header-height);
+
+		/* The toggle that opened the column shuts it from the very spot it stood in the thread's header */
+		&:has(> .side-toggle)::after {
+			content: '';
+			flex: 0 0 var(--control);
+		}
+
+		> button.side-toggle {
+			position: absolute;
+			top: 50%;
+			right: calc(var(--space-4) + var(--under-controls, 0px));
+			translate: 0 -50%;
+		}
 
 		/* The header's own title, not one of the details' section labels, so on its centre line */
 		> h2 {
@@ -5100,7 +5114,8 @@ paper and accent over one 360px column, its middle 40% down the screen */
 			);
 		}
 
-		.thread > header > :is(button.side-toggle, button.note-toggle) {
+		:is(.thread > header, .side .panes > section > header)
+			> :is(button.side-toggle, button.note-toggle) {
 			right: calc(var(--corner) - var(--card-top) + var(--under-controls, 0px));
 		}
 

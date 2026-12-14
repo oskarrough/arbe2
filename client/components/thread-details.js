@@ -6,7 +6,7 @@ import { lasted } from '../time.js'
 import { Icon } from './icons.js'
 import { Panes } from './panes.js'
 import { Sections } from './sections.js'
-import { onSideBack, openSide, PageTabs, SideClose } from '../side.js'
+import { onSideBack, openSide, PageTabs, SideToggle } from '../side.js'
 import { api, feedView } from '../feed.js'
 import { colorOf } from '../hues.js'
 import {
@@ -377,8 +377,7 @@ export function DetailsPage(props) {
 				fallback=${html`<${Panes}
 					title="New thread"
 					head=${html`<${PageTabs} id=${id()} />`}
-					closer=${(_) => html`<${SideClose} id=${id()} />`}
-					closeLeads=${true}
+					closer=${(_) => html`<${SideToggle} id=${id()} />`}
 				>
 					<h2>New thread</h2>
 					<${Tools} />
@@ -392,8 +391,7 @@ export function DetailsPage(props) {
 					wide=${false}
 					search=${false}
 					head=${html`<${PageTabs} id=${id()} />`}
-					closer=${(_) => html`<${SideClose} id=${id()} />`}
-					closeLeads=${true}
+					closer=${(_) => html`<${SideToggle} id=${id()} />`}
 					onClose=${(_event) => openSide(id(), null)}
 					above=${html`<${Show} when=${() => urgent().length}>
 						<ul class="thread-family urgent">

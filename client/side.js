@@ -8,8 +8,7 @@ import { createSignal, For, Show } from 'solid-js'
 import { PanelToggle } from './components/panel-toggle.js'
 import { blurTyping } from './components/popover.js'
 import { server } from './server.js'
-import { keyHint, onKey } from './keys.js'
-import { Icon } from './components/icons.js'
+import { onKey } from './keys.js'
 import { current, page } from './router.js'
 
 const phone = matchMedia('(max-width: 700px)')
@@ -104,20 +103,8 @@ export const PageTabs = (props) => html`
 	<//>
 `
 
-/** The column's own ×, at its top left; a phone leaves it to the bar's ‹ */
-export const SideClose = (props) => html`
-	<button
-		type="button"
-		class="ghost round close side-close"
-		aria-label="Close the side panel"
-		title=${() => `Close the side panel ${keyHint('side')}`.trim()}
-		onClick=${(_event) => openSide(props.id, null)}
-	>
-		<${Icon} name="close" />
-	</button>
-`
-
-/** Opens the column from the thread's header, and shuts it from there on the key that also does */
+/** Opens the column from the thread's header and shuts it from the column's, at the same spot; a phone leaves it to
+ * the bar's ‹ */
 export const SideToggle = (props) => html`
 	<${PanelToggle}
 		side="right"

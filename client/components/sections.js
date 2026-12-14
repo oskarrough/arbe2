@@ -8,7 +8,7 @@
  * standing before its row's arrow: one with a `parent` is a page opened from that
  * section, not listed; a `group` one is listed under that heading, and a `foot` one sits at the list's end. `open` is the one open, '' for the list, and `onOpen`
  * picks another, told when it's the back arrow; on a wide screen nothing open shows `start`. `wide` overrides the screen's width, `search` false drops
- * the search, and `head`, `closer`, `closeLeads` and `sheet` are Panes'; `above` sits over the list.
+ * the search, and `head`, `closer` and `sheet` are Panes'; `above` sits over the list.
  */
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show, untrack } from 'solid-js'
@@ -93,7 +93,6 @@ export function Sections(props) {
 			beside=${beside}
 			back=${() => Boolean(section()?.parent)}
 			closer=${props.closer}
-			closeLeads=${() => props.closeLeads}
 			sheet=${props.sheet}
 			head=${() =>
 				props.search === false
