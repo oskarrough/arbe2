@@ -400,6 +400,19 @@ export function server(core) {
 		return []
 	}
 
+	// Concurrent workspace adds contend for the main checkout's jj lock.
+	const adding = new Map()
+	async function addWorkspace(repo, make) {
+		const previous = adding.get(repo) ?? Promise.resolve()
+		const current = previous.then(make, make)
+		adding.set(repo, current)
+		try {
+			return await current
+		} finally {
+			if (adding.get(repo) === current) adding.delete(repo)
+		}
+	}
+
 	/**
 	 * Before a thread's agent runs: the checkout it works in, its own or a fork's source's, made if it's planned, or made
 	 * again if its folder is missing, once a removal under way has ended
@@ -433,13 +446,16 @@ export function server(core) {
 			if (found.ok !== true) throw new Error(found.error.message)
 			if (found.value) return
 		}
-		const [parent] = await run(
-			doc.runner,
-			doc.main,
-			MAKE[doc.kind],
-			{ DEST: doc.path, NAME: doc.name, BRANCH: doc.branch, AGAIN: again ? '1' : '' },
-			signal,
-		)
+		const make = () =>
+			run(
+				doc.runner,
+				doc.main,
+				MAKE[doc.kind],
+				{ DEST: doc.path, NAME: doc.name, BRANCH: doc.branch, AGAIN: again ? '1' : '' },
+				signal,
+			)
+		const [parent] =
+			doc.kind === 'jj' ? await addWorkspace(`${doc.runner}\0${doc.main}`, make) : await make()
 		await core.commit(async (tx) => {
 			const now = await tx.doc(Checkout, owner)
 			if (now.state !== doc.state) return
