@@ -7,7 +7,7 @@
  * step instead of closing. On a phone it's a sheet, opened from the bar's search button.
  */
 import html from '@solidjs/html'
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js'
 import { restart } from '../feed.js'
 import { colorOf } from '../hues.js'
 import { archivedThreads, bots, inboxWaits, threadOf, threadRows } from '../lists.js'
@@ -135,6 +135,8 @@ export function Jump() {
 	const [typed, setTyped] = createSignal('')
 	const search = () => typed().trim()
 	const [hits, setHits] = createSignal({ for: '', rows: [] })
+	// Closed, it builds no rows, so it tracks none of the threads it would list
+	const [open, setOpen] = createSignal(false)
 	// A second step in the same list, opened by an action like "Choose theme"; null at the first step
 	const [step, setStep] = createSignal(null)
 	const toStep = (next) => {
@@ -285,6 +287,7 @@ export function Jump() {
 	}
 
 	const sections = createMemo(() => {
+		if (!open()) return []
 		if (step() === 'theme') return [{ title: 'Theme', options: themeOptions() }]
 		const homes = new Set(bots.map((bot) => bot.home))
 		if (!search()) {
@@ -393,10 +396,13 @@ export function Jump() {
 			ref=${(el) => (panel = el)}
 			onToggle=${(event) => {
 				if (event.newState === 'open') {
+					setOpen(true)
+					flush()
 					placePopover(panel)
 					input.focus()
 					return
 				}
+				setOpen(false)
 				toStep(null)
 			}}
 		>
