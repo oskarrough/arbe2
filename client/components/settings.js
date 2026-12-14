@@ -66,6 +66,7 @@ export function Settings() {
 	let panel
 	const [open, setOpen] = createSignal('')
 	const [settingsOpen, setSettingsOpen] = createSignal(false)
+	const [openedOnce, setOpenedOnce] = createSignal(false)
 	createEffect(
 		() => settingsOpen() && server().checkout,
 		(check) => {
@@ -884,7 +885,10 @@ export function Settings() {
 				>
 					<${Icon} name="settings" />
 				</button>`}
-			ref=${(el) => (panel = el)}
+			ref=${(el) => {
+				panel = el
+				panel.addEventListener('beforetoggle', () => setOpenedOnce(true), { once: true })
+			}}
 			onToggle=${(event) => {
 				setSettingsOpen(event.newState === 'open')
 				if (event.newState === 'open') {
@@ -896,15 +900,17 @@ export function Settings() {
 				}
 			}}
 		>
-			<${Sections}
-				title="Settings"
-				sections=${shownSettingsSections}
-				start="house"
-				open=${open}
-				onOpen=${(id, back) => openSection(id, back)}
-				onClose=${(_event) => panel.hidePopover()}
-				sheet=${true}
-			/>
+			<${Show} when=${openedOnce}>
+				<${Sections}
+					title="Settings"
+					sections=${shownSettingsSections}
+					start="house"
+					open=${open}
+					onOpen=${(id, back) => openSection(id, back)}
+					onClose=${(_event) => panel.hidePopover()}
+					sheet=${true}
+				/>
+			<//>
 			<${Show} when=${() => changes()}>
 				<footer role="status">
 					<span
