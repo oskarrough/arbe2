@@ -14,7 +14,7 @@ import { onKey } from '../keys.js'
 export const PanelToggle = (props) => html`
 	<button
 		type="button"
-		class=${() => ['ghost', 'small', 'panel-toggle', props.class]}
+		class=${() => ['ghost', 'round', 'panel-toggle', props.class]}
 		aria-label=${() => props.label}
 		title=${() => props.label}
 		aria-pressed=${() => String(Boolean(props.open))}

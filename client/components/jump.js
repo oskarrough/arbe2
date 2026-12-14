@@ -394,7 +394,7 @@ export function Jump() {
 		>
 			<div class="model-controls">
 				<search>
-					<button type="button" class="ghost small close" aria-label="Close" onClick=${close}>
+					<button type="button" class="ghost round close" aria-label="Close" onClick=${close}>
 						<${Icon} name="close" />
 					</button>
 					<input

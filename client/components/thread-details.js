@@ -5,7 +5,7 @@ import { statusReason } from '../../modules/thread-status/lines.js'
 import { lasted } from '../time.js'
 import { Icon } from './icons.js'
 import { Panes } from './panes.js'
-import { PageTabs, SideToggle } from '../side.js'
+import { PageTabs, SideClose } from '../side.js'
 import { api, feedView } from '../feed.js'
 import { colorOf } from '../hues.js'
 import {
@@ -254,7 +254,8 @@ export function DetailsPage(props) {
 			<${Panes}
 				title=${() => (id() ? titleOf(id()) : 'New thread')}
 				head=${html`<${PageTabs} id=${id()} />`}
-				closer=${(_) => html`<${SideToggle} id=${id()} />`}
+				closer=${(_) => html`<${SideClose} id=${id()} />`}
+				closeLeads=${true}
 				open=${page}
 				onBack=${(_event) => setPage(false)}
 				detailTitle=${() =>

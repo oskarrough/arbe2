@@ -926,7 +926,7 @@ export function Thread(props) {
 				<${Show} when=${() => columns().length > 1}>
 					<button
 						type="button"
-						class="ghost close"
+						class="ghost round close"
 						title="Close"
 						aria-label="Close"
 						onClick=${() => closeColumn(props.id)}

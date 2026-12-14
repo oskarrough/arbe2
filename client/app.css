@@ -488,13 +488,27 @@ button.list-toggle {
 	block-size: var(--control);
 }
 
-/* A post-it's yellow, out of the title's way at the header's end */
+/* A plain icon at the header's end, out of the title's way, a round button's size; a post-it's yellow once the thread
+   has notes or they float */
 button.note-toggle {
+	--round: max(2rem, 32px);
 	flex: none;
-	color: var(--wait);
+	inline-size: var(--round);
+	block-size: var(--round);
+	padding: 0;
+	color: var(--mute);
 
-	&[aria-pressed='true'] {
-		background: color-mix(in srgb, var(--wait) 18%, transparent);
+	@media (max-width: 700px) {
+		--round: 44px;
+	}
+
+	&,
+	&:is([aria-pressed='true'], :hover:not(:disabled)) {
+		background: none;
+	}
+
+	&:is(.written, [aria-pressed='true']) {
+		color: var(--wait);
 	}
 }
 
@@ -3571,8 +3585,9 @@ svg.ring {
 
 @media (max-width: 700px) {
 	body {
-		/* The bar's own height, so the thread below knows where it ends. */
-		--bar-height: calc(var(--control) + 2 * var(--space-2) + var(--window-inset-top));
+		/* The bar's own height, so the thread below knows where it ends. Its row is the list's top row, so the round
+		   buttons in both, and in the sheets, share one centre line. */
+		--bar-height: calc(var(--header-height) + var(--space-2) + var(--window-inset-top));
 	}
 
 	.app-bar {
@@ -3583,7 +3598,9 @@ svg.ring {
 		position: fixed;
 		inset: 0 0 auto;
 		z-index: 6;
-		padding: calc(var(--space-2) + var(--window-inset-top)) var(--space-2) var(--space-2);
+		min-height: var(--bar-height);
+		box-sizing: border-box;
+		padding: calc(var(--space-2) + var(--window-inset-top)) var(--space-2) 0;
 		background: Canvas;
 		font-size: var(--text-ui);
 
@@ -3593,6 +3610,7 @@ svg.ring {
 
 		.title-pill {
 			display: flex;
+			align-items: center;
 			justify-content: center;
 			min-width: 0;
 			max-width: calc(100vw - 8rem);
@@ -3713,7 +3731,7 @@ svg.ring {
 		}
 	}
 
-	:is(.list-edge, .side-edge, .server > .body > button.list-toggle, .side button.side-toggle) {
+	:is(.list-edge, .side-edge, .server > .body > button.list-toggle, .side button.side-close) {
 		display: none;
 	}
 
@@ -3754,7 +3772,7 @@ svg.ring {
 		border-right: 0;
 	}
 
-	/* No divider: the header holds only the toggle, or the tabs between pages, and the content starts under it */
+	/* No divider: the header holds the ×, and the tabs between pages, and the content starts under it */
 	.panes > section > header {
 		border-bottom: 0;
 		/* No divider to make room for, so its centre is the thread header's */
@@ -3765,27 +3783,11 @@ svg.ring {
 			margin: 0;
 		}
 
-		/* With no tabs to show the header is no row of its own: a phone's bar already says which thread and goes back,
-		   and on a wide screen the toggle floats in the corner, on the centre line */
+		/* With no tabs to show, a phone's header is no row of its own: its bar already says which thread, and its ‹ closes */
 		&:not(:has(> nav, > h2)) {
 			@media (max-width: 700px) {
 				display: none;
 			}
-
-			@media (min-width: 701px) {
-				position: absolute;
-				top: 0;
-				right: 0;
-				z-index: 1;
-				padding-left: 0;
-			}
-		}
-
-		/* The toggle stands at its header's end, in place of a ×, by its frame rather than its glyph, so it lands where the thread's header had it. */
-		> button.side-toggle {
-			flex: none;
-			margin-left: auto;
-			margin-right: 0;
 		}
 
 		/* More tabs than room, beside the toggle or the Arbe app's window buttons, scroll sideways rather than pushing past them. */
@@ -5046,10 +5048,6 @@ paper and accent over one 360px column, its middle 40% down the screen */
 			);
 		}
 
-		.side .panes > section > header > button.side-toggle {
-			margin-inline-end: calc(-1 * var(--space-2));
-		}
-
 		:is(.thread, .side) {
 			border: 1px solid var(--card-edge);
 			border-radius: var(--radius-large);
@@ -5071,13 +5069,17 @@ paper and accent over one 360px column, its middle 40% down the screen */
 		&.settings .panes > section > header > button.close {
 			border-color: transparent;
 		}
+
+		/* Its header is the list's top row, so its round button sits on the same centre line */
+		.panes > section > header {
+			box-sizing: content-box;
+			min-height: var(--header-height);
+			padding-block: 0;
+		}
 	}
 
 	.panes > section > header > button.close {
 		display: inline-flex;
-		flex: none;
-		inline-size: var(--control);
-		block-size: var(--control);
 	}
 }
 

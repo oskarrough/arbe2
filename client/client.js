@@ -65,7 +65,7 @@ function Client() {
 					<header class="app-bar">
 						<button
 							type="button"
-							class="ghost back"
+							class="ghost round back"
 							aria-label=${() =>
 								detailsOpen()
 									? 'Back to the thread'

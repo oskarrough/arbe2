@@ -192,7 +192,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   events.js              house events (EVENTS) and outside events (OUTSIDE) with their words, and happening, shared with the server
   theme.js               Auto/Light/Dark, chosen from Cmd-K's Choose theme: theme, chooseTheme, THEMES; Floating panels (`data-panes` on the root, Cmd-K): floating, toggleFloating
   reply.js               isReply: a person's own message, the one kind whose `re` answers an agent's question, shared with the server
-  side.js                the side column: pagesOf, sideOf, openSide, toggleSide, toggleShown (last page used), PageTabs (its tabs, scrolling sideways when cramped), SideToggle
+  side.js                the side column: pagesOf, sideOf, openSide, toggleSide, toggleShown (last page used), PageTabs (its tabs, scrolling sideways when cramped), SideClose (the column's round × at its top left, Panes `closeLeads`), SideToggle (opens it from the thread's header)
   title.js               defaultTitle
   keys.js                Keybindings: KEYED (the actions with a key and their defaults), keysOf and keyHint (this browser's binding, kept in localStorage), onKey (what a key does; components/panel-toggle.js, side.js and components/jump.js register), the one keydown listener that skips plain keys while you type, and Keybindings/keyFinds, Settings → Keybindings
   desktop.js             desktopMenu, the Arbe app's native menus; clearOfControls, pane headers clear of the window buttons
@@ -329,7 +329,7 @@ Build from these; a new panel, row or button takes its sibling's markup and clas
 - Popover rows: `ul.rows > li` ("One row across"); a row you press holds one `button.row`.
 - Model controls: client/components/model-picker.js `PickerRunner` folds, searches and expands each runner’s catalog; `PickerFoot` holds thinking, folder and checkout. app.css styles `.model-controls` and `.model-picker`; base.css styles the runner headings. Cmd-K, the @ and / list and the picker share list-keys.js `listKeys`.
 - Left aside: client/components/thread-list.js `ThreadList`, `.thread-list`, client/components/panel-toggle.js `ListToggle` (`button.list-toggle`, `body.list-shut`), the top row `menu:first-of-type`, the inbox `menu + menu`, `li > .row` (the open one `[aria-current]`), `.thread-family`, the foot `footer > button`.
-- Side column: `aside.side`, side.js `PageTabs`, `SideToggle` (a client/components/panel-toggle.js `PanelToggle`); `.thread-details`, `.canvas`, `.director`; client/components/bot.js `BotSettings`, `.bot`.
+- Side column: `aside.side`, side.js `PageTabs`, `SideClose`, `SideToggle` (a client/components/panel-toggle.js `PanelToggle`); header icon buttons (‹, ×, gear, panel toggles) share base.css `button.round`; `.thread-details`, `.canvas`, `.director`; client/components/bot.js `BotSettings`, `.bot`.
 - Thread head: `h2.title > button.ghost.thread-name`, `.close`, the phone's `.app-bar` (router.js `backToList` and browser Back both return to the thread list or Inbox when opened from there); `.page-head` on list pages.
 - Message list: client/components/thread.js `Message` in `.thread > ul > li`, `.markdown`, `div.images`, `dialog.lightbox`, `li.cut`, `li.line`.
 - Quoting: client/components/quote.js, client/components/composer.js `appendQuote`, app.css `.quote-anchor`/`.quote`.

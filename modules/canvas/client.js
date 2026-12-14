@@ -11,7 +11,7 @@ import html from '@solidjs/html'
 import { createSignal, onSettled, Show, untrack } from 'solid-js'
 import { shortLabel } from '#client/agent.js'
 import { Panes } from '#client/components/panes.js'
-import { openSide, PageTabs, SideToggle } from '#client/side.js'
+import { openSide, PageTabs, SideClose } from '#client/side.js'
 import { api, ServerUnreachable, url } from '#client/feed.js'
 import { colorOf } from '#client/hues.js'
 import { me } from '#client/server.js'
@@ -218,7 +218,8 @@ export function Canvas(props) {
 			<${Panes}
 				title="Canvas"
 				head=${html`<${PageTabs} id=${id} />`}
-				closer=${(_) => html`<${SideToggle} id=${id} />`}
+				closer=${(_) => html`<${SideClose} id=${id} />`}
+				closeLeads=${true}
 			>
 				<${Show} when=${() => !ready() || failed()}>
 					<p class="mute">${() => failed() || 'Loading the canvas…'}</p>

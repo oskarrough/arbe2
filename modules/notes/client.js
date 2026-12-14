@@ -41,14 +41,23 @@ export const addNotes = (id, text) =>
 /** The same note switch in a thread's header and the phone's bar. */
 export const noteToggle = (threadId) => html`
 	<${Show} when=${() => threadId() && server().modules.includes('notes')}>
+		<${NoteToggle} id=${threadId} />
+	<//>
+`
+
+/** Quiet until the thread has notes or they float, then a post-it's yellow */
+function NoteToggle(props) {
+	const page = feedItem(() => `notes/${props.id}`)
+	const written = () => Boolean(page()?.text?.trim())
+	return html`
 		<button
 			type="button"
-			class="ghost small note-toggle"
+			class=${() => ['ghost note-toggle', { written: written() }]}
 			aria-label="Floating note"
 			title="Floating note"
-			aria-pressed=${() => String(isOut(threadId()))}
+			aria-pressed=${() => String(isOut(props.id))}
 			onClick=${() => {
-				const id = threadId()
+				const id = props.id
 				if (isOut(id)) return closeNote(id)
 				const side = sideOf(id)
 				if (side && onPhone()) {
@@ -59,8 +68,8 @@ export const noteToggle = (threadId) => html`
 		>
 			<${Icon} name="note" />
 		</button>
-	<//>
-`
+	`
+}
 
 export function Notes(props) {
 	// One thread for this page's whole life

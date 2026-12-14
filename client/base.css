@@ -380,6 +380,28 @@ button.ghost {
 	}
 }
 
+/* Round: a header's icon button (‹, ×, the gear, the panel toggles), a circle with a soft fill and its glyph centred;
+   a fingertip wide on a phone */
+button.round {
+	--round: max(2rem, 32px);
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--round);
+	block-size: var(--round);
+	min-height: 0;
+	padding: 0;
+	border-color: transparent;
+	border-radius: 50%;
+	background: var(--tint);
+	color: var(--ink);
+
+	@media (max-width: 700px) {
+		--round: 44px;
+	}
+}
+
 button.primary {
 	border-color: transparent;
 	background: var(--ink);
@@ -750,6 +772,10 @@ button[data-danger]:focus-visible:not(:disabled) {
 		background: var(--hover-fill);
 		color: var(--ink);
 	}
+
+	button.round:hover:not(:disabled) {
+		background: var(--pressed-fill);
+	}
 }
 
 /* Popovers on desktop, bottom sheets on phones. Jump can open one from a hidden sidebar. */
@@ -1008,12 +1034,17 @@ button[data-danger]:focus-visible:not(:disabled) {
 				margin: 0;
 			}
 
-			/* A quiet arrow or × lines up by its glyph, not its padding. */
-			> button.ghost:first-child {
+			/* A quiet arrow or × lines up by its glyph, not its padding; a round one sits as near its corner as the
+			   window's corner buttons do theirs. */
+			> button.ghost:first-child:not(.round) {
 				margin-left: calc(-1px - var(--space-2));
 			}
 
-			> button.ghost:last-child {
+			> button.round:first-child {
+				margin-left: calc(-1 * var(--space-2));
+			}
+
+			> button.ghost:last-child:not(.round) {
 				margin-right: calc(-1px - var(--space-2));
 			}
 		}

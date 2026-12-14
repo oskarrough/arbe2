@@ -886,7 +886,7 @@ export function Settings() {
 			class="settings"
 			button=${() =>
 				html`<button
-					class="ghost small settings-gear"
+					class="ghost round settings-gear"
 					type="button"
 					aria-label="Settings"
 					title="Settings"

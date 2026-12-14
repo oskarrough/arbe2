@@ -2,7 +2,7 @@
  * A thing you open: its top page, a page opened from it that leads back, and a close on both. The popovers and the side
  * column share it. The top page stays mounted under the one opened over it, keeping its scroll and draft. Its head is
  * its `title`, or `head` in its place (the side column's tabs), then its `actions`; the opened page's header ends with its `detailActions`. `closer` makes what stands in for
- * the × on both, as the side column's toggle does. A `sheet` (Settings, Scheduled tasks) has one header for both pages:
+ * the × on both; `closeLeads` puts it first, at the top left, as the side column does. A `sheet` (Settings, Scheduled tasks) has one header for both pages:
  * the × leads the top page and ‹ leads the opened page. `beside` sets them side by side: the × ends the opened
  * page's header instead, and ‹ appears only when `back` says it leads somewhere.
  */
@@ -27,13 +27,15 @@ export function Panes(props) {
 	const cross = () =>
 		html`<button
 			type="button"
-			class="ghost small close"
+			class="ghost round close"
 			aria-label="Close"
 			onClick=${(event) => props.onClose(event)}
 		>
 			<${Icon} name="close" />
 		</button>`
 	const close = () => (props.sheet ? '' : (props.closer?.() ?? cross()))
+	const leading = () => (props.closeLeads ? close() : '')
+	const trailing = () => (props.closeLeads ? '' : close())
 	return html`
 		<div
 			class=${() => ['panes', { beside: props.beside }]}
@@ -53,9 +55,9 @@ export function Panes(props) {
 				style=${() => ({ visibility: covered() ? 'hidden' : 'visible' })}
 			>
 				<header>
-					${() => (props.sheet && (!props.beside || !props.open) ? cross() : '')}
+					${() => (props.sheet && (!props.beside || !props.open) ? cross() : '')} ${leading()}
 					${() => props.head ?? html`<h2>${() => props.title}</h2>`} ${() => props.actions}
-					${close()}
+					${trailing()}
 				</header>
 				<div>${() => props.children}</div>
 			</section>
@@ -65,7 +67,7 @@ export function Panes(props) {
 						<${Show} when=${backs}>
 							<button
 								type="button"
-								class="ghost small"
+								class="ghost round"
 								aria-label=${() => `Back to ${props.title}`}
 								ref=${(element) => (back = element)}
 								onClick=${(event) => props.onBack(event)}
