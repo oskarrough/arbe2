@@ -41,8 +41,11 @@ const keepLast = (id, key) => {
 	const kept = Object.entries(key === 'details' ? rest : { ...rest, [id]: key }).slice(-200)
 	localStorage.setItem(LAST, JSON.stringify(Object.fromEntries(kept)))
 }
-/** Shows a page in the thread's column, or closes it with none */
+/** Shows a page in the thread's column, or closes it with none; on a phone it lies over the thread, so opening it is a
+ * step that back closes */
 export const openSide = (id, key) => {
+	if (onPhone() && !key && history.state?.side === id) return history.back()
+	if (onPhone() && key && !shown().has(id)) history.pushState({ side: id }, '', location.href)
 	if (id && key) keepLast(id, key)
 	if (key && onPhone()) blurTyping()
 	setShown((pages) => {
@@ -52,6 +55,9 @@ export const openSide = (id, key) => {
 		return next
 	})
 }
+addEventListener('popstate', (event) => {
+	if (onPhone() && !event.state?.side && shown().size) setShown(new Map())
+})
 /** A side page opened a page deeper says how to step back, which a phone's bar ‹ takes before closing the column */
 const [deeper, setDeeper] = createSignal(new Map())
 export const onSideBack = (id, way) => {

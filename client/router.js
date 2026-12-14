@@ -124,11 +124,12 @@ export function hrefOf(id) {
 	return next.pathname + next.search
 }
 
+/** On a phone the list lies over the thread, so opening it is a step that back closes */
 export function drawer(which) {
-	document.body.classList.toggle(
-		'list',
-		which === 'list' && !document.body.classList.contains('list'),
-	)
+	const open = which === 'list' && !listOpen()
+	if (open && matchMedia('(max-width: 700px)').matches)
+		history.pushState({ list: true }, '', location.href)
+	document.body.classList.toggle('list', open)
 }
 
 export const { family, columns, closeColumn, openBeside, showColumns, madeFromPane } = createRoot(
