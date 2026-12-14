@@ -2754,55 +2754,6 @@ svg.ring {
 		}
 	}
 
-	/* A module is one line: its name, what it does cut to fit, its switch at the end. A click on the line opens it: the whole description, then its options. */
-	.rows > li:has(> div > button[aria-expanded]) {
-		flex-wrap: wrap;
-
-		> div {
-			display: flex;
-			align-items: baseline;
-			gap: var(--space-2);
-			cursor: pointer;
-			border-radius: var(--radius-small);
-
-			> button {
-				flex: none;
-				padding: 0;
-				border: 0;
-				background: none;
-			}
-
-			> small {
-				flex: 1;
-				min-width: 0;
-				display: -webkit-box;
-				-webkit-box-orient: vertical;
-				-webkit-line-clamp: 1;
-				overflow: hidden;
-			}
-		}
-
-		/* Off, its name reads as quiet as what it does. */
-		&:has(> [aria-checked='false']) > div > button {
-			color: var(--mute);
-		}
-
-		&:has([aria-expanded='true']) > div {
-			flex-direction: column;
-			gap: 0;
-
-			> small {
-				display: block;
-			}
-		}
-
-		> .switch {
-			flex: none;
-			align-self: start;
-			padding: var(--space-1);
-		}
-	}
-
 	.panes > section > div > p {
 		margin: var(--space-2) var(--space-2) var(--space-1);
 		font-size: var(--text-small);
@@ -2871,20 +2822,16 @@ svg.ring {
 	min-height: 0;
 
 	.panes > section > header {
+		font: inherit;
+		color: inherit;
+
 		> h2 {
-			margin: 0;
+			color: inherit;
 		}
 
 		> input[type='search'] {
 			flex: 1;
-			padding: 0;
-			border: 0;
-			background: none;
-			outline: none;
-
-			&::-webkit-search-cancel-button {
-				display: none;
-			}
+			width: 100%;
 		}
 	}
 
@@ -2912,23 +2859,10 @@ svg.ring {
 			margin-top: auto;
 			padding-top: var(--space-4);
 		}
+	}
 
-		/* A module's row: its name, leading on to its settings when it has any, then its switch at the end */
-		.rows.modules > li {
-			align-items: center;
-			justify-content: space-between;
-			gap: var(--space-2);
-
-			padding: 0;
-
-			> :first-child {
-				flex: 1;
-			}
-
-			> :last-child {
-				margin-inline-end: var(--space-2);
-			}
-		}
+	.panes.beside > section + section > div {
+		padding-inline: var(--space-4);
 	}
 
 	section + section .rows {
@@ -2993,71 +2927,47 @@ svg.ring {
 	}
 }
 
+.settings .sections section + section .rows.modules > li {
+	padding: 0;
+	gap: 0;
+
+	> :first-child {
+		flex: 1;
+	}
+
+	&:has(> [aria-checked='false']) > :first-child {
+		color: var(--mute);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		> button:first-child:hover {
+			background: var(--tint);
+		}
+	}
+}
+
 .house-page {
-	header {
-		padding: var(--space-4) var(--space-2);
-		border-bottom: 1px solid var(--line);
-	}
-
-	[data-find='identity'] {
-		overflow-wrap: anywhere;
-
-		h3:first-child {
-			margin: 0;
-			font-size: var(--text);
-			line-height: var(--text-line);
-			font-weight: 600;
-			color: var(--ink);
-
-			input.bare {
-				width: 100%;
-				margin-inline-start: calc(-1px - var(--space-1));
-				padding-block: 0;
-				font-weight: inherit;
-			}
-		}
-
-		> button {
-			margin-inline-start: var(--space-2);
-		}
-	}
-
-	.house-version {
+	.house-address {
 		display: flex;
+		align-items: baseline;
+		gap: var(--space-1);
+		overflow-wrap: anywhere;
+	}
+
+	.house-version > div {
+		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-2);
-		margin-top: var(--space-4);
-
-		> div {
-			flex: 1;
-			min-width: 0;
-			display: flex;
-			flex-wrap: wrap;
-			align-items: center;
-			gap: var(--space-1);
-			overflow-wrap: anywhere;
-		}
-
-		:is(.version-number, [role='status']) {
-			margin-inline-end: var(--space-1);
-			font-size: var(--text-small);
-			color: var(--mute);
-		}
+		overflow-wrap: anywhere;
 	}
 
 	> .rows .row {
 		justify-content: space-between;
 	}
 
-	.checkout-update {
-		align-items: center;
-		gap: var(--space-2);
-	}
-
-	details {
+	:is(p, details) {
 		margin: var(--space-2);
-		font-size: var(--text-small);
-		color: var(--mute);
 		overflow-wrap: anywhere;
 	}
 
@@ -5208,16 +5118,18 @@ paper and accent over one 360px column, its middle 40% down the screen */
 	}
 }
 
-/* A sheet's × leads its header; a phone's starts its top row where the list's does, the × where the gear is */
+/* A phone’s sheet starts its top row where the list’s does. */
 .popover.modal {
 	@media (max-width: 700px) {
 		padding-top: calc(var(--space-2) + var(--window-inset-top));
+
+		&.settings .panes > section > header > button.close {
+			border-color: transparent;
+		}
 	}
 
-	/* Its glyph on the rows' text edge, where the gear's is */
-	.panes > section > header > button.close:first-child {
-		margin-left: calc(-1 * var(--space-2));
-		display: block;
+	.panes > section > header > button.close {
+		display: inline-flex;
 		flex: none;
 		inline-size: var(--control);
 		block-size: var(--control);
@@ -5294,9 +5206,4 @@ paper and accent over one 360px column, its middle 40% down the screen */
 /* A thread's title chip, on a phone too: its dot on the middle of the capitals beside it, not of the line */
 .thread-name > .dot::before {
 	vertical-align: calc(0.5cap - var(--dot) / 2);
-}
-
-/* A runner's login as Settings' pages: its text on the other pages' text edge */
-.sections section + section :is(.log-in-providers, .log-in-flow-page) {
-	padding: var(--space-2);
 }

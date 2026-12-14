@@ -13,7 +13,6 @@ import { busy, Busy } from '../busy.js'
 import { report } from './notice.js'
 import { Sheet } from './popover.js'
 import { Dot, Switch } from './dot.js'
-import { aboutModule } from '../markdown.js'
 import { Icon } from './icons.js'
 import { HouseVersion, houseRestartShown, WhatChanged } from './version.js'
 import { Feedback } from './feedback.js'
@@ -41,15 +40,11 @@ export const shownSettingsSections = () => {
 
 const renameHouse = async (house) => (await api('/api/settings', { house })).house
 
-function HouseName(props) {
+function HouseName() {
 	return html`<${EditInPlace}
-		class="bare"
-		aria-label="House name"
-		title="Rename this house"
-		focused=${props.focused}
+		aria-label="Name"
 		value=${() => server().house}
 		onSave=${renameHouse}
-		onDone=${(_e) => props.onDone?.()}
 	/>`
 }
 
@@ -104,15 +99,12 @@ export function Settings() {
 	}
 	/** The runner logging in from Runners, and the provider picked */
 	const [logIn, setLogIn] = createSignal({ runner: '', chosen: null })
-	const [expanded, setExpanded] = createSignal('')
-	const expand = (module) => setExpanded((name) => (name === module.name ? '' : module.name))
 	/** A module's name in words: its settings page's label where it has one, else its own name in sentence case */
 	const moduleLabel = (name) =>
 		sections.find((section) => section.id === name && section.module === name)?.label ??
 		{ html: 'HTML' }[name] ??
 		name[0].toUpperCase() + name.slice(1).replaceAll('-', ' ')
-	const listedModules = () =>
-		[...server().modules, ...(server().off ?? [])].map((name) => ({ name }))
+	const listedModules = () => [...server().modules, ...(server().off ?? [])]
 	const commandPath = () => house()?.commandPath
 	const commandPathHint = () => {
 		const bin = (commandPath() ?? '').slice(0, -'/arbe'.length)
@@ -417,11 +409,11 @@ export function Settings() {
 	const sections = [
 		{
 			id: 'house',
-			group: 'House',
 			label: 'House',
 			also: 'name server address version',
 			find: () => [
-				{ id: 'identity', label: server().house, text: 'name rename copy address server' },
+				{ id: 'identity', label: server().house, text: 'name rename server' },
+				{ id: 'address', label: 'Address', text: 'copy link url server' },
 				{ id: 'version', label: 'Version', text: 'update about arbe app desktop' },
 				{ id: 'changes', label: 'Changes', text: 'what changed changelog news' },
 				...(houseRestartShown(checkoutCheck())
@@ -437,26 +429,39 @@ export function Settings() {
 							},
 						]
 					: []),
-				{ id: 'welcome', label: 'Welcome page', text: 'story walkthrough about' },
+				{ id: 'welcome', label: 'Read more about arbe', text: 'welcome story walkthrough' },
 			],
 			page: () =>
 				html`<div class="house-page">
-					<header>
-						<div data-find="identity">
-							<h3><${HouseName} /></h3>
-							<small class="mute selectable">${address}</small>
-							<button
-								type="button"
-								class="ghost small"
-								aria-label="Copy address"
-								onClick=${(_e) => copyAddress()}
-							>
-								<${Busy} state=${copyAddress.state}>Copy<//>
-							</button>
-						</div>
-						<${HouseVersion} checkout=${checkoutCheck} onChanges=${(_e) => setOpen('changes')} />
-					</header>
 					<ul class="rows">
+						<li data-find="identity">
+							<div>Name</div>
+							<${HouseName} />
+						</li>
+						<li data-find="address">
+							<div>
+								Address
+								<div class="house-address">
+									<span class="selectable">${address}</span>
+									<button
+										type="button"
+										class="ghost small"
+										aria-label="Copy address"
+										onClick=${(_e) => copyAddress()}
+									>
+										<${Busy} state=${copyAddress.state}>Copy<//>
+									</button>
+								</div>
+							</div>
+						</li>
+						<li>
+							<${HouseVersion} checkout=${checkoutCheck} onChanges=${(_e) => setOpen('changes')} />
+						</li>
+						<li>
+							<button type="button" class="row" onClick=${(_e) => setOpen('modules')}>
+								Modules <${Icon} name="next" />
+							</button>
+						</li>
 						<${Show} when=${house}>
 							<li data-find="log">
 								<button type="button" class="row" onClick=${(_e) => houseControls.openLog()}>
@@ -464,11 +469,6 @@ export function Settings() {
 								</button>
 							</li>
 						<//>
-						<li data-find="welcome">
-							<button type="button" class="row" onClick=${(_e) => location.assign('/welcome')}>
-								Welcome page <${Icon} name="next" />
-							</button>
-						</li>
 						<${Show} when=${() => joinHouse}>
 							<li data-find="join">
 								<button type="button" class="row" onClick=${(_e) => joinHouse()}>
@@ -484,11 +484,11 @@ export function Settings() {
 							nothing in your terminal, run <code>${commandPathHint}</code>.
 						</details>
 					<//>
+					<p data-find="welcome"><a href="/welcome">Read more about arbe</a></p>
 				</div>`,
 		},
 		{
 			id: 'sharing',
-			group: 'House',
 			label: 'Sharing',
 			also: 'share invite guest people device',
 			find: () => [
@@ -509,7 +509,6 @@ export function Settings() {
 		},
 		{
 			id: 'runners',
-			group: 'House',
 			label: 'Runners',
 			also: 'machines connect runner key',
 			find: () => [
@@ -531,7 +530,6 @@ export function Settings() {
 		},
 		{
 			id: 'scheduled',
-			group: 'House',
 			label: 'Scheduled tasks',
 			module: 'schedule',
 			also: 'tasks timers later every',
@@ -585,17 +583,14 @@ export function Settings() {
 				return logIn().chosen?.name ?? ''
 			},
 			page: () =>
-				html`<div class="log-in-flow-page">
-					<${Flow}
-						runner=${logIn().runner}
-						chosen=${logIn().chosen}
-						onDone=${(_e) => setOpen('runners')}
-					/>
-				</div>`,
+				html`<${Flow}
+					runner=${logIn().runner}
+					chosen=${logIn().chosen}
+					onDone=${(_e) => setOpen('runners')}
+				/>`,
 		},
 		{
 			id: 'shared-instructions',
-			group: 'House',
 			label: 'Shared instructions',
 			also: 'prompt agents',
 			find: () => [
@@ -640,7 +635,7 @@ export function Settings() {
 		},
 		{
 			id: 'memory',
-			unlisted: true,
+			parent: 'modules',
 			label: 'Memory',
 			module: 'memory',
 			also: 'compaction context',
@@ -684,7 +679,7 @@ export function Settings() {
 		},
 		{
 			id: 'director',
-			unlisted: true,
+			parent: 'modules',
 			label: 'Director',
 			module: 'director',
 			also: 'group replies jev',
@@ -745,7 +740,7 @@ export function Settings() {
 		},
 		{
 			id: 'matrix',
-			unlisted: true,
+			parent: 'modules',
 			label: 'Matrix',
 			module: 'matrix',
 			also: 'rooms bridge sign in',
@@ -762,7 +757,7 @@ export function Settings() {
 		},
 		{
 			id: 'sentry',
-			unlisted: true,
+			parent: 'modules',
 			label: 'Sentry',
 			module: 'sentry',
 			also: 'errors crashes dsn',
@@ -791,55 +786,42 @@ export function Settings() {
 		},
 		{
 			id: 'modules',
-			unlisted: true,
+			parent: 'house',
 			label: 'Modules',
 			also: 'enable disable extensions',
-			find: () =>
-				listedModules().map((module) => ({
-					id: `module-${module.name}`,
-					label: moduleLabel(module.name),
-					text: server().about?.[module.name],
+			find: () => [
+				{ label: 'Modules', text: 'enable disable extensions' },
+				...listedModules().map((module) => ({
+					id: `module-${module}`,
+					label: moduleLabel(module),
+					text: server().about?.[module],
 				})),
+			],
 			page: () => html`
 				<${Show} when=${() => overridden('MODULES')}>
 					<p class="mute">${lockNote('MODULES')}</p>
 				<//>
-				<ul class="rows">
-					<${For} each=${listedModules}
-						>${(module) => {
-							// Parsing every module's README at once is the list's whole first-render cost; a tick
-							// later costs nothing the user notices and keeps the list itself light to mount.
-							const [about, setAbout] = createSignal('')
-							onSettled(() =>
-								queueMicrotask(() => setAbout(aboutModule(server().about?.[module.name]))),
-							)
-							return html`
-								<li data-find=${() => `module-${module.name}`}>
-									<div
-										onClick=${(event) => {
-											// A link in the description opens itself, not the row; the name is the button for keys
-											if (!event.target.closest('a')) expand(module)
-										}}
-									>
-										<button type="button" aria-expanded=${() => String(expanded() === module.name)}>
-											${() => moduleLabel(module.name)}
-										</button>
-										${
-											// Its own template: the markdown it fills in would throw off the walk to what follows
-											html`<small class="markdown" innerHTML=${about} />`
-										}
-									</div>
-									${moduleSwitch(module.name)}
-								</li>
-							`
-						}}<//
-					>
+				<ul class="rows modules">
+					<${For} each=${listedModules}>
+						${(module) =>
+							html`<li data-find=${`module-${module}`}>
+								<${Show}
+									when=${() => ownPage(module)}
+									fallback=${html`<span class="row">${moduleLabel(module)}</span>`}
+								>
+									<button type="button" class="row" onClick=${(_e) => setOpen(module)}>
+										<span>${moduleLabel(module)}</span><${Icon} name="next" />
+									</button>
+								<//>
+								${moduleSwitch(module)}
+							</li>`}
+					<//>
 				</ul>
 			`,
 		},
 		{
 			id: 'usage',
-			unlisted: true,
+			parent: 'modules',
 			label: 'Usage',
 			also: 'tokens cost spend limits',
 			module: 'usage',
@@ -893,39 +875,8 @@ export function Settings() {
 			page: () => html`<${Feedback} />`,
 		},
 	]
-	/** Every module, on or off, in the list itself; those with settings of their own lead on to them */
 	const ownPage = (name) =>
-		['memory', 'director', 'usage', 'matrix', 'sentry'].includes(name) &&
-		shownSettingsSections().some((section) => section.id === name)
-	const moduleList = () => html`
-		<h2>Modules</h2>
-		<${Show} when=${() => overridden('MODULES')}>
-			<p class="mute">${lockNote('MODULES')}</p>
-		<//>
-		<ul class="rows modules">
-			<${For} each=${listedModules}
-				>${(module) => html`
-					<li data-find=${() => `module-${module.name}`}>
-						<${Show}
-							when=${() => ownPage(module.name)}
-							fallback=${html`<span class="row">${() => moduleLabel(module.name)}</span>`}
-						>
-							<button
-								type="button"
-								class="row"
-								aria-current=${() => (open() === module.name ? 'page' : undefined)}
-								onClick=${(_event) => openSection(module.name)}
-							>
-								${() => moduleLabel(module.name)}
-								<${Icon} name="next" />
-							</button>
-						<//>
-						${moduleSwitch(module.name)}
-					</li>
-				`}<//
-			>
-		</ul>
-	`
+		shownSettingsSections().some((section) => section.parent === 'modules' && section.id === name)
 	onSettled(() => {
 		setSettingsSections(sections)
 		return () => void setSettingsSections([])
@@ -960,7 +911,6 @@ export function Settings() {
 				start="house"
 				open=${open}
 				onOpen=${(id, back) => openSection(id, back)}
-				after=${moduleList()}
 				onClose=${(_event) => panel.hidePopover()}
 				sheet=${true}
 			/>

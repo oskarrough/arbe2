@@ -5,8 +5,7 @@
  * with `data-find`.
  *
  * `sections` is a list of `{id, label, page, find?, parent?, foot?, actions?}`, `actions` ending its page's header: one with a `parent` is a page opened from that
- * section, not listed; a `group` one is listed under that heading, an `unlisted` one only found; `after` follows the
- * groups, and a `foot` one sits at the list's end. `open` is the one open, '' for the list, and `onOpen`
+ * section, not listed; a `group` one is listed under that heading, and a `foot` one sits at the list's end. `open` is the one open, '' for the list, and `onOpen`
  * picks another, told when it's the back arrow; on a wide screen nothing open shows `start`. `wide` overrides the screen's width, `search` false drops
  * the search, and `closer` and `sheet` are Panes'.
  */
@@ -32,8 +31,7 @@ export function Sections(props) {
 	const shown = () => props.open || (beside() ? props.start : '')
 	const sectionOf = (id) => props.sections.find((section) => section.id === id)
 	const section = createMemo(() => sectionOf(shown()))
-	const listed = () =>
-		props.sections.filter((section) => !section.parent && !section.foot && !section.unlisted)
+	const listed = () => props.sections.filter((section) => !section.parent && !section.foot)
 	/** The listed sections under their `group` headings, in the order the groups first come */
 	const groups = () => {
 		const byGroup = new Map()
@@ -45,7 +43,11 @@ export function Sections(props) {
 	let found = ''
 	const footed = () => props.sections.filter((section) => section.foot)
 	/** The listed section a page belongs to, itself or the one it was opened from */
-	const home = () => section()?.parent ?? shown()
+	const home = () => {
+		let root = section()
+		while (root?.parent) root = sectionOf(root.parent)
+		return root?.id
+	}
 	const hits = createMemo(() => {
 		const words = plain(query()).split(/\s+/).filter(Boolean)
 		if (!words.length) return []
@@ -102,8 +104,9 @@ export function Sections(props) {
 							value=${query}
 							onInput=${(event) => setQuery(event.currentTarget.value)}
 							onKeyDown=${(event) => {
-								if (event.key === 'Enter' && hits().length)
-									go(hits()[0].section.id, hits()[0].id, true)
+								if (event.key !== 'Enter' || !hits().length) return
+								event.preventDefault()
+								go(hits()[0].section.id, hits()[0].id, true)
 							}}
 						/>`
 			}
@@ -128,7 +131,6 @@ export function Sections(props) {
 							</ul>
 						`}<//
 					>
-					${() => props.after}
 					<ul class="rows foot">
 						<${For} each=${footed}>${item}<//>
 					</ul>`}
@@ -145,7 +147,9 @@ export function Sections(props) {
 									>
 										<div>
 											<span>${() => hit.label}</span>
-											<small>${() => hit.section.label}</small>
+											<${Show} when=${() => hit.label !== hit.section.label}>
+												<small>${() => hit.section.label}</small>
+											<//>
 										</div>
 									</button>
 								</li>`}<//

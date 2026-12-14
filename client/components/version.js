@@ -133,7 +133,7 @@ function UpdateButton() {
 
 const versions = () =>
 	[
-		runningVersion() && `House ${shownVersion(runningVersion())}`,
+		runningVersion() && shownVersion(runningVersion()),
 		desktopVersion() && `App ${desktopVersion()}`,
 	]
 		.filter(Boolean)
@@ -278,12 +278,12 @@ export function HouseVersion(props) {
 	}
 	const versionLine = () => {
 		const app = shellUpdate() && !restarts()
-		const name = app ? 'App' : 'House'
+		const name = app ? 'App update' : 'Update'
 		const current = shownVersion(app ? desktopVersion() : runningVersion())
 		const next = shownVersion(app ? shellUpdate() : houseUpdate())
 		// Up to date, the line names what runs; What changed has no version numbers
 		if (!next) return versions()
-		return current ? `${app ? 'App ' : ''}${current} → ${next}` : `${name} update: ${next}`
+		return current ? `${app ? 'App ' : ''}${current} → ${next}` : `${name}: ${next}`
 	}
 	const checkedTitle = () => (checkedAt() ? `Checked ${sinceThen(checkedAt())}` : undefined)
 	return html`<div data-find="version">

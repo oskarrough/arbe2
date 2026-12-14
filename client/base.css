@@ -917,14 +917,9 @@ button[data-danger]:focus-visible:not(:disabled) {
 	overflow-wrap: anywhere;
 }
 
-/* A row tints on hover only where clicking anywhere on it does something: one filled by a single .row button or
-   link. Where a row holds its own separate buttons instead, only they answer hover; it's their default border
-   change. A module's text (picked out by its expand button) is itself the click target for everything but its
-   switch, so it tints on its own; People reuses the same markup for a row that answers nowhere but its switch, so
-   it's left out. */
+/* A row tints on hover where clicking anywhere on it does something. */
 @media (hover: hover) and (pointer: fine) {
-	.popover
-		:is(.rows > li:has(> .row:only-child), .rows > li > div:has(> button[aria-expanded])):hover {
+	.popover .rows > li:has(> .row:only-child):hover {
 		background: var(--tint);
 	}
 }
