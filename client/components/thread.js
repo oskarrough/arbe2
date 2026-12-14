@@ -992,7 +992,7 @@ export function Thread(props) {
 					<li class="room" aria-hidden="true" ref=${(el) => (room = el)}></li>
 				</ul>
 			<//>
-			<${Show} when=${taskThread} fallback=${html`<${Composer} thread=${() => props.id} />`}>
+			<${Show} when=${taskThread} fallback=${() => html`<${Composer} thread=${() => props.id} />`}>
 				<footer class="task-foot"><${ThreadTasks} thread=${() => props.id} /></footer>
 			<//>
 			<${Lightbox}
