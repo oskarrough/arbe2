@@ -78,7 +78,7 @@ import {
 	Turn,
 	turnsOf,
 } from './run.js'
-import { Break, Stamp } from '../time.js'
+import { agoNow, Break, Stamp } from '../time.js'
 import { appendQuote, Composer } from './composer.js'
 import { selectedIn } from '../desktop.js'
 import { copyText } from '../copy-text.js'
@@ -90,7 +90,7 @@ import { Notice, report } from './notice.js'
 import { requestKey } from '../request-key.js'
 import { Busy, busy } from '../busy.js'
 import { imageKey, imageUrl, lightboxes } from '../images.js'
-import { markdown } from '../markdown.js'
+import { markdown, questionLine, questionRest } from '../markdown.js'
 import { messageDiagrams } from '../mermaid.js'
 import { SideToggle, sideOf, toggleSide } from '../side.js'
 import { NotesRow, noteToggle } from '../../modules/notes/client.js'
@@ -1124,7 +1124,7 @@ function Message(props) {
 					<${Exchange} thread=${() => props.thread} row=${row} />
 				<//>
 				<${Match} when=${() => props.asking}>
-					<${QuestionAnswer} item=${() => props.asking} />
+					<${QuestionCard} item=${() => props.asking} />
 				<//>
 				<${Match} when=${() => row().voice === 'stopped'}>
 					<div class="links mute">${() => `stopped by ${shortLabel(data().author)}`}</div>
@@ -1324,8 +1324,11 @@ const linked = () => {
 linked()
 addEventListener('popstate', linked)
 
-/** The same answer controls, whether the question is open in the Inbox or in its thread. */
-export function QuestionAnswer(props) {
+/**
+ * An open question, the same card in the Inbox and in its thread: who asks, the question whole, its options and pick
+ * quiet, an answer field with Send inside it, and ✕ to dismiss.
+ */
+export function QuestionCard(props) {
 	const data = () => props.item.question.data
 	const [text, setText] = createSignal('')
 	const from = Symbol('question answer')
@@ -1351,22 +1354,50 @@ export function QuestionAnswer(props) {
 	)
 	const waiting = () => respond.state() !== ''
 	const unavailable = () => waiting() || !askerOf(props.item)
+	/** Its first line: the thread's title in the Inbox, who asks, and when */
+	const asked = () =>
+		[
+			props.thread && titleOf(props.thread),
+			shortLabel(data().author),
+			agoNow(Date.parse(data().createdAt)),
+		]
+			.filter(Boolean)
+			.join(' · ')
 	return html`
-		<div class=${() => ({ 'question-detail': true, folded: props.folded })}>
-			<${Show} when=${() => !props.folded}>
-				<div class="question-body">
-					<small class="meta" title=${() => data().author}>
-						<span
-							style=${() => tintOf(homeOf(data())) || (isPerson(data().author) ? colorOf(data().author) : '')}
-						>
-							${() => authorLabel(data().author)}
-						</span>
-						asks you
-					</small>
-					<${Body} data=${data} />
-					<${Images} images=${() => data().images} />
+		<div class="question-card">
+			<div class="question-head">
+				<${Show}
+					when=${() => props.thread}
+					fallback=${html`<span class="question-from" title=${() => data().author}>${asked}</span>`}
+				>
+					<a
+						class="question-from"
+						href=${() => messageHref(props.thread, props.item.question.id)}
+						onClick=${followMessage}
+						title=${() => data().author}
+						>${asked}</a
+					>
+				<//>
+				<button
+					type="button"
+					class="ghost small close"
+					title="Close this question without answering it"
+					aria-label="Dismiss"
+					disabled=${waiting}
+					onClick=${() => respond()}
+				>
+					<${Icon} name="close" />
+				</button>
+			</div>
+			<div class="question-name">
+				<${MessageMarkdown} text=${() => questionLine(data().body)} />
+			</div>
+			<${Show} when=${() => questionRest(data().body)}>
+				<div class="question-rest">
+					<${MessageMarkdown} text=${() => questionRest(data().body)} />
 				</div>
 			<//>
+			<${Images} images=${() => data().images} />
 			<${Notice} from=${from} />
 			<form
 				class="question-answer"
@@ -1375,25 +1406,25 @@ export function QuestionAnswer(props) {
 					if (!unavailable() && text().trim()) void respond(text())
 				}}
 			>
-				<input
-					type="text"
-					placeholder="Write an answer"
-					aria-label="Reply to question"
-					value=${text}
-					onInput=${(event) => setText(event.currentTarget.value)}
-					readonly=${waiting}
-				/>
-				<button type="submit" class="primary" disabled=${() => unavailable() || !text().trim()}>
-					Send
-				</button>
-				<button
-					type="button"
-					disabled=${waiting}
-					title="Close this question without answering it"
-					onClick=${() => respond()}
-				>
-					Dismiss
-				</button>
+				<div class="box">
+					<input
+						type="text"
+						placeholder="Write an answer"
+						aria-label="Reply to question"
+						value=${text}
+						onInput=${(event) => setText(event.currentTarget.value)}
+						readonly=${waiting}
+					/>
+					<button
+						class="primary send"
+						title="Send"
+						aria-label="Send"
+						onMouseDown=${(event) => event.preventDefault()}
+						disabled=${() => unavailable() || !text().trim()}
+					>
+						<${Icon} name="up" />
+					</button>
+				</div>
 			</form>
 		</div>
 	`

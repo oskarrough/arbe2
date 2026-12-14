@@ -134,6 +134,9 @@ export const excerpt = (body = '') =>
 		.replace(/\s+/g, ' ')
 		.trim()
 
+/** A question's name as written, markdown and all */
+export const questionLine = (body) => nameAt(body).name
+
 /** What a question says after its name, as markdown */
 export const questionRest = (body) => nameAt(body).rest
 

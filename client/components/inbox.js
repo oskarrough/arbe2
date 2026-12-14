@@ -12,9 +12,8 @@ import {
 	titleOf,
 } from '../lists.js'
 import { current, openThread } from '../router.js'
-import { followMessage, Lightbox, messageHref, MessageMarkdown, QuestionAnswer } from './thread.js'
+import { followMessage, Lightbox, messageHref, QuestionCard } from './thread.js'
 import { lightboxes } from '../images.js'
-import { questionName, questionRest } from '../markdown.js'
 import { Notice, report } from './notice.js'
 import { Stamp } from '../time.js'
 import { Icon } from './icons.js'
@@ -23,8 +22,6 @@ import { Dot } from './dot.js'
 /** Whether Finished is open; it stays open between visits while you catch up, and folds again once it's empty */
 const [catchingUp, setCatchingUp] = createSignal(false)
 
-const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
-const count = (number) => WORDS[number] ?? String(number)
 const timestamp = ({ createdAt }) => createdAt && Date.parse(createdAt)
 
 const IDLE_WORKING = [
@@ -87,11 +84,8 @@ function idleLines() {
 	return { working: pick(IDLE_WORKING, 'working'), quiet: pick(IDLE_QUIET, 'quiet') }
 }
 
-/** What needs you, counted; else one quiet line. Answers and finished threads wait under Finished, uncounted here. */
+/** With nothing waiting on you, one quiet line; the title counts what waits. Answers and finished threads wait under Finished. */
 function brief(idle) {
-	const waiting = inboxWaits()
-	if (waiting)
-		return `${count(waiting)} ${waiting === 1 ? 'thing is' : 'things are'} waiting on you.`
 	const working = threadRows().open.some(
 		(row) =>
 			row.status === 'working' ||
@@ -139,7 +133,9 @@ export function Inbox() {
 			</header>
 			<ul>
 				<li class="room"><${Notice} /></li>
-				<li class="brief">${() => brief(idle)}</li>
+				<${Show} when=${() => !inboxWaits()}>
+					<li class="brief">${() => brief(idle)}</li>
+				<//>
 				<${For} each=${() => inboxQuestions} keyed=${inboxQuestionKey}>
 					${(item) => html`<${InboxQuestion} item=${item} />`}
 				<//>
@@ -197,26 +193,13 @@ function InboxWhen(props) {
 	</small>`
 }
 
+/** A question, as in its thread, with its thread's title first */
 function InboxQuestion(props) {
 	const thread = untrack(() => props.item.thread)
 	const id = untrack(() => props.item.question.id)
-	const data = () => props.item.question.data
 	return html`
-		<li class="mail waits" data-thread=${thread} data-question=${id}>
-			<${InboxRow}
-				thread=${thread}
-				message=${id}
-				state="waiting"
-				data=${data}
-				preview=${() => questionName(data().body) || 'A question'}
-			>
-				<${Show} when=${() => questionRest(data().body)}>
-					<div class="question-rest">
-						<${MessageMarkdown} text=${() => questionRest(data().body)} />
-					</div>
-				<//>
-			<//>
-			<${QuestionAnswer} item=${() => props.item} folded=${true} />
+		<li class="mail asks" data-thread=${thread} data-question=${id}>
+			<${QuestionCard} item=${() => props.item} thread=${thread} />
 		</li>
 	`
 }

@@ -738,7 +738,7 @@ button.note-toggle {
 
 			&.mine,
 			&.person,
-			&.question.open {
+			&.question.open:not(:has(> .question-card)) {
 				padding: var(--space-3) var(--space-4);
 				border-radius: var(--radius-large);
 				background: var(--tint);
@@ -1199,6 +1199,11 @@ button.note-toggle {
 						color: var(--ink);
 					}
 				}
+			}
+
+			/* An open question's line has its time, so the row's own goes */
+			&:has(> .question-card) > .foot {
+				display: none;
 			}
 
 			&.mine > .foot {
@@ -4419,7 +4424,7 @@ svg.ring {
 		white-space: normal;
 		border-bottom: 1px solid var(--line);
 
-		&:is(.waits, .failed) .thread-link {
+		&.failed .thread-link {
 			font-weight: 600;
 		}
 	}
@@ -4465,22 +4470,6 @@ svg.ring {
 			color: var(--mute);
 		}
 
-		/* A question's lines below its name, above the row's link so their own links work */
-		> .question-rest {
-			position: relative;
-			grid-column: 2 / -1;
-			color: var(--mute);
-			white-space: normal;
-
-			.markdown > :first-child {
-				margin-top: 0;
-			}
-
-			.markdown > :last-child {
-				margin-bottom: 0;
-			}
-		}
-
 		&:has(> button) > :is(.preview, .answer-lines) {
 			grid-column-end: 3;
 		}
@@ -4518,46 +4507,79 @@ svg.ring {
 		}
 	}
 
-	.question-detail {
-		padding: 0 var(--space-3) var(--space-3);
-	}
-
-	/* An Inbox question's reply field: one quiet line that grows, with its buttons, once you write in it */
-	.question-detail.folded form.question-answer {
-		margin-top: 0;
-
-		&:not(:focus-within, :has(input:not(:placeholder-shown))) {
-			:is(input, button) {
-				min-height: 28px;
-			}
-
-			> button {
-				display: none;
-			}
-		}
+	/* A question in the list: a row's padding, then the same question as in its thread */
+	> ul > li.asks {
+		padding: var(--space-3) var(--space-2);
 	}
 }
 
-.thread .question-detail {
+/* An open question, the same in the Inbox and its thread (QuestionCard in thread.js): who asks and ✕ on one muted line, the question, its other lines quiet, and an answer field */
+.thread .question-card {
+	font-size: var(--text);
+	line-height: var(--text-line);
 	white-space: normal;
-	--question-control: 36px;
 
-	@media (pointer: coarse) {
-		--question-control: 44px;
+	> .question-head {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin-bottom: var(--space-1);
+		color: var(--mute);
+		font-size: var(--text-small);
+		line-height: var(--text-small-line);
+
+		> .question-from {
+			flex: 1;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			color: inherit;
+			text-decoration: none;
+		}
+
+		/* Centred on the line without making it taller */
+		> button.close {
+			inline-size: var(--control);
+			block-size: var(--control);
+			margin-block: calc((var(--text-small-line) - var(--control)) / 2);
+			margin-inline-end: calc((var(--icon) - var(--control)) / 2);
+		}
 	}
 
+	> .question-rest {
+		color: var(--mute);
+	}
+
+	.markdown > :first-child {
+		margin-top: 0;
+	}
+
+	.markdown > :last-child {
+		margin-bottom: 0;
+	}
+
+	/* The composer's box: the field and ↑ inside one border, its edge on the text's */
 	form.question-answer {
-		display: flex;
-		gap: var(--space-1);
 		width: auto;
 		margin: var(--space-3) 0 0;
 
-		input {
-			flex: 1;
-		}
+		.box {
+			margin-inline: 0;
+			align-items: center;
 
-		:is(input, button) {
-			min-height: var(--question-control);
+			> input {
+				flex: 1;
+				padding: calc(var(--space-3) - 1px - var(--space-1)) 0;
+				border: 0;
+				background: none;
+				outline: none;
+				font-size: var(--text);
+				line-height: var(--text-line);
+			}
+
+			> button.send {
+				margin-bottom: 0;
+			}
 		}
 	}
 }
