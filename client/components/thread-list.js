@@ -6,6 +6,7 @@ import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import { api, feedView } from '../feed.js'
 import { colorOf } from '../hues.js'
 import {
+	archivedArrived,
 	archivedThreads,
 	bots,
 	homeBot,
@@ -53,6 +54,8 @@ import { followMessage, messageHref } from './thread.js'
 import { openPicker } from './composer.js'
 import { excerpt, questionName } from '../markdown.js'
 import { keyHint, onKey } from '../keys.js'
+import { listSelection } from '../list-selection.js'
+import { busy } from '../busy.js'
 
 /** Whether New bot's name field shows at the top of the bots; jump.js opens it too */
 const [creatingBot, setCreatingBot] = createSignal(false)
@@ -74,11 +77,17 @@ export function ThreadList() {
 	const archivedTitles = createMemo(
 		() => new Map(threadRows().archived.map((row) => [row.id, row.title])),
 	)
-	const sidebarThreads = () =>
+	const sidebarThreads = createMemo(() =>
 		threadRows()
 			.open.filter((row) => !homeBot(row.id) && !threadOf(row.parent))
 			.map((row) => threadOf(row.id))
-			.filter(Boolean)
+			.filter(Boolean),
+	)
+	const selection = listSelection(() => sidebarThreads().map((thread) => thread.id))
+	const archiveSelected = busy(async () => {
+		await archiveThreads([...selection.selected()])
+		if (!selection.selected().size) selection.clear()
+	})
 	// Latest answer anywhere first; bots without an answer come last, oldest home first.
 	const sortedBots = () =>
 		bots.toSorted((left, right) => {
@@ -171,11 +180,19 @@ export function ThreadList() {
 								html`<${ThreadItem}
 									thread=${() => thread}
 									parentTitle=${() => archivedTitles().get(thread.parent)}
+									selection=${selection}
 								/>`}
 						<//>
 						<${Show} when=${() => archivedThreads.length}>
 							<li>
-								<button type="button" class="row" onClick=${() => setArchivedPage(true)}>
+								<button
+									type="button"
+									class="row"
+									onClick=${() => {
+										selection.clear()
+										setArchivedPage(true)
+									}}
+								>
 									<span class="plus" aria-hidden="true"></span>
 									Archived
 									<small aria-hidden="true">${() => archivedThreads.length}</small>
@@ -185,7 +202,25 @@ export function ThreadList() {
 					</ul>
 				<//>
 			<//>
-			<${GetApp} />
+			<${Show} when=${() => selection.selected().size} fallback=${() => html`<${GetApp} />`}>
+				<aside>
+					<button
+						type="button"
+						disabled=${() => archiveSelected.state() === 'busy'}
+						onClick=${archiveSelected}
+					>
+						Archive selected (${() => selection.selected().size})
+					</button>
+					<button
+						type="button"
+						class="ghost"
+						aria-label="Clear selection"
+						onClick=${selection.clear}
+					>
+						<${Icon} name="close" />
+					</button>
+				</aside>
+			<//>
 			<footer>
 				<${RunnersButton} />
 				<${Show} when=${() => server().modules.includes('schedule')}><${ScheduledButton} /><//>
@@ -233,11 +268,38 @@ function NewRow(props) {
 	`
 }
 
+/** Open families stop at an archived parent. Walk both lists so its open children still count, deepest first. */
+function openDescendants(id) {
+	const { open, archived } = threadRows()
+	const children = Map.groupBy([...open, ...archived], (row) => row.parent)
+	const descendants = []
+	const visit = (parent) => {
+		for (const child of children.get(parent) ?? []) {
+			visit(child.id)
+			if (!child.archived && !homeBot(child.id)) descendants.push(child.id)
+		}
+	}
+	visit(id)
+	return descendants
+}
+
+/** Stop at the first failure so a parent never goes before its children. */
+async function archiveThreads(ids) {
+	for (const [index, id] of ids.entries()) {
+		try {
+			await archiveThread(id, true)
+		} catch (error) {
+			throw new Error(`Archived ${index} of ${ids.length}. ${error.message}`, { cause: error })
+		}
+	}
+}
+
 /** A thread's menu, on its row, a bot's row, the title pill and Jump. Only a row offers Open; only a thread's row renames in place. */
 export const threadMenu = (id, { open = true, onRename } = {}) => {
 	const bot = !!homeBot(id)
 	const archived = archivedThreads.some((row) => row.id === id)
 	const thread = threadOf(id)
+	const descendants = !bot && thread && archivedArrived() ? openDescendants(id) : []
 	const mentionsOnly = !!thread?.mentionsOnly
 	const openDetails = () => {
 		openThread(id)
@@ -285,6 +347,10 @@ export const threadMenu = (id, { open = true, onRename } = {}) => {
 			label: archived ? 'Unarchive' : 'Archive',
 			run: () => archiveThread(id, !archived),
 		},
+		descendants.length > 0 && {
+			label: `Archive with ${descendants.length} ${descendants.length === 1 ? 'subthread' : 'subthreads'}`,
+			run: () => archiveThreads([...descendants, id]),
+		},
 	]
 }
 
@@ -313,13 +379,16 @@ function focusRenameField(id) {
 export function ThreadItem(props) {
 	const [editing, setEditing] = createSignal(false)
 	const address = () => props.address && addressOf(props.address)
+	const selected = () => props.selection?.selected().has(props.thread.id)
 	return html`
 		<li
+			class=${() => ({ selected: selected() })}
 			title=${() => (cards ? undefined : props.thread.title)}
 			style=${() => `--depth: ${props.depth ?? 0}`}
 		>
 			<a
 				class="row"
+				aria-description=${() => (selected() ? 'Selected' : undefined)}
 				href=${() => {
 					const target = address()
 					return target ? messageHref(target.thread, target.message) : hrefOf(props.thread.id)
@@ -327,8 +396,9 @@ export function ThreadItem(props) {
 				aria-current=${() =>
 					page().kind === 'threads' && props.thread.id === current() ? 'page' : undefined}
 				onClick=${(event) => {
-					if (editing()) event.preventDefault()
-					else if (!address() || !followMessage(event)) followThread(event, props.thread.id)
+					if (editing()) return event.preventDefault()
+					if (props.selection?.click(event, props.thread.id)) return
+					if (!address() || !followMessage(event)) followThread(event, props.thread.id)
 				}}
 				ref=${withMenu(() => threadMenu(props.thread.id, { onRename: () => setEditing(true) }))}
 			>

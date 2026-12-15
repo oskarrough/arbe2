@@ -371,13 +371,17 @@ button.list-toggle {
 	}
 
 	@media (hover: hover) and (pointer: fine) {
-		&:hover:not(:has(> [aria-current]), :active) {
+		&:hover:not(:has(> [aria-current]), :active, .selected) {
 			background: var(--step);
 		}
 
 		&:hover button {
 			visibility: visible;
 		}
+	}
+
+	&.selected {
+		background: color-mix(in srgb, var(--pick) 18%, transparent);
 	}
 }
 

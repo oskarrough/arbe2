@@ -200,6 +200,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   keys.js                Keybindings: KEYED (the actions with a key and their defaults), keysOf and keyHint (this browser's binding, kept in localStorage), onKey (what a key does; components/panel-toggle.js, side.js and components/jump.js register), the one keydown listener that skips plain keys while you type, and Keybindings/keyFinds, Settings → Keybindings
   desktop.js             desktopMenu, the Arbe app's native menus; clearOfControls, pane headers clear of the window buttons
   busy.js                busy, Busy
+  list-selection.js      listSelection: click to anchor, Shift-click to select a range by id, Escape to clear
   list-keys.js           listKeys: one keyboard for the lists you type above (Cmd-K, @ and /, the model picker)
   images.js, markdown.js image shrinking; markdown, threadMention (by title), threadLinkText (a picked thread by id), threadLabel (a numbered link's state on notes)
   mermaid.js             messageDiagrams
@@ -243,7 +244,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     model-picker.js        model search, thinking and folder: ModelPicker, matches, fromRunner, metered, Metered; LogIn under a runner with no model login
     runner.js              Runners (Settings' page: what a runner is for, each runner, revoke), ConnectRunner (the commands carry the house's reachable address, or say how to get one; Commands, under the new runner's row, and the In a Docker box tick that adds --docker); Stranded, runnersWith
     bot.js                 BotSettings, Versions and lineDiff (a version against the next, line by line, as version-lines.js counts it), Learned and lessonOf (learned as a list; edit for the raw text), Prompt (See what the bot or agent gets), ForgetBot, NewBot, botThreads, BotItem (its menu is thread-list.js threadMenu), BotCard
-    thread-list.js         ThreadList, Inbox toggle, creatingBot, threadMenu,
+    thread-list.js         ThreadList, Inbox toggle, creatingBot, threadMenu, archiveThreads (a sidebar selection or a parent with its openDescendants),
                            sidebarThreads (open threads with no open parent, excluding bot homes), archivedTitles (parent labels), ArchivedPage; ThreadItem is shared with thread-details.js PieceItem,
                            ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder)
     get-app.js             GetApp (the sidebar's Download desktop app button, its popover above it, until Don’t show again), AppOffer (the picture and download, also Settings' Download desktop app page under This browser), appOffered (never inside the app)
