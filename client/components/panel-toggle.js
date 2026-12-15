@@ -24,15 +24,25 @@ export const PanelToggle = (props) => html`
 	</button>
 `
 
-const SHUT = 'arbe.list-shut'
-const readShut = () => {
+/** The sidebar and each section in it start open until shut in this browser. */
+export function sidebarFold(key) {
+	let saved = false
 	try {
-		return localStorage.getItem(SHUT) === '1'
-	} catch {
-		return false
+		saved = localStorage.getItem(key) === '1'
+	} catch {}
+	const [shut, setShut] = createSignal(saved)
+	return {
+		shut,
+		setShut(next) {
+			setShut(next)
+			try {
+				if (next) localStorage.setItem(key, '1')
+				else localStorage.removeItem(key)
+			} catch {}
+		},
 	}
 }
-const [listShut, setListShut] = createSignal(readShut())
+const { shut: listShut, setShut: setListShut } = sidebarFold('arbe.list-shut')
 document.body.classList.toggle('list-shut', listShut())
 export { listShut }
 export const toggleList = () => {
@@ -41,10 +51,6 @@ export const toggleList = () => {
 	document.body.classList.toggle('list-shut', shut)
 	// The list, back, widens to fit its rows as it does when the window resizes
 	dispatchEvent(new Event('resize'))
-	try {
-		if (shut) localStorage.setItem(SHUT, '1')
-		else localStorage.removeItem(SHUT)
-	} catch {}
 }
 export const listLabel = () => (listShut() ? 'Show the sidebar' : 'Hide the sidebar')
 

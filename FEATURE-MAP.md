@@ -251,7 +251,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     model-picker.js        model search, thinking and folder: ModelPicker, ModelButton (Inbox bot and scheduled tasks), matches, fromRunner, metered, Metered; LogIn under a runner with no model login
     runner.js              Runners (Settings' page: what a runner is for, each runner, revoke), ConnectRunner (the commands carry the house's reachable address, or say how to get one; Commands, under the new runner's row, and the In a Docker box tick that adds --docker); Stranded, runnersWith
     bot.js                 BotSettings, Versions and lineDiff (a version against the next, line by line, as version-lines.js counts it), Learned and lessonOf (learned as a list; edit for the raw text), Prompt (See what the bot or agent gets), ForgetBot, NewBot, botThreads, BotItem (its menu is thread-list.js threadMenu), BotCard
-    thread-list.js         ThreadList, Inbox toggle, creatingBot, threadMenu, archiveThreads (a sidebar selection or a parent with its openDescendants),
+    thread-list.js         ThreadList, Inbox toggle, SectionToggle (Bots and Threads), startNewBot, threadMenu, archiveThreads (a sidebar selection or a parent with its openDescendants),
                            sidebarThreads (open threads with no open parent, excluding bot homes), archivedTitles (parent labels), ArchivedPage; ThreadItem is shared with thread-details.js PieceItem,
                            ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder)
     get-app.js             GetApp (the sidebar's Download desktop app button, or on iPhone, iPad and Android Add arbe to your Home Screen, its popover above it, until Don’t show again), AppOffer (the picture and download, also Settings' Download desktop app page under This browser), appOffered (never inside the app); HomeScreenOffer (Chrome's install held from beforeinstallprompt, else the browser's steps, also Settings' Add to Home Screen page), homeScreenOffered (never once installed)
@@ -275,7 +275,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     sections.js            Sections: a search over a list of sections and the open one's page, side by side with a link to the parent page when wide, list then page on a phone (Settings, and Details, drilling down in the column with `wide` false; `note` a row's count, `above` what sits over the list)
     menu.js                Menu, withMenu, MoreButton, showMenu, placeMenu: a thing's menu on right-click, long press or Shift-F10, the title pill's …
     house-layout.js        the server's box: the thread list beside the threads and their side pages
-    panel-toggle.js        PanelToggle, the two panels' mirrored icon; the thread list's ListToggle, listShut (this device's), toggleList, its key through keys.js
+    panel-toggle.js        PanelToggle, the two panels' mirrored icon; sidebarFold (per browser), the thread list's ListToggle, listShut (this device's), toggleList, its key through keys.js
     panes.js, popover.js, sure.js, notice.js, dot.js   Panes, Popover, placePopover, Sure, Notice, Dot, Switch (track and knob)
     edit-in-place.js       EditInPlace, every field that renames or sets a value where it's shown
     quote.js               QuoteButton

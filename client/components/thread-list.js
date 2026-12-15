@@ -2,7 +2,7 @@
 import html from '@solidjs/html'
 import { homeShort } from '../folder.js'
 import { Icon } from './icons.js'
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
 import { api, feedView } from '../feed.js'
 import { colorOf } from '../hues.js'
 import {
@@ -46,6 +46,7 @@ import { openTaskForm, ScheduledButton } from './schedule.js'
 import { RunnersButton, Settings } from './settings.js'
 import { BotItem, NewBot } from './bot.js'
 import { openJump } from './jump.js'
+import { listShut, sidebarFold, toggleList } from './panel-toggle.js'
 import { cards, HoverCard, HoverFrame } from './hover-card.js'
 import { GetApp } from './get-app.js'
 import { FootUpdate } from './version.js'
@@ -62,7 +63,38 @@ const [creatingBot, setCreatingBot] = createSignal(false)
 
 /** Whether the Archived page has the list's place; New bot from Jump leaves it */
 const [archivedPage, setArchivedPage] = createSignal(false)
-export { setCreatingBot, setArchivedPage }
+const botsFold = sidebarFold('arbe.bots-shut')
+const threadsFold = sidebarFold('arbe.threads-shut')
+
+export function startNewBot() {
+	if (!onPhone() && listShut()) toggleList()
+	setArchivedPage(false)
+	botsFold.setShut(false)
+	// A half-written name survives folding the list. Return to it instead of mounting another field.
+	if (!creatingBot()) return setCreatingBot(true)
+	onSettled(() => {
+		const field = document.querySelector('.thread-list form.row input')
+		if (field instanceof HTMLInputElement) field.focus()
+	})
+}
+
+function SectionToggle(props) {
+	return html`
+		<button
+			type="button"
+			class="small"
+			aria-expanded=${() => String(!props.fold.shut())}
+			onClick=${() => {
+				const shut = !props.fold.shut()
+				if (shut) props.onCollapse?.()
+				props.fold.setShut(shut)
+			}}
+		>
+			<span>${() => props.label}</span>
+			<${Icon} name="next" />
+		</button>
+	`
+}
 
 /** What the sidebar's New does: open a new thread and its agent picker */
 const startNewThread = (beside) => {
@@ -73,6 +105,7 @@ const startNewThread = (beside) => {
 onKey('new', () => startNewThread(false))
 
 export function ThreadList() {
+	const hasBots = () => server().modules.includes('bots')
 	const newestQuestion = createMemo(() => questionName(inboxQuestions[0]?.question.data.body))
 	const archivedTitles = createMemo(
 		() => new Map(threadRows().archived.map((row) => [row.id, row.title])),
@@ -155,26 +188,28 @@ export function ThreadList() {
 							</li>
 						</menu>
 					<//>
-					<${Show} when=${() => server().modules.includes('bots')}>
+					<${Show} when=${hasBots}>
 						<h2>
-							Bots
+							<${SectionToggle} label="Bots" fold=${botsFold} />
 							<button
 								type="button"
 								class="ghost small"
 								title="New bot"
 								aria-label="New bot"
-								onClick=${(_e) => setCreatingBot(true)}
+								onClick=${startNewBot}
 							>
 								<${Icon} name="plus" />
 							</button>
 						</h2>
-						<ul>
+						<ul hidden=${botsFold.shut}>
 							<${Show} when=${creatingBot}><${NewBot} onDone=${(_e) => setCreatingBot(false)} /><//>
 							<${For} each=${sortedBots}>${(bot) => html`<${BotItem} bot=${() => bot} />`}<//>
 						</ul>
-						<h2>Threads</h2>
+						<h2>
+							<${SectionToggle} label="Threads" fold=${threadsFold} onCollapse=${(_event) => selection.clear()} />
+						</h2>
 					<//>
-					<ul>
+					<ul hidden=${() => hasBots() && threadsFold.shut()}>
 						<${For} each=${sidebarThreads}>
 							${(thread) =>
 								html`<${ThreadItem}

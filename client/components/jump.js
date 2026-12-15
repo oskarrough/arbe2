@@ -32,7 +32,7 @@ import { placePopover } from './popover.js'
 import { listKeys } from '../list-keys.js'
 import { markMatches, nearMatch, searchFor } from '../../modules/search/client.js'
 import { showMessage } from './thread.js'
-import { setArchivedPage, setCreatingBot, threadMenu } from './thread-list.js'
+import { startNewBot, threadMenu } from './thread-list.js'
 import { openTaskForm } from './schedule.js'
 import {
 	chooseTheme,
@@ -172,10 +172,7 @@ export function Jump() {
 			{ label: 'New thread', run: () => openThread(null) },
 			on('bots') && {
 				label: 'New bot',
-				run: inList(() => {
-					setArchivedPage(false)
-					setCreatingBot(true)
-				}),
+				run: inList(startNewBot),
 			},
 			on('inbox') && {
 				label: 'Inbox',

@@ -126,8 +126,8 @@ export function hrefOf(id) {
 
 /** On a phone the list lies over the thread, so opening it is a step that back closes */
 export function drawer(which) {
-	const open = which === 'list' && !listOpen()
-	if (open && matchMedia('(max-width: 700px)').matches)
+	const open = which === 'list'
+	if (open && !listOpen() && matchMedia('(max-width: 700px)').matches)
 		history.pushState({ list: true }, '', location.href)
 	document.body.classList.toggle('list', open)
 }

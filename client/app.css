@@ -222,13 +222,40 @@ button.list-toggle {
 .thread-list > h2:has(> button) {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	margin-block: var(--space-3) var(--space-1);
 
-	> button {
-		color: var(--mute);
+	> button[aria-expanded] {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		margin-inline-start: calc(-1 * var(--space-2));
+		padding-block: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+
+		&[aria-expanded='true'] > svg {
+			rotate: 90deg;
+		}
+
+		@media (hover: hover) {
+			&:hover {
+				color: var(--ink);
+			}
+		}
+	}
+
+	> button.ghost {
 		/* Its + ends where the rows' text does, under New and beside a row's count */
 		margin-inline-end: calc(-1 * var(--space-2));
+	}
+
+	@media (max-width: 700px) {
+		> button {
+			min-height: 44px;
+			min-width: 44px;
+		}
 	}
 }
 

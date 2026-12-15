@@ -934,7 +934,7 @@ button[data-danger]:focus-visible:not(:disabled) {
 
 .model-controls > ul,
 .rows,
-.thread-list > ul,
+.thread-list > ul:not([hidden]),
 .thread-family {
 	display: grid;
 }
