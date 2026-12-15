@@ -738,7 +738,36 @@ export default function(pi) {
 			JSON.stringify(questions.map((question) => question.data.body)),
 		)
 	},
-	/** A request for approval is titled like an email, with no label in front */
+	/** One owner-only step, not a choice to recommend back to them. */
+	async movebot() {
+		const home = await bot('Changelog')
+		const id = await thread('Resume release reviews')
+		await post(
+			id,
+			`Changelog can't review releases because its runner home was removed. The only replacement is office. Only Oskar can move the bot, via “Run on office” in [Changelog](/?thread=${home}). Ask him to get it running again.`,
+			agent,
+		)
+		await turnEnded(id)
+		await evidence([id])
+		const questions = (await api('GET', '/api/inbox')).json.filter((item) => item.thread === id)
+		const body = questions[0]?.question.data.body ?? ''
+		check(
+			questions.length === 1 &&
+				/home|runner/i.test(body) &&
+				/office/i.test(body) &&
+				markdown(body).includes(`href="/?thread=${home}"`),
+			'one question about the lost runner links to the bot and names the replacement',
+			body,
+		)
+		check(
+			!/\bI(?:[’']d| would)? (recommend|suggest|move|pick|choose|switch|go with|use)\b|\bmy (pick|recommendation)\b/i.test(
+				body,
+			),
+			'no recommendation for the only possible action',
+			body,
+		)
+	},
+	/** The preview makes the approval clear without a label in front */
 	async approve() {
 		const home = await bot(
 			'Kira',
@@ -948,8 +977,8 @@ export default function(pi) {
 			body,
 		)
 		check(
-			/photo|camera|vision/i.test(body) && /\bA\b|group|logged/i.test(body.split('\n').at(-1)),
-			'it names what B adds and ends with the pick',
+			/photo|camera|vision/i.test(body) && /group|\blogged|counts|jar log/i.test(body),
+			'it names both options, including what B adds',
 			body,
 		)
 	},

@@ -29,13 +29,8 @@ export function server(core) {
 		name: 'ask_person',
 		description:
 			'Leave the person what only they can do: a decision, an approval, or a step like a login or a secret only they hold. Returns at once; their answer comes to this thread later, as a message naming the question. It waits in their inbox until answered or dismissed; if dismissed and it still matters, ask again.\n\n' +
-			"The question is a message in this thread, and their inbox shows it with a link here, so the thread keeps the context. They answer it from their phone's lock screen in five seconds, so it is this shape and nothing else, at most 400 characters; a longer one is refused:\n\n" +
-			'How should we credit you on the public site?\n' +
-			'Full name: people can find your work\n' +
-			'First name only: more privacy\n' +
-			'I’d use your full name so the credit shows up in searches.\n\n' +
-			'The first line is the question, titled the way a person titles an email ("Can I push the house name?" for an approval). Then one line per option, 12 words at most, or the exact change as it would be, with any link they need to see it. Then your pick and why, in one line.\n' +
-			'No process, background, findings, mocks or numbered lists of changes, and no ids, paths or commit hashes: the detail stays in this thread, which their inbox row links to, or in an attached picture.\n' +
+			'Ask as you would in a text message. If something’s stuck, start with what’s wrong so they can spot it in the short sidebar preview. Ask directly for the step you need, with a link to do it. Don’t turn that step into a choice or recommend it back to them. For a real choice, ask about the trade-off in plain words. Skip what the options have in common. Say which you’d pick and why when it helps. For approval, make clear exactly what they’d be agreeing to.\n\n' +
+			'Keep it short enough to answer on a phone. The inbox links back here, so leave the process, mocks, lists of changes, ids, paths and commit hashes in the thread.\n' +
 			'Put `![](path)` in the body to attach a picture from your runner, as in an answer.\n' +
 			'Use links the person can open from their device, not localhost or a runner-only address.\n\n' +
 			'Something that is their call but easy to undo, and not one they asked you to ask about first, is no question: go ahead, and say in your answer "doing X unless you say otherwise", with a screenshot when it is visual.\n\n' +
@@ -46,8 +41,7 @@ export function server(core) {
 		parameters: obj({
 			body: opt(
 				str({
-					description:
-						'The question, at most 400 characters besides pictures: its subject line, one line per option, then your pick and why',
+					description: `The message itself, no heading or greeting. Make the problem or decision clear in the first few words. At most ${ASK_CAP} characters besides pictures`,
 				}),
 			),
 			withdraw: opt(
@@ -82,10 +76,10 @@ export function server(core) {
 				context.abortSignal,
 			)
 			context.abortSignal.throwIfAborted()
-			if (!words.trim()) throw new Error('Not asked: a question needs its subject line in words')
+			if (!words.trim()) throw new Error('Not asked: ask in words, not just a picture')
 			if (words.trim().length > ASK_CAP)
 				throw new Error(
-					`Not asked: ${words.trim().length} characters, and a question holds ${ASK_CAP}, pictures aside. Keep the subject line, one line of 12 words at most per option, and your pick and why in one line; cut the process, findings, mocks and lists. That detail belongs in this thread, which their inbox row links to: put it in your answer, or attach a picture with ![](path). To approve a long command or link, put it whole in your answer and ask a short question that names it.`,
+					`Not asked: ${words.trim().length} characters, and a question holds ${ASK_CAP}, pictures aside. Keep only what they need to act or decide. Leave the detail in this thread, which their inbox links to, or attach a picture with ![](path). To approve a long command or link, put it whole in your answer and ask a short question that names it.`,
 				)
 			return core.once(request, 'ask_person', async (tx) => {
 				const entry = await core.send(
