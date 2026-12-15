@@ -30,10 +30,10 @@ export function server(core) {
 		description:
 			'Leave the person what only they can do: a decision, an approval, or a step like a login or a secret only they hold. Returns at once; their answer comes to this thread later, as a message naming the question. It waits in their inbox until answered or dismissed; if dismissed and it still matters, ask again.\n\n' +
 			"The question is a message in this thread, and their inbox shows it with a link here, so the thread keeps the context. They answer it from their phone's lock screen in five seconds, so it is this shape and nothing else, at most 400 characters; a longer one is refused:\n\n" +
-			'Pick the cache size\n' +
-			'64 MB: fits the small server, a few more misses\n' +
-			'256 MB: fewer misses, needs the bigger server\n' +
-			"I'd take 64 MB; the small server is the one we run.\n\n" +
+			'How should we credit you on the public site?\n' +
+			'Full name: people can find your work\n' +
+			'First name only: more privacy\n' +
+			'I’d use your full name so the credit shows up in searches.\n\n' +
 			'The first line is the question, titled the way a person titles an email ("Can I push the house name?" for an approval). Then one line per option, 12 words at most, or the exact change as it would be, with any link they need to see it. Then your pick and why, in one line.\n' +
 			'No process, background, findings, mocks or numbered lists of changes, and no ids, paths or commit hashes: the detail stays in this thread, which their inbox row links to, or in an attached picture.\n' +
 			'Put `![](path)` in the body to attach a picture from your runner, as in an answer.\n' +
@@ -309,7 +309,7 @@ export function server(core) {
 					key: 'inbox',
 					tag: false,
 					render: () =>
-						"Use ask_person for any decision only the person can make, not only when you're stuck, never for what the code or thread already answers. If a lead asks you to post a question only the person can answer, use ask_person, not a chat message. The question shows in this thread as you wrote it, and the answer comes here; your answer doesn't restate, summarise or announce it.",
+						"Before asking, decide what you’d do. If the choice is obvious, low-risk and yours to make, do it. Use ask_person for any decision only the person can make, not only when you're stuck, never for what the code or thread already answers. If a lead asks you to post a question only the person can answer, use ask_person, not a chat message. The question shows in this thread as you wrote it, and the answer comes here; your answer doesn't restate, summarise or announce it.",
 				},
 			],
 		}),
