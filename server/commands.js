@@ -27,6 +27,7 @@ function mayAsk(to) {
 /** Thread mutation commands: sending, withdrawal, creating, forking, moving agents, tools, title, compaction, archive, read. */
 export function createCommands({
 	harness,
+	sqlTables,
 	commit,
 	models,
 	toolList,
@@ -167,11 +168,18 @@ export function createCommands({
 	}
 
 	/** The questions a person's message answers, as its `re` names them: each one still open in this thread */
-	async function answering(id, re) {
+	async function answering(tx, id, row, re) {
 		if (re === undefined) return undefined
-		if (!Array.isArray(re) || !re.length || !re.every(Number.isSafeInteger))
+		if (
+			!Array.isArray(re) ||
+			!re.length ||
+			!re.every((asked) => Number.isSafeInteger(asked) && asked > 0)
+		)
 			throw new Error('re is the ids of the questions it answers')
-		const open = new Set((await hooks.openQuestions?.(id))?.map((entry) => entry.id))
+		const questions = await hooks.questions?.(tx, id, row, re)
+		const open = new Set(
+			questions?.filter((question) => !question.outcome).map(({ entry }) => entry.id),
+		)
 		for (const asked of re)
 			if (!open.has(asked)) throw new Error(`Question ${asked} isn't open in this thread`)
 		return [...new Set(re)]
@@ -201,11 +209,12 @@ export function createCommands({
 			{ explicit: 'to' in input ? () => resolveEach(input.to, id) : undefined },
 		)
 		mayAsk(to)
-		const re = await answering(id, input.re)
 		const result = await once(requestId, sendScope(id), async (tx) => {
+			const row = await tx.doc(Thread, id)
+			const re = await answering(tx, id, row, input.re)
 			// The draft this message was written in goes with its send, so a reload or another device never brings it back
 			const draft = requestId && (await tx.doc(Draft, draftOf(id, author), null))
-			const before = new Set(Object.keys((await tx.doc(Thread, id)).agents))
+			const before = new Set(Object.keys(row.agents))
 			const sent = await send(
 				tx,
 				id,
@@ -546,6 +555,23 @@ export function createCommands({
 		})
 	}
 
+	/** A question dismissed here or inherited dismissed: the nearest thread that dismissed it has the newest
+	 * thread id. Its trail step follows the notice, so a cut right on the notice includes that dismissal too. */
+	async function dismissedAt(id, point, notice) {
+		return sqlTables.exact((all) =>
+			all(
+				`select dismissed.value as id from arbe_threads t, json_each(t.dismissed) dismissed
+			where t.id = ? and (dismissed.value = ? or (
+				select step.id from arbe_trail step join arbe_ancestry a on a.ancestor_id = step.thread_id
+				where step.message_id = dismissed.value and step.kind = 'question-dismissed' and a.thread_id = t.id
+				order by step.thread_id desc limit 1) < ?)`,
+				id,
+				notice ?? null,
+				point,
+			).map((question) => question.id),
+		)
+	}
+
 	/** Forks history, the agent and bots at `at`, but keeps the source's current thread-wide tools */
 	async function forkThread(id, { at, title }, person) {
 		const handle = await conversation(id)
@@ -595,6 +621,9 @@ export function createCommands({
 				.filter((key) => !answers[key] && source.agents[key])
 				.map(async (key) => ({ key, to: await agentOf(source.agents[key].conversation, key) })),
 		)
+		const dismissed = source.dismissed.length
+			? await dismissedAt(id, point, shown.at(-1)?.data.dismisses)
+			: []
 		const forkTitle = title?.trim() || `${source.title} (fork)`
 		const fork = await handle.fork(
 			point,
@@ -604,6 +633,7 @@ export function createCommands({
 					const doc = await tx.doc(Thread, forkId)
 					Object.assign(doc, {
 						tools: source.tools,
+						dismissed,
 						aliases: source.aliases ?? null,
 						memory: source.memory ?? null,
 					})

@@ -290,6 +290,8 @@ GET    /api/inbox                       each open question, newest first: `{thre
 POST   /api/threads/:id/inbox {dismiss}   closes that question (its message id) without answering it; `{dismissed: null}` if it's no longer open
 ```
 
+A question closes only once per thread. If answers, a dismissal or a withdrawal race, the first one wins. If any id in `re` isn't open here, the whole message is refused. A fork inherits each question as it stood at the fork point. After that, closing it in one thread leaves the other alone. A dismissal from before the house kept a trail has no date, so a fork leaves that question open. `house_threads.open_questions` counts inherited questions too; `house_questions` and `house_days` count each question once, where it was asked.
+
 A question leaves the inbox once a person answers or dismisses it; the thread stops waiting when its last open one does, and the trail says who closed each (`question-answered`, `question-dismissed` `{by}`). A dismissal posts one message from `Inbox` with `posted: true`, `dismisses: <question id>` and the question’s first line. It asks nobody for a reply. Archiving a thread hides its question with it; unarchiving brings it back. The page lists after them, for you alone, the open threads you wrote in whose row has `unread`: first those whose newest unread outcome was a reply (`toPerson`), then those whose latest run failed, then the other answers, newest first in each; the ones the sidebar dots red and blue. Reading the thread (`POST /api/threads/:id/read`, what opening it does) takes one out. Threads you never wrote in, like those agents started among themselves, never come.
 
 With `schedule` on:

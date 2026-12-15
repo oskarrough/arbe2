@@ -18,7 +18,7 @@ import {
 } from './lib.js'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 
-await server({ MODULES: '+inbox,+bots' })
+await server({ MODULES: '+inbox,+bots,+house' })
 await scriptedRunner('laptop', (request) => {
 	const last = request.messages.findLast((m) => m.role !== 'system')
 	if (last.role === 'toolResult')
@@ -319,6 +319,16 @@ async function closedQuestion(item, outcome, agent = 'echo/echo@laptop') {
 	)
 }
 
+const mixed = await api('POST', `/api/threads/${late}/entries`, {
+	body: 'both',
+	re: [second.question.id, first.question.id],
+})
+check(
+	mixed.status === 400 &&
+		(await inbox()).some((item) => item.question.id === second.question.id) &&
+		(await answer(elsewhere, wicks, 'too late')).status === 400,
+	'an answer naming a dismissed or withdrawn question is refused in full',
+)
 await closedQuestion(first, 'dismissed')
 await settled(late, await answer(late, second, 'fine'))
 await closedQuestion(second, 'answered')
@@ -407,6 +417,88 @@ check(
 		{ middle, nested, dismissing, cutAfter: cutAfter.json },
 		nestedRow?.status,
 	]),
+)
+
+const noticeId = (await view(dismissing)).entries.find((entry) => entry.data.dismisses)?.id
+const afterDismissal = (await api('POST', `/api/threads/${dismissing}/fork`, { at: noticeId })).json
+	.id
+const beforeDismissal = await forkAt(dismissing)
+const later = await post(afterDismissal, 'carry on')
+const inheritedDismissal = (
+	await api('POST', `/api/threads/${afterDismissal}/fork`, { at: later.json.entry })
+).json.id
+const open = await openIn()
+check(
+	!open.has(afterDismissal) && open.has(beforeDismissal) && !open.has(inheritedDismissal),
+	'a fork inherits a dismissal only if the notice is in the history it shares',
+	JSON.stringify([afterDismissal, ...open]),
+)
+const branches = [
+	source,
+	middle,
+	nested,
+	dismissing,
+	cutAfter.json.id,
+	afterDismissal,
+	beforeDismissal,
+	inheritedDismissal,
+]
+const counts = `select id, open_questions from house_threads where id in (${branches.join()})`
+const stats = `select thread_id, outcome from house_questions where id = ${asked.question.id}`
+const house = async (sql) =>
+	(await api('GET', `/api/house?sql=${encodeURIComponent(sql)}`)).json.rows
+const perThread = await house(counts)
+const original = await house(stats)
+check(
+	perThread?.length === branches.length &&
+		perThread.every(([id, count]) => count === Number(open.has(id))) &&
+		original?.length === 1 &&
+		original[0][0] === source &&
+		original[0][1] === 'answered',
+	'each thread counts its own open questions as the inbox does, but the house counts the question just once',
+	JSON.stringify([perThread, original, [...open]]),
+)
+
+// A rebuild gives both requests time to arrive before the read tables say which questions are open.
+const compete = (key) =>
+	api('POST', `/api/threads/${nested}/entries`, { body: key, key, re: [asked.question.id] })
+await api('POST', '/api/read', { rebuild: true })
+const replies = await Promise.all([compete('yes'), compete('no')])
+const winner = replies.find(({ status }) => status === 201)
+const recorded = (await view(nested)).entries.filter((entry) =>
+	entry.data.re?.includes(asked.question.id),
+)
+const replayed = recorded.length && (await compete(recorded[0].data.key))
+const closures = async (id) =>
+	(await api('GET', `/api/threads/${id}/trail`)).json.filter(
+		(step) => step.entry === asked.question.id && step.kind.startsWith('question-'),
+	)
+const events = await closures(nested)
+check(
+	winner &&
+		replies.some(({ status }) => status === 400) &&
+		recorded.length === 1 &&
+		replayed.json.entry === winner.json.entry &&
+		recorded[0].id === winner.json.entry &&
+		events.length === 1,
+	'only one simultaneous answer reaches the thread and trail, and retrying it returns the same receipt',
+	JSON.stringify([replies, recorded, events]),
+)
+
+const [reply, dismissal] = await Promise.all([
+	answer(beforeDismissal, asked, 'yes'),
+	api('POST', `/api/threads/${beforeDismissal}/inbox`, { dismiss: asked.question.id }),
+])
+const raced = await closures(beforeDismissal)
+check(
+	raced.length === 1 &&
+		(reply.status === 201
+			? dismissal.json.dismissed === null && raced[0].kind === 'question-answered'
+			: reply.status === 400 &&
+				dismissal.json.dismissed === asked.question.id &&
+				raced[0].kind === 'question-dismissed'),
+	'an answer and a dismissal racing in the same fork close the question only once',
+	JSON.stringify([reply, dismissal, raced]),
 )
 
 // After the questions come the thread list's own `unread` rows: answers or failures you haven't read, only where you wrote.

@@ -14,6 +14,16 @@ export const on = true
 /** The most a question's words may hold, pictures aside, so it reads on a phone's lock screen */
 const ASK_CAP = 400
 
+/** A question as seen in each thread that shows it. Only replies visible there and dismissals in that thread count. */
+export const THREAD_QUESTIONS = `select asked.shown_in_thread_id as thread_id, asked.thread_id as source_id, asked.id,
+	exists (select 1 from json_each((select dismissed from arbe_threads where id = asked.shown_in_thread_id)) dismissed
+		where dismissed.value = asked.id) as dismissed,
+	(select min(reply.message_id) from arbe_replies reply join arbe_thread_messages answer on answer.id = reply.message_id
+		where reply.to_id = asked.id and answer.shown_in_thread_id = asked.shown_in_thread_id
+			and answer.kind in ('said', 'withdrew')) as reply_id
+	from arbe_thread_messages asked where asked.kind = 'question'`
+export const OPEN_QUESTIONS = `select thread_id, id from (${THREAD_QUESTIONS}) where not dismissed and reply_id is null`
+
 export function server(core) {
 	const askPerson = defineTool({
 		name: 'ask_person',
@@ -113,31 +123,26 @@ export function server(core) {
 		const author = writtenTo(await core.agentOf(api.conversationId, key))
 		return core.once(`ask_person ${api.taskId}`, 'ask_person', async (tx) => {
 			const row = await core.threadIn(tx, thread)
-			const candidates = await questions(thread, row, question, tx)
-			let found
-			for (const candidate of candidates) {
-				if ((await core.writerKey(row, candidate.entry.data)) !== key) continue
-				if (candidate.outcome)
-					return {
-						output: [
-							{
-								type: 'text',
-								text: `Question ${question} was already ${candidate.outcome}.`,
-							},
-						],
-					}
-				found = candidate.entry
-				break
-			}
-			if (!found) {
-				if (candidates.length)
-					throw new Error('Only the agent that asked a question can withdraw it')
+			const [candidate] = await questions(
+				tx,
+				thread,
+				row,
+				question === undefined ? undefined : [question],
+				key,
+			)
+			if (!candidate)
 				throw new Error(
 					question === undefined
 						? 'No question is open in this thread'
 						: `No question ${question} in this thread`,
 				)
-			}
+			if (candidate.outcome)
+				return {
+					output: [
+						{ type: 'text', text: `Question ${question} was already ${candidate.outcome}.` },
+					],
+				}
+			const found = candidate.entry
 			await core.send(
 				tx,
 				thread,
@@ -181,7 +186,7 @@ export function server(core) {
 				return Promise.all(
 					found.map(async ({ id }) => {
 						const question = await core.entry(id)
-						const key = await core.writerKey(row, question.data)
+						const key = core.writerKey(row, question.data)
 						return {
 							thread,
 							kind: 'question',
@@ -223,7 +228,7 @@ export function server(core) {
 		const request = `dismiss ${threadId}`
 		return core.once(core.scopedKey(request, body.key), request, async (tx) => {
 			const row = await core.threadIn(tx, threadId)
-			const [question] = await questions(threadId, row, dismiss, tx)
+			const [question] = await questions(tx, threadId, row, [dismiss])
 			if (!question || question.outcome) return { dismissed: null }
 			await core.send(tx, threadId, {
 				author: 'Inbox',
@@ -239,44 +244,42 @@ export function server(core) {
 		})
 	}
 
-	/** Open questions newest first, or one numbered question with its outcome in this thread. */
-	async function questions(id, row, number = undefined, tx = undefined) {
+	/** In the commit that closes them, before its writes: the named questions, or the asker's newest open one. */
+	async function questions(tx, id, row, numbers, asker = undefined) {
+		const wanted = numbers && new Set(numbers)
+		const oldest = numbers?.reduce((left, right) => Math.min(left, right)) ?? 0
 		const closed = new Map()
 		const found = []
+		let another = false
 		await core.latestMessage(
 			id,
 			(entry) => {
+				if (entry.id < oldest) return true
 				const { data } = entry
 				if (data.withdraws !== undefined) closed.set(data.withdraws, 'withdrawn')
 				else if (isReply(data)) for (const asked of data.re ?? []) closed.set(asked, 'answered')
 				else if (data.waitingOnPerson) {
 					const outcome = row.dismissed.includes(entry.id) ? 'dismissed' : closed.get(entry.id)
-					if (number === undefined ? !outcome : entry.id === number) found.push({ entry, outcome })
-					if (entry.id === number) return true
+					if (wanted ? !wanted.has(entry.id) : outcome) return false
+					if (asker !== undefined && core.writerKey(row, data) !== asker) {
+						another = true
+						return Boolean(wanted)
+					}
+					found.push({ entry, outcome })
+					return !wanted || found.length === wanted.size
 				}
 				return false
 			},
 			undefined,
 			tx,
 		)
+		if (another && !found.length)
+			throw new Error('Only the agent that asked a question can withdraw it')
 		return found
 	}
 
-	/** Each question that waits in a thread, oldest first, a fork's inherited ones included, as `{thread_id, id}`, of
-	 * one thread or every one: no person answered it there, its asker didn't withdraw it there, and nobody dismissed it
-	 * there */
-	const OPEN = (
-		where,
-	) => `select asked.shown_in_thread_id as thread_id, asked.id from arbe_thread_messages asked
-		where asked.kind = 'question' ${where}
-			and not exists (select 1 from json_each((select dismissed from arbe_threads where id = asked.shown_in_thread_id)) dismissed
-				where dismissed.value = asked.id)
-			and not exists (select 1 from arbe_replies reply join arbe_thread_messages answer on answer.id = reply.message_id
-				where reply.to_id = asked.id and answer.shown_in_thread_id = asked.shown_in_thread_id
-					and answer.kind in ('said', 'withdrew'))
-		order by asked.shown_in_thread_id, asked.id`
-	const ONE = OPEN('and asked.shown_in_thread_id = ?')
-	const EVERY = OPEN('')
+	const ONE = `${OPEN_QUESTIONS} and thread_id = ? order by id`
+	const EVERY = `${OPEN_QUESTIONS} order by thread_id, id`
 	const open = (all, id = undefined) => (id === undefined ? all(EVERY) : all(ONE, id))
 
 	/** A thread's open questions, oldest first */
@@ -311,6 +314,7 @@ export function server(core) {
 			],
 		}),
 		serve,
+		questions,
 		openQuestions,
 		unanswered,
 		posted,

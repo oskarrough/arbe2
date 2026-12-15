@@ -1434,7 +1434,7 @@ const { toolList, toolsOf, withheld, botTool, toolsFor, retool } = createTools({
  * The key in `row`, a thread's doc, of the agent that wrote a message: the one with the conversation it was written from,
  * or for a message from before agents' messages held theirs, the one its author's name names now
  */
-async function writerKey(row, data) {
+function writerKey(row, data) {
 	const by = authorConversation(data)
 	if (by) return agentKey(row, by)
 	const key = memberKey(row, data.author)
@@ -1810,6 +1810,7 @@ const {
 	markRead,
 } = createCommands({
 	harness,
+	sqlTables,
 	commit,
 	models,
 	toolList,
@@ -2271,7 +2272,7 @@ Object.assign(hooks, {
 	botLabels,
 	botNames,
 	direct,
-	openQuestions,
+	questions: hook('questions'),
 	withdrawn,
 	ownCheckout,
 	checkoutHolding: hook('checkoutHolding'),
