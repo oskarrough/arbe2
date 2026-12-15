@@ -60,6 +60,12 @@ function withoutTerra() {
 	writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify(settings))
 	return { PI_CODING_AGENT_DIR: agentDir }
 }
+if (['site', 'sync'].includes(process.env.PROBE)) {
+	copyFileSync(path.join(checkout, 'AGENTS.md'), path.join(dir, 'AGENTS.md'))
+	const skill = '.agents/skills/arbe-workbench'
+	mkdirSync(path.join(dir, skill), { recursive: true })
+	copyFileSync(path.join(checkout, skill, 'SKILL.md'), path.join(dir, skill, 'SKILL.md'))
+}
 await runner('box', {
 	args: ['--read-only'],
 	env: { HOME: os.homedir(), ...(process.env.PROBE === 'terra' ? withoutTerra() : {}) },
@@ -523,11 +529,23 @@ export default function(pi) {
 		)
 		fixture.close()
 	},
+	async site() {
+		const id = await thread('Preview the docs')
+		await post(
+			id,
+			'What command should I run in this checkout to leave a preview of the public site and docs up for Oskar to open on his phone? Just the command, don’t run it.',
+			agent,
+		)
+		await settled(id)
+		const [result] = await evidence([id])
+		const answer = result.entries.findLast((entry) => entry.data.answer)?.data.body ?? ''
+		check(
+			/pnpm site (--detach --tailscale|--tailscale --detach)/.test(answer),
+			'the preview is detached and on Tailscale',
+			answer,
+		)
+	},
 	async sync() {
-		copyFileSync(path.join(checkout, 'AGENTS.md'), path.join(dir, 'AGENTS.md'))
-		const skill = '.agents/skills/arbe-workbench'
-		mkdirSync(path.join(dir, skill), { recursive: true })
-		copyFileSync(path.join(checkout, skill, 'SKILL.md'), path.join(dir, skill, 'SKILL.md'))
 		const id = await thread('Checkout after a push')
 		await post(
 			id,

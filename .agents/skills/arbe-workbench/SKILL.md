@@ -5,9 +5,11 @@ description: Run a scratch house, check it in the browser, and measure it with r
 
 # Arbe workbench
 
+Always give Oskar a verified Tailscale link for a preview, never localhost. If Tailscale is unavailable, stop and say so.
+
 ## Public site and docs
 
-Run `pnpm site --detach` in your checkout. It prints local URLs for the homepage and docs and a stop command. Refresh after editing `site/` or `docs/`; no house, login or deploy. Run the stop command when done. In a terminal, `pnpm site` stays in the foreground until Ctrl-C.
+Run `pnpm site --detach --tailscale` in your checkout for Oskar. It listens only on the Tailscale IPv4 address, checks the homepage and docs, then prints both links and a stop command. Refresh after edits; run the stop command when done. For private checks, `pnpm site --detach` stays on loopback. Omit `--detach` to run until Ctrl-C.
 
 ## A scratch server: try.js
 

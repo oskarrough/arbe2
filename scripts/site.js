@@ -1,7 +1,10 @@
 import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { readFileSync, realpathSync, rmSync, statSync, watch } from 'node:fs'
 import { createServer } from 'node:http'
+import { BlockList } from 'node:net'
 import path from 'node:path'
+import { parseArgs } from 'node:util'
 
 const types = {
 	'.html': 'text/html; charset=utf-8',
@@ -15,18 +18,31 @@ const types = {
 	'.svg': 'image/svg+xml',
 }
 
-if (process.argv[2] === '--detach') {
-	const child = spawn(process.execPath, [process.argv[1]], { detached: true })
+const {
+	values: { detach, tailscale },
+} = parseArgs({
+	options: { detach: { type: 'boolean' }, tailscale: { type: 'boolean' } },
+})
+
+if (detach) {
+	const args = [process.argv[1]]
+	if (tailscale) args.push('--tailscale')
+	const child = spawn(process.execPath, args, { detached: true })
 	child.stderr.pipe(process.stderr)
 	child.on('exit', (code) => process.exit(code || 1))
 	child.stdout.once('data', (ready) => {
 		child.unref()
 		process.stdout.write(ready, () => process.exit(0))
 	})
-} else if (process.argv[2]) {
-	console.error('Usage: pnpm site [--detach]')
-	process.exit(1)
 } else {
+	let host = '127.0.0.1'
+	if (tailscale) {
+		host = execFileSync('tailscale', ['ip', '-4'], { encoding: 'utf8' }).trim()
+		const tailnet = new BlockList()
+		tailnet.addSubnet('100.64.0.0', 10)
+		if (!tailnet.check(host))
+			throw new Error('Expected a Tailscale IPv4 address from tailscale ip -4')
+	}
 	const preview = `site-${process.pid}`
 	const dist = path.resolve('.work', preview)
 	process.on('exit', () => rmSync(dist, { recursive: true, force: true }))
@@ -57,12 +73,22 @@ if (process.argv[2] === '--detach') {
 			response.setHeader('Content-Type', types[path.extname(file)] ?? 'text/plain; charset=utf-8')
 			response.end(readFileSync(file))
 		} catch (error) {
-			response.writeHead(500, { 'Content-Type': 'text/plain' }).end(error.message)
+			response
+				.writeHead(500, { 'Content-Type': 'text/plain' })
+				.end(tailscale ? 'Preview unavailable' : error.message)
 		}
 	})
-	server.listen(0, '127.0.0.1', () => {
-		const listening = /** @type {import('node:net').AddressInfo} */ (server.address())
-		const url = `http://127.0.0.1:${listening.port}`
-		console.log(`site: ${url}/\ndocs: ${url}/docs\nstop: kill ${process.pid}`)
-	})
+	server.listen(0, host)
+	await once(server, 'listening')
+	const listening = /** @type {import('node:net').AddressInfo} */ (server.address())
+	const url = `http://${listening.address}:${listening.port}`
+	for (const page of ['/', '/docs']) {
+		const response = await fetch(url + page, {
+			method: 'HEAD',
+			redirect: 'error',
+			signal: AbortSignal.timeout(5000),
+		})
+		if (!response.ok) throw new Error(`Preview check failed for ${page}: ${response.status}`)
+	}
+	console.log(`site: ${url}/\ndocs: ${url}/docs\nstop: kill ${process.pid}`)
 }
