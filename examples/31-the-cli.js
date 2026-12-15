@@ -81,11 +81,58 @@ check(
 	JSON.stringify(nowhere),
 )
 boxed.kill()
-const laptop = await runner('laptop')
-await runner('desk')
 
 /** A thread's number from the link a command printed first */
 const linked = (stdout) => /^http:\/\/\S+\/\?thread=(\d+)\n/.exec(stdout)?.[1]
+
+const deskHome = path.join(dir, '..', 'desk-pi')
+mkdirSync(deskHome)
+writeFileSync(
+	path.join(deskHome, 'settings.json'),
+	JSON.stringify({ defaultProvider: 'echo', defaultModel: 'try', defaultThinkingLevel: 'high' }),
+)
+const deskOptions = { env: { PI_CODING_AGENT_DIR: deskHome } }
+const disconnectDesk = async (desk) => {
+	desk.kill()
+	await until(
+		async () => !(await api('GET', '/api/runners')).json.find((row) => row.name === 'desk').online,
+	)
+}
+await disconnectDesk(await runner('desk', deskOptions))
+const cold = await output('new', '--no-wait', 'hello').catch((error) => error)
+check(
+	!cold.stdout && cold.stderr.includes('offline'),
+	'new refuses a default the offline runner has never run',
+	JSON.stringify(cold),
+)
+const desk = await runner('desk', deskOptions)
+await cli('new', 'think now')
+await disconnectDesk(desk)
+const unseen = await output('new', '--no-wait', '--to', 'echo/echo@desk', 'hello').catch(
+	(error) => error,
+)
+check(
+	!unseen.stdout && unseen.stderr.includes('offline'),
+	'new refuses an explicit model the offline runner has never run',
+	JSON.stringify(unseen),
+)
+const queued = await output('new', '--no-wait', 'think later').catch((error) => error)
+const later = linked(queued.stdout)
+const waiting = later && (await view(later))
+check(
+	queued.stderr.includes('once desk is online') &&
+		waiting?.status === 'offline' &&
+		waiting.agents[0].to.model === 'echo/try' &&
+		waiting.agents[0].to.thinking === 'high',
+	'new waits for the only local runner on its known default model and thinking level',
+	JSON.stringify([queued, waiting?.agents]),
+)
+await runner('desk')
+check(
+	later && (await cli('wait', later)).includes('Thought about it.'),
+	'the answer arrives when the runner returns',
+)
+const laptop = await runner('laptop')
 
 const { stdout: first, stderr: chatter } = await output('new', '--to', 'echo/echo@laptop', 'hello')
 const id = linked(first)

@@ -95,7 +95,14 @@ export function createAddressing({
 			(prefer && runners.isOnline(name) ? undefined : only)
 		if (had && (!useDefaultThinking || !runners.isOnline(name)))
 			return { model: `${had.provider}/${had.id}` }
-		if (!runners.isOnline(name)) throw new Error(`${name} is offline; name a model it has run`)
+		if (!runners.isOnline(name)) {
+			if (!asked && runner.model && runner.models?.[runner.model])
+				return {
+					model: runner.model,
+					...(useDefaultThinking && runner.thinking && { thinking: runner.thinking }),
+				}
+			throw new Error(`${name} is offline; name a model it has run`)
+		}
 		const { model, thinking, defaultThinking } = await runners.call(
 			name,
 			{ op: 'resolve', model: asked, ...(prefer && { prefer }) },
