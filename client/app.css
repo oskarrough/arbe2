@@ -4501,6 +4501,11 @@ svg.ring {
 		padding-bottom: var(--space-3);
 	}
 
+	/* Keep the words legible as two rows pass each other. */
+	> ul > li[data-activity] {
+		background: Canvas;
+	}
+
 	> ul > li.activity-heading {
 		display: flex;
 		align-items: center;

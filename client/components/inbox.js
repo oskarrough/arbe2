@@ -1,6 +1,6 @@
 /** What needs you, open questions from `inbox` and unread failures from `threads`; then unread answers, folded under Finished. */
 import html from '@solidjs/html'
-import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from 'solid-js'
 import { api, feedView } from '../feed.js'
 import { activityGroups, recent, recentRows } from '../inbox.js'
 import { server } from '../server.js'
@@ -104,6 +104,8 @@ function brief(idle) {
 }
 
 export function Inbox() {
+	let list
+	onSettled(() => animateActivity(list))
 	const idle = idleLines()
 	const activity = () => server().modules.includes('house')
 	const finished = () => [...inboxUnread().replies, ...inboxUnread().finished]
@@ -141,7 +143,7 @@ export function Inbox() {
 					<${Icon} name="close" />
 				</button>
 			</header>
-			<ul>
+			<ul ref=${(element) => (list = element)}>
 				<li class="room"><${Notice} /></li>
 				<${Show}
 					when=${() => server().modules.includes('inbox-bot') && server().modules.includes('bots')}
@@ -280,41 +282,84 @@ function FailedRun(props) {
 
 const [earlier, setEarlier] = createSignal(false)
 
+/** A thread changes elements when it crosses a heading. Follow its id, relative to the first
+ * heading so a question opening above Activity doesn't move every row twice. */
+function animateActivity(list) {
+	let positions = new Map()
+	const move = () => {
+		const previous = positions
+		positions = new Map()
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+		const rows = list.querySelectorAll(':scope > [data-activity]')
+		for (const row of rows) {
+			positions.set(row.dataset.activity, {
+				top: row.offsetTop - rows[0].offsetTop,
+				left: row.offsetLeft - rows[0].offsetLeft,
+			})
+		}
+		for (const row of rows) {
+			const from = previous.get(row.dataset.activity)
+			const { top, left } = positions.get(row.dataset.activity)
+			if (!from || (from.top === top && from.left === left)) continue
+			row.animate(
+				[{ translate: `${from.left - left}px ${from.top - top}px` }, { translate: '0 0' }],
+				{ duration: 230, easing: 'ease-out', composite: 'add' },
+			)
+		}
+	}
+	move()
+	const changes = new MutationObserver(move)
+	changes.observe(list, { childList: true })
+	return () => changes.disconnect()
+}
+
 function Activity() {
 	const [messages, setMessages] = createSignal(null)
 	const open = createMemo(() => threadRows().open)
 	const latest = createMemo(() => open().reduce((last, row) => Math.max(last, row.latest), 0))
-	createEffect(latest, () => {
+	createEffect(latest, (through) => {
 		let gone = false
 		api(`/api/house?sql=${encodeURIComponent(recent)}`).then(
 			({ rows }) => {
 				if (!gone)
-					setMessages(
-						rows.map(([id, message, at, body]) => ({ id, message, at: Date.parse(at), body })),
-					)
+					setMessages({
+						through,
+						rows: rows.map(([id, message, at, body]) => ({
+							id,
+							message,
+							at: Date.parse(at),
+							body,
+						})),
+					})
 			},
 			(error) => {
-				if (!gone) report(error)
+				if (gone) return
+				setMessages((previous) => previous && { ...previous, through })
+				report(error)
 			},
 		)
 		return () => {
 			gone = true
 		}
 	})
-	const periods = createMemo(() => activityGroups(open(), messages() ?? [], withinHours))
+	// Don't drop a finished thread into its old place while its answer is on the way.
+	const periods = createMemo((previous) => {
+		if (previous && messages() && messages().through !== latest()) return previous
+		return activityGroups(open(), messages()?.rows ?? [], withinHours)
+	})
 	return html`
 		<${Show} when=${() => periods().working.length}>
-			<li class="activity-heading">Active</li>
+			<li class="activity-heading" data-activity="active">Active</li>
 			<${For} each=${() => periods().working} keyed=${(row) => row.id}>
 				${(row) => html`<${ActivityRow} row=${row} />`}
 			<//>
 		<//>
 		<${Show} when=${() => periods().hour.length}>
-			<li class="activity-heading">Last hour</li>
+			<li class="activity-heading" data-activity="hour">Last hour</li>
 			<${RecentThreads} messages=${() => periods().hour} />
 		<//>
 		<${Show} when=${() => periods().older.length}>
-			<li class="band">
+			<li class="band" data-activity="earlier">
 				<button
 					type="button"
 					class="ghost"
@@ -367,7 +412,11 @@ function ActivityRow(props) {
 			: row().workers === 1
 				? '1 active thread'
 				: `${row().workers} active threads`
-	return html`<li class="mail recent" style=${() => ({ '--depth': Math.min(3, row().depth) })}>
+	return html`<li
+		class="mail recent"
+		data-activity=${() => row().id}
+		style=${() => ({ '--depth': Math.min(3, row().depth) })}
+	>
 		<div class="inbox-row">
 			<${Dot} state=${() => (row().running ? 'working' : threadOf(row().id)?.status)} />
 			<a
