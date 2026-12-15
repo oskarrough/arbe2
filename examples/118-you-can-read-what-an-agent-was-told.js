@@ -82,6 +82,8 @@ check(
 
 await api('POST', '/api/bots', { name: 'bot1', instructions: 'Answer like a parrot.' })
 const before = told.at
+// Memory can add its section between requests too, once the thread has lines to zoom into.
+const previous = new Map(told.sections.map(({ key, text }) => [key, text]))
 await sendEntry(home, 'again', 'bot1')
 thread = await answered(home, 2)
 told = await prompt()
@@ -90,7 +92,9 @@ check(
 	bot?.text.includes('Answer like a parrot.') &&
 		bot.updated > before &&
 		told.at > before &&
-		told.sections.filter((section) => section.updated).length === 1 &&
+		told.sections.every(({ key, text, updated }) =>
+			previous.get(key) === text ? !updated : updated > before,
+		) &&
 		told.sections.map((section) => section.text).join('\n\n') === asked.prompt,
 	'a change mid-thread shows once the agent ran on it, marked as an update from then, and the turn time moves on',
 	JSON.stringify(told),
