@@ -171,6 +171,7 @@ async function measure(browser, { why, clientOnly }) {
 	process.on('exit', stop)
 	/** A server on the copy and its address, counting its reads when `hooked` */
 	const boot = async (hooked) => {
+		fs.rmSync(path.join(work, 'ports.json'), { force: true })
 		const server = fork(path.join(repo, 'server', 'server.js'), ['--no-runner'], {
 			cwd: work,
 			env: hooked ? { ...env, ARBE_PERF_HOOK: '1' } : env,
@@ -180,20 +181,33 @@ async function measure(browser, { why, clientOnly }) {
 		children.push(server)
 		let output = ''
 		server.stderr?.on('data', (chunk) => (output += chunk))
-		const base = await new Promise((resolve, reject) => {
-			server.stdout?.on('data', (chunk) => {
-				output += chunk
-				const port = /http:\/\/127\.0\.0\.1:(\d+)/.exec(output)?.[1]
-				if (port) resolve(`http://127.0.0.1:${port}`)
-			})
-			server.once('exit', (code) => reject(new Error(`server exited ${code}:\n${output}`)))
-		})
+		server.stdout?.on('data', (chunk) => (output += chunk))
+		const deadline = Date.now() + 120_000
+		const alive = () => {
+			if (server.exitCode !== null || server.signalCode !== null)
+				throw new Error(`server exited ${server.exitCode ?? server.signalCode}:\n${output}`)
+			if (Date.now() > deadline) throw new Error(`server not ready after 120 s:\n${output}`)
+		}
+		// The API's port, as examples read it: the first address it prints may be the hooks listener's
+		const port = () => {
+			try {
+				return JSON.parse(fs.readFileSync(path.join(work, 'ports.json'), 'utf8')).port
+			} catch {}
+		}
+		while (!port()) {
+			alive()
+			await sleep(50)
+		}
+		const base = `http://127.0.0.1:${port()}`
 		const ready = (route, test) =>
 			fetch(base + route).then(
 				async (response) => response.ok && test(await response.json()),
 				() => false,
 			)
-		while (!(await ready('/api/server', () => true))) await sleep(50)
+		while (!(await ready('/api/server', () => true))) {
+			alive()
+			await sleep(50)
+		}
 		return { server, base, ready }
 	}
 	const stopServer = (proc) =>
