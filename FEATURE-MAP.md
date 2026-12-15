@@ -245,7 +245,8 @@ client/                  the web client, Solid 2, no build (README.md there)
     bot.js                 BotSettings, Versions and lineDiff (a version against the next, line by line, as version-lines.js counts it), Learned and lessonOf (learned as a list; edit for the raw text), Prompt (See what the bot or agent gets), ForgetBot, NewBot, botThreads, BotItem (its menu is thread-list.js threadMenu), BotCard
     thread-list.js         ThreadList, Inbox toggle, creatingBot, threadMenu,
                            sidebarThreads (open threads with no open parent, excluding bot homes), archivedTitles (parent labels), ArchivedPage; ThreadItem is shared with thread-details.js PieceItem,
-                           ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder), GetApp (the desktop download)
+                           ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder)
+    get-app.js             GetApp (the sidebar's Download desktop app button, its popover above it, until Don’t show again), AppOffer (the picture and download, also Settings' Download desktop app page under This browser), appOffered (never inside the app)
     version.js             updateStatus (the same check result and updateLabel in FootUpdate, HouseVersion and WhatChanged), checkCheckout (on page load and opening Settings), FootUpdate (the foot’s Update, which restarts straight away), WhatChanged (Settings' page), HouseVersion (House’s status, Restart and Update; a checkout’s fresh check from Settings), houseRestartShown (the Restart search entry); updateShown, restartUpdate, updateFromDesktop for the tray's Update and restart
     feedback.js            Feedback (Settings' Send feedback pane, also opened from Cmd-K; posts to inkast)
     hover-card.js          HoverCard, HoverFrame, cards: one card frame that glides beside the hovered row, fine pointers only

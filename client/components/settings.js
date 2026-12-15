@@ -24,6 +24,7 @@ import { keyFinds, Keybindings } from '../keys.js'
 import { house, houseControls, joinHouse } from '../desktop.js'
 import { EditInPlace } from './edit-in-place.js'
 import { copyText } from '../copy-text.js'
+import { AppOffer, appOffered } from './get-app.js'
 
 let openPage
 export const openSettings = (page = '') => openPage?.(page)
@@ -816,6 +817,14 @@ export function Settings() {
 			also: 'keyboard shortcuts keys hotkeys',
 			find: keyFinds,
 			page: () => html`<${Keybindings} />`,
+		},
+		{
+			id: 'app',
+			group: 'This browser',
+			label: 'Download desktop app',
+			hidden: !appOffered,
+			also: 'desktop app install download',
+			page: () => html`<${AppOffer} />`,
 		},
 		{
 			id: 'modules',

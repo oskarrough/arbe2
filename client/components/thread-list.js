@@ -46,6 +46,7 @@ import { RunnersButton, Settings } from './settings.js'
 import { BotItem, NewBot } from './bot.js'
 import { openJump } from './jump.js'
 import { cards, HoverCard, HoverFrame } from './hover-card.js'
+import { GetApp } from './get-app.js'
 import { FootUpdate } from './version.js'
 import { addressOf } from '../address.js'
 import { followMessage, messageHref } from './thread.js'
@@ -192,68 +193,6 @@ export function ThreadList() {
 			</footer>
 		</nav>
 	`
-}
-
-const LATEST = 'https://github.com/oskarrough/arbe2/releases/latest/download/'
-const HIDE_APP = 'arbe.hideGetApp'
-/** The app for this computer: an installer, a disk image, or on Linux the line that installs it where it updates itself */
-const app = (() => {
-	const platform = /** @type {any} */ (navigator).userAgentData?.platform ?? navigator.platform
-	if (/^Win/i.test(platform)) return { os: 'Windows', href: `${LATEST}arbe-desktop-windows.exe` }
-	if (/^Mac/i.test(platform) && navigator.maxTouchPoints < 2)
-		return { os: 'macOS', href: `${LATEST}arbe-desktop-mac.dmg` }
-	if (/Linux/i.test(platform) && !/Android/i.test(navigator.userAgent))
-		return { os: 'Linux', command: `curl -fsSL ${LATEST}install.sh | sh` }
-})()
-
-/** A quiet line above a browser's sidebar foot, never in the Arbe app: its card shows the app and one download */
-function GetApp() {
-	const [hidden, setHidden] = createSignal(localStorage.getItem(HIDE_APP) === '1')
-	const [copied, setCopied] = createSignal(false)
-	const shown = () => app && cards && !(/** @type {any} */ (window).mygo) && !hidden()
-	return html`<${Show} when=${shown}>
-		<aside>
-			<button type="button" class="ghost small">
-				<${Icon} name="download" />
-				<span>Get the app</span>
-			</button>
-			<${HoverCard}
-				content=${() => html`
-					<img
-						src="/icons/app.png"
-						alt="The Arbe app, a thread and its sidebar"
-						width="640"
-						height="400"
-					/>
-					<${Show}
-						when=${() => app.href}
-						fallback=${html`<button
-							type="button"
-							class="primary"
-							title=${app.command}
-							onClick=${() => copyText(app.command).then(() => setCopied(true), report)}
-						>
-							${() => (copied() ? 'Copied; paste it in a terminal' : 'Copy the install line for Linux')}
-						</button>`}
-					>
-						<button type="button" class="primary" onClick=${() => location.assign(app.href)}>
-							Download for ${app.os}
-						</button>
-					<//>
-					<button
-						type="button"
-						class="ghost small"
-						onClick=${() => {
-							localStorage.setItem(HIDE_APP, '1')
-							setHidden(true)
-						}}
-					>
-						Don’t show again
-					</button>
-				`}
-			/>
-		</aside>
-	<//>`
 }
 
 function ArchivedPage() {
