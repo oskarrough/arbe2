@@ -170,6 +170,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   browser-modules.d.ts   type declarations for CDN imports (tldraw, diff)
   client.html            the app's page; starts the client and offers Reload if its modules fail to load
   welcome.html, welcome.css, welcome/   the welcome page at /welcome and its interactive examples. client/ is also the public site (cloudflare.config.ts, wrangler.config.ts, .assetsignore, _redirects)
+  changelog.html         arbe.house/changelog, one hand-edited entry per day with releases
   install                arbe.house/install installs a signed house release (with standalone Node 26 if needed), the `arbe` command and, with a screen, the app (--cli, --dry-run, --uninstall). worker.js redirects /arbe.tgz to GitHub for npm installs (lib/releases.js githubRefs and latestTag, shared with server/install.js)
   edit-welcome.js   edit the page in place at /welcome?edit in a house and save it to client/welcome.html
   client.js              root: the app's bar (on a phone, its title pill and titleMenu), the system under it, and what opens over them

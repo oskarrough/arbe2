@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+	<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fcfcfb" />
+	<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#100f0f" />
+	<title>Changelog · arbe</title>
+	<meta name="description" content="What’s new in arbe, day by day." />
+	<link rel="icon" type="image/png" href="/icons/96.png" sizes="96x96" />
+	<link rel="stylesheet" href="/base.css" />
+	<link rel="stylesheet" href="/welcome.css" />
+	<style>
+		body.welcome main {
+			--measure: 50rem;
+			padding-block: var(--space-8);
+			line-height: 1.55;
+
+			> header {
+				display: flex;
+				align-items: baseline;
+				justify-content: space-between;
+			}
+
+			h1 {
+				font-size: 2rem;
+				letter-spacing: -0.035em;
+				margin-bottom: var(--space-5);
+			}
+
+			section {
+				display: grid;
+				grid-template-columns: 11rem 1fr;
+				gap: var(--space-4);
+				border-top: 1px solid var(--rule);
+				padding-block: var(--space-5) var(--space-2);
+				scroll-margin-top: var(--space-5);
+			}
+
+			h2 {
+				margin: 0;
+				font-weight: 600;
+				font-size: 1rem;
+				line-height: 1.75;
+
+				a[href] {
+					color: inherit;
+					text-decoration: none;
+				}
+			}
+
+			:target h2 a[href],
+			h2 a[href]:hover {
+				text-decoration: underline var(--lavender-mark) 2px;
+			}
+
+			small {
+				display: block;
+				font: var(--text-small) / 1.6 var(--font-mono);
+				color: var(--mute);
+			}
+
+			footer {
+				border-top: 1px solid var(--rule);
+				padding-top: var(--space-4);
+			}
+
+			> header a[href],
+			footer a[href] {
+				font-size: var(--text-ui);
+				color: var(--mute);
+			}
+
+			@media (max-width: 40rem) {
+				padding-block: var(--space-6);
+
+				section {
+					grid-template-columns: 1fr;
+					gap: var(--space-2);
+				}
+
+				section header {
+					display: flex;
+					align-items: baseline;
+					flex-wrap: wrap;
+					column-gap: var(--space-3);
+				}
+			}
+		}
+	</style>
+
+	<body class="welcome">
+		<main>
+			<header>
+				<h1>Changelog</h1>
+				<a href="/">← arbe.house</a>
+			</header>
+
+			<section id="2026-12-15">
+				<header>
+					<h2><a href="#2026-12-15">15 December 2026</a></h2>
+					<small>0.5.29–0.5.37</small>
+				</header>
+				<div>
+					<p>
+						You can give a sleeping computer a job. If it’s run its default model before, it’ll get
+						to work when it wakes up.
+					</p>
+					<p>
+						With the House module on, the Inbox shows active threads and the last hour’s
+						conversations. Look under Earlier for the rest of the past 24 hours.
+					</p>
+					<p>
+						New houses get their own pair of ports, starting at 23000. If yours is still on port
+						3000,
+						<a
+							href="https://github.com/oskarrough/arbe2/blob/main/docs/server.md#several-houses-on-one-machine"
+							>here’s how to move it</a
+						>.
+					</p>
+				</div>
+			</section>
+
+			<section id="2026-12-14">
+				<header>
+					<h2><a href="#2026-12-14">14 December 2026</a></h2>
+					<small>0.5.20–0.5.28</small>
+				</header>
+				<div>
+					<p>
+						A scheduled task can check a web page without waking an agent. Say you’re waiting for
+						tickets to go on sale. You only need the agent when the page changes.
+					</p>
+					<p>On your phone, Back closes the thread list instead of taking you out of arbe.</p>
+					<p>Code blocks have a Copy button. It stays put even when the code scrolls sideways.</p>
+				</div>
+			</section>
+
+			<section id="2026-12-13">
+				<header>
+					<h2><a href="#2026-12-13">13 December 2026</a></h2>
+					<small>0.5.18–0.5.19</small>
+				</header>
+				<div>
+					<p>
+						We moved into <a href="/">arbe.house</a>. You can install arbe there, or just try
+						<a href="/#machines">moving an agent</a> from one computer to another.
+					</p>
+				</div>
+			</section>
+
+			<section id="2026-12-11">
+				<header>
+					<h2><a href="#2026-12-11">11 December 2026</a></h2>
+					<small>0.5.17</small>
+				</header>
+				<div>
+					<p>
+						You can read the whole question in the Inbox, see the options and type your own answer
+						right there.
+					</p>
+					<p>You can write and send your next message while the last one is still on its way.</p>
+				</div>
+			</section>
+
+			<footer><a href="https://github.com/oskarrough/arbe2/tags">All releases on GitHub</a></footer>
+		</main>
+	</body>
+</html>
