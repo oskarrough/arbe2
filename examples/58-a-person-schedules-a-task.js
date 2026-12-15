@@ -180,11 +180,34 @@ check(
 )
 writeFileSync(path.join(dir, 'overlap-done'), '')
 
-const fresh = await api('POST', '/api/schedule', {
-	instructions: 'say hi',
+const roots = async () => (await api('GET', '/api/threads')).json.filter((row) => !row.parent)
+const before = (await roots()).length
+const refused = await api('POST', '/api/schedule', {
+	instructions: 'watch the house',
 	to: 'echo@laptop',
-	in: '1s',
+	when: { event: 'failed' },
 })
+check(
+	refused.status === 400 && (await roots()).length === before,
+	'a task refused for watching the whole house without a script leaves no thread',
+	JSON.stringify(refused),
+)
+
+const schedule = () =>
+	api('POST', '/api/schedule', {
+		instructions: 'say hi',
+		to: 'echo@laptop',
+		in: '1s',
+		key: 'hello',
+	})
+const [fresh, retry] = await Promise.all([schedule(), schedule()])
+check(
+	retry.json.id === fresh.json.id &&
+		retry.json.thread === fresh.json.thread &&
+		(await roots()).length === before + 1,
+	'two requests with the same key make just one task and one thread',
+	JSON.stringify({ fresh, retry }),
+)
 const child = await until(async () =>
 	(await api('GET', '/api/threads')).json.find((row) => row.parent === fresh.json.thread),
 )
@@ -195,6 +218,15 @@ check(
 		answer.entries.some((entry) => entry.data.answer && entry.data.body.includes('say hi')),
 	"a new thread each run opens under the task's own thread and asks the model picked",
 	JSON.stringify({ fresh: fresh.json, child }),
+)
+
+const again = await schedule()
+check(
+	again.json.id === fresh.json.id &&
+		again.json.thread === fresh.json.thread &&
+		(await roots()).length === before + 1,
+	'a retry after the task has run returns the same task and thread',
+	JSON.stringify(again),
 )
 
 // The task has run and is gone from the list; its thread still reads each run and what it answered, even once someone

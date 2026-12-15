@@ -304,6 +304,7 @@ GET    /api/threads/:id/schedule?ran    the runs a task that starts a new thread
 POST   /api/schedule {instructions, bot | thread | to, in | at | every | times | after | when | on, until?, count?, script?, …, key?}
                                         a person's new task: {id, thread}. It runs in `bot`'s home, in `thread` as your own message there,
                                           or with `to` (`model:thinking@runner`, or `{runner, model, thinking?, dir?}`) in a new thread each run, under one made for the task.
+                                          A retry with the same `key` returns the original task and thread, even after the task ends.
                                           When, in Temporal's shapes: `in` (a duration, 90s, 5m, 1h30m, 2d) or `at` (milliseconds, an ISO time,
                                           or `2026-11-24T09:00` on `timeZone`'s clock) once; `every` (a duration, at least 1m) from `at`, or
                                           after `in` or one `every`; `times` (`["09:00", "17:30"]`) on `days` (`["mon", "fri"]` or 0 (Sunday)

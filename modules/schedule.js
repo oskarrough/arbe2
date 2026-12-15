@@ -1052,22 +1052,25 @@ export function server(core) {
 			}, ctx),
 	})
 
-	/** Makes one in `threadId` and says so; hooks give an event's task its secret in the same commit */
+	/** Makes the task, its own thread if it needs one, and any hook secret in the same commit */
 	async function make(requestKey, threadId, input) {
 		houseWide(input.schedule, input.script)
-		const id = await core.once(requestKey, 'schedule', async (tx) => {
-			const made = await tx.createTask(ScheduledTask, input, background(threadId))
-			await core.trailed(tx, threadId, undefined, 'scheduled', {
-				task: made,
+		return core.once(requestKey, 'schedule', async (tx) => {
+			const thread =
+				threadId ??
+				(await core.startThread(tx, `Scheduled: ${defaultTitle(input.instructions)}`, null))
+			const id = await tx.createTask(ScheduledTask, input, background(thread))
+			await core.trailed(tx, thread, undefined, 'scheduled', {
+				task: id,
 				by: input.by,
 				schedule: input.schedule,
 				instructions: input.instructions,
 			})
-			if (input.schedule.on !== undefined) await issue(tx, made)
-			return made
+			if (input.schedule.on !== undefined) await issue(tx, id)
+			if (triggerOf(input.schedule))
+				core.afterCommit(tx, () => signalHappened(already, undefined, id))
+			return id
 		})
-		if (triggerOf(input.schedule)) signalHappened(already, undefined, id)
-		return id
 	}
 
 	/** A task that waits for an event anywhere in the house has a script, so it asks no model until the script finds something */
@@ -1283,17 +1286,6 @@ export function server(core) {
 		return { threadId: undefined, input: { to: await core.resolveTo(body.to) } }
 	}
 
-	/** Makes a task where `where` says, starting a thread for one that starts a new one each run */
-	async function makeIn(where, input, key) {
-		const threadId =
-			where.threadId ??
-			(await core.commit((tx) =>
-				core.startThread(tx, `Scheduled: ${defaultTitle(input.instructions)}`, null),
-			))
-		const id = await make(key, threadId, { ...input, ...where.input })
-		return { id, thread: threadId }
-	}
-
 	/** Which of a task's places, `bot`, `thread` or `to`, a request names */
 	const placesIn = (body) => ['bot', 'thread', 'to'].filter((place) => body[place] !== undefined)
 
@@ -1327,20 +1319,26 @@ export function server(core) {
 	 * model at a runner, runs each time in a new thread under one made for the task.
 	 */
 	async function create(body, user) {
-		const instructions = instructionsOf(body)
-		const where = await placed(body)
-		const schedule = await scheduleOf(body, {
-			core,
-			hooks,
-			threadId: where.threadId,
-		})
 		const key = typeof body.key === 'string' && body.key ? body.key.slice(0, 100) : undefined
-		const script = scriptOf(body, where.input)
-		return makeIn(
-			where,
-			{ by: user, instructions, schedule, ...(script ? { script } : {}) },
-			key && `schedule ${user}/${key}`,
-		)
+		const requestKey = key && `schedule ${user}/${key}`
+		// On a retry the time may have passed or the runner changed names.
+		const saved = await core.receipt(requestKey, 'schedule')
+		let id = saved?.result
+		if (id === undefined) {
+			const instructions = instructionsOf(body)
+			const { threadId, input } = await placed(body)
+			const schedule = await scheduleOf(body, { core, hooks, threadId })
+			const script = scriptOf(body, input)
+			id = await make(requestKey, threadId, {
+				by: user,
+				instructions,
+				schedule,
+				...(script ? { script } : {}),
+				...input,
+			})
+		}
+		// The receipt holds the task id. Its thread is fixed, even after the task ends.
+		return { id, thread: (await taskForChange(undefined, id)).conversationId }
 	}
 
 	/**
