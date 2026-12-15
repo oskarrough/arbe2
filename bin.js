@@ -87,19 +87,30 @@ async function refuseMissingHouse() {
 	throw new Error(`no house ${name}; make it with \`arbe house new ${name}\``)
 }
 
-/**
- * `arbe start`'s own flags, as the server reads them: anything else is a typo or a newer arbe's, never a reason to
- * start a house. They, or null after saying what's wrong.
- */
-function startFlags(args) {
+/** Update re-execs the previous release's command. Only the running server can carry it across the rename. */
+async function restarting() {
+	if (!process.env.PORT || !process.env.SERVE_PORT) return false
+	if (
+		(process.platform === 'win32' || !process.execve) &&
+		Number(process.env.ARBE_RESTART_FROM) > 0
+	)
+		return true
+	const { existsSync, readFileSync } = await import('node:fs')
+	const { houseStore } = await import('./server/modules.js')
+	const lock = `${houseStore()}.lock`
+	return existsSync(lock) && Number(readFileSync(lock, 'utf8')) === process.pid
+}
+
+/** Validate before creating a house or starting a background process. Only `house new` takes -d. */
+function startFlags(args, making) {
 	try {
 		return parseArgs({
-			args: args.slice(1),
+			args,
 			options: {
 				dir: { type: 'string', multiple: true },
 				'no-runner': { type: 'boolean' },
 				address: { type: 'string' },
-				detach: { type: 'boolean', short: 'd' },
+				...(making && { detach: { type: 'boolean', short: 'd' } }),
 			},
 		}).values
 	} catch (error) {
@@ -113,11 +124,9 @@ async function main() {
 	const args = process.argv.slice(2)
 	await takeHouse(args)
 	takeShort(args)
-	// house.sh runs bare bin.js with its house token, even on a restart.
-	if (!args.length && process.env.ARBE_DESKTOP_HOUSE) {
-		args.push('start')
-		process.argv.push('start')
-	}
+	// house.sh runs bare bin.js with its house token.
+	if (!args.length && process.env.ARBE_DESKTOP_HOUSE) args.push('server', 'run')
+	if (args[0] === 'start' && (await restarting())) args.splice(0, 1, 'server', 'run')
 	if (!args.length || args[0] === 'help') return printHelp(args.slice(1))
 	if (args.includes('--help') || args.includes('-h'))
 		return printHelp(
@@ -134,7 +143,15 @@ async function main() {
 		console.log(`arbe ${versionOf(copy)}, ${copy.what}`)
 		return
 	}
-	// `arbe house new NAME` is `arbe start --house NAME` for a house that isn't there yet, and starts as that from then on
+	if (args[0] === 'start' || args[0] === 'stop') {
+		console.error(
+			args[0] === 'stop'
+				? 'Use arbe server stop for the house, or arbe thread stop THREAD for a thread.'
+				: 'Use arbe server run here, or arbe server start in the background.',
+		)
+		process.exitCode = 1
+		return
+	}
 	const making = args[0] === 'house' && args[1] === 'new'
 	if (making) {
 		const name = args[2]
@@ -142,16 +159,14 @@ async function main() {
 		const { existsSync } = await import('node:fs')
 		const { houseDir, selectHouse } = await import('./server/modules.js')
 		if (!houseDir(name))
-			throw new Error(`${name} is this machine's first house; arbe start starts it`)
+			throw new Error(`${name} is this machine's first house; start it with arbe server start`)
 		if (existsSync(houseDir(name)))
 			throw new Error(
-				`there's a house called ${name} already; start it with arbe start --house ${name}`,
+				`there's a house called ${name} already; start it with arbe server start --house ${name}`,
 			)
 		selectHouse(name)
-		args.splice(0, 3, 'start')
-		process.argv.splice(2, Infinity, ...args)
 	}
-	if (process.env.ARBE_HOUSE && args[0] !== 'house' && !making) await refuseMissingHouse()
+	if (process.env.ARBE_HOUSE && args[0] !== 'house') await refuseMissingHouse()
 
 	// Every start, the house's own after a crash or a restart included, and every command: a checkout brought up to a
 	// commit with a new package would otherwise stop on importing it
@@ -171,12 +186,9 @@ async function main() {
 		allowPositionals: true,
 		options: Object.fromEntries(CLI_VALUES.map((name) => [name, { type: 'string' }])),
 	})
-	if (command === 'stop' && args[0] !== 'stop')
-		throw new Error('arbe stop stops the house and takes nothing more but --house, after it')
-
-	if (args[0] === 'house' || args[0] === 'stop') return void (await import('./cli/house.js'))
-	if (args[0] === 'start') {
-		const flags = startFlags(args)
+	if (making || (args[0] === 'server' && ['run', 'start'].includes(args[1]))) {
+		const options = args.slice(making ? 3 : 2)
+		const flags = startFlags(options, making)
 		if (flags === null) return
 		const { houseDir, saveAddress } = await import('./server/modules.js')
 		if (making) {
@@ -184,10 +196,18 @@ async function main() {
 			mkdirSync(houseDir(), { recursive: true, mode: 0o700 })
 		}
 		if (flags.address !== undefined) await saveAddress(flags.address)
-		const detach = flags.detach
-		// The server reads its flags after `start`, which stays, so a restart starts it again the same way
-		return void (await import(detach ? './cli/house.js' : './server/server.js'))
+		const background = making ? flags.detach : args[1] === 'start'
+		// A restart reuses process.argv; never repeat house creation or start a second background process.
+		process.argv.splice(
+			2,
+			Infinity,
+			'server',
+			background ? 'start' : 'run',
+			...options.filter((arg) => arg !== '-d' && arg !== '--detach'),
+		)
+		return void (await import(background ? './cli/house.js' : './server/server.js'))
 	}
+	if (args[0] === 'house' || args[0] === 'server') return void (await import('./cli/house.js'))
 	// \`arbe runner\` alone or with flags is the runner; with a verb, the CLI's \`runner ls\`, \`key\`, \`revoke\` or \`rename\`
 	if (args[0] === 'runner' && (args[1] === undefined || args[1].startsWith('-'))) {
 		process.argv.splice(2, 1)
@@ -195,7 +215,9 @@ async function main() {
 	}
 	if (command) return void (await import('./cli/cli.js'))
 	console.error(
-		`arbe ${args.join(' ')} starts nothing: \`arbe start ${args.join(' ')}\` starts a house. See arbe --help.`,
+		args.includes('-d') || args.includes('--detach')
+			? 'Use arbe server start to run in the background.'
+			: `arbe ${args.join(' ')} starts nothing: \`arbe server run ${args.join(' ')}\` starts a house. See arbe --help.`,
 	)
 	process.exitCode = 1
 }

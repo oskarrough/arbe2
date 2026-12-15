@@ -1,7 +1,7 @@
 /**
  * One machine runs several houses side by side, each with its own threads, owner key and port, and every arbe command
- * reaches the one `--house` names: `arbe house new` makes one and starts it, with `-d` in the background, printing the link that opens it, `arbe start --house` starts it again,
- * `arbe stop` stops it, `arbe house ls` says which are up, and `arbe house remove` deletes a stopped named house.
+ * reaches the one `--house` names: `arbe house new` makes one and starts it, with `-d` in the background, printing the link that opens it, `arbe server start --house` starts it again,
+ * `arbe server stop` stops it, `arbe house ls` says which are up, and `arbe house remove` deletes a stopped named house.
  * Plain `arbe` starts nothing: it prints its help.
  */
 import { execFile } from 'node:child_process'
@@ -61,14 +61,14 @@ await arbe()
 check(!(await arbe('house', 'ls')).includes(' up '), 'plain arbe starts no house')
 const flagsAlone = await arbe('--no-runner').catch((error) => error)
 check(
-	flagsAlone.code === 1 && flagsAlone.stderr.includes('arbe start --no-runner'),
+	flagsAlone.code === 1 && flagsAlone.stderr.includes('arbe server run --no-runner'),
 	'flags alone start nothing, and say which line does',
 	flagsAlone.stderr,
 )
 
 for (const command of [
 	['thread', 'ls'],
-	['start', '-d'],
+	['server', 'start'],
 ]) {
 	const missing = await arbe(...command, '--house', 'north').catch((error) => error)
 	check(
@@ -86,7 +86,7 @@ const old = path.join(tmp, 'arbe', 'houses', 'old')
 mkdirSync(old, { recursive: true })
 writeFileSync(firstPorts, JSON.stringify({ port: 3000, servePort: 3001 }))
 writeFileSync(path.join(old, 'ports.json'), JSON.stringify({ port: 3100, servePort: 3101 }))
-await arbe('start', '-d', '--no-runner')
+await arbe('server', 'start', '--no-runner')
 const firstPair = JSON.parse(readFileSync(firstPorts, 'utf8'))
 started.add(firstPair.pid)
 check(
@@ -95,8 +95,24 @@ check(
 		firstPair.servePort === firstPair.port + 1,
 	'the first house moves off 3000 onto its own pair',
 )
-await arbe('stop')
-await arbe('start', '--house', 'old', '-d', '--no-runner')
+const retired = await arbe('stop').catch((error) => error)
+check(
+	retired.code === 1 && (await arbe('house', 'ls')).includes(' up '),
+	'bare stop cannot stop a server',
+)
+await arbe('server', 'stop')
+for (const args of [
+	['start', '-d'],
+	['server', 'start', '-d'],
+	['server', 'run', '--detach'],
+]) {
+	const refused = await arbe(...args, '--no-runner').catch((error) => error)
+	check(
+		refused.code === 1 && !(await arbe('house', 'ls')).includes(' up '),
+		`arbe ${args.join(' ')} starts nothing`,
+	)
+}
+await arbe('--house', 'old', 'server', 'start', '--no-runner')
 started.add(where('old').pid)
 const moved = where('old')
 check(
@@ -106,27 +122,27 @@ check(
 		moved.port !== firstPair.port,
 	'a named house moves off 3100 without taking a stopped house’s ports',
 )
-await arbe('stop', '--house', 'old')
+await arbe('server', 'stop', '--house', 'old')
 check(
 	JSON.parse(readFileSync(firstPorts + '.bak', 'utf8')).port === 3000 &&
 		JSON.parse(readFileSync(path.join(old, 'ports.json.bak'), 'utf8')).port === 3100,
 	'both old pairs are backed up',
 )
-await arbe('start', '-d', '--no-runner')
+await arbe('server', 'start', '--no-runner')
 const resumed = JSON.parse(readFileSync(firstPorts, 'utf8'))
 started.add(resumed.pid)
 check(
 	resumed.port === firstPair.port && resumed.servePort === firstPair.servePort,
 	'the first house keeps its new ports too',
 )
-await arbe('stop')
+await arbe('server', 'stop')
 
 // Every suite's houses start from 23010, so with suites running side by side another can take the port picked before
 // this one listens: then move it to a random port of its own and start again.
 const newHouse = async (name, tries = 0) => {
 	const said = await (
 		tries
-			? arbe('start', '--house', name, '-d', '--no-runner')
+			? arbe('server', 'start', '--house', name, '--no-runner')
 			: arbe('house', 'new', name, '-d', '--no-runner')
 	).catch((error) => error)
 	if (typeof said === 'string') return said
@@ -163,7 +179,7 @@ check(
 )
 const twice = await arbe('house', 'new', 'north').catch((error) => error)
 check(
-	twice.code === 1 && twice.stderr.includes('arbe start --house north'),
+	twice.code === 1 && twice.stderr.includes('arbe server start --house north'),
 	'a name is one house: making it again is refused, with the line that starts it',
 	twice.stderr,
 )
@@ -228,7 +244,7 @@ check(
 )
 
 const before = await arbe('house', 'ls')
-await arbe('stop', '--house', 'north')
+await arbe('server', 'stop', '--house', 'north')
 const after = await arbe('house', 'ls')
 const row = (list, name) => list.split('\n').find((line) => line.startsWith(`${name} `)) ?? ''
 check(
@@ -241,8 +257,8 @@ check(
 // An older house can have no saved module switches. Starting it again must not opt it in.
 writeFileSync(path.join(tmp, 'arbe', 'houses', 'north', 'arbe.json'), '{}')
 const again = await arbe(
+	'server',
 	'start',
-	'-d',
 	'--no-runner',
 	'--house',
 	'north',
@@ -263,11 +279,11 @@ check(
 	'an address given to start is the one its links use from then on',
 	again,
 )
-await arbe('stop', '--house', 'north')
+await arbe('server', 'stop', '--house', 'north')
 
 const running = await remove('south', 'south').catch((error) => error)
 check(
-	running.code === 1 && running.stderr.includes('arbe stop --house south'),
+	running.code === 1 && running.stderr.includes('arbe server stop --house south'),
 	'a running house cannot be removed',
 	running.stderr,
 )
@@ -296,5 +312,5 @@ check(
 	'confirming removes the whole named house and leaves the other running',
 	remaining,
 )
-await arbe('stop', '--house', 'south')
+await arbe('server', 'stop', '--house', 'south')
 done()

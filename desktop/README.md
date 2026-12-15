@@ -35,7 +35,7 @@ To update, the page's Update button restarts the server in place when its code c
 What it runs lives in `house.json` beside the app's settings (`%AppData%\arbe` on Windows): `start`, `dir` (default `~`) and `command`. Without a command it runs arbe by its path, never whatever `arbe` comes first on the shell's PATH: the arbe checkout in `dir`, if it is one, else its own copy. Or set it once from a terminal:
 
 ```
-Arbe.exe -house ~/sites/arbe2 -house-command "SERVE_PORT=3001 arbe start"
+Arbe.exe -house ~/sites/arbe2 -house-command "SERVE_PORT=3001 arbe server run"
 Arbe.exe -house off
 ```
 

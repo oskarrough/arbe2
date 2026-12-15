@@ -1,7 +1,7 @@
 # Running the server
 
 1. Install arbe: `curl -fsSL arbe.house/install | sh`. With a screen, use `curl -fsSL arbe.house/install | sh -s -- --cli` to skip the desktop app.
-2. Run `arbe start`.
+2. Run `arbe server run` in the foreground, or `arbe server start` to leave it running in the background. Both print the link that opens your house. Stop it with `arbe server stop`.
 
 ## Connect a runner
 
@@ -46,20 +46,20 @@ An owner link or runner command can use the Service name. A friend on another ta
 
 ## Several houses on one machine
 
-One machine can host several houses side by side, say one for each team you lend a machine to. Each has its own threads, settings, owner key, invites and runners, and none of them sees another. The house `arbe start` starts is the machine's first; the others have names.
+One machine can host several houses side by side, say one for each team you lend a machine to. Each has its own threads, settings, owner key, invites and runners, and none of them sees another. By default, the server runs the machine’s first house; the others have names.
 
 ```sh
-arbe house new team-a -d --no-runner     # makes it, with two ports it keeps, and runs it in the background
-arbe start --house team-a -d --no-runner # starts it again after a stop
-arbe house ls                            # which are up, where, and their folders
-arbe invite --house team-a               # you, into it as its owner
-arbe invite sam --house team-a           # and anyone else
-arbe stop --house team-a
+arbe house new team-a -d --no-runner          # makes it, with two ports it keeps, and runs it in the background
+arbe server start --house team-a --no-runner  # starts it again after a stop
+arbe house ls                                 # which are up, where, and their folders
+arbe invite --house team-a                    # you, into it as its owner
+arbe invite sam --house team-a                # and anyone else
+arbe server stop --house team-a
 ```
 
 `arbe house remove team-a` asks you to confirm, then permanently deletes the stopped house’s folder, including its threads, settings, keys and log. It won’t remove a running house or the machine’s first house, and leaves project folders, Docker and Tailscale alone.
 
-Every arbe command takes `--house <name>`, or `ARBE_HOUSE` from the environment: the server, the CLI and `arbe runner` alike. A named house keeps everything in `~/.local/share/arbe/houses/<name>` (under `$XDG_DATA_HOME`), its `arbe.json` and `.env` included. To share one with a team, give it its own Tailscale machine as in [A house for a team](team-house.md). When another node serves it, `--address https://acme.<tailnet>.ts.net`, given to `arbe house new` or `arbe start`, sets the address links and invites use.
+Every arbe command takes `--house <name>`, or `ARBE_HOUSE` from the environment: the server, the CLI and `arbe runner` alike. A named house keeps everything in `~/.local/share/arbe/houses/<name>` (under `$XDG_DATA_HOME`), its `arbe.json` and `.env` included. To share one with a team, give it its own Tailscale machine as in [A house for a team](team-house.md). When another node serves it, `--address https://acme.<tailnet>.ts.net`, given to `arbe house new`, `arbe server run` or `arbe server start`, sets the address links and invites use.
 
 The first house tries 23000 and 23001. Named houses start at 23010 and 23011. Each skips ahead by ten until both ports are free and no other house keeps either, even a stopped one. The second port is for Tailscale Serve, never the first.
 
@@ -85,7 +85,7 @@ A house is called after its machine, or after its folder if `arbe house` made it
 
 Threads live in `${XDG_DATA_HOME:-~/.local/share}/arbe/arbe.sqlite`, with its SQLite sidecars, lock and `arbe.log` beside it, so every folder you start in sees the same threads. Pi Durable keeps its records there, and the `arbe_` tables beside them hold the house as plain SQL (see [below](#the-house-as-sql)). Settings stay in `${XDG_CONFIG_HOME:-~/.config}/arbe/arbe.json`. `DB_PATH` selects another store and puts its log beside it; it does not move settings.
 
-`arbe backup ~/arbe-backup`, on the house's machine, copies threads and settings into that new folder while arbe runs, leaving out `owner.key`, runner keys and `.env`. To restore, `arbe stop`, delete any `arbe.sqlite-wal`, `-shm` or `-journal` beside the store, copy `arbe.sqlite` and `arbe.json` back over the two files above, and start it again.
+`arbe backup ~/arbe-backup`, on the house's machine, copies threads and settings into that new folder while arbe runs, leaving out `owner.key`, runner keys and `.env`. To restore, `arbe server stop`, delete any `arbe.sqlite-wal`, `-shm` or `-journal` beside the store, copy `arbe.sqlite` and `arbe.json` back over the two files above, and start it again.
 
 A store last opened by an arbe older than v0.5.13 can hold shapes this one no longer converts. The server refuses it and says to start v0.5.13 on it once first.
 

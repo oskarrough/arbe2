@@ -730,7 +730,7 @@ const commands = {
 			failed = true
 			lines.push(['house', errorLine(error)])
 		}
-		if (!house) lines.push(['house', 'not running', 'arbe start runs the new code'])
+		if (!house) lines.push(['house', 'not running', 'arbe server start runs the new code'])
 		else if (house.release || house.install) {
 			const brief = (version) => (house.release ? version : short(version))
 			const running = house.release ?? house.commit

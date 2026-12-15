@@ -744,7 +744,7 @@ func main() {
 		return
 	}
 	flagHouse := flag.String("house", "", `folder for starting the house, e.g. ~/sites/arbe2 ("off" disables automatic startup)`)
-	flagHouseCommand := flag.String("house-command", "", `with -house, the command that starts it, like "arbe start" (default: arbe by its path)`)
+	flagHouseCommand := flag.String("house-command", "", `with -house, the command that starts it, like "arbe server run" (default: arbe by its path)`)
 	flagURL := flag.String("url", "", "house address, e.g. http://localhost:23000 or http://box.tailnet.ts.net:23000")
 	flag.Parse()
 

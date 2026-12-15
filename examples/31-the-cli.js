@@ -414,24 +414,28 @@ check(
 	'arbe thread stop <thread> stops that thread, says so, and leaves the house running',
 	JSON.stringify([plainStop.code, plainStop.stdout, plainStop.stderr]),
 )
-// `arbe stop` is the house's: given a thread, it fails and points at `arbe thread stop`, never stops the house
-const bareStop = await promisify(execFile)(process.execPath, ['bin.js', 'stop', String(stopped)], {
-	cwd: repo,
-	timeout: 8000,
-	env: {
-		...process.env,
-		ARBE_SERVER: base,
-		XDG_CONFIG_HOME: scratch,
-		XDG_DATA_HOME: scratch,
-		DB_PATH: db,
+// `arbe server stop` is the house's: given a thread, it fails and points at `arbe thread stop`, never stops the house
+const serverStop = await promisify(execFile)(
+	process.execPath,
+	['bin.js', 'server', 'stop', String(stopped)],
+	{
+		cwd: repo,
+		timeout: 8000,
+		env: {
+			...process.env,
+			ARBE_SERVER: base,
+			XDG_CONFIG_HOME: scratch,
+			XDG_DATA_HOME: scratch,
+			DB_PATH: db,
+		},
 	},
-}).catch((error) => error)
+).catch((error) => error)
 check(
-	bareStop.code === 1 &&
-		bareStop.stderr.includes(`arbe thread stop ${stopped}`) &&
+	serverStop.code === 1 &&
+		serverStop.stderr.includes(`arbe thread stop ${stopped}`) &&
 		(await api('GET', '/api/server').catch(() => null)) !== null,
-	'arbe stop <thread> fails, names arbe thread stop, and leaves the house running',
-	JSON.stringify([bareStop.code, bareStop.stdout, bareStop.stderr]),
+	'arbe server stop <thread> fails, names arbe thread stop, and leaves the house running',
+	JSON.stringify([serverStop.code, serverStop.stdout, serverStop.stderr]),
 )
 const result = await pending
 check(

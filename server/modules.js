@@ -110,7 +110,7 @@ export async function housePorts() {
 	throw new Error('No free pair of house ports')
 }
 
-/** `arbe start --address`: the address the house's links use, kept in arbe.json, when something other than this
+/** `arbe server run --address`: the address the house's links use, kept in arbe.json, when something other than this
  * machine's Tailscale serves it */
 export async function saveAddress(address) {
 	if (!/^https?:\/\/[^/\s]+$/.test(address))

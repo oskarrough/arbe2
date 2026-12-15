@@ -980,7 +980,7 @@ export function Settings() {
 					<span
 						>${() =>
 							restarting() === 'stopped'
-								? 'The server stopped: start it again with arbe start.'
+								? 'The server stopped: start it again with arbe server run.'
 								: restarting()
 									? 'Restarting…'
 									: `${changes()} unsaved ${changes() === 1 ? 'change' : 'changes'}`}</span

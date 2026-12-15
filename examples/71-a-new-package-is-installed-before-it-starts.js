@@ -69,7 +69,7 @@ const moveTo = (name) => {
 const start = async () => {
 	const child = await server(
 		{ PATH },
-		{ file: path.join(checkout, 'bin.js'), cwd: checkout, args: ['start', '--dir', dir] },
+		{ file: path.join(checkout, 'bin.js'), cwd: checkout, args: ['server', 'run', '--dir', dir] },
 	)
 	child.stderr.on('data', (chunk) => (child.printed += chunk))
 	return child

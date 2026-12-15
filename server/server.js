@@ -195,8 +195,8 @@ if (moduleListConverted) console.log(moduleListConverted)
 
 /** `--dir` folders for the server's own runner, the first where threads start; `--no-runner` lends no runner */
 const { values: flags } = parseArgs({
-	// After `arbe start`, which bin.js leaves in place so a restart starts the same way
-	args: process.argv.slice(process.argv[2] === 'start' ? 3 : 2),
+	// After `arbe server run`, which bin.js leaves in place so a restart starts the same way
+	args: process.argv.slice(process.argv[2] === 'server' ? 4 : 2),
 	options: {
 		dir: { type: 'string', multiple: true, default: [process.cwd()] },
 		'no-runner': { type: 'boolean', default: false },

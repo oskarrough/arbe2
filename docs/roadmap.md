@@ -8,7 +8,7 @@ A house is one server and the runners connected to it. Everyone inside is truste
 
 The rest follows:
 
-- arbe is `arbe start` on your own box: a laptop, a laptop with a tunnel, or a VPS. We never hold anyone's stuff. If arbe ever offers a service, it's a door, never a house: a relay that gives your laptop a public address, or a button that puts arbe on your own server.
+- arbe is `arbe server run` on your own box: a laptop, a laptop with a tunnel, or a VPS. We never hold anyone's stuff. If arbe ever offers a service, it's a door, never a house: a relay that gives your laptop a public address, or a button that puts arbe on your own server.
 - No accounts, not even for whoever pays.
 - One server is one house. Want two? Run two servers. Moving a server moves the house: stop, copy, start. Nothing syncs between places.
 - Owner-only controls are about who runs the settings, not safety. Bots and scheduled tasks belong to whoever made them: anyone can make one, but only its creator or the owner changes, moves or forgets it.

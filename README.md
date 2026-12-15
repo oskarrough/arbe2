@@ -26,7 +26,7 @@ curl -fsSL arbe.house/install | sh
 
 ## Try it
 
-From a folder you'd like to work in, run `arbe start` and open the link it prints. arbe talks to models through [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent), so your existing subscriptions work (Claude, GPT, Antigravity, OpenRouter). Not logged in yet? Pick **Log in to a model** in the model picker.
+From a folder you'd like to work in, run `arbe server run` and open the link it prints. arbe talks to models through [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent), so your existing subscriptions work (Claude, GPT, Antigravity, OpenRouter). Not logged in yet? Pick **Log in to a model** in the model picker.
 
 Then try this in a new thread:
 
@@ -60,7 +60,7 @@ Want to change arbe itself? There's no build step. Fork it, point your agent at 
 Everything works from a terminal too. Keep your house running in the background, and plan the same party:
 
 ```sh
-arbe start --detach
+arbe server start
 arbe new "Plan the first party on the Moon. Ask another agent to be the skeptic."
 ```
 
@@ -70,7 +70,7 @@ It prints the thread's link, like `http://localhost:3000/?thread=3`, then the an
 arbe send 3 "The skeptic has a point. Revise the plan."
 ```
 
-`arbe --help` shows the rest.
+Stop the server with `arbe server stop`. `arbe --help` shows the rest.
 
 ## More
 

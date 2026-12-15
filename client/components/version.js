@@ -73,7 +73,7 @@ export function restartUpdate() {
 /** One status for the list, House and What changed. A staged release is already verified. */
 const updateStatus = (foot = false) => {
 	if (restarting() === 'stopped')
-		return foot ? 'The server stopped' : 'The server stopped: start it again with arbe start.'
+		return foot ? 'The server stopped' : 'The server stopped: start it again with arbe server run.'
 	if (restarting()) return foot ? '' : 'Restarting…'
 	const { stale, staged, install, release, releaseChecked, checkout, commit, startedCommit } =
 		server()

@@ -1,19 +1,15 @@
 /** `arbe --help` and every command's own: what it does, how to call it, its options */
 
-const globals = [
-	['--house NAME', 'use the house called NAME on this machine (or ARBE_HOUSE)'],
-	['--server URL', 'use the house at URL (or ARBE_SERVER)'],
-]
+const houseOption = ['--house NAME', 'use the house called NAME on this machine (or ARBE_HOUSE)']
+const globals = [houseOption, ['--server URL', 'use the house at URL (or ARBE_SERVER)']]
 
 const quiet = (what) => ['-q, --quiet', `print ${what} only, one per line`]
 
-/** Each command by its full words: its summary, how it's called, what more it needs saying, its options and verbs */
-/** `arbe start`'s flags, which `arbe house new` takes too */
+/** `arbe server run` and `arbe server start` share these flags with `arbe house new`. */
 const startOptions = [
 	['--dir FOLDER', 'lend FOLDER instead; repeat for more'],
 	['--no-runner', 'lend no folder'],
 	['--address URL', 'the address its links use, when another machine serves it'],
-	['-d, --detach', 'run in the background, logging to arbe.log beside its store'],
 ]
 
 const toHelp =
@@ -113,11 +109,27 @@ const commands = {
 			['--json', 'print each message as a JSON line {id, data}'],
 		],
 	},
-	start: {
-		summary: 'Start your house and print the link that opens it',
-		usage: 'arbe start [flags]',
-		about: 'Agents work in the folder you start it from.',
+	server: {
+		summary: 'Run, start or stop the server on this machine',
+		usage: 'arbe server [command] [flags]',
+		about:
+			'Both run and start print the link that opens your house. Agents work in the folder you start it from.',
+	},
+	'server run': {
+		summary: 'Run the server in the foreground until Ctrl-C',
+		usage: 'arbe server run [flags]',
 		options: startOptions,
+	},
+	'server start': {
+		summary: 'Start the server in the background',
+		usage: 'arbe server start [flags]',
+		about: 'The log is arbe.log beside the store. Stop it with `arbe server stop`.',
+		options: startOptions,
+	},
+	'server stop': {
+		summary: 'Stop the server, as Ctrl-C would',
+		usage: 'arbe server stop',
+		about: 'To stop a thread, `arbe thread stop THREAD`.',
 	},
 	invite: {
 		summary: 'Print the link that lets you, or someone you name, in',
@@ -169,24 +181,22 @@ const commands = {
 			quiet('session ids'),
 		],
 	},
-	stop: {
-		summary: 'Stop the house, as Ctrl-C would',
-		usage: 'arbe stop',
-		about: 'To stop a thread, `arbe thread stop THREAD`.',
-	},
 	house: {
 		aliases: ['h'],
 		summary: 'Manage the houses on this machine',
 		usage: 'arbe house [command]',
 		about:
-			'A machine can run several houses side by side, each with its own threads, settings, invites and runners. The first is the one `arbe start` starts; the others have names, and every command takes --house NAME to mean one.',
+			'A machine can run several houses side by side, each with its own threads, settings, invites and runners. Every command uses the first house unless you name another with --house NAME or ARBE_HOUSE.',
 	},
 	'house new': {
 		summary: 'Make a new house and start it',
 		usage: 'arbe house new NAME [flags]',
 		about:
-			'NAME is lowercase letters, digits and dashes. From then on, arbe start --house NAME starts it.',
-		options: startOptions,
+			'NAME is lowercase letters, digits and dashes. From then on, arbe server start --house NAME starts it in the background.',
+		options: [
+			...startOptions,
+			['-d, --detach', 'run in the background, logging to arbe.log beside its store'],
+		],
 	},
 	'house ls': {
 		aliases: ['l', 'list'],
@@ -273,9 +283,9 @@ commands['thread new'] = { ...commands.new, aliases: ['n'] }
 
 /** @type {[string, string[]][]} */
 const groups = [
-	['Common commands', ['new', 'send', 'thread', 'read', 'wait', 'start', 'invite']],
+	['Common commands', ['new', 'send', 'thread', 'read', 'wait', 'server', 'invite']],
 	['Threads', ['trail', 'events', 'import']],
-	['House', ['stop', 'house', 'runner', 'update', 'backup', 'checkouts']],
+	['House', ['house', 'runner', 'update', 'backup', 'checkouts']],
 	['Other', ['help']],
 ]
 
@@ -339,7 +349,7 @@ ${house ? `\nHouse: ${house}` : ''}`.trimEnd()
 		verbs.length &&
 			`Commands:\n${columns(verbs.map((verb) => [named(verb), commands[verb].summary]))}`,
 		`Options:\n${optionRows([...(command.options ?? []), ['-h, --help', `help for ${words.split(' ').at(-1)}`]])}`,
-		`Global options:\n${optionRows(globals)}`,
+		`Global options:\n${optionRows(words.split(' ')[0] === 'server' ? [houseOption] : globals)}`,
 	]
 		.filter(Boolean)
 		.join('\n\n')

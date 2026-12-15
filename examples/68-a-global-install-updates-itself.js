@@ -57,7 +57,10 @@ writeFileSync(
 writeFileSync(path.join(global, 'bun.lock'), '{}')
 manager(path.join(bunHome, 'bin', 'bun'), viaBun)
 
-let srv = await server({}, { file: path.join(viaBun, 'bin.js'), args: ['start', '--no-runner'] })
+let srv = await server(
+	{},
+	{ file: path.join(viaBun, 'bin.js'), args: ['server', 'run', '--no-runner'] },
+)
 const info = (await api('GET', '/api/server')).json
 check(
 	info.commit === before && info.install?.by === 'bun' && info.install.from === 'example/arbe#main',
@@ -102,7 +105,7 @@ srv = await server(
 		PATH: `${bin}${path.delimiter}${process.env.PATH}`,
 		NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(release)}`,
 	},
-	{ file: path.join(viaNpm, 'bin.js'), args: ['start', '--no-runner'] },
+	{ file: path.join(viaNpm, 'bin.js'), args: ['server', 'run', '--no-runner'] },
 )
 const website = await until(async () => {
 	const { install } = (await api('GET', '/api/server')).json
@@ -154,7 +157,7 @@ const named = path.join(tmp, 'arbe/houses/test/arbe.sqlite')
 mkdirSync(path.dirname(named), { recursive: true })
 srv = await server(
 	{ ...env, DB_PATH: named },
-	{ file: path.join(desktop, 'bin.js'), args: ['start', '--no-runner'] },
+	{ file: path.join(desktop, 'bin.js'), args: ['server', 'run', '--no-runner'] },
 )
 const ready = await until(async () => {
 	const { release, staged, releaseChecked } = (await api('GET', '/api/server')).json
@@ -178,7 +181,7 @@ writeFileSync(path.join(desktop, '.release'), JSON.stringify({ tag: 'v1.9.9' }))
 appRelease(`${desktop}.next`, 'v1.10.0')
 srv = await server(
 	{ ...env, DB_PATH: named },
-	{ file: path.join(desktop, 'bin.js'), args: ['start', '--no-runner'] },
+	{ file: path.join(desktop, 'bin.js'), args: ['server', 'run', '--no-runner'] },
 )
 writeFileSync(path.join(tmp, 'ports.json'), JSON.stringify({ port: 1 }))
 await fromApp()
@@ -198,7 +201,10 @@ writeFileSync(
 	path.join(desktop, 'desktop', 'house.sh'),
 	'echo "Could not reach GitHub" >&2; exit 1',
 )
-srv = await server({}, { file: path.join(desktop, 'bin.js'), args: ['start', '--no-runner'] })
+srv = await server(
+	{},
+	{ file: path.join(desktop, 'bin.js'), args: ['server', 'run', '--no-runner'] },
+)
 check(
 	await until(async () => (await api('GET', '/api/server')).json.releaseChecked?.error),
 	'a failed release check is distinct from being current',

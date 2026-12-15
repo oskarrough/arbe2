@@ -76,7 +76,7 @@ symlinkSync(path.join(repo, 'node_modules'), path.join(deployed, 'node_modules')
 appendFileSync(path.join(deployed, 'runner', 'protocol.js'), '// deployed\n')
 srv.kill('SIGTERM')
 await new Promise((r) => srv.on('exit', r))
-srv = command(process.execPath, ['bin.js', 'start'], {
+srv = command(process.execPath, ['bin.js', 'server', 'run'], {
 	cwd: deployed,
 	// Its own ports again: left to itself, Serve's would take the first free one after PORT, which another example may
 	// take before it listens

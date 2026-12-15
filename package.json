@@ -9,7 +9,7 @@
 		"arbe": "bin.js"
 	},
 	"scripts": {
-		"start": "node bin.js start",
+		"start": "node bin.js server run",
 		"runner": "node bin.js runner",
 		"site": "node scripts/site.js",
 		"build": "node site/build.js",

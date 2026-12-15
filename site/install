@@ -389,7 +389,7 @@ EOF
 	else printf 'Installed arbe %s at %s.\n' "$tag" "$command_path"
 	fi
 	print_path_notice "$command_path"
-	if [ "$already" = 0 ] && [ -z "$old_tag" ]; then printf 'Start a house in any folder with: arbe start\n'; fi
+	if [ "$already" = 0 ] && [ -z "$old_tag" ]; then printf 'Start a house in any folder with: arbe server run\n'; fi
 	if [ "$CLI_ONLY" = 0 ] && has_screen; then
 		fetch "$DESKTOP_URL" >"$WORK/desktop-install.sh" || fail 'Could not download the desktop installer.'
 		sh "$WORK/desktop-install.sh"
