@@ -17,6 +17,12 @@ const paths = {
 	'panel-right-open':
 		'M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM15 5v14M17.5 7v10',
 	check: 'M5 12l5 5 9-10',
+	// iOS's Share: a tray with an arrow out of it
+	share:
+		'M12 3v12M8 7l4-4 4 4M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2',
+	// Three dots in a row, Safari's More; upright, Android's browser menu
+	more: 'M5 12h.01M12 12h.01M19 12h.01',
+	menu: 'M12 5v.01M12 12v.01M12 19v.01',
 	// Two sheets, the copy on top
 	copy: 'M10 9h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM15 9V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h4',
 	// A pushpin, head up, point down

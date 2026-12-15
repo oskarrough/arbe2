@@ -24,7 +24,7 @@ import { keyFinds, Keybindings } from '../keys.js'
 import { house, houseControls, joinHouse } from '../desktop.js'
 import { EditInPlace } from './edit-in-place.js'
 import { copyText } from '../copy-text.js'
-import { AppOffer, appOffered } from './get-app.js'
+import { AppOffer, appOffered, HomeScreenOffer, homeScreenOffered, screenName } from './get-app.js'
 
 let openPage
 export const openSettings = (page = '') => openPage?.(page)
@@ -838,6 +838,14 @@ export function Settings() {
 			hidden: !appOffered,
 			also: 'desktop app install download',
 			page: () => html`<${AppOffer} />`,
+		},
+		{
+			id: 'home-screen',
+			group: 'This browser',
+			label: `Add to ${screenName}`,
+			hidden: !homeScreenOffered,
+			also: 'install phone tablet home screen app',
+			page: () => html`<${HomeScreenOffer} />`,
 		},
 		{
 			id: 'modules',

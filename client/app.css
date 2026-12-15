@@ -5004,6 +5004,31 @@ svg.ring {
 	}
 }
 
+/* The steps to a Home Screen (get-app.js), in the sidebar's popover and on their Settings page */
+.home-screen-offer {
+	display: flex;
+	flex-direction: column;
+	align-items: start;
+	gap: var(--space-2);
+	max-width: 24rem;
+
+	> ol {
+		margin: 0;
+		padding-inline-start: 1.25em;
+		display: grid;
+		gap: var(--space-1);
+	}
+
+	li > svg.icon {
+		display: inline-block;
+		vertical-align: -0.2em;
+	}
+
+	.sections & {
+		margin-block: var(--space-2);
+	}
+}
+
 /* Shut out (shut-out.js), and the page when the client couldn't start (client.html): /welcome's rooster, wordmark,
 paper and accent over one 360px column, its middle 40% down the screen */
 .shut-out {
