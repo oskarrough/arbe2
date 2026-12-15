@@ -5,6 +5,10 @@ description: Run a scratch house, check it in the browser, and measure it with r
 
 # Arbe workbench
 
+## Public site and docs
+
+Run `pnpm site --detach` in your checkout. It prints local URLs for the homepage and docs and a stop command. Refresh after editing `site/` or `docs/`; no house, login or deploy. Run the stop command when done. In a terminal, `pnpm site` stays in the foreground until Ctrl-C.
+
 ## A scratch server: try.js
 
 For one check, run `node scripts/try.js exec -- node bin.js thread ls` from the checkout. The command gets `ARBE_SERVER` and `ARBE_THREAD_URL` (the answered thread), with scratch Arbe and Pi settings and no inherited keys. It keeps your working directory, home and temp paths so installed tools like `agent-browser` still work. Pass arguments directly; use `sh -c 'curl -fsS "$ARBE_SERVER/api/threads"'` after `exec --` if you need shell expansion. The command's status comes back unchanged, and the house and store go away when it finishes or you interrupt it.

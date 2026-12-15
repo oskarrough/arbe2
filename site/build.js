@@ -6,7 +6,9 @@ const siteDir = import.meta.dirname
 const rootDir = path.dirname(siteDir)
 const docsDir = path.join(rootDir, 'docs')
 const clientDir = path.join(rootDir, 'client')
-const distDir = path.join(siteDir, 'dist')
+const preview = process.argv[2]
+if (preview && !/^site-\d+$/.test(preview)) throw new Error(`Invalid preview folder: ${preview}`)
+const distDir = preview ? path.join(rootDir, '.work', preview) : path.join(siteDir, 'dist')
 const repoBlobBase = 'https://github.com/oskarrough/arbe2/blob/main/'
 
 const escapeHtml = (text) =>
