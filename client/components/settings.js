@@ -3,11 +3,11 @@ import { createEffect, createMemo, createSignal, createStore, For, onSettled, Sh
 import { api, restarting, saveSettings } from '../feed.js'
 import { bots, runners, threadOf } from '../lists.js'
 import { followThread, hrefOf, openUsage } from '../router.js'
-import { isOwner, server } from '../server.js'
+import { isOwner, me, server } from '../server.js'
 import { forgetLinks, houseAddress, loadInvites, otherInvites, Sharing } from './people.js'
 import { ModelPicker } from './model-picker.js'
 import { Sections } from './sections.js'
-import { formatAgent, shownTo } from '../agent.js'
+import { formatAgent, shownTo, unmarked } from '../agent.js'
 import { agentTo } from '../to.js'
 import { busy, Busy } from '../busy.js'
 import { report } from './notice.js'
@@ -39,10 +39,13 @@ export const shownSettingsSections = () => {
 }
 
 const renameHouse = async (house) => (await api('/api/settings', { house })).house
+const housePreviewLimit = 3
 
 function HouseName() {
 	return html`<${EditInPlace}
+		class="bare"
 		aria-label="Name"
+		title="Rename this house"
 		value=${() => server().house}
 		onSave=${renameHouse}
 	/>`
@@ -399,6 +402,19 @@ export function Settings() {
 			<//>`
 	}
 
+	const peoplePreview = () => {
+		const names = [server().settings?.owner]
+		if (!isOwner()) names.push(unmarked(me()))
+		const guests = otherInvites()
+		const room = housePreviewLimit - names.length
+		names.push(...guests.slice(0, room).map(({ name }) => name))
+		return names.join(', ') + (guests.length > room ? ` +${guests.length - room}` : '')
+	}
+	const runnerPreview = () =>
+		[...runners]
+			.sort((left, right) => Number(right.online) - Number(left.online))
+			.slice(0, housePreviewLimit)
+
 	const sections = [
 		{
 			id: 'house',
@@ -424,26 +440,57 @@ export function Settings() {
 			],
 			page: () =>
 				html`<div class="house-page">
-					<ul class="rows">
-						<li data-find="identity">
-							<div>Name</div>
+					<header>
+						<div data-find="identity">
 							<${HouseName} />
+							<${Show} when=${() => joinHouse}>
+								<button type="button" class="small" data-find="join" onClick=${(_e) => joinHouse()}>
+									Join another house
+								</button>
+							<//>
+						</div>
+						<div class="house-address" data-find="address">
+							<span class="selectable">${address}</span>
+							<button
+								type="button"
+								class="ghost small"
+								aria-label="Copy address"
+								onClick=${(_e) => copyAddress()}
+							>
+								<${Busy} state=${copyAddress.state}>Copy<//>
+							</button>
+						</div>
+					</header>
+					<ul class="rows">
+						<li>
+							<button type="button" class="row" onClick=${(_e) => openSection('sharing')}>
+								<span>People</span>
+								<small>${peoplePreview}</small>
+								<${Icon} name="next" />
+							</button>
 						</li>
-						<li data-find="address">
-							<div>
-								Address
-								<div class="house-address">
-									<span class="selectable">${address}</span>
-									<button
-										type="button"
-										class="ghost small"
-										aria-label="Copy address"
-										onClick=${(_e) => copyAddress()}
-									>
-										<${Busy} state=${copyAddress.state}>Copy<//>
-									</button>
-								</div>
-							</div>
+						<li>
+							<button type="button" class="row" onClick=${(_e) => openSection('runners')}>
+								<span>Runners</span>
+								<small>
+									<${For} each=${runnerPreview} fallback="None">
+										${(runner) =>
+											html`<span
+												aria-label=${() => `${runner.name} ${runner.online ? 'online' : 'offline'}`}
+											>
+												<${Dot}
+													state=${() => (runner.online ? 'on' : 'offline')}
+													title=${() => (runner.online ? 'Online' : 'Offline')}
+												/>
+												${() => runner.name}
+											</span>`}
+									<//>
+									<${Show} when=${() => runners.length > housePreviewLimit}>
+										+${() => runners.length - housePreviewLimit}
+									<//>
+								</small>
+								<${Icon} name="next" />
+							</button>
 						</li>
 						<li>
 							<${HouseVersion} onChanges=${(_e) => setOpen('changes')} />
@@ -457,13 +504,6 @@ export function Settings() {
 							<li data-find="log">
 								<button type="button" class="row" onClick=${(_e) => houseControls.openLog()}>
 									Open house log <${Icon} name="next" />
-								</button>
-							</li>
-						<//>
-						<${Show} when=${() => joinHouse}>
-							<li data-find="join">
-								<button type="button" class="row" onClick=${(_e) => joinHouse()}>
-									Join another house <${Icon} name="next" />
 								</button>
 							</li>
 						<//>
