@@ -267,12 +267,12 @@ export function createAddressing({
 	const askable = async (key, conversation) =>
 		(key !== AGENT && (await hooks.botAt?.(key, conversation))) || agentOf(conversation, key)
 
-	/** A thread's members as asking them asks them: bots as they are now, by their homes; no visitors */
-	const agentsHere = async (threadId) =>
+	/** A thread's members as asking them asks them: bots as they are now, by their homes. Only a handover includes visitors. */
+	const agentsHere = async (threadId, { includeVisitors = false } = {}) =>
 		(
 			await Promise.all(
 				Object.entries((await thread(threadId)).agents)
-					.filter(([, agent]) => !agent.visiting)
+					.filter(([, agent]) => includeVisitors || !agent.visiting)
 					.map(([key, agent]) => askable(key, agent.conversation)),
 			)
 		).filter(Boolean)

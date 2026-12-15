@@ -73,8 +73,20 @@ check(
 	JSON.stringify([await asked('and why?'), thread.agents]),
 )
 
-await post('join us, Lens', 'Lens')
+await post('@Lens, hand over')
 thread = await answered(id, 7)
+const handover = answers(thread)
+	.slice(6)
+	.map((entry) => entry.data.author)
+check(
+	handover.join() === 'Lens,Sal' && thread.agents.filter((agent) => agent.visiting).length === 2,
+	'a visiting bot can hand over to another visitor without either joining',
+	JSON.stringify([handover, thread.agents]),
+)
+
+const beforeJoining = answers(thread).length
+await post('join us, Lens', 'Lens')
+thread = await answered(id, beforeJoining + 1)
 check(
 	(await bots()).join() === 'Lens',
 	'asking a bot on purpose, as the picker does, makes it a member',
@@ -82,20 +94,20 @@ check(
 )
 
 await post('join us, Sal', 'Sal')
-await answered(id, 8)
+await answered(id, beforeJoining + 2)
 await post('Lens, refer to Sal', 'Lens')
-await answered(id, 9)
+await answered(id, beforeJoining + 3)
 await post('Lens, hand over', 'Lens')
-thread = await answered(id, 11)
+thread = await answered(id, beforeJoining + 5)
 check(
 	answers(thread)
-		.slice(8)
+		.slice(beforeJoining + 2)
 		.map((entry) => entry.data.author)
 		.join() === 'Lens,Lens,Sal',
 	"a bot's answer hands over only to the bots its opening @s name; an @ further in asks no one",
 	JSON.stringify(
 		answers(thread)
-			.slice(8)
+			.slice(beforeJoining + 2)
 			.map((entry) => [entry.data.author, entry.data.body]),
 	),
 )

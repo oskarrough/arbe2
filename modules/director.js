@@ -207,8 +207,8 @@ export function server(core) {
 	}
 
 	/** A thread's agents, and those it may ask for `author`: neither them nor a forgotten bot, whose name may be another's now */
-	async function agentsOf(threadId, author) {
-		const agents = await core.agentsHere(threadId)
+	async function agentsOf(threadId, author, options = {}) {
+		const agents = await core.agentsHere(threadId, options)
 		return {
 			agents,
 			here: agents.filter((agent) => agent.name !== author && !agent.forgotten),
@@ -504,7 +504,9 @@ export function server(core) {
 	 * in a row.
 	 */
 	async function direct(threadId, message, free) {
-		const { agents, here } = await agentsOf(threadId, message.author)
+		const { agents, here } = await agentsOf(threadId, message.author, {
+			includeVisitors: message.answer,
+		})
 		const names = here.filter((agent) => agent.name).map((agent) => agent.name)
 		const named = summoned(message.body, names).map((name) =>
 			here.find((agent) => agent.name === name),
