@@ -4,7 +4,8 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'so
 import { listKeys } from '../list-keys.js'
 import { api } from '../feed.js'
 import { runners } from '../lists.js'
-import { levelsOf, modelsOf, thinkingWord } from '../agent.js'
+import { levelsOf, modelsOf, modelWord, thinkingWord } from '../agent.js'
+import { Popover } from './popover.js'
 import { Dot } from './dot.js'
 import { Icon } from './icons.js'
 import { ConnectRunner } from './runner.js'
@@ -30,6 +31,38 @@ export const metered = (runner, model) => {
 
 export const Metered = () =>
 	html`<small class="metered" title="Pay per use: billed per token on an API key">$</small>`
+
+/** Pick a model and thinking for a form without changing the composer. */
+export function ModelButton(props) {
+	let panel
+	return html`
+		<${Popover}
+			class="model-picker"
+			button=${() =>
+				html`<button type="button" class="bot-model" aria-haspopup="true">
+					${() =>
+						props.to?.model
+							? `${modelWord(props.to.runner, props.to.model)}${props.to.thinking ? `:${thinkingWord(props.to.thinking)}` : ''}@${props.to.runner}`
+							: 'Pick a model'}
+				</button>`}
+			ref=${(el) => (panel = el)}
+		>
+			<${ModelPicker}
+				getTo=${(runner) =>
+					props.to?.runner === runner.name
+						? props.to
+						: { runner: runner.name, model: runner.model }}
+				selectedRunner=${() => props.to?.runner}
+				onChoose=${(next) => {
+					props.onChange(next)
+					panel.hidePopover()
+				}}
+				onConfigure=${(next) => props.onChange(next)}
+				onClose=${(_e) => panel.hidePopover()}
+			/>
+		<//>
+	`
+}
 
 /**
  * getTo(runner) supplies the choice; the caller applies it and owns the popup.

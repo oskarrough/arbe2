@@ -4446,7 +4446,7 @@ svg.ring {
 	> ul > li.inbox-bot {
 		margin-top: var(--space-1);
 		white-space: normal;
-		form {
+		> form {
 			width: 100%;
 			margin: 0;
 			display: flex;
@@ -4455,20 +4455,22 @@ svg.ring {
 			border-block: 1px solid var(--line);
 			padding: var(--space-2) 0;
 			font-size: var(--text-ui);
-			input {
+			> input {
 				flex: 1;
 				min-width: 4rem;
 			}
-			small {
-				margin: 0;
+			> button.bot-model {
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
 			}
-			button {
+			> button:not(.bot-model) {
 				display: flex;
 				align-items: center;
 				flex: none;
 				gap: var(--space-2);
 			}
-			[aria-expanded='true'] svg {
+			> button[aria-expanded='true'] svg {
 				rotate: 90deg;
 			}
 		}

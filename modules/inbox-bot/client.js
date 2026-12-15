@@ -5,6 +5,7 @@ import { feedItem, write } from '#client/feed.js'
 import { isOwner } from '#client/server.js'
 import { firstModel } from '#client/components/bot.js'
 import { agent } from '#client/components/composer.js'
+import { ModelButton } from '#client/components/model-picker.js'
 import { exactTo } from '#client/to.js'
 import { Body, showMessage } from '#client/components/thread.js'
 import { Icon } from '#client/components/icons.js'
@@ -26,16 +27,17 @@ export function InboxBot() {
 }
 function Start() {
 	const [name, setName] = createSignal('Finch')
-	const model = createMemo(() => {
-		const pick = agent() ?? firstModel()
-		return pick && exactTo({ ...pick, name: undefined })
-	})
-	const start = busy(() => write('/api/inbox-bot', { name: name().trim(), to: model() }))
+	const [to, setTo] = createSignal(null)
+	const chosen = createMemo(() => to() ?? agent() ?? firstModel())
+	const start = busy(() =>
+		write('/api/inbox-bot', { name: name().trim(), to: exactTo({ ...chosen(), name: undefined }) }),
+	)
 	return html`<li class="inbox-bot">
 		<form
 			onSubmit=${(event) => {
 				event.preventDefault()
-				start()
+				// Enter in the model search or login must not start the bot.
+				if (!event.currentTarget.querySelector(':popover-open')) start()
 			}}
 		>
 			<input
@@ -44,8 +46,8 @@ function Start() {
 				value=${name}
 				onInput=${(event) => setName(event.currentTarget.value)}
 			/>
-			<small>${model}</small>
-			<button class="ghost small" disabled=${() => !model() || !name().trim()}>
+			<${ModelButton} to=${chosen} onChange=${(next) => setTo(next)} />
+			<button class="ghost small" disabled=${() => !chosen()?.model || !name().trim()}>
 				<${Busy} state=${start.state}>Start Inbox bot<//>
 			</button>
 		</form>

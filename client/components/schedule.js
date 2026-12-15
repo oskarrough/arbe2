@@ -13,11 +13,10 @@ import { api, feedView } from '../feed.js'
 import { bots, homeBot, runners, threadOf, threadRows, titleOf } from '../lists.js'
 import { hrefOf, openThread } from '../router.js'
 import { server } from '../server.js'
-import { Popover } from './popover.js'
 import { openSettings } from './settings.js'
 import { Sure } from './sure.js'
-import { modelWord, shortLabel, thinkingWord } from '../agent.js'
-import { ModelPicker } from './model-picker.js'
+import { shortLabel } from '../agent.js'
+import { ModelButton } from './model-picker.js'
 import { PlainStep } from './run.js'
 import { ahead, clockOf, dayLabel, dayOf } from '../time.js'
 import { report } from './notice.js'
@@ -708,7 +707,6 @@ const formFor = (thread, task = undefined) => {
  * list, with the bot used last.
  */
 export function TaskForm(props) {
-	let pickPanel
 	const initial = props.form
 	const { task } = initial
 	const hooks = () => server().modules.includes('hooks')
@@ -1225,31 +1223,7 @@ ${() =>
 			<//>
 			<${Show} when=${() => place() === 'new' && !agentTask}>
 				<h3>Model</h3>
-				<${Popover}
-					class="model-picker"
-					button=${() =>
-						html`<button type="button" class="bot-model" aria-haspopup="true">
-							${() =>
-								chosen().model
-									? `${modelWord(chosen().runner, chosen().model)}${chosen().thinking ? `:${thinkingWord(chosen().thinking)}` : ''}@${chosen().runner}`
-									: 'Pick a model'}
-						</button>`}
-					ref=${(el) => (pickPanel = el)}
-				>
-					<${ModelPicker}
-						getTo=${(runner) =>
-							chosen().runner === runner.name
-								? chosen()
-								: { runner: runner.name, model: runner.model }}
-						selectedRunner=${() => chosen().runner}
-						onChoose=${(next) => {
-							setTo(next)
-							pickPanel.hidePopover()
-						}}
-						onConfigure=${(next) => setTo(next)}
-						onClose=${(_e) => pickPanel.hidePopover()}
-					/>
-				<//>
+				<${ModelButton} to=${chosen} onChange=${(next) => setTo(next)} />
 			<//>
 			<div class="actions">
 				<button type="submit" disabled=${saving} aria-busy=${() => (saving() ? 'true' : undefined)}>

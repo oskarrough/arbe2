@@ -54,7 +54,7 @@ export function LogIn(props) {
 			sheet=${true}
 		>
 			<${Show} when=${opened}
-				><${Providers} runner=${props.runner} onChoose=${(choice) => setChosen(choice)}
+				><${Providers} runner=${() => props.runner} onChoose=${(choice) => setChosen(choice)}
 			/><//>
 		<//>
 	<//>`
