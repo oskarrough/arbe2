@@ -56,7 +56,7 @@ export function server(core) {
 		description:
 			'Ask an agent. Do not use `send` for requests to restart or update the house, or change its settings. Those are for the owner, not another agent. ' +
 			'Leave out `thread` to start a child thread that holds only what you write; a bot starting one for other bots is in it and speaks there as itself. ' +
-			'Give a `thread` to ask whoever is there, with all they know there: with no `to`, whom it last asked, or its own agent if that was you. Sending to a thread that asked you something answers it. ' +
+			'Give a `thread` to ask whoever is there, with all they know there: with no `to`, whom it last asked, or its own agent if that was you. Sending to a thread that asked you something counts as your answer. Don’t send progress: it can take the place of your final answer. ' +
 			"If you ask a thread you didn't start, its agent chooses whether to send you a reply. " +
 			"A bot sending to a thread it's in speaks there as itself, and replies stay there. " +
 			'Put `![](path)` in the body to attach a picture from your runner, as in an answer. The receiving agent sees the picture too. ' +
@@ -227,7 +227,7 @@ export function server(core) {
 						? `${member ? 'Said in' : 'Started'} thread ${id}, where you're a member${to.length ? `, for ${names}` : ''}. Replies stay there, with your run in that thread; read it when you need them.`
 						: asked
 							? `Answered thread ${id}'s question, for ${who}.`
-							: `Sent to thread ${id} for ${who}.${!to.length && !direct ? '' : child ? ' The answer will come to you here on its own; carry on, or end your turn with no text: any text you end with is sent.' : ' Its agent chooses whether to send you a reply.'}`
+							: `Sent to thread ${id} for ${who}.${!to.length && !direct ? '' : child ? ' A reply wakes you here. Carry on, or end your turn with no text while you wait.' : ' Its agent chooses whether to send you a reply.'}`
 				return {
 					output: [{ type: 'text', text: limits ? `${text} ${limits}` : text }],
 					details: { thread: id },

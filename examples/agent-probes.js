@@ -1039,6 +1039,59 @@ export default function(pi) {
 		)
 		check(said(home, 'Lead').includes('14'), 'the lead passes it on')
 	},
+	/** A new request, not a reply, interrupts a worker waiting for review. */
+	async interrupted() {
+		const release = Promise.withResolvers()
+		const reviewer = await scriptedRunner('reviewer', async () => {
+			await release.promise
+			return say('Confirmed: the first ferry leaves at 07:45.')
+		})
+		const { fixture, lead, worker } = await briefWorker(
+			'Check ferry time',
+			'Ask echo/echo@reviewer to verify the first ferry time for pier 3 and bring me the confirmed time.',
+		)
+		if (!worker) return
+		const waiting = await until(async () => {
+			const work = await house.view(worker)
+			return work.status !== 'working' && work
+		}, 120000)
+		check(
+			Boolean(waiting) && (await askedRunner(worker, 'reviewer', 'echo/echo')),
+			'waiting for review',
+		)
+		const desk = await thread('Update timetable')
+		let sent = false
+		const editor = await scriptedRunner('editor', () => {
+			if (sent) return say('')
+			sent = true
+			return call('send', {
+				thread: worker,
+				body: 'Which pier are you checking? I’ll take the other one.',
+			})
+		})
+		await post(desk, 'Coordinate with the other editor.', 'echo/echo@editor')
+		const interrupted = await until(async () => {
+			const work = await house.view(worker)
+			return work.status !== 'working' && work.entries.some((entry) => entry.data.from === desk)
+		}, 120000)
+		check(Boolean(interrupted), 'the other editor asked before review came back')
+		release.resolve(undefined)
+		await settled(worker, 0)
+		const [home, other, work] = await evidence([lead, desk, worker])
+		check(
+			other.entries.some((entry) => entry.data.from === worker && /\b3\b/.test(entry.data.body)),
+			'the editor got the pier',
+		)
+		const reports = home.entries.filter((entry) => entry.data.from === worker)
+		check(
+			reports.length === 1 && /7:45/.test(reports[0].data.body),
+			'only the confirmed time reaches the lead',
+		)
+		check(!work.entries.some((entry) => entry.data.answer), 'no separate final answer')
+		fixture.close()
+		editor.close()
+		reviewer.close()
+	},
 	async restarttarget() {
 		const setup = await thread('House setup')
 		await post(
