@@ -57,6 +57,8 @@ for (const [folder, what] of [
 }
 
 // Auto-title would rename the threads this lists by name
+const address = 'https://house.tail1.ts.net'
+writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({ address }))
 await server({ MODULES: '-auto-title' })
 mkdirSync(`${dir}/review`)
 /** `arbe thread new` from a folder, as typed in a shell there; `arbe new` is the same command */
@@ -82,8 +84,14 @@ check(
 )
 boxed.kill()
 
+const receipt = JSON.parse(await cli('new', '--json', '--to', 'nobody', 'note'))
+check(
+	receipt.link === `${address}/?thread=${receipt.thread}`,
+	'new prints the house address without a key, while still talking to the local server',
+)
+
 /** A thread's number from the link a command printed first */
-const linked = (stdout) => /^http:\/\/\S+\/\?thread=(\d+)\n/.exec(stdout)?.[1]
+const linked = (stdout) => /^https?:\/\/\S+\/\?thread=(\d+)\n/.exec(stdout)?.[1]
 
 const deskHome = path.join(dir, '..', 'desk-pi')
 mkdirSync(deskHome)
@@ -196,7 +204,7 @@ check(
 
 const captured = await output('new', '--to', 'nobody', '--no-wait', 'captured by a script')
 check(
-	/^http:\/\/\S+\/\?thread=\d+\n$/.test(captured.stdout) && !captured.stderr,
+	captured.stdout === `${address}/?thread=${linked(captured.stdout)}\n` && !captured.stderr,
 	"new --no-wait leaves only the new thread's link on stdout for scripts",
 	JSON.stringify(captured),
 )
@@ -329,7 +337,7 @@ check(
 )
 const nobody = await cli('send', id, '--to', 'nobody', 'just a note')
 check(
-	nobody === `${base}/?thread=${id}\n`,
+	nobody === `${address}/?thread=${id}\n`,
 	'--to nobody prints the link and posts without waiting for an answer',
 	nobody,
 )

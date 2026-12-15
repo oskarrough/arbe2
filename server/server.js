@@ -2421,6 +2421,9 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 			if (body.owner !== undefined) ownerOnly(req, 'Only the owner changes their name')
 			return inConfigTurn(() => saveSettings(body))
 		},
+		'GET /api/link': async () => ({
+			address: URL.parse(await invites.houseAddress())?.origin ?? null,
+		}),
 		'POST /api/link': async (req) => {
 			const own = user(req) === owner
 			// A guest was admitted with their own invite key.

@@ -86,7 +86,6 @@ const {
 })
 
 const server = serverFor(flags.server)
-const threadLink = (id) => `${server.replace(/\/$/, '')}/?thread=${id}`
 
 /** The owner's key: ARBE_OWNER_KEY when given; on the server's own machine, the one beside its store */
 const ownerKey = process.env.ARBE_OWNER_KEY || (localServer(server) ? ownerKeyHere() : '')
@@ -366,11 +365,12 @@ async function namingRunners(error) {
 }
 
 /** What a sent message leaves on stdout: with --json the receipt and nothing more, else the thread's link */
-function sentLine(id, sent) {
+async function sentLine(id, sent) {
+	// The message is already sent. If the house can't give us a link, leave one we know works here.
+	const house = await api('GET', '/api/link').catch(() => null)
+	const link = `${house?.address ?? new URL(server).origin}/?thread=${id}`
 	console.log(
-		flags.json
-			? JSON.stringify({ thread: id, link: threadLink(id), address: `${id}/${sent.entry}` })
-			: threadLink(id),
+		flags.json ? JSON.stringify({ thread: id, link, address: `${id}/${sent.entry}` }) : link,
 	)
 }
 
@@ -442,7 +442,7 @@ async function send() {
 			...(flags.steer ? { steer: true } : {}),
 			key: crypto.randomUUID(),
 		}).catch(namingRunners)
-		sentLine(id, sent)
+		await sentLine(id, sent)
 		if (!flags.json) await printAnswers(id, sent, socket, frames)
 	} finally {
 		await frames?.return()
@@ -492,7 +492,7 @@ async function startThread(words) {
 		key: crypto.randomUUID(),
 	}).catch(namingRunners)
 	const id = sent.id
-	sentLine(id, sent)
+	await sentLine(id, sent)
 	if (flags.json) return
 	const dirs = [...new Set((to ?? []).map((one) => one.dir).filter(Boolean))]
 	if (sent.to?.length)

@@ -82,6 +82,7 @@ The house:
 
 ```
 GET    /api/server                               its name, version, modules and who it takes you for
+GET    /api/link                                 the house address without a key, or {address: null} if none
 GET    /api/runners                              each runner and the models it offers
 POST   /api/runners {name}                       a key for a new runner, and the command that connects it
 DELETE /api/runners/:name

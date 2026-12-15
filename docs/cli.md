@@ -18,7 +18,7 @@ Both print the link that opens your house. Agents work in the folder you start i
 arbe new "Plan the first party on the Moon. Ask another agent to be the skeptic."
 ```
 
-It prints the thread's link, like `http://localhost:23000/?thread=3`, then the answers as they come in. Reply by its number:
+It prints the thread's link, then the answers as they come in. The link uses your house's `--address` or Tailscale address if it has one. Reply by the thread's number:
 
 ```sh
 arbe send 3 "The skeptic has a point. Revise the plan."
