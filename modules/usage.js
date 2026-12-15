@@ -1,4 +1,15 @@
-/** Shows what threads spent and, if you choose to share them, the limits on your subscriptions. */
+/**
+ * Shows what threads spent and, if you choose to share them, the limits on your subscriptions.
+ *
+ * Tokens are the honest number. Cost is list price, as pi prices each model, since a Claude Code or ChatGPT login
+ * bills none of it.
+ *
+ * Share subscription limits, in Settings → Usage, is off by default (`usage.limits` in arbe.json). It shares the
+ * remaining percentages and reset times with everyone in the house, and agents get them from `runners`. The house's
+ * own runner follows that setting. Another machine's runner shares its limits once its own arbe.json has `usage` on
+ * and names the house's exact address: `"usage": { "limitsFor": ["https://your-house.ts.net"] }`, then a restart.
+ * Read-only runners share nothing.
+ */
 export const on = true
 export { runner } from './usage/sources.js'
 

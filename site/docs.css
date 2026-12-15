@@ -7,7 +7,10 @@ body.docs {
 	display: flex;
 	flex-direction: column;
 	background: var(--paper);
-	color: color-mix(in srgb, var(--ink) 72%, var(--paper));
+	color: light-dark(
+		color-mix(in srgb, var(--ink) 90%, var(--paper)),
+		color-mix(in srgb, var(--ink) 75%, var(--paper))
+	);
 	font-family: var(--font-text);
 	font-feature-settings: var(--font-features);
 }
@@ -17,7 +20,7 @@ body.docs {
 	top: 0;
 	z-index: 20;
 	height: var(--docs-bar-height);
-	padding: var(--space-4) var(--space-5);
+	padding: var(--space-4) var(--space-5) var(--space-4) var(--space-4);
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
@@ -66,7 +69,7 @@ body.docs {
 	top: var(--docs-bar-height);
 	height: calc(100dvh - var(--docs-bar-height));
 	overflow-y: auto;
-	padding: var(--space-5) var(--space-4);
+	padding: var(--space-6) var(--space-4) var(--space-5);
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-4);
@@ -76,15 +79,14 @@ body.docs {
 	display: inline-flex;
 	align-items: baseline;
 	gap: 0.2em;
-	margin: 0 0 var(--space-2);
-	font-size: 1.75rem;
+	margin-left: 2px;
+	font-size: 1.5rem;
 	font-weight: 800;
 	line-height: 1;
 	color: var(--forest);
 	text-decoration: none;
 	transform: skew(10deg);
 	transform-origin: left center;
-	align-self: flex-start;
 }
 
 .docs-wordmark img {
@@ -98,7 +100,7 @@ body.docs {
 	list-style: none;
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
+	gap: var(--space-2);
 	font: 600 0.88rem/1.4 var(--font-ui);
 	color: var(--ink);
 	padding-block: var(--space-1);
@@ -138,15 +140,20 @@ body.docs {
 	line-height: 1.35;
 }
 
-.docs-nav li a:hover {
+/* Hover, pressed and current as the app's thread list has them (client/app.css) */
+.docs-nav li a:hover:not([aria-current='page'], :active) {
 	color: var(--ink);
 	background: var(--hover-fill);
+}
+
+.docs-nav li a:active {
+	background: var(--line);
 }
 
 .docs-nav li a[aria-current='page'] {
 	color: var(--ink);
 	font-weight: 500;
-	background: color-mix(in srgb, var(--pick) 20%, transparent);
+	background: color-mix(in srgb, CanvasText 13%, transparent);
 }
 
 .docs-meta {
@@ -156,6 +163,10 @@ body.docs {
 	flex-wrap: wrap;
 	gap: var(--space-3);
 	font: 400 0.82rem/1.4 var(--font-mono);
+}
+
+.docs-site {
+	display: none;
 }
 
 .docs-meta a {
@@ -176,32 +187,33 @@ body.docs {
 .docs-prose {
 	max-width: 46rem;
 	line-height: 1.65;
-	font-size: 1rem;
+	font-size: 17px;
 }
 
 .md-actions {
 	display: flex;
 	align-items: center;
-	gap: var(--space-2);
-	margin-bottom: var(--space-3);
+	gap: var(--space-1);
+	margin-top: var(--space-8);
 	font: 400 0.85rem/1.4 var(--font-ui);
 	color: var(--mute);
 }
 
-.md-actions button,
-.md-actions a {
+.docs-prose .md-actions button,
+.docs-prose .md-actions a {
 	border: 0;
 	padding: 0;
 	background: none;
 	font: inherit;
-	color: light-dark(#3b5bdb, #8fa8ff);
-	text-decoration: none;
+	color: inherit;
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
 	cursor: pointer;
 }
 
-.md-actions button:hover,
-.md-actions a:hover {
-	text-decoration: underline;
+.docs-prose .md-actions button:hover,
+.docs-prose .md-actions a:hover {
+	color: var(--ink);
 }
 
 .docs-prose h1 {
@@ -209,21 +221,19 @@ body.docs {
 	color: var(--forest);
 	font-size: clamp(1.85rem, 3vw, 2.35rem);
 	line-height: 1.15;
-	letter-spacing: -0.03em;
 }
 
 .docs-prose h2 {
 	margin: var(--space-6) 0 var(--space-3);
-	color: var(--ink);
+	color: var(--forest);
 	font-size: 1.3rem;
 	line-height: 1.3;
-	letter-spacing: -0.015em;
 	scroll-margin-top: 4rem;
 }
 
 .docs-prose h3 {
 	margin: var(--space-5) 0 var(--space-2);
-	color: var(--ink);
+	color: var(--forest);
 	font-size: 1.05rem;
 	line-height: 1.35;
 	scroll-margin-top: 4rem;
@@ -243,7 +253,7 @@ body.docs {
 }
 
 .docs-prose a {
-	color: light-dark(#3b5bdb, #8fa8ff);
+	color: var(--ok);
 	text-underline-offset: 2px;
 }
 
@@ -338,8 +348,19 @@ body.docs {
 		align-items: center;
 	}
 
-	.docs-bar .site-links a:not(:first-child) {
+	.docs-bar .site-links {
 		display: none;
+	}
+
+	.docs-bar .nav-toggle {
+		margin-left: auto;
+	}
+
+	.docs-site {
+		display: flex;
+		gap: var(--space-3);
+		flex-basis: 100%;
+		font-family: var(--font-ui);
 	}
 
 	.docs-shell {

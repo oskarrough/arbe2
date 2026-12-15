@@ -1,5 +1,8 @@
 /** Polishes a default thread title once after its first answer, leaving chosen titles alone;
  * a thread an agent starts is titled at once, its own title kept when it keeps the rules.
+ *
+ * `auto-title.model` in arbe.json picks the model, as `provider/model:thinking`, optionally `@runner`. Left empty,
+ * it's Sonnet at low thinking, then Luna low, then the thread's own model.
  */
 import { defineDoc, defineExtension, defineTask } from '@earendil-works/pi-durable'
 import { messageText } from '../client/message-text.js'

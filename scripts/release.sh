@@ -16,7 +16,7 @@ fi
 
 cd "$(dirname "$0")/.."
 [[ -f $1 ]] && notes=$(cat -- "$1") && [[ "$notes" =~ [^[:space:]] ]] ||
-	stop "Write the release notes in $1 before tagging. See docs/releasing.md."
+	stop "Write the release notes in $1 before tagging. See RELEASING.md."
 if grep -Eq '^[[:space:]]*Signature:([[:space:]]|$)' <<< "$notes"; then
 	stop "Leave the Signature: line out of $1. The release command adds it."
 fi

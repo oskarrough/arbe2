@@ -51,7 +51,7 @@ To work with friends, share your machine on your private Tailscale, then run `ar
 
 Don't want bots? Turn them off. Most of arbe works like this.
 
-A module is a JavaScript file. You or your agent can [write one](docs/building-modules.md), or browse [the ones arbe ships](docs/modules.md).
+A module is a JavaScript file. You or your agent can [write one](modules/README.md), or browse [the ones arbe ships](docs/modules.md).
 
 Want to change arbe itself? There's no build step. Fork it, point your agent at it, change it.
 
@@ -75,7 +75,6 @@ Stop the server with `arbe server stop`. `arbe --help` shows the rest.
 ## More
 
 - [Running the arbe server](docs/server.md), several houses on one machine included
-- [A house for a team](docs/team-house.md)
-- [Sharing a runner in a Docker box](docs/sandboxes.md)
-- [The API and CLI](docs/api.md), scripting included
-- [Asking the house about itself](docs/observability.md): what took so long, what failed and what it cost
+- [A house for a team](docs/team.md)
+- [The API](docs/api.md) and [the CLI](docs/cli.md)
+- [Observability](docs/observability.md): what took so long, what failed and what it cost

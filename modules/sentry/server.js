@@ -1,7 +1,8 @@
 /**
  * Sends the house's errors, its runners' and its pages', to your Sentry project, each marked with the commit it came
  * from. Set the project's DSN in Settings → Sentry; without one nothing is sent. An error goes alone: no request, user
- * or breadcrumbs, so no message text or sign-in key.
+ * or breadcrumbs, so no message text or sign-in key. Another machine's runner reports once its own arbe.json has
+ * `+sentry` and the same `sentry.dsn`.
  */
 import path from 'node:path'
 import { copyAt } from '../../server/install.js'

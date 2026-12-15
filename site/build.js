@@ -46,7 +46,7 @@ async function listMarkdown(dir, prefix = '') {
 function parseDoc(rel, raw) {
 	const slug = rel.replace(/\.md$/, '')
 	const parts = slug.split('/')
-	const group = parts.length > 1 ? titleFromSlug(parts[0]) : 'Docs'
+	const group = parts.length > 1 ? titleFromSlug(parts[0]) : 'More'
 	const heading = raw.match(/^#\s+(.+)$/m)
 	const title = heading ? heading[1].trim() : titleFromSlug(slug)
 	const lines = raw.split(/\r?\n/)
@@ -73,7 +73,7 @@ function rewriteHref(href, docRel, docSlugs) {
 	if (resolved.startsWith('docs/') && resolved.endsWith('.md')) {
 		const targetSlug = resolved.slice('docs/'.length, -'.md'.length)
 		if (docSlugs.has(targetSlug)) {
-			return `/docs/${targetSlug}${hash ? `#${hash}` : ''}`
+			return `${docHref(targetSlug)}${hash ? `#${hash}` : ''}`
 		}
 	}
 	if (!resolved.startsWith('..')) {
@@ -107,28 +107,44 @@ function renderMarkdown(doc, docSlugs) {
 	return String(marked.parse(doc.raw))
 }
 
-const docsOrder = ['server', 'modules', 'api', 'sandboxes', 'team-house', 'building-modules']
+// The sidebar: each group and its pages, in order. A page not named here falls under its folder's name, or "More".
+const docsNav = [
+	['Getting started', ['index', 'quickstart', 'models']],
+	[
+		'Using arbe',
+		[
+			'threads',
+			'bots',
+			'scheduling',
+			'inbox',
+			'friends',
+			'runners',
+			'team',
+			'server',
+			'observability',
+			'modules',
+		],
+	],
+	['Building on arbe', ['cli', 'api', 'writing-modules']],
+]
 
 function groupDocs(docs) {
-	const groups = new Map()
+	const bySlug = new Map(docs.map((doc) => [doc.slug, doc]))
+	const groups = docsNav.map(([title, slugs]) => [
+		title,
+		slugs.map((slug) => bySlug.get(slug)).filter(Boolean),
+	])
+	const named = new Set(docsNav.flatMap(([, slugs]) => slugs))
+	const rest = new Map()
 	for (const doc of docs) {
-		const list = groups.get(doc.group) ?? []
-		list.push(doc)
-		groups.set(doc.group, list)
+		if (named.has(doc.slug)) continue
+		rest.set(doc.group, [...(rest.get(doc.group) ?? []), doc])
 	}
-	const rank = (slug) => {
-		const idx = docsOrder.indexOf(slug)
-		return idx === -1 ? docsOrder.length : idx
-	}
-	for (const list of groups.values()) {
-		list.sort((a, b) => rank(a.slug) - rank(b.slug) || a.title.localeCompare(b.title))
-	}
-	return [...groups.entries()].sort(([a], [b]) => {
-		if (a === 'Docs') return -1
-		if (b === 'Docs') return 1
-		return a.localeCompare(b)
-	})
+	for (const list of rest.values()) list.sort((a, b) => a.title.localeCompare(b.title))
+	return [...groups, ...[...rest.entries()].sort(([a], [b]) => a.localeCompare(b))]
 }
+
+const docHref = (slug) => (slug === 'index' ? '/docs' : `/docs/${slug}`)
 
 function sidebarHtml(groups, activeSlug) {
 	return groups
@@ -136,7 +152,7 @@ function sidebarHtml(groups, activeSlug) {
 			const links = items
 				.map((doc) => {
 					const current = doc.slug === activeSlug ? ' aria-current="page"' : ''
-					return `<li><a href="/docs/${escapeHtml(doc.slug)}"${current}>${escapeHtml(doc.title)}</a></li>`
+					return `<li><a href="${escapeHtml(docHref(doc.slug))}"${current}>${escapeHtml(doc.title)}</a></li>`
 				})
 				.join('')
 			return `<details open><summary>${escapeHtml(group)}</summary><ul>${links}</ul></details>`
@@ -146,7 +162,7 @@ function sidebarHtml(groups, activeSlug) {
 
 function pageHtml({ title, description, mdPath, bodyHtml, groups, activeSlug }) {
 	const mdActions = mdPath
-		? `<div class="md-actions"><button type="button" data-copy-md="${escapeHtml(mdPath)}">Copy as .md</button><span aria-hidden="true">·</span><a href="${escapeHtml(mdPath)}">View as .md</a></div>`
+		? `<div class="md-actions"><button type="button" data-copy-md="${escapeHtml(mdPath)}">Copy .md</button><span aria-hidden="true">·</span><a href="${escapeHtml(mdPath)}">View markdown</a></div>`
 		: ''
 
 	return `<!doctype html>
@@ -166,28 +182,33 @@ function pageHtml({ title, description, mdPath, bodyHtml, groups, activeSlug }) 
 	<link rel="stylesheet" href="/docs.css" />
 	<body class="docs">
 		<header class="docs-bar">
-			<button type="button" class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">Menu</button>
+			<a class="docs-wordmark" href="/docs" aria-label="arbe docs">
+				<img src="/icons/hane.jpg" alt="" width="800" height="999" />arbe
+			</a>
 			<nav class="site-links" aria-label="Site">
 				<a href="/">Home</a>
 				<a href="/changelog">Changelog</a>
 				<a href="https://github.com/oskarrough/arbe2">Source</a>
 			</nav>
+			<button type="button" class="nav-toggle" aria-expanded="false">Menu</button>
 		</header>
 		<div class="docs-shell">
 			<aside class="docs-nav" aria-label="Documentation">
-				<a class="docs-wordmark" href="/" aria-label="arbe">
-					<img src="/icons/hane.jpg" alt="" width="800" height="999" />arbe
-				</a>
 				${sidebarHtml(groups, activeSlug)}
 				<div class="docs-meta">
+					<span class="docs-site">
+						<a href="/">Home</a>
+						<a href="/changelog">Changelog</a>
+						<a href="https://github.com/oskarrough/arbe2">Source</a>
+					</span>
 					<a href="/docs/llms.txt">llms.txt</a>
 					<a href="/docs/llms-full.txt">llms-full.txt</a>
 				</div>
 			</aside>
 			<main class="docs-main">
 				<article class="docs-prose">
-					${mdActions}
 					${bodyHtml}
+					${mdActions}
 				</article>
 			</main>
 		</div>
@@ -197,6 +218,7 @@ function pageHtml({ title, description, mdPath, bodyHtml, groups, activeSlug }) 
 				toggle.addEventListener('click', () => {
 					const open = document.body.classList.toggle('nav-open')
 					toggle.setAttribute('aria-expanded', String(open))
+					toggle.textContent = open ? 'Close' : 'Menu'
 				})
 			}
 			const copy = document.querySelector('[data-copy-md]')
@@ -238,6 +260,10 @@ async function buildDocs() {
 	await mkdir(outDocs, { recursive: true })
 
 	for (const doc of docs) {
+		if (doc.slug === 'index') {
+			await writeFile(path.join(outDocs, 'index.md'), doc.raw)
+			continue
+		}
 		const pageDir = path.join(outDocs, doc.slug)
 		await mkdir(pageDir, { recursive: true })
 		const mdOut = path.join(outDocs, `${doc.slug}.md`)
@@ -255,40 +281,17 @@ async function buildDocs() {
 		await writeFile(path.join(pageDir, 'index.html'), html)
 	}
 
-	const indexMd = [
-		'# arbe docs',
-		'',
-		'Every page has a markdown twin at `/docs/<slug>.md` or via `Accept: text/markdown`.',
-		'',
-		...groups.flatMap(([group, items]) => [
-			`## ${group}`,
-			'',
-			...items.map((doc) => `- [${doc.title}](/docs/${doc.slug}) — ${doc.description}`),
-			'',
-		]),
-	].join('\n')
-	await writeFile(path.join(outDocs, 'index.md'), indexMd)
-
-	const indexList = groups
-		.map(([group, items]) => {
-			const rows = items
-				.map(
-					(doc) =>
-						`<li><a href="/docs/${escapeHtml(doc.slug)}">${escapeHtml(doc.title)}</a>${doc.description ? `<p>${escapeHtml(doc.description)}</p>` : ''}</li>`,
-				)
-				.join('')
-			return `<h2>${escapeHtml(group)}</h2><ul class="docs-index">${rows}</ul>`
-		})
-		.join('')
+	const frontDoc = docs.find((doc) => doc.slug === 'index')
+	if (!frontDoc) throw new Error('docs/index.md is the docs front page; it is missing')
 	await writeFile(
 		path.join(outDocs, 'index.html'),
 		pageHtml({
-			title: 'Docs',
-			description: 'Documentation for arbe.',
+			title: frontDoc.title,
+			description: frontDoc.description,
 			mdPath: '/docs/index.md',
-			bodyHtml: `<h1>arbe docs</h1><p>Plain documentation rendered from <code>docs/*.md</code>. Append <code>.md</code> to any page or send <code>Accept: text/markdown</code>.</p>${indexList}`,
+			bodyHtml: renderMarkdown(frontDoc, docSlugs),
 			groups,
-			activeSlug: '',
+			activeSlug: 'index',
 		}),
 	)
 

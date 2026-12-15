@@ -6,7 +6,7 @@ That's on purpose. Steering agents together is the point.
 
 Owner-only controls are a convenience, not a security line.
 
-There's no keeping a runner to yourself: whoever gets in uses every runner. A machine that holds things you won't share runs its runner as a separate OS user, lives on a VPS, or stays out of the house; `arbe runner --docker` puts one in a box ([docs/sandboxes.md](docs/sandboxes.md)).
+There's no keeping a runner to yourself: whoever gets in uses every runner. A machine that holds things you won't share runs its runner as a separate OS user, lives on a VPS, or stays out of the house; `arbe runner --docker` puts one in a box ([docs/team.md](docs/team.md)).
 
 Arbe has no accounts and no hosted platform. You run it yourself, as the desktop app or as a Node server, and it trusts how a request arrived, never a name the request gives. Arbe has no sandbox, short of a runner in a Docker box (`--docker`).
 

@@ -5,6 +5,9 @@
  * everything in it is pushed, and comes back from main with the next; a day idle or archived, it goes with its
  * uncommitted or unpushed work too. Each lives in
  * `$XDG_DATA_HOME/arbe/checkouts/<repo>/<thread>-<title>` on the runner.
+ *
+ * Pruning looks after the checkouts of arbe's own code on the house's runner; `checkouts: {prune: {runner, repo}}` in
+ * arbe.json names another. `arbe checkouts prune` does it on demand, and with `--dry-run` only says what it would do.
  */
 import { realpathSync } from 'node:fs'
 import path from 'node:path'

@@ -4,6 +4,10 @@
  *
  * The outside listener has no page, socket or house login. The task's secret lives in its own doc, never in the
  * transcript. GitHub signs the body, not the headers, so the body determines the kind of event.
+ *
+ * The listener's port is HOOK_PORT, or the first free one after the Serve port. To let the outside in, publish only
+ * that, on a port that carries nothing else, since Funnel makes a whole port public:
+ * `tailscale funnel --bg --https=8443 --set-path /hooks http://127.0.0.1:<HOOK_PORT>/hooks`.
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { num, obj, opt, str } from '@earendil-works/pi-schema'

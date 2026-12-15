@@ -36,7 +36,6 @@ body.welcome {
 		margin: 0 0 var(--space-3);
 		font-size: 1.5rem;
 		line-height: 1.2;
-		letter-spacing: -0.01em;
 		text-wrap: balance;
 	}
 

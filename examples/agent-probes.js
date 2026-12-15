@@ -1,10 +1,28 @@
 /**
- * Behaviour probes for what arbe tells its agents: each a scenario with one right move, on a fresh scratch house with a
- * read-only runner, so no agent can run a command or change a file. docs/agent-probes.md says what each checks and how
- * to compare two versions. Paid model calls; prints one `score {…}` line.
+ * Behaviour probes for what arbe tells its agents (its instructions, each module's section, each tool's
+ * description). Each is a scenario with one right move, taken from a real failure; the comment above a probe says
+ * which. A probe runs on a fresh scratch house with a read-only runner, so no agent can run a command or change a
+ * file. Paid model calls; prints one `score {…}` line. `pnpm examples` leaves it out.
  *
  *   PROBE=restart REAL=1 node examples/agent-probes.js gpt-6-luna:low
  *   CHECKOUT=<another checkout> PROBE=restart REAL=1 node examples/agent-probes.js gpt-6-luna:low
+ *
+ * Comparing two versions of the text:
+ * - Run the probe for the behaviour that changed on the old and the new text, same model. `CHECKOUT` points at a
+ *   sibling checkout of the baseline. If tool names changed, run the script from each revision instead.
+ * - At most two at a time: a rate limit shows up as failed probes.
+ * - Don't set `TMPDIR` inside a checkout, or the scratch runner reads that checkout's AGENTS.md and the two sides
+ *   stop being comparable.
+ * - Results move by up to two passes out of three between rounds, so read one probe as a direction and the total
+ *   as the result. Luna at low is too noisy to judge a wording change by.
+ * - A probe passes only when every check does, "all work finished" included: a house still working after four
+ *   minutes fails. When one fails, read its log: `calls #…` lists the tool calls, `thread #…` every message.
+ * - Put the scores, both sides and the model, in the commit body.
+ *
+ * Writing a probe:
+ * - Nothing an agent could take for a secret: agents refused to pass on a "pantry token", a shelf number goes through.
+ * - The runner is read-only, so give a file the agent needs inline rather than asking it to run something.
+ * - A probe that reproduces the slip on no model still earns its place as a guard on the fix; say so in the commit.
  */
 import {
 	copyFileSync,

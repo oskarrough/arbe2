@@ -14,7 +14,7 @@
 - Never `pkill` or `killall`; stop only the pid you started. Build no one-off proxies, harnesses or helper scripts; shared repo commands are fine. If arbe and agent-browser can't show it, ask.
 - While editing, run the affected examples (`node examples/<file>.js`); leave the full suite to `pnpm land`. Check a changed flow in place; for new UI, take one look, at phone width only if the layout changed. For reads, lists or rendering, run `pnpm perf` before and after. If a check fails twice, stop and report.
 - Get one review on another model for contract, stored-data or agent-text changes; a second round only for a blocker. Sweeps that preserve behaviour and don't touch those areas rely on examples instead.
-- When guidance changes what an agent should do, run the relevant [agent probe](docs/agent-probes.md) against old and new text. Skip probes for renames or rewording alone.
+- When guidance changes what an agent should do, run the relevant [agent probe](examples/agent-probes.js) against old and new text. Skip probes for renames or rewording alone.
 - Leave package.json and the lockfile alone unless the task is about dependencies.
 - If only Oskar can decide or confirm something, use ask_person before ending your turn; don't leave the ask in your report for the lead to relay. Anything the lead can decide stays in the report.
 - End with a report Oskar can read as is: what changed from where he sits, one line each, the commit id, and what you couldn't check. Name threads by title. If the skill should have told you something about checking, say so in one line.
@@ -22,7 +22,7 @@
 ## What to build
 
 - A change serves a promise in [client/client.html](client/client.html), or it needs a chat with Oskar. When an idea looks wrong, Oskar's included, argue before building.
-- New features are modules, off by default; [docs/building-modules.md](docs/building-modules.md) says what to reuse.
+- New features are modules, off by default; [modules/README.md](modules/README.md) says what to reuse.
 - A thread's contract (its entries, their data, what the API returns) and how the client shows it are two decisions. Solve a UI wish in the client; change the contract only on purpose, in its own commit, with the README and an example.
 - Don't over-fix. A rare failure that would need a new store, task layer or journal stays a known gap, written on its issue.
 - Apple restraint, Bret Victor directness: show the thing itself, make the invisible visible, keep people in control. New UI reuses its siblings' markup and styles.

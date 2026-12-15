@@ -12,7 +12,7 @@ arbe in its own window: the page an arbe server serves, in the system's webview 
 - On plain http over Tailscale, where the page gets no clipboard, copying goes through the app.
 - It updates itself: 10 seconds after launch, whenever you come back to the window (at most every 5 minutes) and every 10 minutes, it reads the repo's latest release, a `desktop-v*` one, and shows the update window when there's a version it hasn't shown yet. A version you put off with Later comes back an hour on. Neither this nor the look for arbe's releases below uses GitHub's API, which allows 60 requests an hour per address without a login; arbe's asks it once per new release.
 
-Changes to arbe itself need none of this: the window loads the client from the server, and the house has [releases of its own](../docs/releasing.md). A new desktop release is only for changes in this folder. The update window is the updater's own: it can't check quietly without installing unasked, so a newer app still opens it, and if you put it off, the page's Update opens it again.
+Changes to arbe itself need none of this: the window loads the client from the server, and the house has [releases of its own](../RELEASING.md). A new desktop release is only for changes in this folder. The update window is the updater's own: it can't check quietly without installing unasked, so a newer app still opens it, and if you put it off, the page's Update opens it again.
 
 ## The house
 
