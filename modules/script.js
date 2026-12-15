@@ -51,7 +51,7 @@ const Said = defineDoc({
 
 /** A script's call is `script-<ScriptRun id>/1`, and every call it makes is under it */
 const callOf = (taskId) => `script-${taskId}`
-const scriptRunIdOf = (callId) =>
+export const scriptRunIdOf = (callId) =>
 	Number(/^script-(\d+)(?:\/|$)/.exec(callId ?? '')?.[1]) || undefined
 
 /** A script's call to one of its own globals, written to its ScriptRun's Said doc */

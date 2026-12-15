@@ -51,7 +51,7 @@ import { arr, bool, num, obj, opt, str, unknown } from '@earendil-works/pi-schem
 import { defineExtension, defineSignal, defineTask, defineTool } from '@earendil-works/pi-durable'
 import { AGENT, agentKeyFor, writtenTo } from '../client/to.js'
 import { background, collect, finished } from '../lib/durable.js'
-import { eventText, inScope, runnerEvent } from '../lib/events.js'
+import { inScope, runnerEvent } from '../lib/events.js'
 import { defaultTitle } from '../client/title.js'
 import {
 	clockTime,
@@ -66,7 +66,7 @@ import {
 } from '../client/clock.js'
 import { EVENTS as HOUSE_EVENTS, happening, OUTSIDE } from '../client/events.js'
 import { Hooked, issue } from './hooks.js'
-import { ScriptRun, MOST, outcomeOf } from './script.js'
+import { ScriptRun, MOST, outcomeOf, scriptRunIdOf } from './script.js'
 
 export const on = true
 
@@ -358,7 +358,7 @@ const endOf = (schedule, ran, at) =>
 
 export const SCHEDULED_TASK = 'arbe.scheduled-task'
 
-export function server(core) {
+export async function server(core) {
 	const hooks = core.modulesOn.includes('hooks')
 	const scripting = core.modulesOn.includes('script')
 	/**
@@ -451,21 +451,21 @@ export function server(core) {
 			)
 	}
 
-	/** Each task still to run, sleeping or not yet, with what it waits on now */
-	async function stillToRun() {
-		// A task just set may not sleep yet; Pi keeps a signal that comes first
-		// One whose script runs waits on its next key already, so an event meanwhile waits for it there
-		return (await live(undefined, 'sleeping', 'pending', 'waiting', 'running')).map((record) => {
-			const checkpoint = /** @type {any} */ (record.state).checkpoint ?? {}
-			const input = current(record.input, checkpoint)
-			return {
-				id: record.id,
-				threadId: record.conversationId,
-				turn: input.turn,
-				checkpoint,
-				schedule: input.schedule,
-			}
-		})
+	/** Seed before work resumes, then follow commits. No task scan for each post in a busy house. */
+	const listeners = new Map()
+	function listen(record) {
+		const { id, input, state } = record
+		const checkpoint = state.checkpoint ?? {}
+		const schedule = checkpoint.schedule ?? input.schedule
+		if (
+			record.abortRequested ||
+			state.status === 'terminal' ||
+			state.status === 'completing' ||
+			checkpoint.paused ||
+			!triggerOf(schedule)
+		)
+			listeners.delete(id)
+		else listeners.set(id, { id, turn: input.turn, schedule, checkpoint })
 	}
 
 	/**
@@ -476,12 +476,12 @@ export function server(core) {
 	let heardSteps = Promise.resolve()
 	async function signalHappened(holds, event = undefined, only = undefined) {
 		try {
-			for (const task of await stillToRun()) {
+			// A task set while another takes its signal doesn't hear this event.
+			const waiting = [...listeners.values()]
+			for (const task of waiting) {
 				if (only !== undefined && task.id !== only) continue
 				const trigger = triggerOf(task.schedule)
-				// Paused, it hears nothing, as a hook task refuses events: resumed, it waits for the next
-				if (trigger === undefined || task.checkpoint.paused || !(await holds(trigger, task)))
-					continue
+				if (!(await holds(trigger, task))) continue
 				if (trigger.event === undefined) {
 					await core.signal(task.id, Happened, 'happened', {})
 					continue
@@ -1144,8 +1144,7 @@ export function server(core) {
 						runner: opt(str()),
 					},
 					{
-						description:
-							'A house event: {event: "failed", thread: 12} when a run in thread 12 fails, under: 12 for it and every thread below it, neither for anywhere (needs a script); {event: "online", runner: "vps"}, already online runs at once. Runs once, or each time with count or until; never on what its own runs did.',
+						description: `{event: "message", thread: 12}: new posts by people and agents, including replies, not reminders.${scripting ? ' Filter before waking a model with script: \'if (input.event.entry.author === "Sam") post(input.event.entry.opening)\'.' : ''} Use under: 12 to include children; neither for anywhere (needs a script). {event: "online", runner: "vps"} runs immediately if online. Once unless count or until; never on its own runs.`,
 					},
 				),
 			),
@@ -1174,7 +1173,7 @@ export function server(core) {
 						script: opt(
 							str({
 								description:
-									'A Code Mode script that runs before each automatic run, as you, with your tools and no model: `input` is {state, runs, now, event?}, with `now` in milliseconds since the Unix epoch; a `when` event is {kind, thread, at, text}, text being one line about the step, not a message, and, by kind, failed: agent, reason; answered: agent, answer (if it posted one); created: title, parent; asked, question-answered: entry (the question); online, offline: runner, no thread. Each message an event names, its answer, entry or held, is {id, author, opening}, opening its first line: read the whole with threads({message: id}). post(text) has this run post your instructions, with text beside them; done() ends the task after this run; keep(value) is input.state next time. If it calls none, nothing is posted. For a recurring poll, omit done, count and until: `const r = await fetch(url); if (r.ok && (await r.json()).failed) post("failed")`. HTTP(S) GET on your runner, optional {headers}, no redirects, 30s, 1 MiB; also r.status and await r.text(). It cannot call schedule.',
+									'A Code Mode script that runs before each automatic run, as you, with your tools and no model: `input` is {state, runs, now, event?}, with `now` in milliseconds since the Unix epoch; a `when` event is {kind, thread, at, text}, text being one line about the step, not a message, and, by kind, message: entry (the post); failed: agent, reason; answered: agent, answer (if it posted one); created: title, parent; asked, question-answered: entry (the question); online, offline: runner, no thread. Each message an event names, its answer, entry or held, is {id, author, opening}, opening its first line: read the whole with threads({message: id}). post(text) has this run post your instructions, with text beside them; done() ends the task after this run; keep(value) is input.state next time. If it calls none, nothing is posted. For a recurring poll, omit done, count and until: `const r = await fetch(url); if (r.ok && (await r.json()).failed) post("failed")`. HTTP(S) GET on your runner, optional {headers}, no redirects, 30s, 1 MiB; also r.status and await r.text(). It cannot call schedule.',
 							}),
 						),
 					}
@@ -1478,6 +1477,9 @@ export function server(core) {
 		)
 	}
 
+	for (const record of await live(undefined, 'sleeping', 'pending', 'waiting', 'running'))
+		listen(record)
+
 	core.feed.define('schedule', {
 		keyOf: (task) => task.id,
 		all: () => taskList(undefined),
@@ -1573,25 +1575,56 @@ export function server(core) {
 		/** A runner came online or went offline */
 		runner: (name, online, event) =>
 			signalHappened((trigger) => trigger.event === event.kind && trigger.runner === name, event),
-		/** A house event in a thread, as its trail says, signalled in the order they happen */
+		committed({ changes }) {
+			for (const change of changes)
+				if (change.type === 'task' && change.value.kind === SCHEDULED_TASK) listen(change.value)
+		},
+		/** A thread's posts and trail steps, signalled in the order they happen */
 		entryStored: (entry) => {
-			const step = entry.kind === 'arbe.trail' ? /** @type {any} */ (entry.data) : undefined
+			if (!listeners.size) return
+			const origin = core.postOrigin(entry)
+			const step = origin
+				? { kind: 'message', thread: entry.conversationId, entry: entry.id }
+				: entry.kind === 'arbe.trail'
+					? entry.data
+					: undefined
 			if (HOUSE_EVENTS[step?.kind]?.of !== 'thread') return
+			// Capture who's listening now. Resolve `under` after this commit places any new threads.
+			const matches = new Map()
+			for (const [id, task] of listeners) {
+				const { when } = task.schedule
+				if (when?.event === step.kind && (when.thread === undefined || when.thread === step.thread))
+					matches.set(id, task)
+			}
+			if (!matches.size) return
+			const message = origin && core.messageEvent(entry)
 			heardSteps = heardSteps
-				.then(() => core.houseEvent(step))
-				.catch((error) => {
-					console.error(error)
-					return { ...step, text: eventText(step) }
+				.then(async () => {
+					for (const [id, task] of matches)
+						if (!inScope(task.schedule.when, step.thread, core.descendants)) matches.delete(id)
+					if (!matches.size) return
+					if (origin) {
+						const scriptRun = scriptRunIdOf(origin.callId)
+						step.held = scriptRun ? [] : (origin.held ?? [])
+						// A burst can push the instructions this turn answers out of the last RUNS.
+						const tasks =
+							origin.tasks ??
+							(await Promise.all(
+								step.held.map(async (id) => (await core.entry(id))?.data.scheduledTask),
+							))
+						for (const id of tasks) matches.delete(id)
+						if (scriptRun)
+							for (const [id, task] of matches)
+								if (scriptRun === task.checkpoint.scriptRun) matches.delete(id)
+					}
+					if (!matches.size) return
+					const event = message ?? (await core.houseEvent(step))
+					await signalHappened((_, task) => {
+						const at = matches.get(task.id)
+						return at && at.checkpoint.g === task.checkpoint.g && !ownRun(step, at)
+					}, event)
 				})
-				.then((event) =>
-					signalHappened(
-						(trigger, task) =>
-							trigger.event === step.kind &&
-							inScope(trigger, step.thread, core.descendants) &&
-							!ownRun(step, task),
-						event,
-					),
-				)
+				.catch((error) => console.error(error))
 		},
 		extension: defineExtension({
 			name: 'arbe.schedule',

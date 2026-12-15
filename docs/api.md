@@ -25,7 +25,17 @@ curl -H 'Authorization: Bearer <key>' https://your-house/api/threads
 
 `arbe events` prints what happens in your house as it happens: an agent answered, a run failed, a question was asked, a runner came online. Add `--json` to pipe it into something.
 
-To follow one thread, ask for what's new since the last message you saw: `GET /api/threads/3?after=<id>`.
+To follow new posts in one thread, including replies from other threads:
+
+```sh
+arbe events --thread 3 --json | jq 'select(.kind == "message") | .entry'
+```
+
+Use `--under 3` to include its children and theirs. On the websocket, subscribe to `events`, `events?thread=3` or `events?under=3`. The first frame can contain recent events. The CLI skips that frame.
+
+Each `message` has `thread`, `at` (milliseconds since the Unix epoch), `text` (a summary) and `entry: {id, author, opening}`. `opening` is the first line, shortened to 180 characters. Read the whole post with `GET /api/messages/:id`.
+
+Each new post by a person or agent counts once in each thread it reaches. An agent’s answer also has a separate `answered` event for the run, and a question has `asked`. Scheduled reminders, status notices and history inherited by a fork don’t count. To catch up after a gap, ask for `GET /api/threads/3?after=<id>` with the last message id you saw.
 
 The page itself listens on a websocket at `/ws`, and yours can too. Opening it isn't enough: say what you want to hear, like `{"sub": "threads"}` or `{"sub": "thread/3"}`. [client/feed.js](../client/feed.js) shows how the page does it.
 
@@ -64,7 +74,7 @@ GET    /api/inbox-bot                            the bot’s home and current HT
 POST   /api/inbox-bot {name, to}                 start the bot once (owner only, with bots and inbox on)
 POST   /api/threads/:id/inbox {dismiss}          close one unanswered
 GET    /api/schedule                             every scheduled task
-POST   /api/schedule {instructions, thread | bot | to, in | at | every | times}
+POST   /api/schedule {instructions, thread | bot | to, in | at | every | times | after | when | on, script?, count?, until?}
 POST   /api/schedule {edit | cancel | pause | resume | run}   by a task's id
 ```
 

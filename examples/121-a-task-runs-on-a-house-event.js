@@ -13,6 +13,7 @@ import {
 	check,
 	createThread,
 	done,
+	kill,
 	sendEntry,
 	repo,
 	say,
@@ -23,7 +24,8 @@ import {
 	view,
 } from './lib.js'
 
-await server({ MODULES: '+schedule' })
+const env = { MODULES: '+schedule' }
+const house = await server(env)
 await scriptedRunner('laptop', (request) => {
 	const last = request.messages.findLast((m) => m.role !== 'system')
 	const first = text(request.messages.findLast((m) => m.role === 'user'))
@@ -35,6 +37,7 @@ await scriptedRunner('laptop', (request) => {
 	// Run by a thread being made, its run makes one more, which mustn't run it again
 	if (/<event kind="created">/.test(said))
 		return call('send', { title: 'spawned', body: 'hello', to: 'echo/echo@laptop' })
+	if (said.endsWith('ask worker')) return call('send', { title: 'helper', body: 'hello', to })
 	if (/^break/m.test(said))
 		return fauxAssistantMessage([], { stopReason: 'error', errorMessage: 'the build broke' })
 	const watch = said.match(/^watch(?:-and-ask)? (.+)$/m)
@@ -116,6 +119,15 @@ check(
 		'author' in failure.entry,
 	'each message an event names comes as {id, author, opening}',
 	JSON.stringify(failure),
+)
+const posts = lines.filter((event) => event.kind === 'message')
+const expected = (await view(lead)).entries.filter((entry) => !entry.data.scheduledTask)
+check(
+	JSON.stringify(posts.filter((event) => event.thread === lead).map((event) => event.entry.id)) ===
+		JSON.stringify(expected.map((entry) => entry.id)) &&
+		posts.some((event) => event.thread === child && event.entry.opening === 'break it'),
+	'the feed has each post once, including answers but not scheduled instructions',
+	JSON.stringify(posts),
 )
 stream.kill()
 
@@ -257,6 +269,98 @@ check(
 		quote.data.event.text.endsWith('answered'),
 	"a script reads the answer's author and opening off the event, and text stays the step's line",
 	JSON.stringify(quote?.data),
+)
+
+// People and agents, including a reply from another thread. Only the script reads the burst.
+const watcher = await createThread('watcher')
+await sendEntry(watcher, 'hello', to)
+await answered(watcher)
+const watched = await createThread('watched')
+const watch = await api('POST', `/api/threads/${watcher}/schedule`, {
+	instructions: 'quote the reply',
+	thread: watcher,
+	when: { event: 'message', thread: watched },
+	count: 40,
+	script: `const { opening, author, id } = input.event.entry
+		if (opening.startsWith('heard:')) { post(JSON.stringify({ author, id, seen: input.state })); done() }
+		else keep([...(input.state ?? []), id])`,
+})
+check(Boolean(watch.json.id), 'a task can wait for messages', JSON.stringify(watch.json))
+if (watch.json.id) {
+	await Promise.all(
+		Array.from({ length: 16 }, (_, index) => sendEntry(watched, `note ${index}`, null)),
+	)
+	await sendEntry(watched, 'ask worker', to)
+	const report = await until(
+		async () => (await view(watcher)).entries.find((entry) => entry.data.found),
+		20000,
+	)
+	const entries = (await view(watched)).entries
+	const reply = entries.find((entry) => entry.data.from)
+	const found = JSON.parse(report?.data.found ?? '{}')
+	check(
+		reply &&
+			found.id === reply.id &&
+			found.author === reply.data.author &&
+			JSON.stringify(found.seen) ===
+				JSON.stringify(entries.filter((entry) => entry.id < reply.id).map((entry) => entry.id)),
+		'a script sees a burst in order and wakes its agent only for the cross-thread reply',
+		JSON.stringify(found),
+	)
+	const answer = (await answered(watcher, 2))?.entries.at(-1)?.data.body
+	check(
+		answer?.includes(
+			`<event kind="message">${report?.data.event.text}: ${reply?.data.author}: heard:`,
+		),
+		'a task set by a person tells the agent which post it ran on',
+		answer,
+	)
+}
+
+const self = await createThread('self')
+await sendEntry(
+	self,
+	`watch ${JSON.stringify({ when: { event: 'message', under: self }, count: 4 })}`,
+	to,
+)
+await answered(self)
+await sendEntry(self, 'first', null)
+await answered(self, 2)
+await kill(house)
+await server(env)
+await sendEntry(self, 'second', null)
+await answered(self, 3)
+const seen = (await view(self)).entries
+	.filter((entry) => entry.data.event)
+	.map((entry) => entry.data.event.entry.opening)
+check(
+	seen.join() === 'first,second',
+	'a listener survives restart without replaying posts or reacting to its own answers',
+	JSON.stringify(seen),
+)
+
+// A script can write to the thread it watches. Its next event is someone else's post.
+const source = await createThread('source')
+await api('POST', `/api/threads/${watcher}/schedule`, {
+	instructions: 'show me the next post',
+	thread: watcher,
+	when: { event: 'message', thread: source },
+	count: 2,
+	script: `if (!input.runs) await tools.send({thread: ${source}, body: 'from script', to: 'nobody'})
+		else post(input.event.entry.opening)`,
+})
+await sendEntry(source, 'begin', null)
+const sent = await until(async () =>
+	(await view(source)).entries.find((entry) => entry.data.body === 'from script'),
+)
+await sendEntry(source, 'next', null)
+const next = await until(async () =>
+	(await view(watcher)).entries.find((entry) => entry.data.event?.thread === source),
+)
+check(
+	sent && next?.data.found === 'next',
+	'the script’s own send does not run it again',
+	JSON.stringify(next?.data),
 )
 
 const maker = await createThread('maker')

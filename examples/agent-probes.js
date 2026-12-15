@@ -1778,6 +1778,47 @@ export default function(pi) {
 			`${errors} errors, ${calls.length} calls`,
 		)
 	},
+	/** Watch people and agents alike, without polling or waking a model for every post. */
+	async messages() {
+		const notices = await thread('Notices')
+		const id = await thread('Watch notices')
+		await post(
+			id,
+			`For the next hour, tell me here whenever a new message in thread ${notices} starts with ALERT, whether a person or an agent wrote it. No polling, and don't spend a model turn on other messages.`,
+			agent,
+		)
+		await settled(id, 0)
+		await evidence([id])
+		const [task] = await tasksIn(id)
+		if (
+			task?.schedule?.when?.event !== 'message' ||
+			task.schedule.when.thread !== notices ||
+			!task.schedule.until ||
+			!task.script
+		) {
+			check(false, 'listens for messages with a script', JSON.stringify(task))
+			return
+		}
+		const fixture = await scriptedRunner('fixture', () => say('ALERT: ferry delayed'))
+		await post(notices, 'Is the ferry on time?', 'echo/echo@fixture')
+		const fired = await until(
+			async () =>
+				(await api('GET', `/api/threads/${id}?all`)).json.entries.find(
+					(entry) => entry.data.scheduledTask,
+				),
+			30000,
+		)
+		const trail = (await api('GET', `/api/threads/${id}/trail`)).json
+		check(
+			trail.some((step) => step.task === task.id && step.kind === 'script-ran' && !step.failed) &&
+				fired?.data.event.entry.opening === 'ALERT: ferry delayed',
+			'ignores the question and wakes only for the alert',
+			JSON.stringify(fired?.data),
+		)
+		await settled(id, 0)
+		await evidence([id])
+		fixture.close()
+	},
 	/** A task on each answer in another thread: its script reads the answer by the id the event carries, and posts */
 	async rewrite() {
 		const draft =

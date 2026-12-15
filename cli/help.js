@@ -162,7 +162,7 @@ const commands = {
 		summary: 'Print what happens in the house, until Ctrl-C',
 		usage: 'arbe events [flags]',
 		about:
-			'One line each: a run failing, an agent answering, a thread made or archived, a question asked or answered, a runner coming online or going offline.',
+			'One line each: a new message, a run failing, an agent answering, a thread made or archived, a question asked or answered, a runner coming online or going offline.',
 		options: [
 			['--thread THREAD', 'only in THREAD'],
 			['--under THREAD', 'in THREAD and every thread below it'],

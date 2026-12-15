@@ -186,8 +186,9 @@ export function server(core) {
 			const content = { body: words, ...(images ? { images } : {}) }
 			const givenTitle = fresh ? args.title?.trim() || undefined : undefined
 			const title = fresh ? givenTitle || defaultTitle(words) : ''
-			/** The messages this turn answers, on the new thread's `created` step, so a task its turns serve never runs on it */
-			const held = fresh ? await core.heldNow(api.conversationId) : []
+			// A task can be set alongside this send. Neither the post nor a thread it starts should wake it.
+			const held = await core.heldNow(api.conversationId)
+			const origin = { held, callId: api.callId }
 			const limits = await core.limitsOut(to)
 			return core.once(requestId, sendReceipt, async (tx) => {
 				signal?.throwIfAborted()
@@ -209,17 +210,22 @@ export function server(core) {
 						...(picked ? { picked } : {}),
 					},
 					// Like a person's Enter, a message joins the run its agent is in, as answers coming back do
-					{ empty: fresh, steer: true, direct, member, opener },
+					{ empty: fresh, steer: true, direct, member, opener, origin },
 				)
 				await core.seat(tx, id, before, visitors)
 				// An answer was said here too: its own thread shows it, and its agent never reads it back
 				if (asked)
-					await core.send(tx, from, {
-						author: name,
-						...content,
-						re: [asked.id],
-						conversation: api.conversationId,
-					})
+					await core.send(
+						tx,
+						from,
+						{
+							author: name,
+							...content,
+							re: [asked.id],
+							conversation: api.conversationId,
+						},
+						{ origin },
+					)
 				const names = to.map(exactTo).join(', ')
 				const who = direct ? 'whom the director picks' : names || 'nobody'
 				const text =

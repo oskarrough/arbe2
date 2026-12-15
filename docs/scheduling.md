@@ -18,7 +18,7 @@ Between times, events in your house and webhooks from outside, there's really no
 
 - Once: in two hours, Friday at 16:00.
 - Again and again: every ten minutes, weekdays at 09:00.
-- When something happens in your house: a thread fails, an agent answers, your laptop comes online.
+- When something happens in your house: someone posts a message, a thread fails, an agent answers, your laptop comes online.
 - When something happens outside: a GitHub push, a failed CI run, a POST from any service. That's the `hooks` module, off by default.
 
 Tasks also survive restarts. One due while the server was down runs once on start.
@@ -30,3 +30,17 @@ A task can run a script first, with no model involved. The agent is only asked w
 So a check that runs every ten minutes costs no model turn until there's something to say. Again, agents can help you:
 
 > Check livescores every ten minutes, but only tell me when there's a new goal.
+
+To filter [new messages](api.md#following-along) without polling, ask an agent to set a task like this, or send it to `POST /api/schedule`. Here an agent in thread 7 hears only about posts by Sam in thread 3:
+
+```json
+{
+	"thread": 7,
+	"instructions": "Summarise Sam’s post here.",
+	"when": { "event": "message", "thread": 3 },
+	"until": "1h",
+	"script": "if (input.event.entry.author === 'Sam') post(input.event.entry.opening)"
+}
+```
+
+Replace `thread` inside `when` with `under` to include child threads, or omit both to listen across the house (requires a script). The task ignores its own posts and answers. It runs once unless you give `until` or `count`. Quiet runs count too. It can queue 50 events; any more arriving while the queue is full are dropped.

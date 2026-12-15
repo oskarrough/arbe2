@@ -20,13 +20,18 @@ const {
 check(id > 0, 'creating a thread gives its id')
 
 const heard = []
+const events = []
 const socket = new WebSocket(`${base.replace('http', 'ws')}/ws`)
 socket.onmessage = ({ data }) => {
 	const message = JSON.parse(data)
 	if (message.view === `thread/${id}`) heard.push(message)
+	if (message.view === 'events') events.push(message)
 }
-socket.onopen = () => socket.send(JSON.stringify({ sub: `thread/${id}` }))
-await until(async () => heard.length)
+socket.onopen = () => {
+	socket.send(JSON.stringify({ sub: `thread/${id}` }))
+	socket.send(JSON.stringify({ sub: 'events' }))
+}
+await until(async () => heard.length && events.length)
 
 const sent = await api('POST', `/api/threads/${id}/entries`, {
 	body: 'hello',
@@ -75,6 +80,26 @@ check(
 	forked.entries.length === 1 && forked.entries[0].data.body === 'hello',
 	'a fork starts a new thread from a message',
 	JSON.stringify(forked.entries?.map((entry) => entry.data.body)),
+)
+
+const fresh = await api('POST', `/api/threads/${fork.json.id}/entries`, {
+	body: 'just here',
+	to: null,
+})
+const posts = await until(async () => {
+	const messages = events
+		.flatMap((frame) => frame.put.map(({ row }) => row))
+		.filter((event) => event.kind === 'message')
+	return messages.some((event) => event.entry.id === fresh.json.entry) && messages
+})
+check(
+	posts &&
+		posts.map((event) => event.entry.id).join() ===
+			[...second.entries.map((entry) => entry.id), fresh.json.entry].join() &&
+		posts.at(-1).thread === fork.json.id &&
+		posts.at(-1).entry.opening === 'just here',
+	'the events feed sees only new posts, not the history a fork inherits',
+	JSON.stringify(posts),
 )
 
 check((await api('POST', `/api/threads/${id}/stop`, {})).status < 300, 'stop answers')

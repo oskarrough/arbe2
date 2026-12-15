@@ -1188,7 +1188,13 @@ async function append(
 	tx,
 	threadId,
 	{ to = undefined, ...message },
-	{ steer = false, direct = false, unlessMentionsOnly = false, fired = undefined } = {},
+	{
+		steer = false,
+		direct = false,
+		unlessMentionsOnly = false,
+		fired = undefined,
+		origin = undefined,
+	} = {},
 ) {
 	const row = await tx.doc(Thread, threadId)
 	// A solo thread's message, decided outside this commit, asks no one if the thread went mentions-only meanwhile
@@ -1218,6 +1224,7 @@ async function append(
 		sent?.(tx, threadId, message.author)
 	}
 	const entry = await tx.appendEntry(threadId, { kind: KIND, data })
+	if (newPost(message)) postOrigins.set(entry, origin ?? {})
 	for (const hook of posted) await hook(tx, threadId, entry)
 	await ask(tx, row, threadId, entry.id, to ?? [], { steer, behind })
 	const pick =
@@ -1628,7 +1635,11 @@ async function outcome(threadId, agent, settled, mine) {
 		)
 		for (const answer of replies) told.push({ ...answer, steer: true })
 	}
-	return told
+	const origin = {
+		held: [...ids],
+		tasks: held.flatMap(({ data }) => (data.scheduledTask ? [data.scheduledTask] : [])),
+	}
+	return told.map((post) => ({ ...post, origin }))
 }
 
 const SHOWN = /!\[[^\]]*\]\(\s*<?([^()<>\s]+)>?\s*\)/g
@@ -1720,8 +1731,8 @@ async function tell(tx, task, settled, submitted, told) {
 		input: { agent, upTo },
 	} = task
 	let answer, reason
-	for (const { thread, data, steer } of told) {
-		const { entry } = await append(tx, thread, data, { steer })
+	for (const { thread, data, steer, origin } of told) {
+		const { entry } = await append(tx, thread, data, { steer, origin })
 		if (thread === threadId && answer === undefined) {
 			answer = entry
 			reason = data.body
@@ -1803,7 +1814,6 @@ const {
 	withdraw,
 	startThread,
 	createThread,
-	heldNow,
 	setTitle,
 	setTitleIn,
 	setTools,
@@ -2074,7 +2084,16 @@ const core = {
 	entries,
 	messages,
 	messageAt,
-	heldNow,
+	/** All deliveries in this turn, including steers, not follow-ups still queued for the next turn. */
+	async heldNow(conversationId) {
+		const inputs = await collect((cursor) =>
+			storage.scanSubmissions({ conversationId, status: 'placed' }, 100, cursor, context),
+		)
+		const entries = await Promise.all(
+			inputs.filter((input) => input.type === 'input').map((input) => core.entry(input.entry)),
+		)
+		return entries.flatMap((entry) => (entry?.kind === DELIVERY ? entry.data.held : []))
+	},
 	routed,
 	shapeMessages,
 	opening,
@@ -2186,6 +2205,30 @@ indexInviteKeys(storedInvites)
 /** `job(all)` on the read tables once they hold Pi's last commit; `all(sql, ...params)` answers rows */
 core.exact = sqlTables.exact
 core.entry = async (id) => (await storage.entry(id, context))?.entry ?? null
+/** New posts, not reminders or status notices. A reply is a post in each thread it reaches. */
+const newPost = (data) =>
+	!data.createdAt &&
+	!data.scheduledTask &&
+	!data.stopped &&
+	!data.error &&
+	!data.dismisses &&
+	!data.withdraws &&
+	!data.found
+/** Pi publishes the entry appendEntry returned. Keep the turn behind a post only until publication, not on the message. */
+const postOrigins = new WeakMap()
+core.postOrigin = (entry) => postOrigins.get(entry)
+
+const messageRef = (id, data) => ({ id, author: data?.author, opening: firstLine(data?.body) })
+core.messageEvent = (entry) => {
+	const { id, conversationId: thread, data } = entry
+	const event = {
+		kind: 'message',
+		thread,
+		at: Date.parse(data.createdAt),
+		entry: messageRef(id, data),
+	}
+	return { ...event, text: eventText(event) }
+}
 /**
  * A thread's trail step as the house event it is: each message it names, its `entry`, `answer` and `held`, as
  * `{id, author, opening}` with the first line of its body, and `text` the step in one line
@@ -2193,7 +2236,7 @@ core.entry = async (id) => (await storage.entry(id, context))?.entry ?? null
 core.houseEvent = async (step) => {
 	const message = async (id) => {
 		const data = (await storage.entry(id, context))?.entry.data
-		return { id, author: data?.author, opening: firstLine(data?.body) }
+		return messageRef(id, data)
 	}
 	return {
 		...step,
@@ -2746,7 +2789,7 @@ const EVENTS_KEPT = 200
 /**
  * The house's events as they happen (client/events.js EVENTS): each `{id, kind, at, text, thread?, entry?, runner?, …}`
  * (core.houseEvent),
- * the newest EVENTS_KEPT kept, from when the view was first asked for. A thread's come from its trail; a runner's only
+ * the newest EVENTS_KEPT kept, from when the view was first asked for. A thread's come from its messages and trail; a runner's only
  * to the whole house's view.
  */
 feed.define('events', {
@@ -2760,9 +2803,11 @@ feed.define('events', {
 				if (event && inEvents(event, query)) found.push([key, { id: key, ...event }])
 				continue
 			}
-			const step = (await storage.entry(key, context))?.entry.data
-			if (step && inEvents(step, query))
-				found.push([key, { id: key, ...(await core.houseEvent(step)) }])
+			const entry = (await storage.entry(key, context))?.entry
+			if (!entry) continue
+			const event =
+				entry.kind === KIND ? core.messageEvent(entry) : await core.houseEvent(entry.data)
+			if (event && inEvents(event, query)) found.push([key, { id: key, ...event }])
 		}
 		const held = [...state.rows.keys(), ...found.map(([key]) => key)]
 		const dropped = held.slice(0, -EVENTS_KEPT)
@@ -2773,9 +2818,11 @@ feed.define('events', {
 	},
 	match: (change, _param, state) =>
 		change.type === 'entry' &&
-		change.value.kind === TRAIL &&
-		EVENTS[/** @type {any} */ (change.value.data).kind]?.of === 'thread' &&
-		inEvents(change.value.data, state.query) && [change.value.id],
+		(postOrigins.has(change.value)
+			? inEvents({ thread: change.value.conversationId }, state.query)
+			: change.value.kind === TRAIL &&
+				EVENTS[/** @type {any} */ (change.value.data).kind]?.of === 'thread' &&
+				inEvents(change.value.data, state.query)) && [change.value.id],
 })
 
 feed.define('server', {

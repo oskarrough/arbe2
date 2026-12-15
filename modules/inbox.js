@@ -92,7 +92,7 @@ export function server(core) {
 						waitingOnPerson: true,
 						conversation: api.conversationId,
 					},
-					{ member: true },
+					{ member: true, origin: { held, callId: api.callId } },
 				)
 				await core.trailed(tx, thread, entry.entry, 'asked', {
 					by: author,

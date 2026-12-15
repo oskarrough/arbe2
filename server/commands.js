@@ -456,18 +456,6 @@ export function createCommands({
 		})
 	}
 
-	/** The thread messages an agent's current turn answers: those its newest delivery held */
-	async function heldNow(conversationId) {
-		const handle = await harness.conversation(conversationId, context)
-		const delivery =
-			handle &&
-			(await firstIn(
-				(cursor) => handle.entries({ order: 'descending' }, 100, cursor, context),
-				(entry) => entry.kind === DELIVERY,
-			))
-		return /** @type {number[]} */ (delivery?.data.held ?? [])
-	}
-
 	/**
 	 * An agent's position in a fork at `at`, its conversation forked at its `answer`: the thread messages up to `at` it
 	 * still hasn't seen, and those it was handed since, placed or still queued, are unseen again. Only its own
@@ -739,7 +727,6 @@ export function createCommands({
 		withdraw,
 		startThread,
 		createThread,
-		heldNow,
 		setTitle,
 		setTitleIn,
 		setTools,

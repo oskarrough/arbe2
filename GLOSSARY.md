@@ -22,7 +22,7 @@
 - **Conversation**: what one agent has read, its tool calls and its answers.
 - **Client**: the web page, the CLI or a Matrix room you use to read and write in threads; the server keeps the data.
 - **Trail**: what happened in a thread, one step at a time: a task firing, a message sent and to whom, the director's pick, a run started, answered or failed. Each step is written with what it records and kept with the thread.
-- **Event**: something that happened in the house that anything can react to, a scheduled task, its script, a script on the events feed, or `arbe events`: a run failing, an agent answering, a thread made or archived, a question asked or answered, a runner online or offline. [docs/api.md](docs/api.md#following-along)
+- **Event**: something that happened in the house that anything can react to, a scheduled task, its script, a script on the events feed, or `arbe events`: a person or agent posting a message, a run failing, an agent answering, a thread made or archived, a question asked or answered, a runner online or offline. [docs/api.md](docs/api.md#following-along)
 - **Module**: a feature you switch on or off in Settings. [docs/modules.md](docs/modules.md) lists them.
 - **Scheduled task**: instructions that arrive in a thread later, on a time or an event. [docs/modules.md](docs/modules.md)
 - **Director**: picks who answers a message in a group, or nobody. [docs/modules.md](docs/modules.md)

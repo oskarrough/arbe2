@@ -254,4 +254,50 @@ check(
 const late = await api('POST', `/api/threads/${taking}/withdraw`, { entry: kept })
 check(late.status === 400, 'once read, it stays', JSON.stringify(late.json))
 fay.close()
+
+// A steer joins a scheduled run too. A post the agent makes after the steer still belongs to that run.
+const source = await createThread('source')
+const watcher = await createThread('watcher')
+const writing = holdReply()
+const watch = await scriptedRunner('watch', async ({ messages }) => {
+	const last = messages.at(-1)
+	if (last.role === 'user' && text(last).includes('reflect')) {
+		await writing.wait()
+		return call('bash', { command: 'true' })
+	}
+	if (last.role === 'user' && text(last) === 'send now')
+		return call('send', { thread: source, body: 'from watcher', to: 'nobody' })
+	return say('done')
+})
+await sendEntry(watcher, 'hello', 'echo/echo@watch')
+await answered(watcher)
+await api('POST', '/api/schedule', {
+	thread: watcher,
+	instructions: 'reflect',
+	when: { event: 'message', thread: source },
+	count: 2,
+})
+await sendEntry(source, 'first', null)
+await writing.started()
+const redirect = await api('POST', `/api/threads/${watcher}/entries`, {
+	body: 'send now',
+	steer: true,
+	to: 'echo/echo@watch',
+})
+await admitted(watcher, redirect.json.entry)
+writing.release()
+const sentBack = await until(async () =>
+	(await view(source)).entries.some((entry) => entry.data.body === 'from watcher'),
+)
+await sendEntry(source, 'second', null)
+const runs = await until(async () => {
+	const posts = (await view(watcher)).entries.filter((entry) => entry.data.event)
+	return posts.length === 2 && posts.map((entry) => entry.data.event.entry.opening)
+})
+check(
+	sentBack && runs?.join() === 'first,second',
+	'a steered turn cannot trigger its own message task',
+	JSON.stringify({ sentBack, runs }),
+)
+watch.close()
 done()
