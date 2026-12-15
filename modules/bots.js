@@ -396,6 +396,7 @@ export function server(core) {
 			throw new Error('Bots live at /api/bots; a home reads the threads that asked with ?asked=1,2')
 		if (body === undefined && query.has('versions'))
 			return versionsOf(query.get('versions'), query.get('doc') ?? 'instructions')
+		if (body === undefined && query.has('names')) return botNames()
 		if (body === undefined) return list(by)
 		const asked = await change(body)
 		return core.once(

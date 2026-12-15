@@ -22,7 +22,7 @@ const commands = {
 		about:
 			"Prints the thread's link first, then waits for the answers. Without --to, its agent runs on a runner on this machine, outside a box, on that runner's default model. A runner on this machine works in this folder, one elsewhere in its own. Opening @s ask those bots instead, as in the page.",
 		options: [
-			['--to WHO', toHelp],
+			['--to WHO', `${toHelp}. A short model name like neon:high picks a unique local match`],
 			[
 				'--thinking LEVEL',
 				'how hard a model@runner thinks: off, minimal, low, medium, high, xhigh, max',

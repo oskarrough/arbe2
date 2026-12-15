@@ -82,6 +82,17 @@ check(
 	'thread with no runner on this machine says so, and starts nothing',
 	JSON.stringify(nowhere),
 )
+const boxOnly = await output('new', '--to', 'try:high', '--json', 'in the box?').catch(
+	(error) => error,
+)
+check(
+	boxOnly.code === 3 &&
+		!boxOnly.stdout &&
+		boxOnly.stderr.includes('echo/try:high@boxed') &&
+		(await api('GET', '/api/threads')).json.length === 0,
+	'even a sole match in a box needs an explicit choice',
+	boxOnly.stderr,
+)
 boxed.kill()
 
 const receipt = JSON.parse(await cli('new', '--json', '--to', 'nobody', 'note'))
@@ -115,6 +126,17 @@ check(
 )
 const desk = await runner('desk', deskOptions)
 await cli('new', 'think now')
+const short = await launch(`${dir}/review`, '--to', 'ry:high', 'think here')
+const shortId = linked(short.stdout)
+const picked = shortId && (await view(shortId)).agents[0]?.to
+check(
+	picked?.model === 'echo/try' &&
+		picked.thinking === 'high' &&
+		picked.runner === 'desk' &&
+		picked.dir === 'review',
+	'a short model name keeps the thinking level and the local folder',
+	JSON.stringify([picked, short.stderr]),
+)
 await disconnectDesk(desk)
 const unseen = await output('new', '--no-wait', '--to', 'echo/echo@desk', 'hello').catch(
 	(error) => error,
@@ -142,6 +164,24 @@ check(
 )
 const laptop = await runner('laptop')
 
+const countBefore = (await api('GET', '/api/threads')).json.length
+const ambiguous = await output('new', '--to', 'try:high', 'which one?').catch((error) => error)
+check(
+	ambiguous.code === 3 &&
+		!ambiguous.stdout &&
+		ambiguous.stderr.includes('echo/try:high@desk') &&
+		ambiguous.stderr.includes('echo/try:high@laptop') &&
+		(await api('GET', '/api/threads')).json.length === countBefore,
+	'a script sees both runner choices without starting a thread',
+	ambiguous.stderr,
+)
+await api('POST', '/api/bots', { name: 'try', to: 'echo/echo@laptop' })
+const bot = await output('new', '--to', 'try', '--json', 'ask the bot').catch((error) => error)
+check(
+	bot.stdout && (await view(JSON.parse(bot.stdout).thread)).agents[0]?.to?.name === 'try',
+	'a bot by name wins over a model of the same name',
+	bot.stderr,
+)
 const { stdout: first, stderr: chatter } = await output('new', '--to', 'echo/echo@laptop', 'hello')
 const id = linked(first)
 check(

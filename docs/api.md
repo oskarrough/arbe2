@@ -66,7 +66,7 @@ GET    /api/search?q=words                       messages across every thread
 Bots, questions and scheduled tasks:
 
 ```
-GET    /api/bots
+GET    /api/bots                                 ?names for just their names
 POST   /api/bots {name, to?, instructions?}      make or change a bot; a new one needs `to`
 DELETE /api/bots/:name
 GET    /api/inbox                                every open question

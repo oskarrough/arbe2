@@ -1,13 +1,14 @@
 /** The API from a terminal */
 import { errorLine } from '../lib/util.js'
 import { unreachable } from '../lib/sharing.js'
-import { agentTo } from '../client/to.js'
+import { agentTo, exactTo } from '../client/to.js'
 import { duration } from '../client/clock.js'
 import { defaultTitle } from '../client/title.js'
 import { addressOf } from '../client/address.js'
 import { statusLine } from '../modules/thread-status/lines.js'
 import { parseArgs } from 'node:util'
 import { on, once } from 'node:events'
+import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -197,6 +198,8 @@ function uniqueLength(code, codes) {
 		if (codes.filter((other) => other.startsWith(code.slice(0, length))).length === 1) return length
 	return code.length
 }
+const interactive =
+	!flags.json && process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY
 const color = process.stdout.isTTY && !process.env.NO_COLOR
 /** A code with the start that picks it out in bold and the rest dim, on a terminal */
 const shownCode = (code, codes) => {
@@ -349,8 +352,8 @@ async function waitThread(frames, id, minSeq, onFrame = (_row, _messages) => fal
 	}
 }
 
-/** The --to values as the API takes them, each through `convert`; `nobody` asks no one */
-const toFlag = (convert) => flags.to && (flags.to.includes('nobody') ? null : flags.to.map(convert))
+/** A single `--to nobody` asks no one, even alongside other --to values. */
+const recipients = flags.to?.includes('nobody') ? null : flags.to
 
 /** A runner the house doesn't know: exit 3, naming those it does */
 async function namingRunners(error) {
@@ -381,6 +384,8 @@ async function printAnswers(id, sent, socket, frames, { catchUp = false } = {}) 
 	if (!asked && !flags.to)
 		console.error('Asked nobody: name a model@runner, a runner or a bot with --to')
 	if (!socket || !asked) return
+	if (interactive)
+		console.error('Waiting for answers. Ctrl+C stops waiting but leaves the work running.')
 	let last = sent.entry
 	let waiting = ''
 	// The director's route for this message, once it's on it; asking nobody, there's nothing to wait for
@@ -438,7 +443,7 @@ async function send() {
 	try {
 		const sent = await api('POST', `/api/threads/${id}/entries`, {
 			body,
-			...(flags.to ? { to: toFlag((name) => agentFor(name, runners)) } : {}),
+			...(flags.to ? { to: recipients?.map((name) => agentFor(name, runners)) ?? null } : {}),
 			...(flags.steer ? { steer: true } : {}),
 			key: crypto.randomUUID(),
 		}).catch(namingRunners)
@@ -448,6 +453,57 @@ async function send() {
 		await frames?.return()
 		socket?.close()
 	}
+}
+
+/** A model without @runner. As in pi, look among a runner's offers first, then its full catalog. */
+async function shortModel(name, runners, local) {
+	const { model, thinking } = agentTo(`${name}@`)
+	const wanted = model?.toLowerCase()
+	if (!wanted) throw new Error('Name a model with --to')
+	const id = (ref) => ref.slice(ref.indexOf('/') + 1).toLowerCase()
+	const exact = (ref) => id(ref) === wanted || ref.toLowerCase() === wanted
+	const matches = async (runner) => {
+		const find = (refs) => refs.filter((ref) => ref && (exact(ref) || id(ref).includes(wanted)))
+		let refs = find([runner.model, ...runner.offers])
+		if (!refs.length)
+			refs = find(await api('GET', `/api/runners/${encodeURIComponent(runner.name)}/available`))
+		return [...new Set(refs)].map((ref) => ({
+			to: exactTo({ model: ref, thinking: flags.thinking ?? thinking, runner: runner.name }),
+			exact: exact(ref),
+			runner,
+		}))
+	}
+	const online = runners.filter((runner) => runner.online)
+	const choices = async (here) => {
+		const group = online.filter((runner) => local(runner.name) === here)
+		const all = (await Promise.all(group.map(matches))).flat()
+		const full = all.filter((match) => match.exact)
+		return full.length ? full : all
+	}
+	const here = await choices(true)
+	if (here.length === 1) return here[0].to
+	const shown = [...here, ...(here.length < 3 ? await choices(false) : [])].slice(0, 3)
+	if (!shown.length)
+		throw withExit(new Error(`No online runner offers ${model}. See arbe runner ls.`), 3)
+	if (!interactive)
+		throw withExit(new Error(`Choose with --to: ${shown.map(({ to }) => to).join(', ')}`), 3)
+	for (const [index, { to, runner }] of shown.entries()) {
+		const where = runner.box ? ' (box)' : local(runner.name) ? '' : ' (remote)'
+		console.error(`${index + 1}. ${to}${where}`)
+	}
+	const lines = createInterface({ input: process.stdin, output: process.stderr })
+	lines.setPrompt('Choose a number (Enter to cancel): ')
+	lines.prompt()
+	try {
+		for await (const answer of lines) {
+			const choice = shown.find((_, index) => String(index + 1) === answer.trim())
+			if (choice) return choice.to
+			break
+		}
+	} finally {
+		lines.close()
+	}
+	throw new Error('No thread started.')
 }
 
 /**
@@ -465,9 +521,22 @@ async function startThread(words) {
 		runners.some((one) => one.name === name && one.host === os.hostname() && !one.box)
 	const dirOf = (runner) => flags.dir ?? (local(runner) ? here : undefined)
 	const agentHere = (name) => agentFor(name, runners, dirOf)
-	let to = toFlag(agentHere)
+	const to = []
 	let offline = ''
-	if (!flags.to) {
+	if (flags.to) {
+		let bots
+		for (const name of recipients ?? []) {
+			if (/[@=]/.test(name) || runners.some((runner) => runner.name === name)) {
+				to.push(agentHere(name))
+				continue
+			}
+			bots ??= await api('GET', '/api/bots?names').catch((error) => {
+				if (error.exitCode === 3) return [] // Bots are off
+				throw error
+			})
+			to.push(agentHere(bots.includes(name) ? name : await shortModel(name, runners, local)))
+		}
+	} else {
 		const inside = (folder) =>
 			here === folder || here.startsWith(folder.endsWith('/') ? folder : `${folder}/`)
 		const depth = (runner) =>
@@ -482,19 +551,19 @@ async function startThread(words) {
 				),
 				3,
 			)
-		to = [agentHere(runner.name)]
+		to.push(agentHere(runner.name))
 		if (!runner.online) offline = `, once ${runner.name} is online`
 	}
 	const sent = await api('POST', '/api/threads', {
 		title: flags.title ?? defaultTitle(body),
 		body,
-		to: to ?? null,
+		to: to.length ? to : null,
 		key: crypto.randomUUID(),
 	}).catch(namingRunners)
 	const id = sent.id
 	await sentLine(id, sent)
 	if (flags.json) return
-	const dirs = [...new Set((to ?? []).map((one) => one.dir).filter(Boolean))]
+	const dirs = [...new Set(to.map((one) => one.dir).filter(Boolean))]
 	if (sent.to?.length)
 		console.error(
 			`${sent.to.join(', ')}${dirs.length ? ` in ${dirs.map((dir) => dir.replace(os.homedir(), '~')).join(', ')}` : ''}${offline}`,

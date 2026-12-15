@@ -28,6 +28,10 @@ arbe send 3 "The skeptic has a point. Revise the plan."
 
 `--to` picks who answers: an agent like `opus:high@laptop`, a runner, or a bot's name.
 
+With `arbe new --to neon:high "Review this folder"`, a unique local match starts right away. Exact bot and runner names come first. If there's a choice or the match is on another machine or in a box, pick a model and runner by number. Scripts and `--json` never prompt: use the full `model:thinking@runner` they suggest.
+
+Ctrl+C stops waiting for answers. The agents keep working.
+
 ## In scripts
 
 `--no-wait` sends and returns at once. `arbe wait 3` waits until the thread's agents are done, then prints their answers. `--json` gives you JSON lines.
