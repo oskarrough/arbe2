@@ -24,6 +24,7 @@ Another cool thing about this is that you can ask your agent to help change or b
 
 Off until you turn them on:
 
+- `inbox-bot`: start a Hands off bot in Inbox to follow loose ends across threads. Its window is shared and reflects the owner's Inbox. It’s instructed not to commission work, but can still ask agents questions.
 - `dreams`: bots look back at night and keep what should last
 - `hooks`: start a task from a GitHub push, a failed CI run or any POST
 - `checkouts`: each thread works in its own checkout of a repo

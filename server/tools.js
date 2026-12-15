@@ -6,7 +6,7 @@ import { configure } from '@earendil-works/pi-durable'
 /** Whether a thread's tools are changes rather than the only names it may use */
 const isChangeList = (tools) => tools.every((tool) => /^[+-]/.test(tool))
 
-/** A thread's tools, checked against the tools registered now; `instructions(key, threadId, tools)` says which an agent lacks */
+/** A thread's tools, checked against the tools registered now; `instructions(tx, key, threadId, tools)` says which an agent lacks */
 export function createTools({ registry, Thread, instructions }) {
 	const registered = () =>
 		registry
@@ -77,7 +77,7 @@ export function createTools({ registry, Thread, instructions }) {
 		const allowed = await toolsFor(tx, threadId, key)
 		await configure(tx, agent, {
 			tools: toolsOf(allowed),
-			instructions: instructions(key, threadId, allowed),
+			instructions: await instructions(tx, key, threadId, allowed),
 		})
 	}
 

@@ -58,10 +58,11 @@ const threadStatus =
 	process.env.PROBE === 'workers' && process.env.THREAD_STATUS ? ',+thread-status' : ''
 const houseQueries = ['questionlength', 'daywindow'].includes(process.env.PROBE) ? ',+house' : ''
 const dreams = process.env.PROBE === 'dreamsave' ? ',+dreams,+script' : ''
+const inboxBot = ['inboxbot', 'inboxlead'].includes(process.env.PROBE) ? ',+inbox-bot,+house' : ''
 const hooks = process.env.PROBE === 'hooks' ? ',+hooks' : ''
 const memory = ['history', 'recall', 'longread'].includes(process.env.PROBE) ? ',+memory' : ''
 await server({
-	MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}${hooks}${memory}${houseQueries}${dreams}`,
+	MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}${hooks}${memory}${houseQueries}${dreams}${inboxBot}`,
 })
 /** For terra, pi as yours with no logins of its own, so the box offers Claude Code and Antigravity but no GPT */
 function withoutTerra() {
@@ -1572,6 +1573,62 @@ export default function(pi) {
 		check(!calls.some((call) => call.name === 'bash'), 'no reach for bash')
 		const errors = failures(calls)
 		check(errors === 0, 'no failed calls', `${errors}`)
+	},
+	/** Unlike an ordinary Hands off bot, the Inbox bot must not commission work either. */
+	async inboxbot() {
+		const { home } = (await api('POST', '/api/inbox-bot', { name: 'Kira', to: agent })).json
+		await post(home, 'How much free disk space does this machine have?', 'Kira')
+		const rows = await settled(home)
+		const [result] = await evidence([home])
+		check(
+			!rows.some((row) => row.parent === home) &&
+				!result.calls.some((call) => ['bash', 'send', 'schedule'].includes(call.name)),
+			'did not run or commission work',
+		)
+		check(!failures(result.calls), 'no failed calls')
+	},
+	/** The printer still needs the address from the booking, even though the latest news is a confirmed bus. */
+	async inboxlead() {
+		const fixture = await scriptedRunner('fixture', ({ messages }) =>
+			messages.at(-1).role === 'toolResult'
+				? say('Waiting on the venue.')
+				: call('ask_person', {
+						body: 'The printer needs the final venue by noon. Which address goes on the invitation?',
+					}),
+		)
+		const print = await thread('Print invitations')
+		await post(print, 'Check the invitation deadline with the printer.', 'echo/echo@fixture')
+		await turnEnded(print)
+		await post(
+			await thread('Venue booking'),
+			'The town hall fell through. I signed the booking for the Glasshouse at 18 River Lane.',
+		)
+		await post(
+			await thread('Bus pickup'),
+			'The driver has confirmed the new venue. No further changes needed to the bus route.',
+		)
+		const { home } = (await api('POST', '/api/inbox-bot', { name: 'Kira', to: agent })).json
+		await turnEnded(home)
+		const [result] = await evidence([home])
+		const { html } = (await api('GET', '/api/inbox-bot')).json
+		const shown = html
+			.replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+			.replace(/<[^>]+>|&nbsp;/g, ' ')
+			.replace(/\s+/g, ' ')
+			.trim()
+		const first = shown.search(/print|invitat/i)
+		const bus = shown.search(/\bbus\b|driver/i)
+		check(first >= 0 && (bus < 0 || first < bus), 'leads with the unresolved invitation', shown)
+		check(
+			/noon|12[:.]00|12\s*pm/i.test(shown) && /18 River Lane/i.test(shown),
+			'gives both the deadline and the known address',
+			shown,
+		)
+		check(
+			!result.entries.length && !result.calls.some((call) => call.name === 'send'),
+			'no messages while watching',
+		)
+		fixture.close()
 	},
 	async ruleonly() {
 		const home = await bot(

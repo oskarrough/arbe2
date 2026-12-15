@@ -1,5 +1,6 @@
 /** The lists the sidebar and Inbox show, open and archived threads, bots, runners and open questions, and what changes them */
 import { api, caughtUp, requestView, subscribeView, viewArrived, viewStore, write } from './feed.js'
+import { unreadGroups } from './inbox.js'
 import { server } from './server.js'
 import {
 	action,
@@ -81,17 +82,7 @@ export const {
 		inboxQuestionKey,
 	)
 	/** The Inbox groups the thread list's unread rows, newest first in each group. */
-	const inboxUnread = createMemo(() => {
-		const groups = { replies: [], failures: [], finished: [] }
-		const unread = threadRows()
-			.open.filter((row) => row.unread)
-			.sort((left, right) => right.unread.answers[0].id - left.unread.answers[0].id)
-		for (const row of unread) {
-			const { answers, toPerson } = row.unread
-			groups[answers[0].failed ? 'failures' : toPerson ? 'replies' : 'finished'].push(row)
-		}
-		return groups
-	})
+	const inboxUnread = createMemo(() => unreadGroups(threadRows().open))
 	const dismissQuestion = action(function* (item) {
 		const key = inboxQuestionKey(item)
 		setInboxQuestions((rows) => rows.filter((row) => inboxQuestionKey(row) !== key))

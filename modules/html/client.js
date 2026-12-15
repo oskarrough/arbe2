@@ -36,9 +36,11 @@ const appearanceOf = (value) => (value === 'light' || value === 'dark' ? value :
 
 /** One rendered HTML page inline in the thread. */
 export function HtmlRow(props) {
-	const details = createMemo(() => props.step.result?.details ?? {})
+	const details = createMemo(() => props.step?.result?.details ?? {})
 	const pageId = createMemo(() => (details().id !== undefined ? String(details().id) : ''))
-	const title = createMemo(() => details().title || props.step.args?.title || 'HTML')
+	const title = createMemo(
+		() => details().title || props.title || props.step?.args?.title || 'HTML',
+	)
 	const cacheKey = createMemo(() => (pageId() ? `${props.thread}:${pageId()}` : ''))
 	const initialHeight = createMemo(() => {
 		const remembered = cacheKey() ? heights.get(cacheKey()) : undefined
@@ -47,7 +49,8 @@ export function HtmlRow(props) {
 		return typeof given === 'number' && Number.isFinite(given) ? clampHeight(given) : DEFAULT_HEIGHT
 	})
 
-	const [page, setPage] = createSignal(null)
+	const [saved, setPage] = createSignal(null)
+	const page = createMemo(() => props.page ?? saved())
 	const [failed, setFailed] = createSignal('')
 	const [runtimeError, setRuntimeError] = createSignal('')
 	const [height, setHeight] = createSignal(() => initialHeight())
@@ -144,8 +147,15 @@ export function HtmlRow(props) {
 
 			if (data.type === 'draft' && typeof data.text === 'string' && data.text.trim()) {
 				if (!activated) return
-				draftText(props.thread, data.text, { replace: Boolean(data.replace) })
+				if (props.onDraft) props.onDraft(data.text, Boolean(data.replace))
+				else draftText(props.thread, data.text, { replace: Boolean(data.replace) })
 				if (fromFull) setExpanded(false)
+				return
+			}
+
+			if (data.type === 'thread' && activated && typeof data.url === 'string') {
+				const match = /^\/\?thread=(\d+)(?:&message=(\d+))?$/.exec(data.url)
+				if (match) props.onThread?.(Number(match[1]), Number(match[2]) || undefined)
 				return
 			}
 

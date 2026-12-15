@@ -60,6 +60,8 @@ GET    /api/bots
 POST   /api/bots {name, to?, instructions?}      make or change a bot; a new one needs `to`
 DELETE /api/bots/:name
 GET    /api/inbox                                every open question
+GET    /api/inbox-bot                            the bot’s home and current HTML, with inbox-bot on
+POST   /api/inbox-bot {name, to}                 start the bot once (owner only, with bots and inbox on)
 POST   /api/threads/:id/inbox {dismiss}          close one unanswered
 GET    /api/schedule                             every scheduled task
 POST   /api/schedule {instructions, thread | bot | to, in | at | every | times}

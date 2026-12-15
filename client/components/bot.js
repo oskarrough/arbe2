@@ -466,7 +466,7 @@ export function ForgetBot(props) {
 }
 
 /** With no model picked yet, an online runner's default, else the first model it offers; its home's picker changes it */
-const firstModel = () => {
+export const firstModel = () => {
 	const runner = runners.find((each) => each.online && (each.model || each.models?.length))
 	return runner && { runner: runner.name, model: runner.model || runner.models[0] }
 }

@@ -309,6 +309,7 @@ export function server(core) {
 		}),
 		serve,
 		questions,
+		listQuestions,
 		openQuestions,
 		unanswered,
 		posted,

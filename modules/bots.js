@@ -736,6 +736,14 @@ export function server(core) {
 		botNames,
 		homesOf,
 		botLabels,
+		/** Check a new bot outside a commit; make it in the module's own commit, never taking over an existing name. */
+		async prepareBot(options) {
+			const asked = await change(options)
+			return async (tx) => {
+				if (named(await stored(tx), asked.name)) throw new Error(`${asked.name} is already a bot`)
+				return write(tx, asked, core.owner)
+			}
+		},
 		dreamsThread,
 		botRecord,
 		rewritesItselfIn,

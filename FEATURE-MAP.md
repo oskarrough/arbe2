@@ -103,7 +103,7 @@ modules/                 one file each, or a folder with its server.js and clien
                          indexOf, messagesAt, checked, remembers, setMemory, view, opened, views, layOut, render, rendered,
                          progress and its `backlog/` feed (what's left to write, the pace in `paces`)
   bots.js                bots: their doc, `bot` tool, /api/bots (serve, change, remove, botKey, write; `?asked` reads core.opening;
-                         `?versions=<name>&doc=` versionsOf), answeredAt, posted, homesOf, botAgent, botAt, names, botOf, botInstructions,
+                         `?versions=<name>&doc=` versionsOf), answeredAt, posted, homesOf, prepareBot, botAgent, botAt, names, botOf, botInstructions,
                          botLearned, botThreads, volatility, withoutProject; dreamsThread, botRecord, rewritesItselfIn
                          Learned: learnedParts, loadedOf (what loads on every turn), fill, checkLearned; numbered in dreams.js labels lessons in the gate
                          Versions: changedDocuments (edited or restore), requireCutsOnly (dream edits), saveVersion, versionHistory (what the bot tool shows)
@@ -133,6 +133,9 @@ modules/                 one file each, or a folder with its server.js and clien
     float.js             the note out of the column: floatNote, closeNote, pinNote, placeOf (kept whole in the window), track
                          (drag and resize); per thread in localStorage `notes-float`, the pin in `notes-pinned`
     client.js            Notes page (edit, save, replace, toggle, clear), last seen revision and change tint; Line, addNotes, NotesRow; noteToggle in both thread headers
+  inbox-bot/
+    server.js            serve (/api/inbox-bot), Window and its feed, `inbox` (snapshot, replace or clear), handsOffAdvice; posted batches News for Batch to admit quietly; off settles leftovers
+    client.js            InboxBot, Start and Window (HtmlRow and the latest exchange in the bot’s home)
   inbox.js               `ask_person` and withdrawQuestion; questions (answers, dismissals and withdrawals check in the commit that closes the question), THREAD_QUESTIONS and OPEN_QUESTIONS (shared with house.js), openQuestions and unanswered, questionItems and listQuestions (the `inbox` feed and GET /api/inbox); serve (dismissals and their Inbox messages); posted (the trail's question-answered)
   schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (sleepOn, sleepUntil, endOf,
                          onward, Control, Hooked, Happened, triggerOf), run, whomToAsk, scheduleOf, startOf, firstRun, signalHappened, already, runIfAlready,
@@ -179,6 +182,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   feed.js                api, write (retry ServerUnreachable on reconnect), connectSocket (resume /ws views; stop reconnecting on 401), restart and restarting (reload once it’s back); in-memory views: applyFrame, subscribeView (with heard), requestView, viewStore, feedView, feedItem, caughtUp
   server.js              the `server` view: server, clientVersion, behind, changes, me, isOwner, isPerson
   messages.js            each thread's messages as one store per thread, derived from the feed's window, older pages and an optimistic store of sends on their way: entries, earlier, people, loadEarlier, prependOlder, watchThread, sendMessage (an action)
+  inbox.js               unreadGroups, recent SQL, activityGroups and recentRows shared by Inbox and the Inbox bot
   lists.js               the lists and their actions: threads, archivedThreads, threadRows, bots, runners, inboxQuestions (`inbox` feed), inboxUnread (`threads` feed, split into replies, failures and Finished), inboxWaits (badge count),
                          `archiveRow`, `renameThread`, `setMentionsOnly`, `dismissQuestion`, `markRead`, `saveBot`, `forgetBotRow`, `revokeRunner`; threadOf, homeOf, homeBot, familyOf, forksIn, titleOf
   hues.js                hues, paint, hueOf, colorOf, tintOf
@@ -293,7 +297,7 @@ examples/lib.js          shared: start, command, kill, server, runner, scriptedR
 examples/NN-*.js         one user promise each
   13-a-steer-shares-the-answer.js   steering and withdrawal; holdReply holds the scripted answer, admitted waits for the thread's trail
 examples/*-real-model.js the bench, REAL=1 only (real-model-bench.js: evidence, toolCalls, steps; real-model-bench.md)
-examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 only; movebot and digest check Inbox requests and choices; turnEnded waits past an Inbox question for the final words
+examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 only; movebot and digest check Inbox requests and choices; inboxbot checks that observing never commissions work, inboxlead that a pending decision and its known answer come before a completed update; turnEnded waits past an Inbox question for the final words
 ```
 
 Where a feature lives:

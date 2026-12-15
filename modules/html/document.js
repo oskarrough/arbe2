@@ -143,7 +143,8 @@ document.addEventListener("click",function(e){
 		var raw=(a.getAttribute("href")||"").trim();
 		if(raw.charAt(0)==="#")return;
 		e.preventDefault();
-		if(/^https?:\\/\\//i.test(raw))post({type:"open-link",url:raw});
+		if(raw.startsWith("/?thread="))post({type:"thread",url:raw});
+		else if(/^https?:\\/\\//i.test(raw))post({type:"open-link",url:raw});
 		return;
 	}
 	var t=e.composedPath()[0];

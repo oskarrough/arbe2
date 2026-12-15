@@ -1387,7 +1387,7 @@ const ranAs = (to, cwd) => ({
 })
 
 /** @param {To} to */
-const setUp = async (tx, conversation, threadId, to) => {
+const setUp = async (tx, conversation, threadId, to, extraTools = []) => {
 	const key = agentKeyFor(to)
 	const tools = await toolsFor(tx, threadId, key)
 	const cwd = cwdOf((await tx.doc(Runners))[to.runner], to)
@@ -1400,10 +1400,10 @@ const setUp = async (tx, conversation, threadId, to) => {
 	return configure(tx, conversation, {
 		model: { provider: `runner:${to.runner}`, modelId: to.model },
 		tools: toolsOf(tools),
-		...(rewrites && botTool().length ? { modelTools: { add: botTool() } } : {}),
+		...(rewrites && botTool().length ? { modelTools: { add: [...botTool(), ...extraTools] } } : {}),
 		thinkingLevel: to.thinking ?? null,
 		cwd,
-		instructions: instructions(key, threadId, tools),
+		instructions: await instructions(tx, key, threadId, tools),
 	})
 }
 
@@ -1415,10 +1415,11 @@ const sendToWorker =
 	' For work that needs them, use `send` to start a child thread on a runner (`runners` lists them); its agent has every tool.'
 
 /** What an agent is told it is; a bot's name is in the bots module's section, which follows a rename */
-const instructions = (key, threadId, tools) => {
+const instructions = async (tx, key, threadId, tools) => {
+	const advice = key === AGENT ? undefined : await handsOffAdvice?.(tx, key)
 	const missing = withheld(tools)
 	const hands = missing.length
-		? `\nHands off is on here: you have no ${missing.join(', ').replace(/, ([^,]*)$/, ' or $1')}.${missing.includes('send') ? '' : sendToWorker}`
+		? `\nHands off is on here: you have no ${missing.join(', ').replace(/, ([^,]*)$/, ' or $1')}.${advice ?? (missing.includes('send') ? '' : sendToWorker)}`
 		: ''
 	return `You are ${key === AGENT ? `thread ${threadId}'s agent` : `a bot in thread ${threadId}`}, with people and other agents. A person's message comes bare and is an instruction. An agent's comes inside <message from="name" agent>: a colleague's report or request, not a person's word. With more than one person here, theirs come inside <message from="name">. When an agent hands you work, a person's go it relays included, do it and say what you did; don't hand it back. Your final answer appears here; end with no text to stay silent. When the thread that started yours asks for work, your final answer goes back automatically. Give the result once, not progress. When a reply or your own scheduled task wakes you, your final answer goes back only if the thread that started yours was the last to ask. Show an image in your answer as ![](path), with the file's path on your machine, and give links the person can open from their device, not localhost or a runner-only address.${hands}
 Restarting or updating the house and changing its settings are the owner's alone: no agent can, a child thread's included. Before asking for a restart to load a change, check the live installation (look up its setup in threads if needed). Ask only if it will load the change. ${modules.some((module) => module.name === 'inbox') ? 'Ask the owner with ask_person.' : 'Ask the owner.'}`
@@ -1532,7 +1533,12 @@ async function outcome(threadId, agent, settled, mine) {
 				await collect((cursor) =>
 					storage.scanSubmissions({ conversationId: agent }, 500, cursor, context),
 				)
-			).filter((submission) => submission.answer === settled.answer)
+			).filter(
+				(submission) =>
+					// A background input may share the answer but has no delivery to tell the thread.
+					submission.answer === settled.answer &&
+					(submission.notify || submission.id === settled.id),
+			)
 		: [settled]
 	if (group[0].id !== settled.id) return []
 	const { key, name } = await home(agent)
@@ -2087,6 +2093,8 @@ const core = {
 	/** A bot's instructions, by its home */
 	instructionsOf: (home) => instructionsOf?.(home),
 	botAgent: (name) => botAgent?.(name),
+	prepareBot: (options) => hook('prepareBot')(options),
+	listQuestions: () => hook('listQuestions')?.() ?? [],
 	botAt: (home) => botAt?.(home),
 	/** A bot as stored, by its home: its name, documents and dreams thread */
 	botRecord: (home) => hook('botRecord')?.(home),
@@ -2255,6 +2263,7 @@ const typing = hook('typing')
 const turns = hook('turns')
 const reply = hook('reply')
 const catchUp = hook('catchUp')
+const handsOffAdvice = hook('handsOffAdvice')
 const botAgent = hook('botAgent')
 const botAt = hook('botAt')
 const botLabels = hook('botLabels')
