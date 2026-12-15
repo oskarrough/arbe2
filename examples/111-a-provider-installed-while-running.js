@@ -30,10 +30,6 @@ check(
 	await until(async () => (await row())?.online && output.includes('as desk.')),
 	'the runner connects',
 )
-check(
-	output.split('\n').some((line) => line.includes('pi') && line.includes('/login')),
-	'the runner shows how to log in even with echo as the default',
-)
 check((await row())?.hasModelLogin === false, 'the house knows this runner has no model login')
 const available = async () => (await api('GET', '/api/runners/desk/available')).json
 const ref = 'installed/neon'

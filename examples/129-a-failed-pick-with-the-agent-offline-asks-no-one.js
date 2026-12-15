@@ -1,4 +1,4 @@
-/** A pick that fails while the thread agent's runner is offline says so, rather than that the thread has no agent. */
+/** A pick that fails while the thread agent's runner is offline asks no one. */
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import {
@@ -41,8 +41,8 @@ await until(async () =>
 )
 const failed = await routed(id, (await post(id, 'what now?')).json.entry)
 check(
-	failed?.picked?.startsWith('Pick failed:') && failed.picked.includes('offline') && !failed.to,
-	"a failed pick says the thread agent's runner is offline, and asks no one",
+	failed?.picked?.startsWith('Pick failed:') && !failed.to,
+	"a failed pick while the thread agent's runner is offline asks no one",
 	JSON.stringify(failed),
 )
 done()

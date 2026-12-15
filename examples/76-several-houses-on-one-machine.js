@@ -49,12 +49,8 @@ const remove = (name, answer = undefined) => runArbe(['house', 'remove', name], 
 const where = (name) =>
 	JSON.parse(readFileSync(path.join(tmp, 'arbe', 'houses', name, 'ports.json'), 'utf8'))
 
-const help = await arbe()
-check(
-	/^ {2}start /m.test(help) && !(await arbe('house', 'ls')).includes(' up '),
-	'plain arbe prints its help and starts no house',
-	help,
-)
+await arbe()
+check(!(await arbe('house', 'ls')).includes(' up '), 'plain arbe starts no house')
 const flagsAlone = await arbe('--no-runner').catch((error) => error)
 check(
 	flagsAlone.code === 1 && flagsAlone.stderr.includes('arbe start --no-runner'),

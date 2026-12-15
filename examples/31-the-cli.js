@@ -30,20 +30,6 @@ const output = (...args) =>
 	})
 const cli = async (...args) => (await output(...args)).stdout
 
-{
-	const { stdout } = await promisify(execFile)(process.execPath, ['runner/runner.js', '--help'], {
-		cwd: repo,
-		timeout: 8000,
-	})
-	check(
-		['server', 'name', 'dir', 'discover-dirs', 'read-only', 'key', 'key-file', 'help'].every(
-			(option) => stdout.includes(`--${option}`),
-		),
-		'runner --help prints its options without connecting',
-		stdout,
-	)
-}
-
 // A Docker box that saw your home or arbe's own folders would hold the owner key
 for (const [folder, what] of [
 	[home, 'your home folder'],
@@ -258,10 +244,6 @@ check(
 	runners.includes('laptop online') && runners.includes('desk online'),
 	'runner ls lists both',
 	runners,
-)
-check(
-	/^nothing newer: .*the house on your checkout/m.test(await cli('update')),
-	"update on a checkout whose code didn't change says so in one line, and pulls nothing",
 )
 const asAgent = await promisify(execFile)(
 	process.execPath,

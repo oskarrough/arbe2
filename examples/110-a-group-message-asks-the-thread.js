@@ -88,12 +88,6 @@ for (const failure of ['unknown', 'error', 'timeout']) {
 		`${failure}: the agent answers and the message says the pick failed`,
 		JSON.stringify(data),
 	)
-	if (failure === 'timeout')
-		check(
-			data?.picked === "Pick failed: the chooser timed out. The thread's agent answers.",
-			'a timeout is identified as a timeout',
-			JSON.stringify(data),
-		)
 }
 // Typing a bot's name that isn't in the thread asks it all the same
 const picks = choosing

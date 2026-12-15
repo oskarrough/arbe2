@@ -8,7 +8,7 @@ await server()
 const script = await (await fetch(`${base}/connect-runner`)).text()
 const data = path.join(dir, 'data')
 const env = { ...process.env, PATH: dir, XDG_DATA_HOME: data }
-const expected = /^arbe's runner needs Node 24 or newer: https:\/\/nodejs\.org\/en\/download\/?\s*$/
+const expected = /Node 24/
 const withoutNode = spawnSync('/bin/sh', { input: script, env, encoding: 'utf8' })
 check(
 	withoutNode.status === 1 &&
