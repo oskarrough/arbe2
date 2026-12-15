@@ -8,6 +8,7 @@ import {
 } from '@earendil-works/pi-durable'
 import { obj, opt, str } from '@earendil-works/pi-schema'
 import { activityGroups, recent, recentRows, unreadGroups } from '../../client/inbox.js'
+import { isReply } from '../../client/reply.js'
 import { background, finished } from '../../lib/durable.js'
 import { findViewportHeight, MAX_HTML_BYTES } from '../html/document.js'
 
@@ -87,11 +88,16 @@ const News = defineDoc({
 	checkpointWhen: () => true,
 	initial: () => ({ task: 0, items: [] }),
 })
-const batch = { name: 'arbe.inbox-news', version: 1, initial: () => ({ phase: 'wait' }) }
+const batch = { name: 'arbe.inbox-news', version: 1, initial: () => ({ phase: 'read' }) }
+function clearNews(news, task = 0) {
+	news.task = task
+	news.items = []
+	delete news.hidden
+}
 const stop = ({ id }, rt, ctx) =>
 	rt.commit(async (tx) => {
 		const news = await tx.doc(News)
-		if (news.task === id) Object.assign(news, { task: 0, items: [] })
+		if (news.task === id) clearNews(news)
 		return finished('aborted')
 	}, ctx)
 
@@ -124,12 +130,14 @@ export function server(core) {
 				throw new Error(`The window holds ${MAX_HTML_BYTES} bytes`)
 			if (findViewportHeight(html))
 				throw new Error('Let the content set the height, not the viewport')
-			await core.commit(async (tx) => {
+			const text = await core.commit(async (tx) => {
 				const saved = await tx.doc(Window)
 				if (home !== saved.home) throw new Error('The Inbox bot changed')
+				if ((await tx.doc(News)).hidden) return 'Skipped the update: the Inbox changed.'
 				saved.html = html.trim()
+				return 'Updated the Inbox.'
 			})
-			return { output: [{ type: 'text', text: 'Updated the Inbox.' }] }
+			return { output: [{ type: 'text', text }] }
 		},
 	})
 
@@ -137,27 +145,18 @@ export function server(core) {
 	const Batch = defineTask({
 		...batch,
 		phases: {
-			wait: ({ input }, rt, ctx) =>
-				rt.commit(
-					() => ({
-						status: 'sleeping',
-						until: rt.now() + input.delay,
-						checkpoint: { phase: 'read' },
-					}),
-					ctx,
-				),
+			async wait({ input }, rt, ctx) {
+				const handle = await rt.conversation(input.agent, ctx)
+				await handle.waitForIdle(ctx)
+				return rt.commit(() => ({ status: 'running', checkpoint: { phase: 'read' } }), ctx)
+			},
 			async read(task, rt, ctx) {
 				const { id, conversationId: home } = task
-				const bot = await core.botAt(home)
-				if (!bot) return stop(task, rt, ctx)
-				const handle = await rt.conversation(task.input.agent, ctx)
-				const later = () =>
-					rt.commit(
-						() => ({ status: 'sleeping', until: rt.now() + 60000, checkpoint: { phase: 'read' } }),
-						ctx,
-					)
-				if (!core.runners.isOnline(bot.runner)) return later()
 				try {
+					const bot = await core.botAt(home)
+					if (!bot) return stop(task, rt, ctx)
+					await core.runners.online(bot.runner, rt.signal)
+					const handle = await rt.conversation(task.input.agent, ctx)
 					return await rt.commit(async (tx) => {
 						const news = await tx.doc(News)
 						if (news.task !== id) return finished()
@@ -167,12 +166,15 @@ export function server(core) {
 							whenBusy: 'reject',
 							content: `House news (automatic). Read inbox() and update your window if useful. No messages. Changed thread/message addresses: ${news.items.join(', ') || 'first look'}.`,
 						})
-						Object.assign(news, { task: 0, items: [] })
+						clearNews(news)
 						return finished()
 					}, ctx)
 				} catch (error) {
-					if (error instanceof ConversationBusy) return later()
-					throw error
+					if (error instanceof ConversationBusy)
+						return rt.commit(() => ({ status: 'running', checkpoint: { phase: 'wait' } }), ctx)
+					if (rt.signal.aborted) throw error
+					rt.report(error)
+					return stop(task, rt, ctx)
 				}
 			},
 		},
@@ -187,17 +189,26 @@ export function server(core) {
 			data.stopped
 		)
 			return
-		const { home } = await tx.doc(Window)
-		if (!home || home === thread) return
+		const saved = await tx.doc(Window)
+		const { home } = saved
+		if (!home) return
+		const closed = data.dismisses || data.withdraws || (isReply(data) && data.re?.length)
+		if (!closed && home === thread) return
 		const row = await core.threadIn(tx, home)
-		if (row.hidden || core.writerKey(await core.threadIn(tx, thread), data) === String(home)) return
+		if (row.hidden) return
+		if (!closed && core.writerKey(await core.threadIn(tx, thread), data) === String(home)) return
 		const news = await tx.doc(News)
+		// The current turn can still be painting what it read before the question closed.
+		if (closed) {
+			saved.html = ''
+			news.hidden = true
+		}
 		news.items.push(`${thread}/${id}`)
 		if (news.items.length > 30) news.items.shift()
 		if (!news.task)
 			news.task = await tx.createTask(
 				Batch,
-				{ agent: row.agents[home].conversation, delay: 10 * 60_000 },
+				{ agent: row.agents[home].conversation },
 				background(home),
 			)
 	}
@@ -211,6 +222,22 @@ export function server(core) {
 	})
 	return {
 		posted,
+		// Bring forward news still asleep on the ten-minute timer when the house updates.
+		async start() {
+			const id = (await core.snapshot(News))?.task
+			if (!id) return
+			const task = await core.task(id)
+			if (task?.state.status !== 'sleeping') return
+			await core.commit(async (tx) => {
+				const news = await tx.doc(News)
+				if (news.task !== id) return
+				const saved = await tx.doc(Window)
+				saved.html = ''
+				news.hidden = true
+				news.task = await tx.createTask(Batch, { agent: task.input.agent }, background(saved.home))
+			})
+			await core.abortTask(id)
+		},
 		async handsOffAdvice(tx, key) {
 			if ((await tx.doc(Window)).home !== Number(key)) return
 			return " You observe rather than lead. Never start threads or hand work to anyone, even when asked. If something requires a command or edit, say you can't do it. Only use send during a conversation to ask an existing thread for a fact it already knows."
@@ -237,12 +264,8 @@ export function server(core) {
 				row.agents[home] = agent
 				Object.assign(saved, { home, html: '' })
 				await core.setUp(tx, agent.conversation, home, { ...to, name, home }, [inbox])
-				const task = await tx.createTask(
-					Batch,
-					{ agent: agent.conversation, delay: 0 },
-					background(home),
-				)
-				Object.assign(await tx.doc(News), { task, items: [] })
+				const task = await tx.createTask(Batch, { agent: agent.conversation }, background(home))
+				clearNews(await tx.doc(News), task)
 				return { home }
 			})
 		},

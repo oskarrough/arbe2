@@ -135,6 +135,7 @@ modules/                 one file each, or a folder with its server.js and clien
     client.js            Notes page (edit, save, replace, toggle, clear), last seen revision and change tint; Line, addNotes, NotesRow; noteToggle in both thread headers
   inbox-bot/
     server.js            serve (/api/inbox-bot), Window and its feed, `inbox` (snapshot, replace or clear), handsOffAdvice; posted batches News for Batch to admit quietly; off settles leftovers
+                         start brings sleeping News forward; clearNews releases the window after a question closes
     client.js            InboxBot, Start and Window (HtmlRow and the latest exchange in the bot’s home)
   inbox.js               `ask_person` and withdrawQuestion; questions (answers, dismissals and withdrawals check in the commit that closes the question), THREAD_QUESTIONS and OPEN_QUESTIONS (shared with house.js), openQuestions and unanswered, questionItems and listQuestions (the `inbox` feed and GET /api/inbox); serve (dismissals and their Inbox messages); posted (the trail's question-answered)
   schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (sleepOn, sleepUntil, endOf,
