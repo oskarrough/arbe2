@@ -23,6 +23,9 @@ await server()
 await scriptedRunner('laptop', (request) => {
 	const last = request.messages.findLast((m) => m.role !== 'system')
 	if (last.role === 'toolResult') return say(text(last))
+	const preview = /preview(?: in (\d+))?$/.exec(text(last))
+	if (preview)
+		return call('threads', preview[1] ? { thread: Number(preview[1]) } : { query: 'build failed' })
 	const within = /open in (\d+) (\S+)/.exec(text(last))
 	if (within) return call('threads', { thread: Number(within[1]), message: within[2] })
 	const [, address, at] = /open (\S+)(?: at (\d+))?/.exec(text(last)) ?? []
@@ -84,6 +87,17 @@ check(
 	JSON.stringify(inFork.json).slice(0, 300),
 )
 
+await api('POST', `/api/threads/${source}/withdraw`, { entry: posted })
+await sendEntry(reader, `preview in ${fork.id}`)
+const remote = (await answered(reader, 3)).entries.at(-1).data.body
+await sendEntry(fork.id, 'preview', { runner: 'laptop', model: 'echo/echo' })
+const local = (await answered(fork.id)).entries.at(-1).data.body
+check(
+	remote.includes(`${fork.id}/${posted}`) && local.includes(`${fork.id}/${posted}`),
+	"the preview points to the fork's copy whether the agent names the fork or searches from it",
+	JSON.stringify([remote.slice(-150), local.slice(-150)]),
+)
+
 const elsewhere = await api('GET', `/api/messages/${posted}?thread=${reader}`)
 check(
 	elsewhere.status === 404 && elsewhere.json.error?.includes(`thread ${source} does`),
@@ -102,13 +116,13 @@ check(
 const split = `${'x'.repeat(16 * 1024 - 1)}🌱END OF LOG`
 const splitId = (await sendEntry(source, split)).json.entry
 await sendEntry(reader, `open ${source}/${splitId}`)
-const firstPage = (await answered(reader, 3)).entries.at(-1).data.body
+const firstPage = (await answered(reader, 4)).entries.at(-1).data.body
 const next = /at: (\d+)}/.exec(firstPage)?.[1]
 const bodyOf = (page) => page.slice(page.indexOf('\n') + 1).split('\n\n[characters')[0]
 check(Boolean(next), 'a long message gives the agent an offset for the next page')
 if (next) {
 	await sendEntry(reader, `open ${source}/${splitId} at ${next}`)
-	const secondPage = (await answered(reader, 4)).entries.at(-1).data.body
+	const secondPage = (await answered(reader, 5)).entries.at(-1).data.body
 	check(
 		firstPage.isWellFormed() &&
 			secondPage.isWellFormed() &&

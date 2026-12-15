@@ -320,6 +320,7 @@ export function server(core) {
 				const text = await readAgentWork(Number(id) || thread || mine, { ...args, agent })
 				return { output: [{ type: 'text', text }] }
 			}
+			const shownIn = thread ?? mine
 			const query = args.query?.toLowerCase()
 			const listing = args.thread === undefined && args.query === undefined
 			const lines = listing
@@ -336,13 +337,13 @@ export function server(core) {
 					)
 				: await Promise.all(
 						(
-							await core.messages(thread ?? mine, {
+							await core.messages(shownIn, {
 								last: args.last ?? 20,
 								matches: query ? (entry) => said(entry).toLowerCase().includes(query) : undefined,
 							})
 						).map(
 							async ({ id, data }) =>
-								`#${id} ${await messageByline(data)}: ${data.body.length > 2000 ? `${data.body.slice(0, 2000)}… (${data.body.length - 2000} more characters: threads({message: ${id}}))` : data.body}`,
+								`#${id} ${await messageByline(data)}: ${data.body.length > 2000 ? `${data.body.slice(0, 2000)}… (${data.body.length - 2000} more characters: threads({message: "${shownIn}/${id}"}))` : data.body}`,
 						),
 					)
 			const text =

@@ -80,7 +80,7 @@ await api('POST', `/api/threads/${plans}/withdraw`, { entry: regret })
 check(!(await search('flat files')).length, 'a withdrawn message is no longer found')
 
 // Unless a fork made before it was taken back still shows it: then it's found there
-const kept = await write(plans, 'Try a key-value store for storage.')
+const kept = await write(plans, 'Try a key-value store instead of SQLite for storage.')
 const fork = (await api('POST', `/api/threads/${plans}/fork`, { at: kept })).json.id
 await api('POST', `/api/threads/${plans}/withdraw`, { entry: kept })
 const there = await search('key-value')
@@ -126,7 +126,8 @@ await sendEntry(asking, 'where did we pick a store?', echo)
 const answer = (await answered(asking)).entries.at(-1).data.body
 check(
 	answer.includes(`thread ${plans} "storage plans"`) &&
-		answer.includes(`message ${decided}`) &&
+		answer.includes(`${plans}/${decided}`) &&
+		answer.includes(`${fork}/${kept}`) &&
 		answer.includes('[SQLite]') &&
 		answer.includes('[storage]'),
 	"an agent's search tool answers the same matches as text",
@@ -146,7 +147,7 @@ await until(async () => (await view(zebras)).entries.some((entry) => entry.data.
 await sendEntry(asking, 'find the best', echo)
 const best = (await answered(asking, 2)).entries.at(-1).data.body
 check(
-	best.includes(`message ${crossing}`),
+	best.includes(`${zebras}/${crossing}`),
 	"a withdrawn question's why doesn't crowd out a match",
 	best,
 )

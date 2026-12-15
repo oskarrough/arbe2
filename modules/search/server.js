@@ -83,7 +83,7 @@ const ago = (createdAt) => {
 
 /** A match as the `search` tool tells it: where, who and when, then the words around it with the match in [brackets] */
 const toolLine = (row) =>
-	`thread ${row.thread} "${row.title}"${row.archived ? ' (archived)' : ''} · message ${row.message} · ${row.author} · ${ago(row.createdAt)}\n  ${row.snippet.replace(/\s+/g, ' ').replaceAll('\u0001', '[').replaceAll('\u0002', ']')}`
+	`thread ${row.thread} "${row.title}"${row.archived ? ' (archived)' : ''} · message ${row.thread}/${row.message} · ${row.author} · ${ago(row.createdAt)}\n  ${row.snippet.replace(/\s+/g, ' ').replaceAll('\u0001', '[').replaceAll('\u0002', ']')}`
 
 export function server(core) {
 	/** The best matches for what someone typed, from the read model's index as of the last commit */
@@ -116,7 +116,7 @@ export function server(core) {
 	const searchTool = defineTool({
 		name: 'search',
 		description:
-			'Search every thread\'s messages, archived ones included, for where something was said or decided. Every word must match; "quoted words" match as a phrase. Answers the best matches, each with its thread, message id, author, age and the words around the match in [brackets].',
+			'Search every thread\'s messages, archived ones included, for where something was said or decided. Every word must match; "quoted words" match as a phrase. Answers the best matches, each with its thread, message address (thread/message), author, age and the words around the match in [brackets].',
 		parameters: obj({
 			query: str({ description: 'The words to find' }),
 			limit: opt(
