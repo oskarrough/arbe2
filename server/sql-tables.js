@@ -62,7 +62,6 @@ create table arbe_threads (
 	dismissed      text    not null,           -- JSON array of question ids dismissed in this thread
 	trail_id       integer                     -- Pi's conversation holding its trail
 ) strict;
-create index arbe_threads_by_parent on arbe_threads (parent_id);
 
 -- What each thread shows of whose messages: itself whole, and each thread it was forked from, directly or not, up to
 -- the last entry it shares. A message m shows in thread t where t has a row (t, m.thread_id) with m.id <= until_id
@@ -113,12 +112,6 @@ create table arbe_messages (
 	withdrawn      integer not null default 0 check (withdrawn in (0, 1)),
 	shown_in_id    integer references arbe_threads (id)    -- once withdrawn, the fork that still shows it, where search finds it
 ) strict;
-create index arbe_messages_by_thread on arbe_messages (thread_id, id);
-create index arbe_messages_by_kind on arbe_messages (thread_id, kind, id, author);
-create index arbe_messages_by_author on arbe_messages (author, id);
-create index arbe_messages_by_run on arbe_messages (run_id) where run_id is not null;
-create index arbe_messages_writers on arbe_messages (thread_id, id, author, kind) where writer;
-create index arbe_messages_questions on arbe_messages (thread_id, id) where kind = 'question';
 
 -- Whom a message asks, as it says: the thread's agent as model@runner, a bot by its home's id, or before bots had ids, its name
 create table arbe_asks (
@@ -133,7 +126,6 @@ create table arbe_replies (
 	to_id          integer not null references arbe_messages (id),
 	primary key (message_id, to_id)
 ) strict, without rowid;
-create index arbe_replies_by_to on arbe_replies (to_id);
 
 -- The newest message each person has read in each thread
 create table arbe_reads (
@@ -155,8 +147,6 @@ create table arbe_turns (
 	model          text,
 	runner         text
 ) strict;
-create index arbe_turns_by_conversation on arbe_turns (conversation_id, id);
-create index arbe_turns_by_status on arbe_turns (status, id);
 
 -- A run: messages handed to an agent, and what came of it. Several runs can share a turn, when one takes more
 -- messages while it works. Pi's arbe.deliver task.
@@ -174,12 +164,8 @@ create table arbe_runs (
 	submission_id  integer,                    -- Pi's submission: the input the agent took
 	first_entry_id integer                     -- where it starts in the agent's conversation
 ) strict;
-create index arbe_runs_by_thread on arbe_runs (thread_id, id);
-create index arbe_runs_by_conversation on arbe_runs (conversation_id, id);
-create index arbe_runs_by_status on arbe_runs (status, id);
 create index arbe_runs_by_admit on arbe_runs (admit_id);
 create index arbe_runs_by_submission on arbe_runs (submission_id);
-create index arbe_runs_by_turn on arbe_runs (turn_id);
 
 -- The messages a run took
 create table arbe_run_messages (
@@ -187,7 +173,6 @@ create table arbe_run_messages (
 	message_id     integer not null references arbe_messages (id),
 	primary key (run_id, message_id)
 ) strict, without rowid;
-create index arbe_run_messages_by_message on arbe_run_messages (message_id);
 
 -- Tokens and list-price cost: one row per model call an agent made, and per hour of a module's calls
 create table arbe_spend (
@@ -226,10 +211,6 @@ create table arbe_tool_calls (
 	error          integer not null check (error in (0, 1)),
 	ms             integer
 ) strict;
-create index arbe_tool_calls_by_thread on arbe_tool_calls (thread_id, entry_id);
-create index arbe_tool_calls_by_conversation on arbe_tool_calls (conversation_id, entry_id);
-create index arbe_spend_by_at on arbe_spend (at);
-create index arbe_spend_by_turn on arbe_spend (turn_id) where turn_id is not null;
 
 -- What happened in a thread, one step a row
 create table arbe_trail (
@@ -243,9 +224,6 @@ create table arbe_trail (
 	text           text    not null,           -- the step as a sentence
 	data           text    not null check (json_valid(data))   -- the rest of what it recorded
 ) strict;
-create index arbe_trail_by_thread on arbe_trail (thread_id, id);
-create index arbe_trail_by_message on arbe_trail (message_id, id);
-create index arbe_trail_by_run on arbe_trail (run_id) where run_id is not null;
 
 create table arbe_schedules (
 	id             integer primary key,        -- Pi's arbe.scheduled-task id
@@ -259,23 +237,12 @@ create table arbe_schedules (
 	set_at         text,
 	ended_at       text
 ) strict;
-create index arbe_schedules_by_thread on arbe_schedules (thread_id);
-create index arbe_schedules_by_next on arbe_schedules (next_run_at) where next_run_at is not null;
 
--- Search: SQLite's full-text index over messages.body, kept by the three triggers under it
+-- A question's withdrawal is part of the question on screen, never a search result of its own.
+create view arbe_searchable as select id, body from arbe_messages where kind != 'withdrew';
 create virtual table arbe_messages_fts using fts5 (
-	body, content = 'arbe_messages', content_rowid = 'id', tokenize = 'porter unicode61 remove_diacritics 2'
+	body, content = 'arbe_searchable', content_rowid = 'id', tokenize = 'porter unicode61 remove_diacritics 2'
 );
-create trigger arbe_messages_fts_in after insert on arbe_messages begin
-	insert into arbe_messages_fts (rowid, body) values (new.id, new.body);
-end;
-create trigger arbe_messages_fts_out after delete on arbe_messages begin
-	insert into arbe_messages_fts (arbe_messages_fts, rowid, body) values ('delete', old.id, old.body);
-end;
-create trigger arbe_messages_fts_body after update of body on arbe_messages begin
-	insert into arbe_messages_fts (arbe_messages_fts, rowid, body) values ('delete', old.id, old.body);
-	insert into arbe_messages_fts (rowid, body) values (new.id, new.body);
-end;
 
 -- Every message as seen from each thread that shows it, without copying the inherited rows into a fork
 create view arbe_thread_messages as
@@ -292,6 +259,46 @@ left join arbe_reads on arbe_reads.thread_id = arbe_threads.id and arbe_reads.pe
 join arbe_messages newest on newest.id = (
 	select max(id) from arbe_thread_messages where shown_in_thread_id = arbe_threads.id and kind in ('answer', 'error'))
 where not arbe_threads.archived and newest.id > coalesce(arbe_reads.message_id, 0);
+`
+
+/** Only indexes the projector itself needs are made before the rows go in. */
+const INDEXES = `
+create index arbe_threads_by_parent on arbe_threads (parent_id);
+create index arbe_messages_by_thread on arbe_messages (thread_id, id);
+create index arbe_messages_by_kind on arbe_messages (thread_id, kind, id, author);
+create index arbe_messages_by_run on arbe_messages (run_id) where run_id is not null;
+create index arbe_messages_writers on arbe_messages (thread_id, id, author, kind) where writer;
+create index arbe_messages_questions on arbe_messages (thread_id, id) where kind = 'question';
+create index arbe_replies_by_to on arbe_replies (to_id);
+create index arbe_turns_by_conversation on arbe_turns (conversation_id, id);
+create index arbe_turns_by_status on arbe_turns (status) where status = 'running' or status = 'failed' or status = 'stopped';
+create index arbe_runs_by_thread on arbe_runs (thread_id, id);
+create index arbe_runs_by_conversation on arbe_runs (conversation_id, first_entry_id);
+create index arbe_runs_by_status on arbe_runs (status, id);
+create index arbe_runs_empty on arbe_runs (status) where submission_id is null and answer_id is null and error is null;
+create index arbe_runs_by_turn on arbe_runs (turn_id);
+create index arbe_run_messages_by_message on arbe_run_messages (message_id);
+create index arbe_tool_calls_by_thread on arbe_tool_calls (thread_id, entry_id);
+create index arbe_tool_calls_by_conversation on arbe_tool_calls (conversation_id, entry_id);
+create index arbe_spend_by_at on arbe_spend (at);
+create index arbe_spend_by_turn on arbe_spend (turn_id) where turn_id is not null;
+create index arbe_trail_by_thread on arbe_trail (thread_id, id);
+create index arbe_trail_by_message on arbe_trail (message_id, id) where message_id is not null;
+create index arbe_trail_by_run on arbe_trail (run_id) where run_id is not null;
+create index arbe_schedules_by_thread on arbe_schedules (thread_id);
+create index arbe_schedules_by_next on arbe_schedules (next_run_at) where next_run_at is not null;
+`
+const SEARCH_TRIGGERS = `
+create trigger arbe_messages_fts_in after insert on arbe_messages when new.kind != 'withdrew' begin
+	insert into arbe_messages_fts (rowid, body) values (new.id, new.body);
+end;
+create trigger arbe_messages_fts_out after delete on arbe_messages when old.kind != 'withdrew' begin
+	insert into arbe_messages_fts (arbe_messages_fts, rowid, body) values ('delete', old.id, old.body);
+end;
+create trigger arbe_messages_fts_body after update of body on arbe_messages when old.kind != 'withdrew' begin
+	insert into arbe_messages_fts (arbe_messages_fts, rowid, body) values ('delete', old.id, old.body);
+	insert into arbe_messages_fts (rowid, body) values (new.id, new.body);
+end;
 `
 
 const TABLES = {
@@ -311,7 +318,10 @@ const TABLES = {
 	trail: 'id',
 	schedules: 'id',
 }
-const version = createHash('sha256').update(`${LOGIC}\n${SCHEMA}`).digest('hex').slice(0, 12)
+const version = createHash('sha256')
+	.update(`${LOGIC}\n${SCHEMA}${INDEXES}${SEARCH_TRIGGERS}`)
+	.digest('hex')
+	.slice(0, 12)
 /** Null where Pi has no time yet, as for a task it hasn't started */
 const iso = (ms) => (ms === undefined || ms === null ? null : new Date(ms).toISOString())
 const whole = (count) => Math.round(count ?? 0)
@@ -381,7 +391,9 @@ function open(file) {
 /** Takes the read model's tables out of `db`, if it has them: a transaction a table, the one that says they're
  * current first, so none of it holds Pi's commits up for long */
 function dropFrom(db) {
-	db.exec('drop view if exists arbe_unread; drop view if exists arbe_thread_messages')
+	db.exec(
+		'drop view if exists arbe_unread; drop view if exists arbe_thread_messages; drop view if exists arbe_searchable',
+	)
 	for (const table of ['projection', 'messages_fts', ...Object.keys(TABLES)])
 		db.exec(`drop table if exists arbe_${table}`)
 }
@@ -1008,13 +1020,34 @@ function recordsOf(publication) {
 
 /** Makes the tables in `db` and fills them from `records`, true as of commit `seq`; `tick` is called between rows.
  * Answers the projector that filled them, which knows every conversation from here on */
-function fill(db, { seq, records }, tick) {
+function fill(db, { seq, records }, tick = () => {}) {
 	db.exec(SCHEMA)
 	db.prepare(
 		`insert into arbe_projection (one, version, seq, state, built_at) values (1, ?, ?, 'being made', ?)`,
 	).run(version, seq, new Date().toISOString())
 	const project = projector(db)
 	project.apply(records, tick)
+	for (const index of INDEXES.trim().split(';\n')) {
+		db.exec(index)
+		tick()
+	}
+	// FTS5's rebuild command would hold the write lock for the whole history. Give Pi a turn between batches.
+	const next = db.prepare('select min(id) as id from arbe_searchable where id > ?')
+	const batch = db.prepare(`insert into arbe_messages_fts (rowid, body)
+		select id, body from arbe_searchable where id between ? and ?`)
+	let through = 0
+	for (;;) {
+		const { id } = next.get(through)
+		if (id === null) break
+		through = id + 255
+		batch.run(id, through)
+		tick()
+	}
+	db.exec(SEARCH_TRIGGERS)
+	for (const table of Object.keys(TABLES)) {
+		db.exec(`analyze arbe_${table}`)
+		tick()
+	}
 	db.exec(`update arbe_projection set state = 'current'`)
 	return project
 }
@@ -1197,7 +1230,7 @@ union all select 'bots', null, 'differs' where
 		from pi_document, json_each(pi_document.content)
 		where pi_document.kind = '${BOTS}' and value ->> '$.forgotten' is null order by cast(key as integer)))
 union all select 'messages', null, 'the search index holds another number of them'
-	where (select count(*) from arbe_messages) != (select count(*) from arbe_messages_fts_docsize)
+	where (select count(*) from arbe_searchable) != (select count(*) from arbe_messages_fts_docsize)
 union all select "table", rowid, 'points at no ' || parent from pragma_foreign_key_check
 `
 
@@ -1423,6 +1456,11 @@ function keep(file) {
 			clearTimeout(quiet)
 			apply()
 			closed()
+			try {
+				db.exec('pragma optimize')
+			} catch (error) {
+				tell({ error: `read: could not refresh SQLite statistics (${error.message})` })
+			}
 			tell({ flushed: true })
 		} else if (message.apply) {
 			clearTimeout(beat)
@@ -1503,6 +1541,7 @@ export function createSqlTables(file, harness) {
 	}
 
 	const reader = new DatabaseSync(file, { readOnly: true })
+	reader.exec('pragma cache_size = -32000')
 	const statements = new Map()
 	const all = (sql, ...params) => {
 		if (!statements.has(sql)) statements.set(sql, reader.prepare(sql))

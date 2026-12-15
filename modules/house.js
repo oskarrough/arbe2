@@ -110,18 +110,26 @@ select c.entry_id as id, c.thread_id, c.conversation_id, c.at, c.tool, c.error, 
 from arbe_tool_calls c left join arbe_spend s on s.entry_id = c.call_id;
 
 create temp view house_days as
-with days as (select distinct substr(at, 1, 10) as day from arbe_messages where at is not null)
-select day,
-	(select count(*) from arbe_messages where kind = 'said' and at >= day and at < date(day, '+1 day')) as said,
-	(select count(*) from arbe_threads where created_at >= day and created_at < date(day, '+1 day')) as threads_made,
-	(select count(*) from arbe_runs where started_at >= day and started_at < date(day, '+1 day')) as runs,
-	(select count(*) from arbe_runs where status = 'failed' and started_at >= day and started_at < date(day, '+1 day')) as failed_runs,
-	(select coalesce(sum(calls), 0) from arbe_spend where at >= day and at < date(day, '+1 day')) as model_calls,
-	(select count(*) from arbe_tool_calls where at >= day and at < date(day, '+1 day')) as tool_calls,
-	(select count(*) from arbe_tool_calls where error and at >= day and at < date(day, '+1 day')) as tool_errors,
-	(select round(coalesce(sum(cost), 0), 2) from arbe_spend where at >= day and at < date(day, '+1 day')) as cost,
-	(select count(*) from arbe_messages where kind = 'question' and at >= day and at < date(day, '+1 day')) as questions
-from days order by day;
+with messages as (
+	select substr(at, 1, 10) as day, sum(kind = 'said') as said, sum(kind = 'question') as questions
+	from arbe_messages where at is not null group by day
+), threads as (
+	select substr(created_at, 1, 10) as day, count(*) as threads_made from arbe_threads group by day
+), runs as (
+	select substr(started_at, 1, 10) as day, count(*) as runs, sum(status = 'failed') as failed_runs
+	from arbe_runs group by day
+), spend as (
+	select substr(at, 1, 10) as day, sum(calls) as model_calls, round(sum(cost), 2) as cost
+	from arbe_spend group by day
+), tools as (
+	select substr(at, 1, 10) as day, count(*) as tool_calls, sum(error) as tool_errors
+	from arbe_tool_calls group by day
+)
+select day, said, coalesce(threads_made, 0) as threads_made, coalesce(runs, 0) as runs,
+	coalesce(failed_runs, 0) as failed_runs, coalesce(model_calls, 0) as model_calls,
+	coalesce(tool_calls, 0) as tool_calls, coalesce(tool_errors, 0) as tool_errors, coalesce(cost, 0) as cost, questions
+from messages left join threads using (day) left join runs using (day)
+	left join spend using (day) left join tools using (day) order by day;
 `
 
 /** The process a query runs in: the views made once, then read-only, each statement allowed only what reading needs */

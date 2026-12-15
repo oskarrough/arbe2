@@ -51,16 +51,13 @@ function spelled(word) {
 /** A LIKE pattern for text anywhere in a message */
 const within = (literal) => `%${literal.replace(/[\\%_]/g, String.raw`\$&`)}%`
 
-/** Matches, best first, `literals` being how many spellings they must hold as written. A question's withdrawal is
- * never one, since it has no row of its own to land on (its why shows on the question), and it's left out before the
- * limit, so it never takes a match's place. A message withdrawn where a fork still shows it is found in that fork */
+/** Matches, best first, `literals` being how many spellings they must hold as written. A message withdrawn where a fork still shows it is found in that fork */
 const find = (literals) => `
 	select found.rowid as message, arbe_threads.id as thread, arbe_threads.title, arbe_threads.archived,
 		arbe_messages.author, arbe_messages.at, found.snippet
 	from (
 		select rowid, rank, snippet(arbe_messages_fts, 0, char(1), char(2), '…', 24) as snippet
 		from arbe_messages_fts where arbe_messages_fts match ?${String.raw` and body like ? escape '\'`.repeat(literals)}
-			and rowid not in (select id from arbe_messages where kind = 'withdrew')
 		order by rank limit ?
 	) as found
 	join arbe_messages on arbe_messages.id = found.rowid

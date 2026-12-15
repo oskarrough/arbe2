@@ -65,11 +65,11 @@ export function createThreadViews({
 		const waiting = new Set(hooks.unanswered?.(all, id))
 		const rows = new Map(
 			all(
-				`select facts.*, (select kind = 'error' from arbe_messages where id = facts.said) as failed
-			from (select id as thread_id,
+				`with facts as materialized (select id as thread_id,
 				(select max(id) from arbe_thread_messages where shown_in_thread_id = threads.id) as latest,
 				(select max(id) from arbe_thread_messages where shown_in_thread_id = threads.id and kind in ('answer','error')) as said
-				from arbe_threads threads ${id === undefined ? '' : 'where id = ?'}) facts`,
+				from arbe_threads threads ${id === undefined ? '' : 'where id = ?'})
+			select facts.*, (select kind = 'error' from arbe_messages where id = facts.said) as failed from facts`,
 				...params,
 			).map(({ thread_id, ...row }) => [
 				thread_id,

@@ -52,7 +52,7 @@ server/
   commands.js            createCommands: receipt/once, recipients (opening @s, the director, then `to`)/seat, sendEntry, moveAgent/askAgain, withdraw, createThread/startThread/checkoutOf, forkThread/positionInFork/dismissedAt, setTitle/setTitleIn, setTools, setMentionsOnly, compact/compactingAt, archiveIn/archiveThread and markRead
   drafts.js              createDrafts, draftOf, NEW, shownDraft, emptySent, sendScope: draftIn/saveDraft, a person's draft per thread
   tools.js               createTools: a thread's tools; toolList (checks a list), toolsOf (what Pi takes), toolsFor (narrowed by a bot's home), withheld (what instructions say is missing), botTool and retool (a thread's tools reaching its agents)
-  sql-tables.js          the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
+  sql-tables.js          the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, INDEXES and SEARCH_TRIGGERS (after fill), projector (one function per kind of
                          Pi record, withdrawal and restoreInFork for search, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild
                          and FACTS); createSqlTables: told of every commit from when Pi opens, exact for rows once the worker has applied every commit the read started with, stop, serve (GET /api/read, ?check, POST {rebuild})
