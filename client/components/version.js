@@ -87,7 +87,7 @@ const updateStatus = (foot = false) => {
 		(checkout && checked?.canUpdate && checked.newest)
 	if (next) return waiting(`${shownVersion(next)} is ready`)
 	if (checkout && checked?.dirty)
-		return foot ? "Can't update: local changes" : "Can't update: this checkout has local changes"
+		return foot ? 'Local changes' : 'Local changes: commit or set them aside to update'
 	if (stale)
 		return waiting(
 			commit && commit !== startedCommit
@@ -107,7 +107,7 @@ const updateStatus = (foot = false) => {
 		return `Can't check for updates: ${fix}`
 	}
 	if (checkout && !checked.onMain)
-		return foot ? "Can't update: not on main" : "Can't update: switch this checkout to main"
+		return foot ? 'Running from source' : 'Running from source: switch to main to update'
 	if (checkout && checked.ahead && checked.behind)
 		return foot ? "Can't update: diverged" : "Can't update: this checkout has diverged from main"
 	if (foot) return ''
