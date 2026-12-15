@@ -48,7 +48,7 @@ export function ShutOut() {
 	const reason = () => (shutOut() === noKeyYet ? '' : shutOut())
 	return html`<div class="shut-out">
 		<h1 class="wordmark" aria-label="arbe">
-			<img src="/welcome/hane.jpg" alt="" width="800" height="999" />arbe
+			<img src="/icons/hane.jpg" alt="" width="800" height="999" />arbe
 		</h1>
 		<p role="alert">${reason}</p>
 		<form onSubmit=${submit}>

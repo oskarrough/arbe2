@@ -97,6 +97,7 @@ const ALSO = {
 	'Start the house': 'boot server run',
 	'Start the house automatically': 'server auto boot',
 	'Open house log': 'server crash logs',
+	Documentation: 'docs help manual guide',
 	'Quit Arbe': 'exit close app',
 }
 /** Update and restart, the same as the sidebar foot's Update */
@@ -221,6 +222,10 @@ export function Jump() {
 				run: () => houseControls.startWhenDown(!house().startsWhenDown),
 			},
 			house() && { label: 'Open house log', run: houseControls.openLog },
+			{
+				label: 'Documentation',
+				run: () => window.open('https://arbe.house/docs', '_blank', 'noopener'),
+			},
 			joinHouse && { label: 'Join another house…', run: joinHouse },
 			houseControls && { label: 'Quit Arbe', run: houseControls.quit },
 			on('usage') && { label: 'Open usage', run: openUsage },

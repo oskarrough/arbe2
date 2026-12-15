@@ -11,6 +11,8 @@
 	"scripts": {
 		"start": "node bin.js start",
 		"runner": "node bin.js runner",
+		"build": "node site/build.js",
+		"deploy": "pnpm build && npx wrangler build --experimental-new-config --experimental-cf-build-output && cf deploy --prebuilt",
 		"examples": "node examples/all.js",
 		"perf": "node scripts/perf.js",
 		"fuzz": "node scripts/fuzz.js",

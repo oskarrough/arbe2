@@ -566,6 +566,7 @@ body.welcome {
 
 	.rows {
 		display: grid;
+		row-gap: var(--space-4);
 		margin-block: var(--space-7) var(--space-5);
 	}
 

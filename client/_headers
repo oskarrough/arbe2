@@ -1,6 +1,0 @@
-/fonts/*
-  Cache-Control: public, max-age=31536000, immutable
-/icons/*
-  Cache-Control: public, max-age=604800
-/welcome/hane.jpg
-  Cache-Control: public, max-age=604800

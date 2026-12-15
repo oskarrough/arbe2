@@ -26,3 +26,4 @@ owner.key
 # Local Worker builds and previews
 .cloudflare/
 .wrangler/
+site/dist/

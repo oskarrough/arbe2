@@ -5,5 +5,11 @@ export default {
 		entrypoint: './worker.js',
 		domains: ['arbe.house'],
 		compatibilityDate: '2026-12-01',
+		assets: {
+			runWorkerFirst: ['/docs', '/docs/*'],
+		},
+		env: {
+			ASSETS: { type: 'assets' },
+		},
 	},
 }

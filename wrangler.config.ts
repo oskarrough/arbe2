@@ -1,1 +1,1 @@
-export default { assetsDirectory: './client', types: { generate: false } }
+export default { assetsDirectory: './site/dist', types: { generate: false } }

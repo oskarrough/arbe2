@@ -508,7 +508,9 @@ export function Settings() {
 					<footer>
 						<${HouseVersion} onChanges=${(_e) => setOpen('changes')} />
 						<div>
-							<a data-find="welcome" href="/welcome">Read more about arbe</a>
+							<a data-find="welcome" href="https://arbe.house" target="_blank" rel="noopener"
+								>Read more about arbe</a
+							>
 							<${Show} when=${house}>
 								<button
 									type="button"

@@ -166,13 +166,15 @@ modules/                 one file each, or a folder with its server.js and clien
 desktop/                 the Arbe app, a Go app on mygo (main.go, tray.go, preload.js, starting/ with its fonts, release.sh; README.md there); .github/workflows/desktop-release.yml builds its releases
   house.go, house.sh     runHouse sends the embedded script to a login shell; ARBE_DESKTOP_HOUSE identifies the process it started and tells a bare bin.js to start the house. main.go probeHouse checks the address before loading it in the window
   install-command.go     adds the terminal command at app start on Linux and macOS; install-command.sh calls the same installer from the Linux one-liner, and arbe-command.sh runs the house’s active release
+site/                    the public website at arbe.house (`pnpm build` outputs `site/dist/` for `pnpm deploy`; cloudflare.config.ts, wrangler.config.ts)
+  build.js               assembles static files, shared client/ assets (base.css, fonts, icons) and all docs/*.md into site/dist/ (with .md twins, llms.txt and llms-full.txt)
+  index.html, welcome.css, welcome/   the homepage and its interactive examples
+  docs.css               layout and typography for arbe.house/docs
+  changelog.html         arbe.house/changelog, one hand-edited entry per day with releases
+  install                arbe.house/install installs a signed house release (with standalone Node 26 if needed), the `arbe` command and, with a screen, the app (--cli, --dry-run, --uninstall). worker.js redirects /arbe.tgz to GitHub for npm installs (lib/releases.js githubRefs and latestTag, shared with server/install.js) and negotiates Accept: text/markdown on /docs/*
 client/                  the web client, Solid 2, no build (README.md there)
   browser-modules.d.ts   type declarations for CDN imports (tldraw, diff)
   client.html            the app's page; starts the client and offers Reload if its modules fail to load
-  welcome.html, welcome.css, welcome/   the welcome page at /welcome and its interactive examples. client/ is also the public site (cloudflare.config.ts, wrangler.config.ts, .assetsignore, _redirects)
-  changelog.html         arbe.house/changelog, one hand-edited entry per day with releases
-  install                arbe.house/install installs a signed house release (with standalone Node 26 if needed), the `arbe` command and, with a screen, the app (--cli, --dry-run, --uninstall). worker.js redirects /arbe.tgz to GitHub for npm installs (lib/releases.js githubRefs and latestTag, shared with server/install.js)
-  edit-welcome.js   edit the page in place at /welcome?edit in a house and save it to client/welcome.html
   client.js              root: the app's bar (on a phone, its title pill and titleMenu), the system under it, and what opens over them
   feed.js                api, write (retry ServerUnreachable on reconnect), connectSocket (resume /ws views; stop reconnecting on 401), restart and restarting (reload once it’s back); in-memory views: applyFrame, subscribeView (with heard), requestView, viewStore, feedView, feedItem, caughtUp
   server.js              the `server` view: server, clientVersion, behind, changes, me, isOwner, isPerson

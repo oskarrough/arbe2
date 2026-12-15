@@ -2,8 +2,15 @@
 <html lang="en">
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+	<meta name="color-scheme" content="light dark" />
 	<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fcfcfb" />
 	<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#100f0f" />
+	<style>
+		html {
+			color-scheme: light dark;
+			background: light-dark(hsl(40 14% 99%), hsl(30 4% 6%));
+		}
+	</style>
 	<title>Changelog · arbe</title>
 	<meta name="description" content="What’s new in arbe, day by day." />
 	<link rel="icon" type="image/png" href="/icons/96.png" sizes="96x96" />
@@ -92,7 +99,11 @@
 		<main>
 			<header>
 				<h1>Changelog</h1>
-				<a href="/">← arbe.house</a>
+				<nav style="display: flex; gap: var(--space-4)">
+					<a href="/">Home</a>
+					<a href="/docs">Docs</a>
+					<a href="https://github.com/oskarrough/arbe2">Source</a>
+				</nav>
 			</header>
 
 			<section id="2026-12-15">
@@ -110,10 +121,7 @@
 					</p>
 					<p>
 						Arbe's default ports moved from 3000 to the 23000 range.
-						<a
-							href="https://github.com/oskarrough/arbe2/blob/main/docs/server.md#several-houses-on-one-machine"
-							>Move an existing house</a
-						>.
+						<a href="/docs/server#several-houses-on-one-machine">Move an existing house</a>.
 					</p>
 				</div>
 			</section>

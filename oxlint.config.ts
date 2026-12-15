@@ -8,6 +8,7 @@ export default defineConfig({
 		{
 			files: [
 				'client/**/*.js',
+				'site/welcome/*.js',
 				'modules/*/client.js',
 				'modules/notes/float.js',
 				'modules/canvas/tldraw.js',
