@@ -4,7 +4,7 @@ import { api, restarting, saveSettings } from '../feed.js'
 import { bots, runners, threadOf } from '../lists.js'
 import { followThread, hrefOf, openUsage } from '../router.js'
 import { isOwner, me, server } from '../server.js'
-import { forgetLinks, houseAddress, loadInvites, otherInvites, Sharing } from './people.js'
+import { forgetLinks, houseAddress, loadInvites, otherInvites, People } from './people.js'
 import { ModelPicker } from './model-picker.js'
 import { Sections } from './sections.js'
 import { formatAgent, shownTo, unmarked } from '../agent.js'
@@ -463,7 +463,7 @@ export function Settings() {
 					</header>
 					<ul class="rows">
 						<li>
-							<button type="button" class="row" onClick=${(_e) => openSection('sharing')}>
+							<button type="button" class="row" onClick=${(_e) => openSection('people')}>
 								<span>People</span>
 								<small>${peoplePreview}</small>
 								<${Icon} name="next" />
@@ -519,9 +519,10 @@ export function Settings() {
 				</div>`,
 		},
 		{
-			id: 'sharing',
-			label: 'Sharing',
-			also: 'share invite guest people device',
+			id: 'people',
+			parent: 'house',
+			label: 'People',
+			also: 'share sharing invite guest device',
 			find: () => [
 				{
 					id: 'person-owner',
@@ -529,17 +530,18 @@ export function Settings() {
 					text: 'owner you device link phone',
 				},
 				...(!isOwner() ? [{ id: 'person-me', label: 'You', text: 'device link phone' }] : []),
-				{ id: 'invite', label: 'Invite someone', text: 'copy link guest people' },
+				{ id: 'invite', label: 'Invite someone', text: 'copy link guest sharing' },
 				...otherInvites().map(({ name }) => ({
 					id: `person-${name}`,
 					label: name,
 					text: 'invited link remove',
 				})),
 			],
-			page: () => html`<${Sharing} />`,
+			page: () => html`<${People} />`,
 		},
 		{
 			id: 'runners',
+			parent: 'house',
 			label: 'Runners',
 			also: 'machines connect runner key',
 			find: () => [
@@ -552,7 +554,7 @@ export function Settings() {
 			],
 			page: () =>
 				html`<${Runners}
-					onSharing=${(_event) => setOpen('sharing')}
+					onPeople=${(_event) => setOpen('people')}
 					onLogIn=${(name) => {
 						setLogIn({ runner: name, chosen: null })
 						setOpen('log-in')
@@ -622,13 +624,13 @@ export function Settings() {
 		},
 		{
 			id: 'shared-instructions',
-			label: 'Shared instructions',
-			also: 'prompt agents',
+			label: 'Agent instructions',
+			also: 'prompt agents shared instructions',
 			find: () => [
 				{
 					id: 'shared-instructions',
-					label: 'Shared instructions',
-					text: 'every agent bot reads voice prompt',
+					label: 'Agent instructions',
+					text: 'shared instructions every agent bot reads voice prompt',
 				},
 			],
 			page: rowsPage(

@@ -5,7 +5,7 @@
 
 ## Connect a runner
 
-Arbe can let agents work on any device. It works by creating a "runner" on that machine. A runner lends a machine's folders and model logins to your server. To let agents work on your laptop too, open Settings → Runners, name it and press Get command. Or run `arbe runner key laptop` on the server. Both give you two private commands: run the `arbe runner` line if arbe is installed on the laptop, the `curl` line if it isn't. Each carries the key.
+Arbe can let agents work on any device. It works by creating a "runner" on that machine. A runner lends a machine's folders and model logins to your server. To let agents work on your laptop too, open Settings → House → Runners, name it and press Get command. Or run `arbe runner key laptop` on the server. Both give you two private commands: run the `arbe runner` line if arbe is installed on the laptop, the `curl` line if it isn't. Each carries the key.
 
 Every runner shows up in the model picker, so `sonnet:low@laptop` is Sonnet working on the laptop. A runner started by the updater takes a newer version from the server once it's idle; Runners and `arbe runner ls` show each one's machine and version, and whether it's outdated or updating. A runner that goes quiet, as when its laptop sleeps, counts as offline within half a minute, and whatever it was running then is marked as may have run, never run again by itself. A second runner can't take a name that's online.
 
@@ -30,7 +30,7 @@ Agents start in the folder you run arbe from. Add shortcuts with `--dir ~/sites 
 
 ## Who gets in
 
-[SECURITY.md](../SECURITY.md) says who gets in and what they can do. To let in your other devices and friends, point `tailscale serve` at the house's Serve port, never the one in its link (`arbe invite` prints the line that does it until Serve is set up), then bring each of your devices in with the owner link and each friend with an invite, from Settings' Sharing, `arbe invite` and `arbe invite <name>`. The server's first line is the owner link: at the address your other devices reach, or on this machine's when nothing else reaches the house. Your name is `owner` in arbe.json, or else your login on the server's machine.
+[SECURITY.md](../SECURITY.md) says who gets in and what they can do. To let in your other devices and friends, point `tailscale serve` at the house's Serve port, never the one in its link (`arbe invite` prints the line that does it until Serve is set up), then bring each of your devices in with the owner link and each friend with an invite, from Settings → House → People, `arbe invite` and `arbe invite <name>`. The server's first line is the owner link: at the address your other devices reach, or on this machine's when nothing else reaches the house. Your name is `owner` in arbe.json, or else your login on the server's machine.
 
 ### Give the house a Tailscale Service name
 

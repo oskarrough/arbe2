@@ -610,7 +610,7 @@ function BotCard(props) {
 const SECTION_LABELS = {
 	instructions: 'Arbe, about the thread',
 	codemode: 'Arbe, about scripts',
-	'shared-instructions': 'Shared instructions',
+	'shared-instructions': 'Agent instructions',
 	bot: 'Its own instructions and who it is',
 	'bot-learned': 'What it learned',
 	'bot-threads': 'Its other threads and bots',
@@ -690,7 +690,7 @@ export function Prompt(props) {
 					fallback=${html`<p class="mute">Nothing yet. It shows here after the first answer.</p>`}
 				>
 					<p class="mute">
-						From its last turn, ${() => when(told().at)}. Shared instructions are in
+						From its last turn, ${() => when(told().at)}. Agent instructions are in
 						<a
 							href="#"
 							onClick=${(event) => {

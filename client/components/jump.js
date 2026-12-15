@@ -103,7 +103,7 @@ const ALSO = {
 const updateNow = restartUpdate()
 /** The words an action also answers to; a label's trailing … (Rename…) doesn't count */
 const alsoOf = ({ label, also }) => also ?? ALSO[label.replace(/…$/, '')] ?? ''
-/** An exact name or first alias beats a partial name ("share" should find Sharing before Shared instructions). */
+/** An exact name or first alias beats a partial name ("share" should find People first). */
 const fitAction = (text, action) => {
 	const also = alsoOf(action)
 	if (text.toLowerCase() === also.split(' ', 1)[0]) return 0.5

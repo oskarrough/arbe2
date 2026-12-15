@@ -2915,6 +2915,10 @@ svg.ring {
 		> ul.foot {
 			margin-top: auto;
 			padding-top: var(--space-4);
+
+			.row {
+				border: 1px solid var(--line);
+			}
 		}
 	}
 
@@ -3150,7 +3154,7 @@ svg.ring {
 	}
 }
 
-/* Sharing (people.js) */
+/* People (people.js) */
 .sections section > div > header {
 	display: grid;
 	gap: var(--space-1);

@@ -146,7 +146,7 @@ function DeviceLink() {
 	<//>`
 }
 
-export function Sharing() {
+export function People() {
 	const [name, setName] = createSignal('')
 	const [error, setError] = createSignal('')
 	const invite = busy(

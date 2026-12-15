@@ -46,12 +46,12 @@ export function Runners(props) {
 					<small>
 						Everyone here can use this machine as the person running it. Invite people from
 						<a
-							href="#sharing"
+							href="#people"
 							onClick=${(event) => {
 								event.preventDefault()
-								props.onSharing(event)
+								props.onPeople(event)
 							}}
-							>Sharing</a
+							>People</a
 						>.
 					</small>
 					<${ConnectRunner} inRows />
