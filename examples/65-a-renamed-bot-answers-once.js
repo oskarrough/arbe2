@@ -4,7 +4,7 @@
  * and a task that asks it there still does, without skipping a run. A bot forgotten and made again under its name is
  * two bots: its name, by `to` or @mention, asks the new one. `to` can name a bot alone, by name or home.
  */
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import {
 	answered,
@@ -13,6 +13,7 @@ import {
 	check,
 	configDir,
 	conversationOf,
+	dir,
 	done,
 	newest,
 	routed,
@@ -34,7 +35,7 @@ const gate = (word) => {
 	gates.set(word, new Promise((resolve) => (open = resolve)))
 	return open
 }
-await scriptedRunner('laptop', async (request) => {
+const route = async (request) => {
 	const asked = text(request.messages.findLast((m) => m.role === 'user') ?? { content: '' })
 	for (const [word, held] of gates) if (asked.trimEnd().endsWith(word)) await held
 	const system = request.messages
@@ -50,12 +51,14 @@ await scriptedRunner('laptop', async (request) => {
 	// The name she has now, from her section as it last changed
 	const names = [...JSON.stringify(request.messages).matchAll(/You are the bot (\w+)/g)]
 	return say(names.at(-1)?.[1] ?? 'agent here')
-})
-await api('POST', '/api/bots', { name: 'wren', to: 'echo/echo@laptop' })
+}
+await scriptedRunner('laptop', route, { model: { reasoning: true } })
+mkdirSync(path.join(dir, 'site'))
+await api('POST', '/api/bots', { name: 'wren', to: 'echo/echo:low@laptop' })
 const { id } = (await api('POST', '/api/threads', { title: 'a group' })).json
 await api('POST', `/api/threads/${id}/entries`, {
 	body: 'hello both',
-	to: ['echo/echo@laptop', 'wren'],
+	to: [{ runner: 'laptop', model: 'echo/echo', dir: 'site', thinking: 'high' }, 'wren'],
 })
 let thread = await answered(id, 2)
 const before = thread.agents.find((agent) => agent.name === 'wren')
@@ -111,24 +114,39 @@ check(
 	JSON.stringify([task.json, listed, brief, answers(thread).at(-1)]),
 )
 
+// A pick made before the rename can override her settings for one message.
+await api('POST', `/api/threads/${id}/entries`, {
+	body: 'in the site',
+	to: { home: before.to.home, name: 'wren', dir: 'site', thinking: 'medium' },
+})
+const overridden = (await answered(id, 5)).agents.find((agent) => agent.name === 'finch').to
+check(
+	overridden.dir === 'site' && overridden.thinking === 'medium',
+	'a pick still asks the renamed bot with the folder and thinking you chose',
+	JSON.stringify(overridden),
+)
+
 // A bot alone, by name or by home
 const byName = await api('POST', `/api/threads/${id}/entries`, {
 	body: 'by name',
 	to: { name: 'finch' },
 })
+const named = (await answered(id, 6)).agents.find((agent) => agent.name === 'finch').to
 const byHome = await api('POST', `/api/threads/${id}/entries`, {
 	body: 'by home',
 	to: { home: before.to.home },
 })
-thread = await answered(id, 6)
+thread = await answered(id, 7)
+const picked = thread.agents.find((agent) => agent.name === 'finch').to
 check(
 	byName.status === 201 &&
 		byHome.status === 201 &&
+		[named, picked].every((to) => !to.dir && to.thinking === 'low') &&
 		answers(thread)
 			.slice(-2)
 			.every((answer) => answer.data.author === 'finch'),
-	'`to` names a bot by its name or its home alone, and it runs as it does',
-	JSON.stringify([byName.json, byHome.json]),
+	"by name or home, a bot uses its own folder and thinking, not the thread agent's",
+	JSON.stringify([named, picked]),
 )
 
 // Renamed mid-run, with other work going on in its thread, a repeating task's next run still comes

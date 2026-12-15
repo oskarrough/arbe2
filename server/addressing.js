@@ -216,12 +216,14 @@ export function createAddressing({
 		const text = at ? (rest ?? AGENT) : to
 		const isText = typeof text === 'string'
 		const agents = threadId !== undefined ? (await thread(threadId))?.agents : undefined
-		// A bot asked by name runs as the bot is now, so changing its runner or model reaches the threads it's already in
-		const bot = isText && !/[@=]/.test(text) && (await botAgent?.(text))
-		// Its agent here may run on another model, as a bot's in its dreams does
-		const here = bot && agents?.[String(bot.home)]
-		if (here) return resolveTo(await botAt(bot.home, here.conversation), signal)
-		if (bot) return resolveTo(bot, signal)
+		// A bot asked by name or home runs as it does now, including the model it dreams on here.
+		const name = isText ? !/[@=]/.test(text) && text : text?.name
+		const home = text?.home ?? (name && (await botAgent?.(name))?.home)
+		if (home) {
+			const here = agents?.[home]
+			const bot = here ? await botAt?.(home, here.conversation) : { home }
+			return resolveTo(isText ? bot : { ...bot, ...text }, signal, true, prefer)
+		}
 		if (isText && agents?.[text]) return agentOf(agents[text].conversation, text)
 		// A forgotten bot's agent stays where it was, under the name it had
 		const labels = isText && agents ? ((await botLabels?.()) ?? {}) : {}
