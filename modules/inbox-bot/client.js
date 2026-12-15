@@ -41,7 +41,6 @@ function Start() {
 			}}
 		>
 			<input
-				class="bare"
 				aria-label="Bot name"
 				value=${name}
 				onInput=${(event) => setName(event.currentTarget.value)}
@@ -130,7 +129,6 @@ function Window(props) {
 					ref=${(element) => {
 						input = element
 					}}
-					class="bare"
 					aria-label="Ask the Inbox bot"
 					placeholder="Ask about your Inbox…"
 					value=${draft}
