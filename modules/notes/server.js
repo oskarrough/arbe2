@@ -164,6 +164,7 @@ export function server(core) {
 	})
 
 	return {
+		notesIn: async (tx, thread) => (await tx.doc(Notes, thread)).text,
 		extension: defineExtension({ name: 'arbe.notes', tools: [tool], sections: [section] }),
 		/** The notes change as people type, so they go after every other module's section */
 		volatility: 3,

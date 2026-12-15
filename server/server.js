@@ -2319,6 +2319,8 @@ const expand = hook('expand')
 const openQuestions = hook('openQuestions')
 core.threadStatusList = hook('threadStatusList')
 core.waitsAfter = hook('waitsAfter')
+core.notesIn = hook('notesIn')
+core.mergeScheduled = hook('mergeScheduled')
 /** Each thread with a question no person answered, from the read model's tables: `all(sql, ...params)` answers rows */
 const unanswered = hook('unanswered')
 const spentHooks = modules.flatMap((module) => module.spent ?? [])

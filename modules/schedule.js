@@ -695,7 +695,7 @@ export async function server(core) {
 	 * Posts one run's instructions: where it landed, `{thread, entry}`, with whom it asks there, `to`, their conversations, in its own thread;
 	 * or false when there's no one left to ask
 	 */
-	async function run(tx, { id, threadId, input, asked, event, found }) {
+	async function run(tx, { id, threadId, input, asked, event, found, manual }) {
 		const row = await core.threadIn(tx, threadId)
 		if (row.hidden || !asked) return false
 		/** The task as it stood for this run, kept on its `fired` step, so two runs compare without replaying its edits */
@@ -720,12 +720,16 @@ export async function server(core) {
 			)
 			const to = key && (await core.agentOf(input.conversation, key, tx))
 			if (!to) return false
-			const { entry } = await core.send(
-				tx,
-				threadId,
-				{ author: writtenTo(to), ...mark, to: [to], conversation: input.conversation },
-				{ member: true, fired: { ...fired, recipients: [writtenTo(to)] } },
-			)
+			const data = { author: writtenTo(to), ...mark, to: [to], conversation: input.conversation }
+			if (!manual && (await core.mergeScheduled?.(tx, threadId, data))) {
+				const skipped = 'included in a house check'
+				await core.trailed(tx, threadId, undefined, 'skipped', { task: id, why: skipped })
+				return { skipped }
+			}
+			const { entry } = await core.send(tx, threadId, data, {
+				member: true,
+				fired: { ...fired, recipients: [writtenTo(to)] },
+			})
 			return { thread: threadId, entry, to: [input.conversation] }
 		}
 		if (input.to !== undefined) {
@@ -776,13 +780,13 @@ export async function server(core) {
 			if (why) return end(tx, why)
 			return { ...state, checkpoint: { ...state.checkpoint, ran: count } }
 		}
-		const post = async (event, then, found = undefined) => {
+		const post = async (event, then, found = undefined, manual = false) => {
 			const asked = await whomToAsk(threadId, input, rt.signal).catch((error) => {
 				rt.report(error)
 				return null
 			})
 			return rt.commit(async (tx) => {
-				const landed = await run(tx, { id, threadId, input, asked, event, found })
+				const landed = await run(tx, { id, threadId, input, asked, event, found, manual })
 				if (!landed) {
 					await core.trailed(tx, threadId, undefined, 'skipped', {
 						task: id,
@@ -795,7 +799,11 @@ export async function server(core) {
 				if (then.done) return end(tx, 'its script said done', { fired: true })
 				const { to: _, ...where } = landed
 				const runs = [...(checkpoint.runs ?? []), { at: rt.now(), ...where }].slice(-RUNS)
-				return onward(tx, next(then, runs, landed), (checkpoint.ran ?? 0) + 1)
+				return onward(
+					tx,
+					next(then, runs, landed.skipped ? undefined : landed),
+					(checkpoint.ran ?? 0) + 1,
+				)
 			}, ctx)
 		}
 		return { end, next, onward, post }
@@ -886,7 +894,7 @@ export async function server(core) {
 					if (word.run)
 						return input.script && scripting
 							? due(undefined, { sleep: moved, always: true })
-							: post(undefined, { sleep: moved })
+							: post(undefined, { sleep: moved }, undefined, true)
 					// Edited, it does what it says now; a new schedule starts its wait, and its count, over from now
 					if (word.edit) {
 						const edited = { ...moved, ...word.edit }
@@ -1029,7 +1037,7 @@ export async function server(core) {
 					}, ctx)
 				}
 				if (said.post || then.always)
-					return post(event, said.done ? { done: true } : going, said.post)
+					return post(event, said.done ? { done: true } : going, said.post, then.always)
 				const last = runs.at(-1)
 				const quiet =
 					last?.quiet !== undefined

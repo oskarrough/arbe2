@@ -125,7 +125,7 @@ modules/                 one file each, or a folder with its server.js and clien
     agent/               canvas_act's action schema from tldraw's agent starter kit
     tldraw.js            the one place tldraw's version is named
   notes/                 a thread's notes, one scratchpad people and agents share
-    server.js            Notes doc, pad (read), write, edited (the tool's add/tick/edit/remove), the `notes/` feed, the section, the
+    server.js            Notes doc, pad (read), notesIn (text inside a commit), write, edited (the tool's add/tick/edit/remove), the `notes/` feed, the section, the
                          `notes` tool; serve, mentionsOf (server.js titledThreads, threadStates)
     merge.js             merge: two edits of one text, line by line, both kept where they clash; lineEdits keeps current provenance
     mentions.js          stateLabel, the words on a thread mention in the pad and prompt
@@ -134,12 +134,12 @@ modules/                 one file each, or a folder with its server.js and clien
                          (drag and resize); per thread in localStorage `notes-float`, the pin in `notes-pinned`
     client.js            Notes page (edit, save, replace, toggle, clear), last seen revision and change tint; Line, addNotes, NotesRow; noteToggle in both thread headers
   inbox-bot/
-    server.js            serve (/api/inbox-bot), Window and its feed, inboxHome, snapshot (live questions, failures and dated leads in the home prompt; `inbox` adds timestamped history, replaces or clears the window), handsOffAdvice; discover schedules the script on creation or start, changes reads new message addresses; posted batches questions and failures in News until idle, closing a question hides the window until then; off and stopChecks retire the bot's tasks
-                         start brings sleeping News forward; clearNews releases the window after a question closes
+    server.js            serve (/api/inbox-bot), Window and its feed, inboxHome, snapshot (live questions, failures and dated leads in the home prompt; `inbox` adds timestamped history, replaces or clears the window), handsOffAdvice; discover schedules the script on creation or start, changes reads new message addresses; posted, tracks and firstReply gather questions, failures, open waits and first answers in News
+                         gather sets one 30-second Batch on news or restart; mergeScheduled folds the bot's due checks into it; clearNews releases the window hidden on question close; off and stopChecks retire the bot's tasks
     client.js            InboxBot, Start and Window (HtmlRow and the latest exchange in the bot’s home)
   inbox.js               `ask_person` and withdrawQuestion; questions (answers, dismissals and withdrawals check in the commit that closes the question), THREAD_QUESTIONS and OPEN_QUESTIONS (shared with house.js), openQuestions and unanswered, questionItems and listQuestions (the `inbox` feed and GET /api/inbox); serve (dismissals and their Inbox messages); posted (the trail's question-answered)
   schedule.js            scheduled tasks: `schedule` tool, create, makeIn (also sets discovery in the Inbox bot’s own commit), edit, placed, recipientsOf, current, ScheduledTask (sleepOn, sleepUntil, endOf,
-                         onward, Control, Hooked, Happened, triggerOf), run, whomToAsk, scheduleOf, startOf, firstRun, signalHappened, already, runIfAlready,
+                         onward, Control, Hooked, Happened, triggerOf), run (mergeScheduled before an automatic agent post), whomToAsk, scheduleOf, startOf, firstRun, signalHappened, already, runIfAlready,
                          runner, uninvited, committed and listen (tasks waiting for events), entryStored, live (tasks by Pi status), taskList (the API's list), taskForChange, cancel, control, scriptAgentKey, tellPaused, scriptOf, stillGoing (the overlap skip), steps (end, next, onward, post), the `scripted` phase; serve, ranUnder (`?ran`, a task's runs in new threads: children whose first message has a schedule_id, read by core.opening)
   script.js              a scheduled task's script: ScriptRun, Said doc, the `scheduled_script` tool (Code Mode with post, done
                          and keep as globals, scriptGlobal; fetch via the runner’s scriptFetch), scriptRunIdOf (a call id's ScriptRun id), outcomeOf, the hook that keeps it from `schedule`

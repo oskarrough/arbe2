@@ -23,7 +23,7 @@ await scriptedRunner('desk', ({ messages }) => {
 	const last = messages.findLast((message) => message.role !== 'system')
 	if (last.role === 'toolResult') return say('')
 	wakes.push(text(last))
-	if (text(last).includes('<script-found>'))
+	if (text(last).includes('<script-found>') && !text(last).startsWith('House news'))
 		return call('schedule', {
 			in: '1s',
 			instructions: 'Check whether the promised retest happened.',
@@ -105,9 +105,18 @@ check(
 	restored && (await tasks()).length === 2,
 	'turning it on gives the existing bot one discovery task',
 )
+await api('POST', '/api/schedule', { edit: restored.id, in: '1s', every: '5m' })
+check(
+	(await until(async () => wakes[3], 45000))?.includes(`${original}/${promise}`) &&
+		wakes[3].startsWith('House news') &&
+		wakes.length === 4,
+	'one catch-up after re-enabling the bot includes discovery due during the same burst',
+	JSON.stringify(wakes),
+)
 await api('POST', '/api/schedule', { cancel: restored.id })
 await kill(resumed)
 await server(modules)
 await online('desk')
 check(!(await discovery()), 'a cancelled check stays cancelled after restart')
+check(await until(async () => wakes.length === 5, 45000), 'a quiet restart still gets a catch-up')
 done()

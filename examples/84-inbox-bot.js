@@ -21,6 +21,7 @@ import { getCurrentSystemPrompt } from '@earendil-works/pi-ai/utils/transcript'
 
 const modules = { MODULES: '+inbox,+bots,+house,+inbox-bot' }
 const first = await server(modules)
+let checks = 0
 let read
 let watching
 let chatting
@@ -34,6 +35,7 @@ await scriptedRunner('desk', ({ messages }) => {
 		return fauxAssistantMessage([], { stopReason: 'error', errorMessage: 'broken' })
 	if (text(last) === 'ask') return call('ask_person', { body: 'Which one?' })
 	if (text(last).startsWith('House news')) {
+		checks++
 		watching ??= getCurrentSystemPrompt(messages)
 		return call('inbox', {})
 	}
@@ -77,13 +79,13 @@ check(
 const asked = read.questions[0].message
 const custom = 'Keep an eye on the print deadline.'
 await api('POST', '/api/bots', { name: 'Finch', instructions: custom })
+await api('POST', `/api/threads/${question}/inbox`, { dismiss: asked })
 await kill(first)
 await server(modules)
 await online('desk')
-await api('POST', `/api/threads/${question}/inbox`, { dismiss: asked })
 check(
-	await until(async () => !read.questions.length),
-	'the existing bot sees the dismissal after a restart',
+	(await until(async () => !read.questions.length, 45000)) && checks === 2,
+	'a restart catches up with the pending dismissal once',
 )
 await sendEntry(home, 'paint first', 'Finch')
 await answered(home, 1)

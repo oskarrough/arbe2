@@ -8,9 +8,11 @@ import {
 } from '@earendil-works/pi-durable'
 import { num, obj, opt, str } from '@earendil-works/pi-schema'
 import { activityGroups, recent, recentRows, unreadGroups } from '../../client/inbox.js'
-import { inline } from '../../client/markdown.js'
+import { inline, threadMention } from '../../client/markdown.js'
 import { isReply } from '../../client/reply.js'
 import { background, finished } from '../../lib/durable.js'
+import { said } from '../../lib/messages.js'
+import { lineOf } from '../notes/lines.js'
 import { findViewportHeight, MAX_HTML_BYTES } from '../html/document.js'
 import { SCHEDULED_TASK } from '../schedule.js'
 
@@ -23,6 +25,7 @@ House news is automatic: update the window or leave it alone, never send a messa
 const previous = instructions
 	.replace('run commands, ', 'run commands, schedule anything, ')
 	.replace('window, home notes and scheduled checks', 'window and home notes')
+const releaseChanged = 'Running release changed.'
 const discovery =
 	'House news: check the changed messages for loose ends across conversations. No reply.'
 
@@ -37,7 +40,7 @@ const recent = {...state.recent, ...other}
 const changed = runningRelease !== state.runningRelease
 const resume = !input.state && !state.after
 if (resume || changed || leads.length || (Object.keys(recent).length >= 2 && input.now - since >= 15 * 60000)) {
-    const reason = resume ? 'Review open notes and restore any missing checks.' : changed ? 'Running release changed.' : ''
+    const reason = resume ? 'Review open notes and restore any missing checks.' : changed ? '${releaseChanged}' : ''
     const addresses = [...leads, ...Object.values(recent)]
     post([reason, addresses.length ? 'Check thread/message: ' + addresses.join(', ') : ''].join(' ').trim())
     keep({after: through, runningRelease, since: input.now})
@@ -51,9 +54,11 @@ async function changes(core, home, after) {
 			`select message.id, thread_id, kind, body
 			from arbe_messages message join arbe_threads thread on thread.id = message.thread_id
 			where message.id > ? and thread_id != ? and not thread.archived and not withdrawn
+			and thread.parent_id is null and from_thread_id is not ?
 			and (kind in ('said','answer') or (kind = 'posted' and from_thread_id is not null)) and author != ?
 			and message.at >= ? order by message.id ${after ? 'asc' : 'desc'} limit 200`,
 			after,
+			home,
 			home,
 			bot.name,
 			new Date(Date.now() - 86400000).toISOString(),
@@ -61,10 +66,13 @@ async function changes(core, home, after) {
 	)
 	// On upgrade take one recent page, not the entire day's backlog. Then read forward without gaps.
 	if (!after) rows.reverse()
+	const news = await core.snapshot(News)
+	const covered = new Set([...(news.seen ?? []), ...news.items])
 	const leads = []
 	const other = {}
 	for (const { thread_id, id, kind, body } of rows) {
 		const address = `${thread_id}/${id}`
+		if (covered.has(address)) continue
 		const links = /@"[^"\n]+"|[?&]thread=\d+|\b\d+\/\d{3,}\b/.test(body)
 		const wait =
 			/\b(?:owe|promised?|(?:I|we)(?:['’]ll| will)|waiting (?:for|on)|blocked|once (?:it|the)|not (?:yet )?(?:deployed|live|shipped|landed)|follow up|check back|released v?\d)\b/i.test(
@@ -165,6 +173,15 @@ async function snapshot(core, home = undefined) {
 	}
 }
 
+function tracks(notes, thread, title) {
+	if (!notes) return false
+	const link = new RegExp(`(?:[?&]thread=${thread}\\b|\\b${thread}/\\d+\\b)`)
+	return notes.split('\n').some((line) => {
+		const { tick, done, text } = lineOf(line)
+		return tick && !done && (text.includes(threadMention(title)) || link.test(text))
+	})
+}
+
 const Window = defineDoc({
 	kind: 'arbe.inbox-window',
 	version: 1,
@@ -177,6 +194,7 @@ const News = defineDoc({
 	version: 1,
 	scope: 'session',
 	checkpointWhen: () => true,
+	/** @returns {{task: number, items: string[], discovery?: number, hidden?: boolean, seen?: string[], checks?: string[], runningRelease?: string | null}} */
 	initial: () => ({ task: 0, items: [] }),
 })
 const batch = { name: 'arbe.inbox-news', version: 1, initial: () => ({ phase: 'read' }) }
@@ -184,6 +202,7 @@ function clearNews(news, task = 0) {
 	news.task = task
 	news.items = []
 	delete news.hidden
+	delete news.checks
 }
 const stop = ({ id }, rt, ctx) =>
 	rt.commit(async (tx) => {
@@ -197,8 +216,8 @@ async function stopChecks(core) {
 	const saved = await core.snapshot(Window)
 	if (!saved?.home) return
 	const { home } = saved
-	const installed = (await core.snapshot(News))?.discovery
-	if (installed) {
+	const pending = await core.snapshot(News)
+	if (pending?.discovery) {
 		const conversation = (await core.thread(home))?.agents?.[home]?.conversation
 		for (const task of await core.tasks({ conversationId: home, kind: SCHEDULED_TASK })) {
 			if (
@@ -210,11 +229,13 @@ async function stopChecks(core) {
 		}
 	}
 	// A question can close while the module is off.
-	if (saved.html || installed)
+	if (saved.html || pending?.discovery || pending?.task)
 		await core.commit(async (tx) => {
 			const window = await tx.doc(Window)
 			window.html = ''
-			delete (await tx.doc(News)).discovery
+			const news = await tx.doc(News)
+			clearNews(news)
+			delete news.discovery
 		})
 }
 
@@ -298,6 +319,8 @@ export async function server(core) {
 			},
 			async read(task, rt, ctx) {
 				const { id, conversationId: home } = task
+				if (task.input.until > rt.now())
+					return rt.sleepUntil(task.input.until, { phase: 'read' }, ctx)
 				try {
 					const bot = await core.botAt(home)
 					if (!bot) return stop(task, rt, ctx)
@@ -306,12 +329,20 @@ export async function server(core) {
 					return await rt.commit(async (tx) => {
 						const news = await tx.doc(News)
 						if (news.task !== id) return finished()
+						const runningRelease = core.release ?? null
+						const changed = (news.runningRelease ?? null) !== runningRelease
 						await handle.admit(tx, {
 							type: 'input',
 							requestId: `inbox ${id}`,
 							whenBusy: 'reject',
-							content: `House news (automatic). Read inbox() and update your window if useful. No messages. Changed thread/message addresses: ${news.items.join(', ') || 'first look'}.`,
+							content: [
+								`House news (automatic). Read inbox() and update your window if useful. No messages. Changed thread/message addresses: ${news.items.join(', ') || 'first look'}.`,
+								...(changed ? [releaseChanged] : []),
+								...(news.checks ?? []),
+							].join('\n'),
 						})
+						news.runningRelease = runningRelease
+						if (news.items.length) news.seen = [...(news.seen ?? []), ...news.items].slice(-200)
 						clearNews(news)
 						return finished()
 					}, ctx)
@@ -327,30 +358,62 @@ export async function server(core) {
 		abort: stop,
 	})
 
-	async function posted(tx, thread, { id, data }) {
-		const closed = data.dismisses || data.withdraws || (isReply(data) && data.re?.length)
-		if (data.from || !(closed || (enabled && (data.waitingOnPerson || data.error)))) return
-		const saved = await tx.doc(Window)
-		const { home } = saved
-		if (!home) return
-		if (!closed && home === thread) return
+	async function gather(tx, home, news, at) {
+		if (news.task) return
 		const row = await core.threadIn(tx, home)
 		if (row.hidden || !row.agents?.[home]) return
-		if (!closed && core.writerKey(await core.threadIn(tx, thread), data) === String(home)) return
+		news.task = await tx.createTask(
+			Batch,
+			{ agent: row.agents[home].conversation, until: at + 30000 },
+			background(home),
+		)
+	}
+
+	// Join the pending check before overdue tasks can run, even if its own deadline passed while down.
+	if (enabled) {
+		const home = (await core.snapshot(Window))?.home
+		if (home) await core.commit(async (tx) => gather(tx, home, await tx.doc(News), Date.now()))
+	}
+
+	async function posted(tx, thread, { id, data }, first = false) {
+		if (!enabled || data.from || data.scheduledTask || data.stopped) return
+		const saved = await tx.doc(Window)
+		const { home } = saved
+		if (!home || home === thread) return
+		const row = await core.threadIn(tx, thread)
+		if (row.hidden || core.writerKey(row, data) === String(home)) return
+		const closed = data.dismisses || data.withdraws || (isReply(data) && data.re?.length)
+		if (!(closed || data.waitingOnPerson || data.error || first)) {
+			const notes = await core.notesIn?.(tx, home)
+			if (!tracks(notes, thread, row.title)) return
+		}
 		const news = await tx.doc(News)
 		// The current turn can still be painting what it read before the question closed.
 		if (closed) {
 			saved.html = ''
 			news.hidden = true
 		}
-		news.items.push(`${thread}/${id}`)
+		const address = `${thread}/${id}`
+		if (news.items.includes(address) || news.seen?.includes(address)) return
+		news.items.push(address)
 		if (news.items.length > 30) news.items.shift()
-		if (!news.task)
-			news.task = await tx.createTask(
-				Batch,
-				{ agent: row.agents[home].conversation },
-				background(home),
-			)
+		await gather(tx, home, news, Date.parse(data.createdAt))
+	}
+
+	// The message's commit can't read earlier entries after its append.
+	async function firstReply(entry) {
+		const { conversationId: thread, id } = entry
+		const first = await core.exact((all) =>
+			all(
+				`select 1 where
+			(select kind from arbe_messages where thread_id = ? order by id limit 1) = 'said'
+			and (select min(id) from arbe_messages where thread_id = ? and kind = 'answer') = ?`,
+				thread,
+				thread,
+				id,
+			),
+		)
+		if (first.length) await core.commit((tx) => posted(tx, thread, entry, true))
 	}
 
 	core.feed.define('inbox-bot', {
@@ -362,6 +425,27 @@ export async function server(core) {
 	})
 	return {
 		posted,
+		entryStored(entry) {
+			if (
+				enabled &&
+				core.postOrigin(entry) &&
+				entry.data.answer &&
+				!core.parentOf(entry.conversationId)
+			)
+				void firstReply(entry).catch((error) => console.error(error))
+		},
+		async mergeScheduled(tx, thread, data) {
+			if (!enabled || (await tx.doc(Window)).home !== thread) return false
+			if ((await core.threadIn(tx, thread)).agents[thread]?.conversation !== data.conversation)
+				return false
+			const news = await tx.doc(News)
+			// A change of running release is already covered by the restart.
+			if (news.discovery === data.scheduledTask && data.found === releaseChanged) return true
+			if (!news.task) return false
+			news.checks ??= []
+			news.checks.push(said({ data }))
+			return true
+		},
 		async start() {
 			if (!enabled) return
 			try {
@@ -430,7 +514,10 @@ Keep chat short. Separate independent items with a blank line. If you were wrong
 				Object.assign(saved, { home, html: '' })
 				await core.setUp(tx, agent.conversation, home, { ...to, name, home }, [inbox])
 				const task = await tx.createTask(Batch, { agent: agent.conversation }, background(home))
-				clearNews(await tx.doc(News), task)
+				const news = await tx.doc(News)
+				clearNews(news, task)
+				delete news.seen
+				news.runningRelease = core.release ?? null
 				await discover(tx, home, name, home)
 				return { home }
 			})
