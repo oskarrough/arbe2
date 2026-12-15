@@ -548,10 +548,10 @@ export function createCommands({
 	async function dismissedAt(id, point, notice) {
 		return sqlTables.exact((all) =>
 			all(
-				`select dismissed.value as id from arbe_threads t, json_each(t.dismissed) dismissed
-			where t.id = ? and (dismissed.value = ? or (
+				`select message_id as id from arbe_dismissed dismissed
+			where thread_id = ? and (message_id = ? or (
 				select step.id from arbe_trail step join arbe_ancestry a on a.ancestor_id = step.thread_id
-				where step.message_id = dismissed.value and step.kind = 'question-dismissed' and a.thread_id = t.id
+				where step.message_id = dismissed.message_id and step.kind = 'question-dismissed' and a.thread_id = dismissed.thread_id
 				order by step.thread_id desc limit 1) < ?)`,
 				id,
 				notice ?? null,

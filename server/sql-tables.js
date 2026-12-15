@@ -1,7 +1,7 @@
 /**
  * The house as plain SQL tables, in arbe's database beside the records Pi Durable keeps there: `arbe_threads`,
- * `arbe_messages`, `arbe_runs`, `arbe_turns`, `arbe_spend`, `arbe_tool_calls`, `arbe_trail`, `arbe_schedules`, `arbe_bots` and their links, to
- * read with `sqlite3`, and the threads list reads them too.
+ * `arbe_messages`, `arbe_runs`, `arbe_turns`, `arbe_model_calls`, `arbe_spend_buckets`, `arbe_tool_calls`, `arbe_trail`,
+ * `arbe_schedules`, `arbe_bots` and their links, to read with `sqlite3`, and the threads list reads them too.
  *
  * Pi's records stay the truth. The `arbe_` tables are worked out from them and nothing but this file writes them, so
  * they can be dropped at any time. A start keeps them when they're true as of Pi's last commit, as a clean stop leaves
@@ -59,7 +59,6 @@ create table arbe_threads (
 	archived       integer not null check (archived in (0, 1)),
 	mentions_only  integer not null check (mentions_only in (0, 1)),
 	hands_off      integer not null check (hands_off in (0, 1)),
-	dismissed      text    not null,           -- JSON array of question ids dismissed in this thread
 	trail_id       integer                     -- Pi's conversation holding its trail
 ) strict;
 
@@ -127,6 +126,13 @@ create table arbe_replies (
 	primary key (message_id, to_id)
 ) strict, without rowid;
 
+-- Dismissals belong to the thread that shows the question, not necessarily the one that asked it.
+create table arbe_dismissed (
+	thread_id      integer not null references arbe_threads (id),
+	message_id     integer not null references arbe_messages (id),
+	primary key (thread_id, message_id)
+) strict, without rowid;
+
 -- The newest message each person has read in each thread
 create table arbe_reads (
 	thread_id      integer not null references arbe_threads (id),
@@ -174,29 +180,53 @@ create table arbe_run_messages (
 	primary key (run_id, message_id)
 ) strict, without rowid;
 
--- Tokens and list-price cost: one row per model call an agent made, and per hour of a module's calls
-create table arbe_spend (
-	entry_id       integer unique,             -- Pi's pi.assistant entry, for an agent's call; none for a module's
+-- One agent model call per pi.assistant entry
+create table arbe_model_calls (
+	entry_id       integer primary key,
 	thread_id      integer not null references arbe_threads (id),
-	conversation_id integer,
+	conversation_id integer not null,
 	turn_id        integer references arbe_turns (id),
 	at             text    not null,
-	purpose        text    not null,           -- 'agent', or a module's: 'memory', 'titles', 'director', 'recap'
+	runner         text    not null,
+	provider       text    not null,
+	model          text    not null,
+	input          real    not null,
+	output         real    not null,
+	cache_read     real    not null,
+	cache_write    real    not null,
+	cost           real    not null,
+	from_provider  integer not null check (from_provider in (0, 1)),  -- the provider reported the cost itself
+	ms             integer,
+	stop           text                        -- why it stopped: 'toolUse', 'stop', 'length', 'error', 'aborted'
+) strict;
+create index arbe_model_calls_by_conversation on arbe_model_calls (conversation_id);
+
+-- A module's hour of calls, or a compaction's share of its conversation's totals for a model
+create table arbe_spend_buckets (
+	thread_id      integer not null references arbe_threads (id),
+	bucket         text    not null,
+	conversation_id integer,                   -- the agent's for compaction; none for a module
+	at             text    not null,
+	purpose        text    not null,
 	runner         text    not null,
 	provider       text    not null,
 	model          text    not null,
 	calls          integer not null,
-	input          integer not null,
-	output         integer not null,
-	cache_read     integer not null,
-	cache_write    integer not null,
+	input          real    not null,
+	output         real    not null,
+	cache_read     real    not null,
+	cache_write    real    not null,
 	cost           real    not null,
-	from_provider  integer not null check (from_provider in (0, 1)),  -- the provider reported the cost itself
-	ms             integer,                    -- how long the call took, for an agent's
-	stop           text                        -- why it stopped: 'toolUse', 'stop', 'length', 'error', 'aborted'
-) strict;
-create index arbe_spend_by_thread on arbe_spend (thread_id, at);
-create index arbe_spend_by_conversation on arbe_spend (conversation_id, entry_id) where entry_id is not null;
+	from_provider  integer not null check (from_provider in (0, 1)),
+	primary key (thread_id, bucket)
+) strict, without rowid;
+
+create view arbe_spend as
+select entry_id, thread_id, conversation_id, turn_id, at, 'agent' as purpose, runner, provider, model, 1 as calls,
+	input, output, cache_read, cache_write, cost, from_provider, ms, stop from arbe_model_calls
+union all
+select null, thread_id, conversation_id, null, at, purpose, runner, provider, model, calls,
+	input, output, cache_read, cache_write, cost, from_provider, null, null from arbe_spend_buckets;
 
 -- One row per tool call an agent made: Pi's pi.tool-result entry, under the turn of the model call that asked for it,
 -- taken to be its conversation's newest model call before it, as Pi writes a call's results right after it
@@ -205,7 +235,7 @@ create table arbe_tool_calls (
 	thread_id      integer not null references arbe_threads (id),
 	conversation_id integer not null,
 	turn_id        integer references arbe_turns (id),
-	call_id        integer,                    -- the model call that asked for it: arbe_spend's entry_id
+	call_id        integer,                    -- the model call that asked for it: arbe_model_calls' entry_id
 	at             text    not null,
 	tool           text    not null,
 	error          integer not null check (error in (0, 1)),
@@ -280,8 +310,9 @@ create index arbe_runs_by_turn on arbe_runs (turn_id);
 create index arbe_run_messages_by_message on arbe_run_messages (message_id);
 create index arbe_tool_calls_by_thread on arbe_tool_calls (thread_id, entry_id);
 create index arbe_tool_calls_by_conversation on arbe_tool_calls (conversation_id, entry_id);
-create index arbe_spend_by_at on arbe_spend (at);
-create index arbe_spend_by_turn on arbe_spend (turn_id) where turn_id is not null;
+create index arbe_model_calls_by_thread on arbe_model_calls (thread_id, at);
+create index arbe_model_calls_by_at on arbe_model_calls (at);
+create index arbe_model_calls_by_turn on arbe_model_calls (turn_id) where turn_id is not null;
 create index arbe_trail_by_thread on arbe_trail (thread_id, id);
 create index arbe_trail_by_message on arbe_trail (message_id, id) where message_id is not null;
 create index arbe_trail_by_run on arbe_trail (run_id) where run_id is not null;
@@ -309,11 +340,13 @@ const TABLES = {
 	messages: 'id',
 	asks: 'message_id, agent',
 	replies: 'message_id, to_id',
+	dismissed: 'thread_id, message_id',
 	reads: 'thread_id, person',
 	turns: 'id',
 	runs: 'id',
 	run_messages: 'run_id, message_id',
-	spend: 'entry_id, thread_id, at, purpose, provider, model, runner',
+	model_calls: 'entry_id',
+	spend_buckets: 'thread_id, bucket',
 	tool_calls: 'entry_id',
 	trail: 'id',
 	schedules: 'id',
@@ -324,7 +357,6 @@ const version = createHash('sha256')
 	.slice(0, 12)
 /** Null where Pi has no time yet, as for a task it hasn't started */
 const iso = (ms) => (ms === undefined || ms === null ? null : new Date(ms).toISOString())
-const whole = (count) => Math.round(count ?? 0)
 /** Kinds as an SQL list, for `kind in (…)`: Pi 1.8 stores them as plain text */
 const sqlList = (kinds) => kinds.map((kind) => `'${kind}'`).join(', ')
 
@@ -338,6 +370,8 @@ const THREAD = 'arbe.thread'
 const BOTS = 'arbe.bots'
 const AGENT = 'pi.agent'
 const USAGE = 'arbe.usage'
+const PI_USAGE = 'pi.usage'
+const COMPACTION = 'pi.compaction'
 const DELIVER = 'arbe.deliver'
 const ADMIT = 'arbe.admit'
 const GENERATION = 'pi.generation'
@@ -357,6 +391,7 @@ const KEPT_OF_MODEL = {
 		'durationMs',
 		'stopReason',
 	],
+	[COMPACTION]: ['timestamp'],
 	[TOOL_RESULT]: ['role', 'toolName', 'isError', 'durationMs', 'timestamp'],
 }
 const turnState = (status, outcome) =>
@@ -391,10 +426,14 @@ function open(file) {
 /** Takes the read model's tables out of `db`, if it has them: a transaction a table, the one that says they're
  * current first, so none of it holds Pi's commits up for long */
 function dropFrom(db) {
+	db.exec('drop table if exists arbe_projection')
+	// Before the split, arbe_spend itself was a table.
+	const spend = db.prepare("select type from sqlite_schema where name = 'arbe_spend'").get()
+	if (spend) db.exec(spend.type === 'table' ? 'drop table arbe_spend' : 'drop view arbe_spend')
 	db.exec(
 		'drop view if exists arbe_unread; drop view if exists arbe_thread_messages; drop view if exists arbe_searchable',
 	)
-	for (const table of ['projection', 'messages_fts', ...Object.keys(TABLES)])
+	for (const table of ['messages_fts', ...Object.keys(TABLES)])
 		db.exec(`drop table if exists arbe_${table}`)
 }
 
@@ -423,14 +462,13 @@ function projector(db) {
 		const tools = doc.tools ?? []
 		const forked = conversations.get(id)?.parent
 		run(
-			`insert into arbe_threads (id, title, parent_id, forked_from_id, forked_at_id, created_at, archived, mentions_only, hands_off, dismissed, trail_id)
-			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			`insert into arbe_threads (id, title, parent_id, forked_from_id, forked_at_id, created_at, archived, mentions_only, hands_off, trail_id)
+			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			on conflict (id) do update set title = excluded.title, parent_id = excluded.parent_id,
 				created_at = excluded.created_at, archived = excluded.archived, mentions_only = excluded.mentions_only,
-				hands_off = excluded.hands_off, dismissed = excluded.dismissed, trail_id = excluded.trail_id
-			where (title, parent_id, created_at, archived, mentions_only, hands_off, dismissed, trail_id) is not (excluded.title,
-				excluded.parent_id, excluded.created_at, excluded.archived, excluded.mentions_only, excluded.hands_off, excluded.dismissed,
-				excluded.trail_id)`,
+				hands_off = excluded.hands_off, trail_id = excluded.trail_id
+			where (title, parent_id, created_at, archived, mentions_only, hands_off, trail_id) is not (excluded.title,
+				excluded.parent_id, excluded.created_at, excluded.archived, excluded.mentions_only, excluded.hands_off, excluded.trail_id)`,
 			id,
 			doc.title ?? '',
 			doc.parent ?? null,
@@ -440,7 +478,6 @@ function projector(db) {
 			doc.hidden ? 1 : 0,
 			doc.mentionsOnly ? 1 : 0,
 			['-write', '-edit', '-bash'].every((tool) => tools.includes(tool)) ? 1 : 0,
-			JSON.stringify(doc.dismissed ?? []),
 			doc.trail ?? null,
 		)
 		// A fork never moves, so its rows are written once, from its parent's, which an older thread has already
@@ -460,6 +497,9 @@ function projector(db) {
 			)
 			if (changes) restoreInFork(id)
 		}
+		// Dismissals, including those inherited at a fork, are permanent.
+		for (const message of doc.dismissed ?? [])
+			run('insert or ignore into arbe_dismissed (thread_id, message_id) values (?, ?)', id, message)
 		// Every post changes the thread's document, rarely its reads or agents: rows written again as they were still cost a page each
 		const reads = Object.entries(doc.reads ?? {}).map(([person, message]) => [id, person, message])
 		if (!same(all('select * from arbe_reads where thread_id = ?', id), reads)) {
@@ -528,27 +568,104 @@ function projector(db) {
 				)
 	}
 
+	function bucket(threadId, key, conversation, row) {
+		run(
+			`insert into arbe_spend_buckets (thread_id, bucket, conversation_id, at, purpose, runner, provider, model,
+				calls, input, output, cache_read, cache_write, cost, from_provider) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			threadId,
+			key,
+			conversation,
+			row.at,
+			row.purpose,
+			row.runner ?? '',
+			row.provider ?? '',
+			row.model ?? '',
+			row.calls ?? 0,
+			row.input ?? 0,
+			row.output ?? 0,
+			row.cacheRead ?? 0,
+			row.cacheWrite ?? 0,
+			row.cost ?? 0,
+			row.reported ? 1 : 0,
+		)
+	}
+
 	/** A thread's module calls, as its usage document has them now */
 	function usage(threadId, doc) {
-		run('delete from arbe_spend where thread_id = ? and entry_id is null', threadId)
-		for (const bucket of Object.values(doc?.buckets ?? {}))
-			run(
-				`insert into arbe_spend (thread_id, at, purpose, runner, provider, model, calls, input, output, cache_read,
-					cache_write, cost, from_provider) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				threadId,
-				iso(bucket.at),
-				bucket.purpose,
-				bucket.runner ?? '',
-				bucket.provider ?? '',
-				bucket.model ?? '',
-				bucket.calls ?? 0,
-				whole(bucket.input),
-				whole(bucket.output),
-				whole(bucket.cacheRead),
-				whole(bucket.cacheWrite),
-				bucket.cost ?? 0,
-				bucket.reported ? 1 : 0,
+		run('delete from arbe_spend_buckets where thread_id = ? and conversation_id is null', threadId)
+		for (const [key, row] of Object.entries(doc?.buckets ?? {}))
+			bucket(threadId, key, null, { ...row, at: iso(row.at) })
+	}
+
+	// Pi may place a summary after the commit that paid for it. Keep the two facts separately.
+	const totals = new Map()
+	const times = new Map()
+	function summary({ conversationId, model }) {
+		if (!times.has(conversationId)) times.set(conversationId, [])
+		times.get(conversationId).push(iso(model?.[0]?.timestamp))
+	}
+
+	/** Only what pi.usage holds beyond the conversation's own model calls is compaction. Pi doesn't keep a
+	 * breakdown, so divide it equally over its summaries, or use the last call's time if none was placed. */
+	function compactions(conversation) {
+		const thread = threadOf(conversation)
+		run(
+			'delete from arbe_spend_buckets where thread_id = ? and conversation_id = ?',
+			thread,
+			conversation,
+		)
+		const models = totals.get(conversation)
+		totals.delete(conversation)
+		for (const [name, total] of Object.entries(models ?? {})) {
+			const slash = name.indexOf('/')
+			const provider = name.slice(0, slash)
+			const model = name.slice(slash + 1)
+			const calls = get(
+				`select sum(input) as input, sum(output) as output, sum(cache_read) as cacheRead,
+				sum(cache_write) as cacheWrite, sum(cost) as cost from arbe_model_calls
+				where conversation_id = ? and provider = ? and model = ?`,
+				conversation,
+				provider,
+				model,
 			)
+			const beyond = {
+				input: (total.input ?? 0) - (calls.input ?? 0),
+				output: (total.output ?? 0) - (calls.output ?? 0),
+				cacheRead: (total.cacheRead ?? 0) - (calls.cacheRead ?? 0),
+				cacheWrite: (total.cacheWrite ?? 0) - (calls.cacheWrite ?? 0),
+				cost: (total.cost?.total ?? 0) - (calls.cost ?? 0),
+			}
+			// Older conversations can have calls from before Pi started keeping totals.
+			if (
+				!(beyond.cost > 1e-9 || beyond.output > 0) ||
+				Object.values(beyond).some((value) => value < -1e-6)
+			)
+				continue
+			// Only a conversation with a charge needs its totals again when a summary arrives later.
+			totals.set(conversation, models)
+			const stamps = times.get(conversation) ?? [null]
+			const share = Object.fromEntries(
+				Object.entries(beyond).map(([field, value]) => [field, value / stamps.length]),
+			)
+			for (const [index, stamp] of stamps.entries()) {
+				const at =
+					stamp ??
+					get(
+						'select at from arbe_model_calls where conversation_id = ? order by entry_id desc limit 1',
+						conversation,
+					)?.at ??
+					iso(0)
+				bucket(thread, `compaction|${conversation}|${name}|${index}`, conversation, {
+					at,
+					purpose: 'compaction',
+					provider,
+					model,
+					calls: 1,
+					...share,
+					reported: total.cost?.totalFromProvider,
+				})
+			}
+		}
 	}
 
 	function message({ id, conversationId, byTaskId, data }) {
@@ -649,9 +766,9 @@ function projector(db) {
 			if (said.role !== 'assistant' || !said.usage) continue
 			const { usage } = said
 			run(
-				`insert into arbe_spend (entry_id, thread_id, conversation_id, turn_id, at, purpose, runner, provider, model, calls,
+				`insert into arbe_model_calls (entry_id, thread_id, conversation_id, turn_id, at, runner, provider, model,
 					input, output, cache_read, cache_write, cost, from_provider, ms, stop)
-				values (?, ?, ?, ?, ?, 'agent', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (entry_id) do nothing`,
+				values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (entry_id) do nothing`,
 				id,
 				threadOf(conversationId),
 				conversationId,
@@ -660,12 +777,12 @@ function projector(db) {
 				said.runner ?? '',
 				said.provider ?? '',
 				said.model ?? '',
-				whole(usage.input),
-				whole(usage.output),
-				whole(usage.cacheRead),
-				whole(usage.cacheWrite),
+				usage.input ?? 0,
+				usage.output ?? 0,
+				usage.cacheRead ?? 0,
+				usage.cacheWrite ?? 0,
 				typeof usage.cost === 'number' ? usage.cost : (usage.cost?.total ?? 0),
-				usage.cost?.totalFromProvider ? 1 : 0,
+				(usage.reported ?? usage.cost?.totalFromProvider) ? 1 : 0,
 				said.durationMs ?? null,
 				said.stopReason ?? null,
 			)
@@ -687,7 +804,7 @@ function projector(db) {
 			run(
 				`insert into arbe_tool_calls (entry_id, thread_id, conversation_id, turn_id, call_id, at, tool, error, ms)
 				select ?, ?, ?, asked.turn_id, asked.entry_id, ?, ?, ?, ?
-				from (select null) left join (select turn_id, entry_id from arbe_spend where conversation_id = ? and entry_id < ?
+				from (select null) left join (select turn_id, entry_id from arbe_model_calls where conversation_id = ? and entry_id < ?
 					order by entry_id desc limit 1) asked on true
 				where true on conflict (entry_id) do nothing`,
 				id,
@@ -772,7 +889,7 @@ function projector(db) {
 			run(`update arbe_runs set status = 'running' where id = ?`, found.id)
 		if (record.status === 'done')
 			run(
-				'update arbe_runs set turn_id = (select turn_id from arbe_spend where entry_id = ?) where id = ?',
+				'update arbe_runs set turn_id = (select turn_id from arbe_model_calls where entry_id = ?) where id = ?',
 				record.answer,
 				found.id,
 			)
@@ -824,6 +941,7 @@ function projector(db) {
 		[WITHDRAWAL]: withdrawal,
 		[TRAIL]: step,
 		[ASSISTANT]: call,
+		[COMPACTION]: summary,
 		[TOOL_RESULT]: toolCall,
 	}
 	const TASKS = {
@@ -843,6 +961,7 @@ function projector(db) {
 		tick = () => {},
 	) {
 		for (const record of made) conversations.set(record.id, record)
+		const changedUsage = new Set()
 		for (const { kind, owner, value, copy } of documents.toSorted(
 			(a, b) =>
 				Number(b.kind === THREAD) - Number(a.kind === THREAD) ||
@@ -852,6 +971,10 @@ function projector(db) {
 			else if (kind === AGENT) agent(owner, copy ? copied(copy) : value)
 			else if (kind === BOTS) bots(value ?? {})
 			else if (kind === USAGE) usage(owner, value)
+			else if (kind === PI_USAGE) {
+				totals.set(owner, value?.models)
+				changedUsage.add(owner)
+			}
 			tick()
 		}
 		const order = [GENERATION, ...WHOLE_TASKS]
@@ -863,6 +986,12 @@ function projector(db) {
 		}
 		for (const entry of entries.toSorted((a, b) => a.id - b.id)) {
 			ENTRIES[entry.kind]?.(entry)
+			if (entry.kind === COMPACTION || entry.kind === ASSISTANT)
+				changedUsage.add(entry.conversationId)
+			tick()
+		}
+		for (const conversation of changedUsage) {
+			compactions(conversation)
 			tick()
 		}
 		for (const record of submissions.toSorted((a, b) => a.id - b.id)) {
@@ -877,10 +1006,14 @@ function projector(db) {
 	}
 
 	/** What a start that keeps the tables needs to know of Pi's records to go on: every conversation, and each agent's
-	 * settings */
-	function know({ conversations: made, documents }) {
+	 * settings, model totals and compaction times */
+	function know({ conversations: made, documents, entries }) {
 		for (const record of made) conversations.set(record.id, record)
-		for (const { owner, value } of documents) settings.set(owner, settingsOf(value))
+		for (const { kind, owner, value } of documents) {
+			if (kind === PI_USAGE) totals.set(owner, value.models)
+			else settings.set(owner, settingsOf(value))
+		}
+		for (const entry of entries) summary(entry)
 	}
 
 	return { apply, know }
@@ -891,12 +1024,12 @@ const piSeq = (pi) => pi.prepare('select next_seq - 1 as seq from durable_metada
 
 /** The current documents of `kinds`, each `{kind, owner, value}`. Ours and Pi's agents' store their whole value on
  * every change, so the newest revision is the value. */
-const documentsOf = (pi, kinds) =>
+const documentsOf = (pi, kinds, where = '') =>
 	pi
 		.prepare(
 			`select documents.kind, documents.owner_id as owner, revisions.kind as revision, revisions.content
 			from documents join document_revisions revisions on revisions.document_id = documents.id
-			where documents.kind in (${sqlList(kinds)}) and documents.retired_at is null
+			where documents.kind in (${sqlList(kinds)}) and documents.retired_at is null ${where}
 				and revisions.seq = (select max(seq) from document_revisions where document_id = documents.id)`,
 		)
 		.all()
@@ -909,6 +1042,22 @@ const conversationsOf = (pi) =>
 		.prepare('select record from conversations')
 		.all()
 		.map((row) => JSON.parse(row.record))
+
+/** Pi indexes entries that set a new head separately. Read each conversation's summaries in entry order. */
+const summariesOf = (pi) =>
+	pi
+		.prepare(
+			`select id, conversation_id as conversationId, record ->> '$.model[0].timestamp' as at
+			from entries where head is not null and json_extract(record, '$.kind') = '${COMPACTION}'
+			order by conversation_id desc, id`,
+		)
+		.all()
+		.map(({ id, conversationId, at }) => ({
+			id,
+			conversationId,
+			kind: COMPACTION,
+			model: [{ timestamp: at }],
+		}))
 
 /**
  * Everything the read model is made from, as Pi's records stand at one commit: `pi` is a connection inside a
@@ -935,7 +1084,7 @@ function snapshot(pi) {
 		seq: piSeq(pi),
 		records: {
 			conversations: conversationsOf(pi),
-			documents: documentsOf(pi, [THREAD, BOTS, USAGE, AGENT]),
+			documents: documentsOf(pi, [THREAD, BOTS, USAGE, PI_USAGE, AGENT]),
 			tasks: [
 				...parsed(all(`select record from tasks where kind in (${sqlList(WHOLE_TASKS)})`)),
 				...all(
@@ -955,6 +1104,7 @@ function snapshot(pi) {
 					),
 				),
 				...modelEntries(ASSISTANT),
+				...summariesOf(pi),
 				...modelEntries(TOOL_RESULT),
 			],
 			submissions: parsed(all('select record from submissions')),
@@ -1005,7 +1155,7 @@ function recordsOf(publication) {
 					owner,
 					value: change.kind === 'retire' ? undefined : change.value,
 				})
-		} else if ([THREAD, BOTS, USAGE].includes(change.record.kind)) {
+		} else if ([THREAD, BOTS, USAGE, PI_USAGE].includes(change.record.kind)) {
 			// A copy carries no value, and none of these is copied by a fork: one that is means this no longer knows them
 			if (change.type !== 'document') throw new Error(`a ${change.record.kind} document was copied`)
 			records.documents.push({
@@ -1121,7 +1271,7 @@ select pi_withdrawn.message, (select min(thread_id) from pi_ancestry
 	where ancestor_id = pi_message.thread_id and until_id >= pi_message.id and until_id < pi_withdrawn.id) as fork
 from pi_withdrawn join pi_message on pi_message.id = pi_withdrawn.message;
 create temp table pi_call as
-select id, conversation_id, record ->> '$.byTaskId' as turn, record ->> '$.model[0].usage.cost.total' as cost
+select id, conversation_id, record ->> '$.byTaskId' as turn, coalesce(record ->> '$.model[0].usage.cost.total', record ->> '$.model[0].usage.cost') as cost
 from entries where json_extract(record, '$.kind') = '${ASSISTANT}' and record ->> '$.model[0].usage' is not null;
 create index temp.pi_call_by_id on pi_call (id);
 create temp table pi_tool as
@@ -1139,8 +1289,9 @@ union all select 'ancestry', pi_ancestry.thread_id, 'missing or other cutoff: ' 
 		and until_id is pi_ancestry.until_id)
 union all select 'ancestry', thread_id, 'not in Pi: ' || ancestor_id from arbe_ancestry
 	where not exists (select 1 from pi_ancestry where thread_id = arbe_ancestry.thread_id and ancestor_id = arbe_ancestry.ancestor_id)
-union all select 'threads', id, 'dismissed questions' from arbe_threads join pi_thread using (id)
-	where dismissed is not coalesce(doc -> '$.dismissed', '[]')
+union all select 'dismissed', id, 'different questions' from pi_thread
+	where (select json_group_array(message_id order by message_id) from arbe_dismissed where thread_id = pi_thread.id)
+		is not (select json_group_array(value order by value) from json_each(pi_thread.doc, '$.dismissed'))
 union all select 'reads', pi_thread.id, 'differs' from pi_thread
 	where (select coalesce(json_group_object(person, message_id), '{}') from (select * from arbe_reads where thread_id = pi_thread.id order by person))
 		is not (select coalesce(json_group_object(key, value), '{}') from (select key, value from json_each(pi_thread.doc, '$.reads') order by key))
@@ -1201,14 +1352,14 @@ union all select 'turns', id, 'missing' from tasks where kind = '${GENERATION}' 
 union all select 'turns', id, 'not in Pi' from arbe_turns where id not in (select id from tasks)
 union all select 'turns', arbe_turns.id, 'ended in one, running in the other' from arbe_turns join tasks using (id)
 	where (arbe_turns.status = 'running') != (tasks.status != 'terminal')
-union all select 'spend', id, 'missing' from pi_call where id not in (select entry_id from arbe_spend where entry_id is not null)
-union all select 'spend', entry_id, 'not in Pi' from arbe_spend where entry_id is not null and entry_id not in (select id from pi_call)
-union all select 'spend', arbe_spend.entry_id, 'turn or cost' from arbe_spend join pi_call on pi_call.id = arbe_spend.entry_id
-	where arbe_spend.turn_id is not pi_call.turn or abs(arbe_spend.cost - coalesce(pi_call.cost, 0)) > 1e-9
-union all select 'spend', owner, 'a module''s calls or cost' from pi_document
+union all select 'model_calls', id, 'missing' from pi_call where id not in (select entry_id from arbe_model_calls)
+union all select 'model_calls', entry_id, 'not in Pi' from arbe_model_calls where entry_id not in (select id from pi_call)
+union all select 'model_calls', arbe_model_calls.entry_id, 'turn or cost' from arbe_model_calls join pi_call on pi_call.id = arbe_model_calls.entry_id
+	where arbe_model_calls.turn_id is not pi_call.turn or abs(arbe_model_calls.cost - coalesce(pi_call.cost, 0)) > 1e-9
+union all select 'spend_buckets', owner, 'a module''s calls or cost' from pi_document
 	where kind = '${USAGE}'
-		and (select json_array(coalesce(sum(calls), 0), round(coalesce(sum(cost), 0), 6)) from arbe_spend
-				where thread_id = pi_document.owner and entry_id is null)
+		and (select json_array(coalesce(sum(calls), 0), round(coalesce(sum(cost), 0), 6)) from arbe_spend_buckets
+				where thread_id = pi_document.owner and conversation_id is null)
 			is not (select json_array(coalesce(sum(value ->> '$.calls'), 0), round(coalesce(sum(value ->> '$.cost'), 0), 6))
 				from json_each(pi_document.content, '$.buckets'))
 union all select 'tool_calls', id, 'missing' from pi_tool where id not in (select entry_id from arbe_tool_calls)
@@ -1339,7 +1490,15 @@ function keep(file) {
 				project = projector(db)
 				project.know({
 					conversations: conversationsOf(reader),
-					documents: documentsOf(reader, [AGENT]),
+					documents: [
+						...documentsOf(reader, [AGENT]),
+						...documentsOf(
+							reader,
+							[PI_USAGE],
+							'and owner_id in (select conversation_id from arbe_spend_buckets where conversation_id is not null)',
+						),
+					],
+					entries: summariesOf(reader),
 				})
 				seq = ours.seq
 			}

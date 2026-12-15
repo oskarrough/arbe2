@@ -30,7 +30,7 @@ const QUEUE = 4
 const CELL = 2000
 /** What a query may read: arbe's tables, none of Pi's or the search index, and the views */
 const TABLES = [
-	...'threads ancestry thread_messages bots agents messages asks replies reads turns runs run_messages spend tool_calls trail schedules projection'
+	...'threads ancestry thread_messages bots agents messages asks replies dismissed reads turns runs run_messages model_calls spend_buckets spend tool_calls trail schedules projection'
 		.split(' ')
 		.map((name) => `arbe_${name}`),
 	...'run_calls runs threads questions tool_calls days'.split(' ').map((name) => `house_${name}`),
@@ -46,7 +46,7 @@ create temp view house_run_calls as
 select r.id as run_id, count(s.entry_id) as n, sum(s.ms) as ms, round(sum(s.cost), 4) as cost,
 	sum(s.input + s.output + s.cache_read + s.cache_write) as tokens, max(s.model) as model, max(s.runner) as runner
 from ${RUN_SPANS} r
-join arbe_spend s on s.conversation_id = r.conversation_id and s.entry_id >= r.first_entry_id
+join arbe_model_calls s on s.conversation_id = r.conversation_id and s.entry_id >= r.first_entry_id
 	and s.entry_id < coalesce(r.next_entry_id, 1e18)
 group by r.id;
 
@@ -107,7 +107,7 @@ select *, cast((julianday(case when outcome = 'open' then strftime('%Y-%m-%dT%H:
 
 create temp view house_tool_calls as
 select c.entry_id as id, c.thread_id, c.conversation_id, c.at, c.tool, c.error, c.ms, s.model, s.runner
-from arbe_tool_calls c left join arbe_spend s on s.entry_id = c.call_id;
+from arbe_tool_calls c left join arbe_model_calls s on s.entry_id = c.call_id;
 
 create temp view house_days as
 with messages as (

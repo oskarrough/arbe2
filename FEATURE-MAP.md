@@ -53,7 +53,7 @@ server/
   drafts.js              createDrafts, draftOf, NEW, shownDraft, emptySent, sendScope: draftIn/saveDraft, a person's draft per thread
   tools.js               createTools: a thread's tools; toolList (checks a list), toolsOf (what Pi takes), toolsFor (narrowed by a bot's home), withheld (what instructions say is missing), botTool and retool (a thread's tools reaching its agents)
   sql-tables.js          the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, INDEXES and SEARCH_TRIGGERS (after fill), projector (one function per kind of
-                         Pi record, withdrawal and restoreInFork for search, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
+                         Pi record, withdrawal and restoreInFork for search, call, usage and compactions for arbe_spend, apply, know), snapshot (Pi's records at one commit), recordsOf (one commit's; both keep KEPT_OF_MODEL of a model call or tool result), fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild
                          and FACTS); createSqlTables: told of every commit from when Pi opens, exact for rows once the worker has applied every commit the read started with, stop, serve (GET /api/read, ?check, POST {rebuild})
   feed.js                createFeed: versioned /ws views, subscriptions, row deltas, replay and eviction; `source` and `sourceMap`, state no commit carries, whose writes reread the views that list them in `sources` (a map's entry, just its row)
@@ -160,7 +160,7 @@ modules/                 one file each, or a folder with its server.js and clien
   house.js               the house asked about itself in SQL: VIEWS (house_run_calls, house_threads, house_runs, house_questions,
                          house_tool_calls, house_days; RUN_SPANS, each run's entries up to the next), CHILD (the process a query runs
                          in, read-only, its authorizer), query, schema; serve, the `house` tool
-  usage.js, usage/       ledger.js: build, entryStored, spent, settle (compactions), priceRows (list price vs billed), house and thread (usage totals and feeds)
+  usage.js, usage/       ledger.js: spent (hourly module calls), priceRows (list price vs billed), house and thread (usage totals and feeds from arbe_spend)
                          limits.js: snapshot, limitsLine and limitsOut (send.js `send` says a model's subscription shows 0% left); sources.js: runner, providers and windowOf for CLI limits; client.js: Limits
   checkouts.js           a thread's own checkout: Checkout doc, DETECT, PACKAGES, MAKE, REMOVE, ownCheckout (before the thread), addWorkspace (one at a time per jj repo), checkoutHolding and beforeRun (before agent runs and scheduled scripts, waits out removal, recreates a missing checkout from main and tells the agent); PRUNE (judge, each workspace inside it too; `$DISCARD` lets a day-idle or archived thread's work go), notPrunable, discards, pruneScope, prune and pruneDaily (start), archiving, committed (resumes archiving after a script), ended (prunes as a run ends) for POST /api/checkouts `{prune}` and `arbe checkouts prune` (cli.js)
                          (in Admit, before its agent runs), Remove task (archiving; workingIn keeps one a fork uses), the

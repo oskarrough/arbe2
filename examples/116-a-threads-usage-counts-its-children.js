@@ -57,4 +57,17 @@ check(
 	'a thread with none under it has only its own',
 )
 
+const last = (await answered(grandchild)).entries.at(-1)
+const fork = (
+	await api('POST', `/api/threads/${grandchild}/fork`, { at: last.id, title: 'another way' })
+).json
+const house = (await api('GET', '/api/usage?timeZone=UTC')).json
+check(
+	(await usage(fork.id)).total.calls === 0 &&
+		house.threadCount === 4 &&
+		house.threads.find((row) => row.thread === grandchild)?.archived &&
+		house.days.reduce((calls, day) => calls + day.calls, 0) === house.total.calls,
+	'the house includes archived threads but never charges a fork for inherited work',
+	JSON.stringify(house),
+)
 done()

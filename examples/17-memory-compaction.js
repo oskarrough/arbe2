@@ -216,7 +216,7 @@ writeFileSync(
 	path.join(configDir, 'arbe.json'),
 	JSON.stringify({ memory: { compactAt: COMPACT_AT } }),
 )
-srv = await server({ MODULES: '+memory' })
+srv = await server({ MODULES: '+memory,+house' })
 const early = []
 await scriptedRunner(
 	'early',
@@ -293,5 +293,27 @@ check(
 		!text(compacted.model?.[0] ?? {}).includes('<chat>'),
 	'a compaction mid-turn, after tool calls, is summarised by Pi, not replaced by memory lines',
 	JSON.stringify([Boolean(compacted), summarised.length, calls]),
+)
+const usage = (await api('GET', `/api/threads/${tooled}/usage`)).json
+const summary = usage.models.find((row) => row.agent === 'compaction')
+const sql = `select sum(calls), sum(output) from arbe_spend where thread_id = ${tooled} and purpose = 'compaction'`
+const [callsSpent, output] = (await api('GET', `/api/house?sql=${encodeURIComponent(sql)}`)).json
+	.rows[0]
+check(
+	summary?.calls === summarised.length &&
+		callsSpent === summary.calls &&
+		output > 0 &&
+		output === summary.output,
+	'the house counts the same compaction calls and tokens as Usage',
+	JSON.stringify({ usage, callsSpent, output }),
+)
+const compared = await until(async () => {
+	const result = (await api('GET', '/api/read?check')).json
+	return !result.moving && result
+})
+check(
+	compared?.differences?.length === 0,
+	'a rebuild agrees on memory and compaction',
+	JSON.stringify(compared),
 )
 done()

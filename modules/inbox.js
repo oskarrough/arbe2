@@ -16,8 +16,7 @@ const ASK_CAP = 400
 
 /** A question as seen in each thread that shows it. Only replies visible there and dismissals in that thread count. */
 export const THREAD_QUESTIONS = `select asked.shown_in_thread_id as thread_id, asked.thread_id as source_id, asked.id,
-	exists (select 1 from json_each((select dismissed from arbe_threads where id = asked.shown_in_thread_id)) dismissed
-		where dismissed.value = asked.id) as dismissed,
+	exists (select 1 from arbe_dismissed where thread_id = asked.shown_in_thread_id and message_id = asked.id) as dismissed,
 	(select min(reply.message_id) from arbe_replies reply join arbe_thread_messages answer on answer.id = reply.message_id
 		where reply.to_id = asked.id and answer.shown_in_thread_id = asked.shown_in_thread_id
 			and answer.kind in ('said', 'withdrew')) as reply_id

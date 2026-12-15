@@ -5,19 +5,14 @@
  * all descendants, archived too, and is absent on a leaf. Both routes take `since` (inclusive) and `until` (exclusive)
  * in epoch milliseconds. Each sum has calls, input, output, cacheRead, cacheWrite, cost and billed. Cost is list price
  * in dollars; billed counts that price for metered models, otherwise only cost the provider itself reported.
- * Pi turns, module calls and compactions are indexed in memory on first read and kept current by commit hooks.
  */
-import { DatabaseSync } from 'node:sqlite'
 import { defineDoc, UsageDoc } from '@earendil-works/pi-durable'
 import { AGENT } from '../../client/to.js'
-import { copyDoc } from '../../lib/durable.js'
 import { midnight } from '../../client/clock.js'
 
-const ASSISTANT = 'pi.assistant'
 /** Threads the house view lists, most expensive first */
 const THREADS = 30
 
-const COMPACTION = 'compaction'
 const HOUR = 3_600_000
 
 /** A thread's module calls, an hour's calls of one purpose and model in each bucket */
@@ -35,88 +30,13 @@ const SUMS = `sum(calls) as calls, sum(input) as input, sum(output) as output, s
 	sum(cache_write) as cacheWrite, sum(cost) as cost, sum(cost * from_provider) as reported`
 
 export function ledger(core) {
-	const db = new DatabaseSync(':memory:')
-	// `purpose` is empty for an agent's turn, else what spent it: a module's purpose, or compaction
-	db.exec(`
-		create table spend (
-			id integer primary key, entry integer unique, conversation integer, at integer, purpose text not null,
-			runner text, provider text, model text, calls integer, input real, output real, cache_read real, cache_write real,
-			cost real, from_provider integer
-		);
-		create index spend_by_conversation on spend (conversation, at);
-	`)
-	const insert = db.prepare(`
-		insert or ignore into spend
-			(entry, conversation, at, purpose, runner, provider, model, calls, input, output, cache_read, cache_write, cost, from_provider)
-		values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`)
-	/** One row: an entry's turn (`entry` its id), or a module's or compaction's (none); `runner` the one that ran it, if known */
-	const put = (entry, conversation, at, purpose, runner, provider, model, calls, usage) =>
-		insert.run(
-			entry,
-			conversation,
-			at,
-			purpose,
-			runner ?? '',
-			provider ?? '',
-			model ?? '',
-			calls,
-			usage.input ?? 0,
-			usage.output ?? 0,
-			usage.cacheRead ?? 0,
-			usage.cacheWrite ?? 0,
-			typeof usage.cost === 'number' ? usage.cost : (usage.cost?.total ?? 0),
-			usage.reported ?? (usage.cost?.totalFromProvider ? 1 : 0),
-		)
-
-	/** One stored entry: an agent's model answer becomes a turn, once */
-	function entryStored(entry) {
-		if (entry.kind !== ASSISTANT) return
-		for (const message of entry.model ?? [])
-			if (message.role === 'assistant' && message.usage)
-				put(
-					entry.id,
-					entry.conversationId,
-					message.timestamp ?? 0,
-					'',
-					message.runner,
-					message.provider,
-					message.model,
-					1,
-					message.usage,
-				)
-	}
-
-	/** A thread's module calls, as its doc has them now, in place of what was known of them */
-	const forget = db.prepare(
-		`delete from spend where conversation = ? and entry is null and purpose != '${COMPACTION}'`,
-	)
-	function calls(thread, buckets) {
-		forget.run(thread)
-		for (const bucket of Object.values(buckets ?? {}))
-			put(
-				null,
-				thread,
-				bucket.at,
-				bucket.purpose,
-				bucket.runner,
-				bucket.provider,
-				bucket.model,
-				bucket.calls,
-				{
-					...bucket,
-					reported: bucket.reported ? 1 : 0,
-				},
-			)
-	}
-
 	/** What a module's own model call spent, added to its thread's hour */
 	async function spent(thread, purpose, reply) {
 		if (thread === undefined || !purpose) return
 		const at = Math.floor(Date.now() / HOUR) * HOUR
 		const { usage } = reply
 		const key = `${at}|${purpose}|${reply.provider}/${reply.model}@${reply.runner ?? ''}`
-		const buckets = await core.commit(async (tx) => {
+		await core.commit(async (tx) => {
 			const doc = await tx.doc(Spent, thread)
 			doc.buckets[key] ??= {
 				at,
@@ -140,96 +60,7 @@ export function ledger(core) {
 			bucket.cacheWrite += usage.cacheWrite ?? 0
 			bucket.cost += usage.cost?.total ?? 0
 			bucket.reported ||= Boolean(usage.cost?.totalFromProvider)
-			return copyDoc(doc.buckets)
 		})
-		if (done) calls(thread, buckets)
-	}
-
-	const kept = db.prepare(`
-		select sum(input) as input, sum(output) as output, sum(cache_read) as cacheRead,
-			sum(cache_write) as cacheWrite, sum(cost) as cost
-		from spend where conversation = ? and provider = ? and model = ? and (purpose = '' or purpose = '${COMPACTION}')
-	`)
-	/**
-	 * Compaction: what a conversation's ledger holds beyond the turns and compactions already known, per model, spread
-	 * over `times`, when its compactions were written
-	 */
-	function settle(conversation, ledger, times) {
-		for (const [name, usage] of Object.entries(ledger?.models ?? {})) {
-			const slash = name.indexOf('/')
-			const [provider, model] = [name.slice(0, slash), name.slice(slash + 1)]
-			const known = /** @type {any} */ (kept.get(conversation, provider, model)) ?? {}
-			const beyond = {
-				input: (usage.input ?? 0) - (known.input ?? 0),
-				output: (usage.output ?? 0) - (known.output ?? 0),
-				cacheRead: (usage.cacheRead ?? 0) - (known.cacheRead ?? 0),
-				cacheWrite: (usage.cacheWrite ?? 0) - (known.cacheWrite ?? 0),
-				cost: (usage.cost?.total ?? 0) - (known.cost ?? 0),
-			}
-			// A ledger younger than its turns holds less than they do; only what's beyond them is compaction's
-			if (
-				!(beyond.cost > 1e-9 || beyond.output > 0) ||
-				Object.values(beyond).some((value) => value < -1e-6)
-			)
-				continue
-			const share = Object.fromEntries(
-				Object.entries(beyond).map(([key, value]) => [key, value / times.length]),
-			)
-			for (const at of times)
-				put(null, conversation, at, COMPACTION, '', provider, model, 1, {
-					...share,
-					reported: usage.cost?.totalFromProvider ? 1 : 0,
-				})
-		}
-	}
-
-	/** A conversation's ledger changed: once the build is done, what it adds beyond the commit's turns is a compaction */
-	function documentStored(change) {
-		if (!done || change.record.kind !== UsageDoc.definition.kind) return
-		const { conversationId, value } = change
-		// After the commit's entries, which the same publication hands over in any order
-		queueMicrotask(() => settle(conversationId, value, [Date.now()]))
-	}
-
-	/** Every turn, module call and compaction so far, read on the first request; what's stored meanwhile goes in as it comes */
-	let ready
-	let done = false
-	async function build() {
-		for (const { id, owner } of await core.conversations()) {
-			const found = await core.entries(id)
-			const [ledger, spentHere] = await Promise.all([
-				core.snapshot(UsageDoc, id),
-				owner ? undefined : core.snapshot(Spent, id),
-			])
-			db.exec('begin')
-			try {
-				// A fork reads its parent's entries too; only its own were spent here
-				const own = found.filter((entry) => entry.conversationId === id)
-				for (const entry of own) entryStored(entry)
-				const compactions = own.filter((entry) => entry.kind === 'pi.compaction')
-				const last = own.findLast((entry) => entry.kind === ASSISTANT)?.model?.[0]?.timestamp ?? 0
-				settle(
-					id,
-					ledger,
-					compactions.length
-						? compactions.map((entry) => entry.model?.[0]?.timestamp ?? last)
-						: [last],
-				)
-				if (spentHere) calls(id, spentHere.buckets)
-				db.exec('commit')
-			} catch (error) {
-				db.exec('rollback')
-				throw error
-			}
-		}
-		done = true
-	}
-	const built = () => {
-		ready ??= build().catch((error) => {
-			ready = undefined
-			throw error
-		})
-		return ready
 	}
 
 	/**
@@ -251,9 +82,11 @@ export function ledger(core) {
 		}
 	}
 
+	// ISO text sorts between '' and 'Z' for an open end of the range.
+	const bound = (ms) => new Date(ms).toJSON() ?? (ms > 0 ? 'Z' : '')
 	const range = (query) => ({
-		since: Number(query.get('since')) || 0,
-		until: Number(query.get('until')) || Number.MAX_SAFE_INTEGER,
+		since: bound(Number(query.get('since')) || 0),
+		until: bound(Number(query.get('until')) || Infinity),
 	})
 	const add = (rows) =>
 		rows.reduce(
@@ -269,30 +102,19 @@ export function ledger(core) {
 			.map(([group, of]) => [group, add(of)])
 			.sort((one, other) => other[1].cost - one[1].cost)
 
-	// Each grouped by runner too, as one model may be a bill on one runner and a subscription on another
-	const byModel = db.prepare(`
-		select runner, provider, model, ${SUMS} from spend where at >= :since and at < :until
-		group by runner, provider, model
-	`)
-	const byConversation = db.prepare(`
-		select conversation, purpose, runner, provider, model, ${SUMS} from spend where at >= :since and at < :until
-		group by conversation, purpose, runner, provider, model
-	`)
+	// Group by runner too: the same model can be metered on one and a subscription on another.
+	const byAgent = (where) => `select spent.*, agents.key, threads.title, threads.archived from (
+		select thread_id as thread, conversation_id, purpose, runner, provider, model, ${SUMS} from arbe_spend
+		where at >= :since and at < :until ${where}
+		group by thread_id, conversation_id, purpose, runner, provider, model
+	) spent left join arbe_agents agents using (conversation_id) left join arbe_threads threads on threads.id = spent.thread`
 	// By the quarter hour, as every time zone's midnight falls on one
-	const byDay = db.prepare(`
-		select at / 900000 * 900000 as quarter, runner, provider, model, ${SUMS} from spend
-		where at >= :since and at < :until group by quarter, runner, provider, model
-	`)
-	const ofConversation = db.prepare(`
-		select purpose, runner, provider, model, ${SUMS} from spend
-		where conversation = :conversation and at >= :since and at < :until
-		group by purpose, runner, provider, model
-	`)
-	const ofConversations = db.prepare(`
-		select runner, provider, model, ${SUMS} from spend
-		where conversation in (select value from json_each(:conversations)) and at >= :since and at < :until
-		group by runner, provider, model
-	`)
+	const byDay = `select unixepoch(at) / 900 * 900000 as quarter, runner, provider, model, ${SUMS} from arbe_spend
+		where at >= :since and at < :until group by quarter, runner, provider, model`
+	const byChildren = `select runner, provider, model, ${SUMS} from arbe_spend
+		where thread_id in (select value from json_each(:children)) and at >= :since and at < :until
+		group by runner, provider, model`
+
 	/** Priced rows of one model on several runners as one row, most expensive first; `also` the other fields that keep rows apart */
 	const merged = (rows, also = []) =>
 		grouped(rows, (row) =>
@@ -310,33 +132,20 @@ export function ledger(core) {
 
 	/** The house: its total, each model, each day, the threads that cost most, and each bot across its threads */
 	async function house(query) {
-		await built()
 		const between = range(query)
 		const priced = await priceRows()
-		const models = merged(/** @type {any[]} */ (byModel.all(between)).map(priced))
-		const days = grouped(/** @type {any[]} */ (byDay.all(between)).map(priced), (row) =>
+		const labels = await core.botLabels()
+		const { rows, quarters } = await core.exact((all) => ({
+			rows: all(byAgent(''), between).map(priced),
+			quarters: all(byDay, between).map(priced),
+		}))
+		const models = merged(rows)
+		const days = grouped(quarters, (row) =>
 			midnight(row.quarter, query.get('timeZone') ?? undefined),
 		)
 			.map(([day, sums]) => ({ day, ...sums }))
 			.sort((one, other) => one.day - other.day)
-		const owners = new Map(
-			(await core.conversations()).map((one) => [one.id, one.owner?.conversationId ?? one.id]),
-		)
-		const rows = /** @type {any[]} */ (byConversation.all(between)).map((row) => ({
-			...priced(row),
-			thread: owners.get(row.conversation) ?? row.conversation,
-		}))
-		const threadIds = [...new Set(rows.map((row) => row.thread))]
-		const found = await Promise.all(threadIds.map((id) => core.thread(id)))
-		const docs = new Map(threadIds.map((id, index) => [id, found[index]]))
-		const labels = await core.botLabels()
-		/** Who spent it: a module's purpose or compaction, else a bot by name, else the thread's own agent */
-		const whose = (row) => {
-			if (row.purpose) return row.purpose
-			const agents = Object.entries(docs.get(row.thread)?.agents ?? {})
-			const key = agents.find(([, agent]) => agent.conversation === row.conversation)?.[0]
-			return key && key !== AGENT ? (labels[key] ?? key) : AGENT
-		}
+		const threads = new Map(rows.map((row) => [row.thread, row]))
 		return {
 			total: add(models),
 			models,
@@ -346,50 +155,35 @@ export function ledger(core) {
 				.map(([thread, sums]) => ({
 					thread,
 					...sums,
-					title: docs.get(thread)?.title ?? '',
-					archived: Boolean(docs.get(thread)?.hidden),
+					title: threads.get(thread).title ?? '',
+					archived: Boolean(threads.get(thread).archived),
 				})),
-			by: grouped(rows, whose).map(([by, sums]) => ({ by, ...sums })),
-			threadCount: threadIds.length,
+			by: grouped(rows, (row) => whose(row, labels)).map(([by, sums]) => ({ by, ...sums })),
+			threadCount: threads.size,
 		}
 	}
 
+	const whose = ({ purpose, key }, labels) =>
+		purpose === AGENT ? (labels[key] ?? key ?? AGENT) : purpose
+
 	async function thread(id, query) {
-		const doc = await core.thread(id)
-		if (!doc) throw Object.assign(new Error('Thread not found'), { status: 404 })
-		await built()
+		if (!(await core.thread(id)))
+			throw Object.assign(new Error('Thread not found'), { status: 404 })
 		const between = range(query)
 		const priced = await priceRows()
 		const labels = await core.botLabels()
-		const names = new Map(
-			Object.entries(doc.agents ?? {}).map(([key, { conversation }]) => [
-				conversation,
-				labels[key] ?? key,
-			]),
-		)
-		const all = await core.conversations()
-		const owned = all.filter((one) => one.id === id || one.owner?.conversationId === id)
-		const models = merged(
-			owned.flatMap((one) =>
-				/** @type {any[]} */ (ofConversation.all({ conversation: one.id, ...between })).map(
-					({ purpose, ...row }) => ({
-						agent: purpose || (names.get(one.id) ?? AGENT),
-						...priced(row),
-					}),
-				),
-			),
-			['agent'],
-		)
-		const total = add(models)
-		const under = new Set(core.descendants(id))
-		if (!under.size) return { total, models }
-		const theirs = all
-			.filter((one) => under.has(one.owner?.conversationId ?? one.id))
-			.map((one) => one.id)
-		const spentUnder = /** @type {any[]} */ (
-			ofConversations.all({ conversations: JSON.stringify(theirs), ...between })
-		).map(priced)
-		return { total, models, withChildren: add([total, ...spentUnder]) }
+		const children = core.descendants(id)
+		return core.exact((all) => {
+			const rows = all(byAgent('and thread_id = :id'), { id, ...between })
+			const models = merged(
+				rows.map((row) => ({ agent: whose(row, labels), ...priced(row) })),
+				['agent'],
+			)
+			const total = add(models)
+			if (!children.length) return { total, models }
+			const under = all(byChildren, { children: JSON.stringify(children), ...between }).map(priced)
+			return { total, models, withChildren: add([total, ...under]) }
+		})
 	}
 
 	async function serve(threadId, query, body) {
@@ -399,7 +193,7 @@ export function ledger(core) {
 
 	// A child's spend counts in its parent's view too.
 	const spendChanged = (change) =>
-		(change.type === 'entry' && change.value.kind === ASSISTANT) ||
+		(change.type === 'entry' && ['pi.assistant', 'pi.compaction'].includes(change.value.kind)) ||
 		(change.type === 'document' &&
 			[UsageDoc.definition.kind, Spent.definition.kind].includes(change.record.kind))
 	core.feed.define('usage', {
@@ -416,5 +210,5 @@ export function ledger(core) {
 		match: spendChanged,
 	})
 
-	return { entryStored, documentStored, spent, serve }
+	return { spent, serve }
 }

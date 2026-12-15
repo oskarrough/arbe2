@@ -447,6 +447,15 @@ const counts = `select id, open_questions from house_threads where id in (${bran
 const stats = `select thread_id, outcome from house_questions where id = ${asked.question.id}`
 const house = async (sql) =>
 	(await api('GET', `/api/house?sql=${encodeURIComponent(sql)}`)).json.rows
+const dismissals = await house(
+	`select thread_id from arbe_dismissed where message_id = ${asked.question.id} order by thread_id`,
+)
+check(
+	JSON.stringify(dismissals) ===
+		JSON.stringify([[dismissing], [afterDismissal], [inheritedDismissal]]),
+	'SQL lists the threads where a question was dismissed, including forks that inherited the dismissal',
+	JSON.stringify(dismissals),
+)
 const perThread = await house(counts)
 const original = await house(stats)
 check(
