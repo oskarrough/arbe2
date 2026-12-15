@@ -90,6 +90,31 @@ check(
 	JSON.stringify(there),
 )
 
+// The fork point counts, even when the fork is made after both withdrawals.
+const earlier = await write(plans, 'Consider a paper ledger.')
+const point = await write(plans, 'Or a digital ledger.')
+await api('POST', `/api/threads/${plans}/withdraw`, { entry: earlier })
+await api('POST', `/api/threads/${plans}/withdraw`, { entry: point })
+const later = (await api('POST', `/api/threads/${plans}/fork`, { at: point })).json.id
+const ledger = async () => {
+	const rows = await search('ledger')
+	return (
+		rows.length === 2 &&
+		[earlier, point].every((id) =>
+			rows.some((row) => row.message === id && row.thread === later),
+		) &&
+		!(await search('flat files')).length
+	)
+}
+check(await ledger(), 'only messages still visible at the fork point are found in a later fork')
+await api('POST', '/api/read', { rebuild: true })
+const compared = (await api('GET', '/api/read?check')).json
+check(
+	compared.seq && !compared.differences.length && (await ledger()),
+	'search still finds the same messages in the fork after a rebuild',
+	JSON.stringify(compared),
+)
+
 await write(shelved, 'The parser is C++, written by Zoë.')
 check(
 	(await search('C++')).length === 1 && (await search('zoe\u0308')).length === 1,

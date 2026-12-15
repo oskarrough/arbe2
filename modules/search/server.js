@@ -8,7 +8,7 @@
  * `search` tool. The index is the read model's (sql-tables.js): SQLite's full-text search over `arbe_messages`, kept with the
  * tables, so a start builds nothing. A search sees every message posted or withdrawn before it was asked; while the
  * tables are being made it waits for them, and if they can't be, it answers 503. The `search` feed view's one row
- * changes with each message and withdrawal, so a search on screen asks again.
+ * changes with each message, withdrawal and fork, so a search on screen asks again.
  */
 import { num, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
@@ -68,7 +68,10 @@ const find = (literals) => `
 	order by found.rank`
 
 /** The entries a search can see change with */
-const changesSearch = (kind) => kind === 'arbe.message' || kind === 'arbe.withdrawal'
+const changesSearch = ({ kind, data }) =>
+	kind === 'arbe.message' ||
+	kind === 'arbe.withdrawal' ||
+	(kind === 'arbe.trail' && data.kind === 'forked')
 
 const ago = (createdAt) => {
 	const minutes = Math.round((Date.now() - Date.parse(createdAt)) / 60000)
@@ -102,12 +105,12 @@ export function server(core) {
 		}))
 	}
 
-	/** The newest message or withdrawal: the `search` feed's one row, so an open search knows to ask again */
+	/** The newest message, withdrawal or fork: the `search` feed's one row, so an open search knows to ask again */
 	let latest = 0
 	core.feed.define('search', {
 		keyOf: () => 'search',
 		all: () => [{ key: 'search', latest }],
-		match: (change) => change.type === 'entry' && changesSearch(change.value.kind),
+		match: (change) => change.type === 'entry' && changesSearch(change.value),
 	})
 
 	const searchTool = defineTool({
@@ -138,7 +141,7 @@ export function server(core) {
 			return search(query.get('q'))
 		},
 		entryStored: (entry) => {
-			if (changesSearch(entry.kind)) latest = Math.max(latest, entry.id)
+			if (changesSearch(entry)) latest = Math.max(latest, entry.id)
 		},
 	}
 }

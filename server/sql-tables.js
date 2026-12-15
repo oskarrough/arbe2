@@ -35,7 +35,7 @@ import { byAgent } from '../client/reply.js'
 import { stepText } from '../lib/events.js'
 
 /** The projector's logic: raise it with any change to what a row holds, so `projection.version` names what wrote the file */
-const LOGIC = 7
+const LOGIC = 8
 /** The one version of Pi's tables this reads */
 const PI_SCHEMA = 3
 const DAY = 86_400_000
@@ -437,8 +437,8 @@ function projector(db) {
 			id,
 			id,
 		)
-		if (forked)
-			run(
+		if (forked) {
+			const { changes } = run(
 				`insert or ignore into arbe_ancestry (thread_id, ancestor_id, until_id)
 				select ?, ancestor_id, min(ifnull(until_id, ?), ?) from arbe_ancestry where thread_id = ?`,
 				id,
@@ -446,6 +446,8 @@ function projector(db) {
 				forked.at,
 				forked.conversationId,
 			)
+			if (changes) restoreInFork(id)
+		}
 		// Every post changes the thread's document, rarely its reads or agents: rows written again as they were still cost a page each
 		const reads = Object.entries(doc.reads ?? {}).map(([person, message]) => [id, person, message])
 		if (!same(all('select * from arbe_reads where thread_id = ?', id), reads)) {
@@ -577,20 +579,35 @@ function projector(db) {
 			run('insert or ignore into arbe_asks (message_id, agent) values (?, ?)', data.message, agent)
 	}
 
-	/** Taken back: the row stays, so positions hold, but what it said is gone, from search too, unless a fork made
-	 * before the withdrawal, at or after the message, still shows it: then search finds it there */
-	function withdrawal({ id, data }) {
+	/** A new fork can show a message already taken out of search. Read its words back from Pi only if the fork
+	 * stops before the first withdrawal. In a rebuild the threads come first, so withdrawal handles every fork. */
+	function restoreInFork(threadId) {
+		for (const message of all(
+			`select messages.id, messages.thread_id, ancestry.until_id from arbe_ancestry ancestry
+			join arbe_messages messages on messages.thread_id = ancestry.ancestor_id and messages.id <= ancestry.until_id
+			where ancestry.thread_id = ? and messages.withdrawn and messages.shown_in_id is null`,
+			threadId,
+		))
+			run(
+				`update arbe_messages set shown_in_id = :fork,
+					body = (select coalesce(record ->> '$.data.body', '') from entries where id = :id)
+				where id = :id and :until_id < (select min(id) from entries where conversation_id = :thread_id and id > :id
+					and record ->> '$.kind' = '${WITHDRAWAL}' and record ->> '$.data.message' = :id)`,
+				{ ...message, fork: threadId },
+			)
+	}
+
+	/** Keep the words only where a fork shares the message but not the withdrawal. Search links to the first one. */
+	function withdrawal({ id, conversationId, data }) {
 		const fork = get(
-			`select forks.id from arbe_messages messages
-				join arbe_threads forks on forks.forked_from_id = messages.thread_id
-			where messages.id = ? and forks.forked_at_id >= messages.id and forks.forked_at_id < ? and forks.id < ?
-			order by forks.id limit 1`,
+			`select thread_id as id from arbe_ancestry
+			where ancestor_id = ? and until_id >= ? and until_id < ? order by thread_id limit 1`,
+			conversationId,
 			data.message,
-			id,
 			id,
 		)
 		run(
-			`update arbe_messages set body = iif(?, body, ''), images = 0, withdrawn = 1, shown_in_id = ? where id = ?`,
+			`update arbe_messages set body = iif(?, body, ''), images = 0, withdrawn = 1, shown_in_id = ? where id = ? and not withdrawn`,
 			fork ? 1 : 0,
 			fork?.id ?? null,
 			data.message,
@@ -1067,9 +1084,8 @@ where json_extract(record, '$.kind') = '${ROUTE}' group by 1;
 create temp table pi_withdrawn as
 select record ->> '$.data.message' as message, min(id) as id from entries where json_extract(record, '$.kind') = '${WITHDRAWAL}' group by 1;
 create temp table pi_shown as
-select pi_withdrawn.message, (select min(forks.id) from conversations forks
-	where forks.record ->> '$.parent.conversationId' = pi_message.thread_id and forks.record ->> '$.parent.at' >= pi_message.id
-		and forks.record ->> '$.parent.at' < pi_withdrawn.id and forks.id < pi_withdrawn.id) as fork
+select pi_withdrawn.message, (select min(thread_id) from pi_ancestry
+	where ancestor_id = pi_message.thread_id and until_id >= pi_message.id and until_id < pi_withdrawn.id) as fork
 from pi_withdrawn join pi_message on pi_message.id = pi_withdrawn.message;
 create temp table pi_call as
 select id, conversation_id, record ->> '$.byTaskId' as turn, record ->> '$.model[0].usage.cost.total' as cost
