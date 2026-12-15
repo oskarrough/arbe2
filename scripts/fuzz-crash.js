@@ -1,25 +1,27 @@
-/** `pnpm fuzz --crash [--seed n] [--kills 100]`: holds arbe to "a restart or a crash loses nothing". A scratch house with
- * the echo bot `echo/try@bot` on a real runner and bots bot1 and bot2 is kept busy, slow turns, side questions, scheduled
- * tasks, some with a script that runs a command first, drafts being typed, forks, while the server is killed with SIGKILL at random moments and started again on the
- * same store. After every restart it checks nothing that was there is gone, no message landed twice, no turn was answered
- * twice, no task ran twice (one with a script included) and every draft is what was last saved; every 20 kills, and at the end, it lets the house settle
- * and checks every message was answered, or failed with an error, and every task that came due ran once, or its
- * script finished it.
- * It prints "nothing broke" or the first violation, with the seed that replays the same moves; the timing is the
- * machine's, so a replay comes close rather than exact. The store, its log and the runner's folder stay in
- * .work/fuzz/crash-<time>/. Exits 0 when nothing broke, 1 on a violation. */
+/** `pnpm fuzz --crash [--seed n] [--kills 100]`: holds arbe to "a restart or a crash loses nothing".
+ * Keeps a scratch house busy while killing the server with SIGKILL at random moments and restarting on the same store.
+ * Checks safety invariants after every restart and liveness every 20 kills (and at the end).
+ * Store, log and runner folder stay in .work/fuzz/crash-<time>/. Exits 0 on pass, 1 on violation. */
 import { spawn } from 'node:child_process'
 import { mkdirSync, openSync } from 'node:fs'
 import path from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { parseArgs } from 'node:util'
 
 const repo = path.resolve(import.meta.dirname, '..')
-const flag = (name, fallback) => {
-	const at = process.argv.indexOf(`--${name}`)
-	return at > 0 ? Number(process.argv[at + 1]) : fallback
+const { values: flags } = parseArgs({
+	options: { crash: { type: 'boolean' }, seed: { type: 'string' }, kills: { type: 'string' } },
+})
+const whole = (name, raw, fallback) => {
+	if (raw === undefined) return fallback
+	const value = Number(raw)
+	if (!Number.isInteger(value) || value < 0) throw new Error(`--${name} takes a whole number`)
+	return value
 }
-const seed = flag('seed', Math.floor(Math.random() * 2 ** 31))
-const kills = flag('kills', 100)
+const seed = whole('seed', flags.seed, Math.floor(Math.random() * 2 ** 31))
+const kills = whole('kills', flags.kills, 100)
 const settleEvery = 20
+
 const folder = path.join(
 	repo,
 	'.work/fuzz',
@@ -30,19 +32,16 @@ const home = path.join(folder, 'home')
 mkdirSync(dir, { recursive: true })
 mkdirSync(home, { recursive: true })
 
-/** mulberry32: the same seed makes the same moves */
+/** mulberry32 PRNG: same seed replays the same move sequence. */
 let state = seed >>> 0
 const random = () => {
 	state = (state + 0x6d2b79f5) >>> 0
-	let t = state
-	t = Math.imul(t ^ (t >>> 15), t | 1)
+	let t = Math.imul(state ^ (state >>> 15), state | 1)
 	t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
 	return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
 const pick = (list) => list[Math.floor(random() * list.length)]
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-// No paid model, no shell settings: the scratch house sees only what this sets
 const env = { ...process.env }
 for (const name of Object.keys(env))
 	if (
@@ -52,9 +51,9 @@ for (const name of Object.keys(env))
 		)
 	)
 		delete env[name]
-const port = 20000 + Math.floor(Math.random() * 20000)
+
+const port = 10000 + Math.floor(Math.random() * 20000)
 const base = `http://127.0.0.1:${port}`
-const modules = '+bots,+director,+schedule,+script'
 const children = new Set()
 process.on('exit', () => {
 	for (const child of children)
@@ -73,11 +72,10 @@ const launch = (file, args, extra) => {
 		env: {
 			...env,
 			PORT: String(port),
-			SERVE_PORT: String(port + 1),
 			HOST: '127.0.0.1',
 			DB_PATH: path.join(folder, 'store.sqlite'),
 			XDG_CONFIG_HOME: folder,
-			MODULES: modules,
+			MODULES: '+bots,+director,+schedule,+script',
 			DIRECTOR_MODEL: 'echo/try@bot',
 			...extra,
 		},
@@ -87,13 +85,12 @@ const launch = (file, args, extra) => {
 	return child
 }
 
-/** A request with a deadline, so one cut off by a kill fails instead of hanging */
 async function api(method, route, body) {
-	const response = await fetch(`${base}${route}`, {
+	const response = await fetch(base + route, {
 		method,
 		headers: { 'content-type': 'application/json' },
 		body: body && JSON.stringify(body),
-		signal: AbortSignal.timeout(10000),
+		signal: AbortSignal.timeout(10_000),
 	})
 	const json = await response.json()
 	if (response.status >= 400)
@@ -101,53 +98,42 @@ async function api(method, route, body) {
 	return json
 }
 
+class Violation extends Error {}
+const check = (ok, when, what) => {
+	if (!ok) throw new Violation(`${when}: ${what}`)
+}
+const isBusy = (view) => view.row.busy || view.row.status === 'working'
+
 let server
 let boots = 0
 async function up() {
 	server = launch('server/server.js', ['--no-runner'])
 	boots++
-	const end = Date.now() + 20000
-	while (Date.now() < end) {
-		if (server.exitCode !== null) break
+	const end = Date.now() + 20_000
+	while (Date.now() < end && server.exitCode === null && server.signalCode === null) {
 		if (await api('GET', '/api/server').catch(() => null)) return
-		await sleep(50)
+		await sleep(25)
 	}
 	throw new Violation(`the server didn't come back after kill ${boots - 1}`)
 }
 const down = () =>
-	new Promise((resolve) => {
-		if (server.exitCode !== null || server.signalCode !== null) return resolve(undefined)
-		server.once('exit', resolve)
-		process.kill(server.pid, 'SIGKILL')
-	})
+	server.exitCode !== null || server.signalCode !== null
+		? Promise.resolve()
+		: new Promise((resolve) => (server.once('exit', resolve), process.kill(server.pid, 'SIGKILL')))
 
-class Violation extends Error {}
-
-// ── What the fuzzer did, and what it expects ───────────────────────────────
+// ── State tracked against the house ────────────────────────────────────────
 
 let n = 0
-/** Keyed writes not yet acknowledged: sent again after each restart until one is */
 const pending = new Map()
-/** Person messages by body: {thread, acked} */
 const sent = new Map()
-/** Threads made with a first message, by title: {acked, id?} */
 const made = new Map()
-/** Person tasks: key → {due, id?} */
 const tasks = new Map()
-/** Person tasks with a script, which may post or not: key → {due, id?} */
 const scripted = new Map()
-/** Drafts per thread: {key, text, could}, `could` what the store may hold, as `key:text` or 'null' */
 const drafts = new Map()
-/** Every entry ever read, by thread: id → body */
 const seen = new Map()
-const forks = []
+const forks = new Map()
 let owner, A, G
 
-function keyed(key, method, route, body, then) {
-	const job = { method, route, body, then }
-	pending.set(key, job)
-	return send(key, job)
-}
 const send = (key, job) =>
 	api(job.method, job.route, job.body).then(
 		(json) => {
@@ -157,7 +143,11 @@ const send = (key, job) =>
 		},
 		() => {},
 	)
-
+const keyed = (key, method, route, body, then) => {
+	const job = { method, route, body, then }
+	pending.set(key, job)
+	return send(key, job)
+}
 const say = (thread, body, to) => {
 	const key = `k${++n}`
 	sent.set(body, { thread, acked: false })
@@ -165,99 +155,48 @@ const say = (thread, body, to) => {
 		sent.get(body).acked = true
 	})
 }
-
-/** @type {[number, () => unknown][]} */
-const moves = [
-	[5, () => say(A, `m${++n}`, 'echo/try@bot')],
-	[1, () => say(A, `slow m${++n}`, 'echo/try@bot')],
-	[2, () => say(A, `send m${++n}`, 'echo/try@bot')],
-	[1, () => say(A, `think m${++n}`, 'echo/try@bot')],
-	[2, () => say(A, `schedule 2s remind m${++n}`, 'echo/try@bot')],
-	[3, () => say(G, `m${++n}`, pick(['bot1', 'bot2']))],
-	[
-		2,
-		() => {
-			const key = `t${++n}`
-			const due = Date.now() + 1000 + Math.floor(random() * 3000)
-			tasks.set(key, { due, instructions: `task m${n}` })
-			return keyed(
-				key,
-				'POST',
-				'/api/schedule',
-				{ thread: A, instructions: `task m${n}`, at: due, key },
-				(json) => (tasks.get(key).id = json.id),
-			)
+const schedule = (prefix, map, minMs, spanMs, extra) => {
+	const key = `${prefix}${++n}`
+	const due = Date.now() + minMs + Math.floor(random() * spanMs)
+	map.set(key, { due })
+	return keyed(
+		key,
+		'POST',
+		'/api/schedule',
+		{
+			thread: A,
+			instructions: `${prefix === 'c' ? 'scripted' : 'task'} m${n}`,
+			at: due,
+			key,
+			...extra,
 		},
-	],
-	[
-		1,
-		() => {
-			const key = `c${++n}`
-			const due = Date.now() + 500 + Math.floor(random() * 2000)
-			scripted.set(key, { due })
-			return keyed(
-				key,
-				'POST',
-				'/api/schedule',
-				{
-					thread: A,
-					instructions: `scripted m${n}`,
-					at: due,
-					key,
-					script: String.raw`const r = await tools.bash({ command: 'sleep 0.3; echo ok' }); post('found ' + r.output.trim())`,
-				},
-				(json) => (scripted.get(key).id = json.id),
-			)
-		},
-	],
-	[
-		1,
-		() => {
-			const title = `new m${++n}`
-			const key = `n${n}`
-			made.set(title, { acked: false })
-			sent.set(title, { thread: undefined, acked: false })
-			return keyed(
-				key,
-				'POST',
-				'/api/threads',
-				{ title, key, body: title, to: 'echo/try@bot' },
-				(json) => {
-					made.get(title).acked = true
-					sent.get(title).acked = true
-				},
-			)
-		},
-	],
-	[6, () => type(pick([A, G]))],
-	[2, () => sendDraft(pick([A, G]))],
-	[
-		1,
-		() => {
-			const ids = [...(seen.get(A)?.keys() ?? [])]
-			if (!ids.length) return
-			const at = pick(ids)
-			return api('POST', `/api/threads/${A}/fork`, { at }).then(
-				(json) => forks.push({ id: json.id, at }),
-				() => {},
-			)
-		},
-	],
-	[
-		2,
-		() => {
-			if (!forks.length) return
-			return say(pick(forks).id, `m${++n}`, 'echo/try@bot')
-		},
-	],
-]
-const weight = moves.reduce((sum, [w]) => sum + w, 0)
-function move() {
-	let r = random() * weight
-	for (const [w, act] of moves) if ((r -= w) < 0) return act()
+		(json) => (map.get(key).id = json.id),
+	)
 }
-
-/** Typing: the text grows, saved as a page saves it */
+const newThread = () => {
+	const title = `new m${++n}`
+	made.set(title, { acked: false })
+	sent.set(title, { thread: undefined, acked: false })
+	return keyed(
+		`n${n}`,
+		'POST',
+		'/api/threads',
+		{ title, key: `n${n}`, body: title, to: 'echo/try@bot' },
+		() => {
+			made.get(title).acked = true
+			sent.get(title).acked = true
+		},
+	)
+}
+const forkA = () => {
+	const ids = [...(seen.get(A)?.keys() ?? [])]
+	if (!ids.length) return
+	const at = pick(ids)
+	return api('POST', `/api/threads/${A}/fork`, { at }).then(
+		(json) => forks.set(json.id, at),
+		() => {},
+	)
+}
 function type(thread) {
 	let draft = drafts.get(thread)
 	if (draft?.busy) return
@@ -282,8 +221,8 @@ function sendDraft(thread) {
 	if (!draft || draft.sending || draft.busy || !draft.text) return
 	draft.sending = true
 	draft.could.add('null')
-	sent.set(draft.text, { thread, acked: false })
 	const body = draft.text
+	sent.set(body, { thread, acked: false })
 	return keyed(
 		draft.key,
 		'POST',
@@ -296,176 +235,224 @@ function sendDraft(thread) {
 	)
 }
 
-// ── Checks ──────────────────────────────────────────────────────────────────
-
-const views = async () => {
-	const list = await api('GET', '/api/threads')
-	const all = new Map()
-	for (const row of list)
-		all.set(row.id, { row, ...(await api('GET', `/api/threads/${row.id}?last=100000`)) })
-	return all
+/** @type {[number, () => unknown][]} */
+const moves = [
+	[5, () => say(A, `m${++n}`, 'echo/try@bot')],
+	[1, () => say(A, `slow m${++n}`, 'echo/try@bot')],
+	[2, () => say(A, `send m${++n}`, 'echo/try@bot')],
+	[1, () => say(A, `think m${++n}`, 'echo/try@bot')],
+	[2, () => say(A, `schedule 2s remind m${++n}`, 'echo/try@bot')],
+	[3, () => say(G, `m${++n}`, pick(['bot1', 'bot2']))],
+	[2, () => schedule('t', tasks, 1000, 3000)],
+	[
+		1,
+		() =>
+			schedule('c', scripted, 500, 2000, {
+				script: String.raw`const r = await tools.bash({ command: 'sleep 0.3; echo ok' }); post('found ' + r.output.trim())`,
+			}),
+	],
+	[1, newThread],
+	[6, () => type(pick([A, G]))],
+	[2, () => sendDraft(pick([A, G]))],
+	[1, forkA],
+	[2, () => forks.size && say(pick([...forks.keys()]), `m${++n}`, 'echo/try@bot')],
+]
+const totalWeight = moves.reduce((sum, [w]) => sum + w, 0)
+function move() {
+	let r = random() * totalWeight
+	for (const [w, act] of moves) if ((r -= w) < 0) return act()
 }
 
-/** What holds at every moment, right after a restart */
-async function safe(when) {
-	const all = await views()
-	const fail = (what) => {
-		throw new Violation(`${when}: ${what}`)
-	}
+// ── Invariant checks ────────────────────────────────────────────────────────
+
+async function views() {
+	const list = await api('GET', '/api/threads')
+	return new Map(
+		await Promise.all(
+			list.map(async (row) => [
+				row.id,
+				{ row, ...(await api('GET', `/api/threads/${row.id}?last=100000`)) },
+			]),
+		),
+	)
+}
+
+async function safe(when, preloaded) {
+	const all = preloaded ?? (await views())
 	for (const [thread, bodies] of seen) {
 		const view = all.get(thread)
-		if (!view) fail(`thread ${thread} is gone`)
+		check(view, when, `thread ${thread} is gone`)
 		const now = new Map(view.entries.map((entry) => [entry.id, entry.data.body]))
 		for (const [id, body] of bodies)
-			if (now.get(id) !== body)
-				fail(
-					`thread ${thread} lost message ${id} "${body.slice(0, 60)}"${now.has(id) ? `, now "${now.get(id).slice(0, 60)}"` : ''}`,
-				)
+			check(
+				now.get(id) === body,
+				when,
+				`thread ${thread} lost message ${id} "${body.slice(0, 60)}"${now.has(id) ? `, now "${now.get(id).slice(0, 60)}"` : ''}`,
+			)
 	}
+
 	const answered = new Map()
 	const failed = new Set()
 	const copied = new Map()
 	const fired = new Map()
+	const reminders = new Map()
+	const firstCounts = new Map()
+	const firstViews = new Map()
+
 	for (const [thread, view] of all) {
-		const bodies = new Map()
+		const bodies = new Set()
+		const seenHere = seen.get(thread) ?? new Map()
+		seen.set(thread, seenHere)
+
+		const firstBody = view.entries[0]?.data.body
+		firstCounts.set(firstBody, (firstCounts.get(firstBody) ?? 0) + 1)
+		firstViews.set(firstBody, view)
+
 		for (const entry of view.entries) {
 			const { data } = entry
+			seenHere.set(entry.id, data.body)
+
 			if (data.author === owner && !data.scheduledTask && !data.stopped) {
-				const count = (bodies.get(data.body) ?? 0) + 1
-				bodies.set(data.body, count)
-				if (count > 1) fail(`thread ${thread} has "${data.body}" twice`)
+				check(!bodies.has(data.body), when, `thread ${thread} has "${data.body}" twice`)
+				bodies.add(data.body)
 			}
-			// A failed delivery gives its messages back to ride with the next one, so only an answer counts once
 			if (data.error) for (const id of data.re ?? []) failed.add(`${data.from ?? thread}/${id}`)
-			if (data.answer)
+			if (data.answer) {
 				for (const id of data.re ?? []) {
 					const key = `${data.from ?? thread}/${id}`
-					if (answered.has(key))
-						fail(
-							`thread ${thread}: message ${id} answered twice, by ${answered.get(key)} and ${entry.id}`,
-						)
+					check(
+						!answered.has(key),
+						when,
+						`thread ${thread}: message ${id} answered twice, by ${answered.get(key)} and ${entry.id}`,
+					)
 					answered.set(key, entry.id)
 				}
-			if (data.answer) {
-				const key = `${thread}/${data.answer.conversation}/${data.answer.entry}`
-				if (copied.has(key))
-					fail(`thread ${thread}: one answer posted twice, as ${copied.get(key)} and ${entry.id}`)
-				copied.set(key, entry.id)
+				const copyKey = `${thread}/${data.answer.conversation}/${data.answer.entry}`
+				check(
+					!copied.has(copyKey),
+					when,
+					`thread ${thread}: one answer posted twice, as ${copied.get(copyKey)} and ${entry.id}`,
+				)
+				copied.set(copyKey, entry.id)
 			}
 			if (data.scheduledTask) {
-				// A fork copies the messages before it, ids and all
-				const key = `${data.scheduledTask}`
-				if (fired.has(key) && !fired.get(key).endsWith(`/${entry.id}`))
-					fail(`task ${key} ran twice, posting ${fired.get(key)} and ${thread}/${entry.id}`)
-				fired.set(key, `${thread}/${entry.id}`)
+				const taskKey = String(data.scheduledTask)
+				check(
+					!fired.has(taskKey) || fired.get(taskKey).endsWith(`/${entry.id}`),
+					when,
+					`task ${taskKey} ran twice, posting ${fired.get(taskKey)} and ${thread}/${entry.id}`,
+				)
+				fired.set(taskKey, `${thread}/${entry.id}`)
+				if (/^remind m\d+$/.test(data.body)) {
+					check(
+						!reminders.has(data.body) || reminders.get(data.body) === entry.id,
+						when,
+						`the agent's task "${data.body}" ran twice`,
+					)
+					reminders.set(data.body, entry.id)
+				}
 			}
 		}
 		for (const [body, { thread: at, acked }] of sent)
-			if (at === thread && acked && !bodies.has(body))
-				fail(`thread ${thread} lost "${body}", which was accepted`)
+			check(
+				at !== thread || !acked || bodies.has(body),
+				when,
+				`thread ${thread} lost "${body}", which was accepted`,
+			)
 	}
-	const reminders = [...all.values()].flatMap((view) =>
-		view.entries.filter(
-			(entry) => entry.data.scheduledTask && /^remind m\d+$/.test(entry.data.body),
-		),
-	)
-	const once = new Map()
-	for (const entry of reminders) {
-		if (once.has(entry.data.body) && once.get(entry.data.body) !== entry.id)
-			fail(`the agent's task "${entry.data.body}" ran twice`)
-		once.set(entry.data.body, entry.id)
-	}
-	const titles = new Map()
-	// Auto-title renames it, so a new thread is known by its first message
-	const first = (view) => view.entries[0]?.data.body
-	for (const [, view] of all) titles.set(first(view), (titles.get(first(view)) ?? 0) + 1)
+
 	for (const [title, { acked }] of made) {
-		if ((titles.get(title) ?? 0) > 1) fail(`"${title}" was made twice`)
-		if (acked && !titles.get(title)) fail(`"${title}" was accepted, and is gone`)
-		const view = [...all.values()].find((v) => first(v) === title)
+		check((firstCounts.get(title) ?? 0) <= 1, when, `"${title}" was made twice`)
+		check(!acked || firstCounts.get(title), when, `"${title}" was accepted, and is gone`)
+		const view = firstViews.get(title)
 		if (view) sent.get(title).thread = view.row.id
 	}
-	for (const [thread, draft] of drafts) {
-		const { draft: now } = await api('GET', `/api/threads/${thread}/draft`)
-		const held = now && now.text ? `${now.key}:${now.text}` : 'null'
-		if (!draft.could.has(held))
-			fail(`thread ${thread}'s draft is ${held}, expected one of ${[...draft.could].join(' | ')}`)
-	}
-	for (const fork of forks) {
-		const view = all.get(fork.id)
-		if (!view) fail(`fork ${fork.id} is gone`)
-		const source = all
-			.get(A)
-			.entries.filter((entry) => entry.id <= fork.at)
-			.map((entry) => entry.data.body)
-		const copy = view.entries.slice(0, source.length).map((entry) => entry.data.body)
-		if (JSON.stringify(copy) !== JSON.stringify(source))
-			fail(`fork ${fork.id} of ${A} at ${fork.at} doesn't start with its messages`)
-	}
-	for (const [thread, view] of all) {
-		const bodies = seen.get(thread) ?? new Map()
-		for (const entry of view.entries) bodies.set(entry.id, entry.data.body)
-		seen.set(thread, bodies)
+
+	await Promise.all(
+		[...drafts].map(async ([thread, draft]) => {
+			const { draft: now } = await api('GET', `/api/threads/${thread}/draft`)
+			const held = now?.text ? `${now.key}:${now.text}` : 'null'
+			check(
+				draft.could.has(held),
+				when,
+				`thread ${thread}'s draft is ${held}, expected one of ${[...draft.could].join(' | ')}`,
+			)
+		}),
+	)
+
+	const sourceEntries = all.get(A).entries
+	for (const [forkId, at] of forks) {
+		const view = all.get(forkId)
+		check(view, when, `fork ${forkId} is gone`)
+		const source = sourceEntries.filter((e) => e.id <= at).map((e) => e.data.body)
+		const copy = view.entries.slice(0, source.length).map((e) => e.data.body)
+		check(
+			copy.length === source.length && copy.every((body, i) => body === source[i]),
+			when,
+			`fork ${forkId} of ${A} at ${at} doesn't start with its messages`,
+		)
 	}
 	return { all, answered, failed, fired }
 }
 
-/** After a quiet spell: nothing stuck, everything answered or failed, every task due ran */
 async function settle(when) {
-	for (const [key, job] of pending) await send(key, job)
-	if (pending.size)
-		throw new Violation(`${when}: ${[...pending.keys()].join(', ')} never got through`)
-	// Stuck is busy with nothing new for half a minute; a backlog of slow turns can take longer than that to clear
+	await Promise.all([...pending].map(([key, job]) => send(key, job)))
+	check(!pending.size, when, `${[...pending.keys()].join(', ')} never got through`)
+
 	let all
+	let live = new Set()
 	let newest = 0
 	let moved = Date.now()
-	while (Date.now() - moved < 30000) {
-		all = await views()
-		const busy = [...all.values()].filter((view) => view.row.busy || view.row.status === 'working')
-		const listed = new Set((await api('GET', '/api/schedule')).map((task) => task.id))
+	while (Date.now() - moved < 30_000) {
+		const [fetched, scheduled] = await Promise.all([views(), api('GET', '/api/schedule')])
+		all = fetched
+		live = new Set(scheduled.map((task) => task.id))
 		const due =
-			[...tasks.values(), ...scripted.values()].some((task) => task.due > Date.now() - 1000) ||
-			[...scripted.values()].some((task) => listed.has(task.id))
-		if (!busy.length && !due) break
-		const latest = Math.max(...[...all.values()].map((view) => view.entries.at(-1)?.id ?? 0))
+			[...tasks.values(), ...scripted.values()].some((t) => t.due > Date.now() - 1000) ||
+			[...scripted.values()].some((t) => live.has(t.id))
+		if (![...all.values()].some(isBusy) && !due) break
+		const latest = Math.max(...[...all.values()].map((v) => v.entries.at(-1)?.id ?? 0))
 		if (latest > newest) [newest, moved] = [latest, Date.now()]
-		await sleep(250)
+		await sleep(200)
 	}
-	const fail = (what) => {
-		throw new Violation(`${when}: ${what}`)
-	}
-	const stuck = [...all.values()].filter((view) => view.row.busy || view.row.status === 'working')
+
+	const stuck = [...all.values()].filter(isBusy)
 	if (stuck.length)
-		fail(
-			`stuck, nothing new for 30s: ${stuck.map((view) => `${view.row.id} ${view.row.status}`).join(', ')}; runners ${JSON.stringify(await api('GET', '/api/runners'))}`,
+		check(
+			false,
+			when,
+			`stuck, nothing new for 30s: ${stuck.map((v) => `${v.row.id} ${v.row.status}`).join(', ')}; runners ${JSON.stringify(await api('GET', '/api/runners'))}`,
 		)
-	const { answered, failed, fired } = await safe(when)
+
+	const { answered, failed, fired } = await safe(when, all)
 	for (const [thread, view] of all) {
-		// A fork starts idle: what its source hadn't answered yet stays unanswered there
-		const copied = forks.find((fork) => fork.id === thread)?.at ?? 0
+		const copied = forks.get(thread) ?? 0
 		for (const entry of view.entries) {
 			const { data } = entry
 			if (!data.to?.length || data.answer || data.error || entry.id <= copied) continue
 			if (data.from && !data.re && data.from !== view.row.parent) continue
-			if (!answered.has(`${thread}/${entry.id}`) && !failed.has(`${thread}/${entry.id}`))
-				fail(`thread ${thread}: message ${entry.id} "${data.body.slice(0, 40)}" was never answered`)
+			check(
+				answered.has(`${thread}/${entry.id}`) || failed.has(`${thread}/${entry.id}`),
+				when,
+				`thread ${thread}: message ${entry.id} "${data.body.slice(0, 40)}" was never answered`,
+			)
 		}
 	}
-	// A one-off with a script ends once its script is done: posted, or its script failed with the command cut off
-	const live = new Set((await api('GET', '/api/schedule')).map((task) => task.id))
 	for (const [key, task] of scripted)
-		if (task.due < Date.now() - 1000 && task.id !== undefined && live.has(task.id))
-			fail(
-				`scripted task ${task.id} (${key}), due ${Math.round((Date.now() - task.due) / 1000)}s ago, never finished`,
-			)
+		check(
+			!(task.due < Date.now() - 1000 && task.id !== undefined && live.has(task.id)),
+			when,
+			`scripted task ${task.id} (${key}), due ${Math.round((Date.now() - task.due) / 1000)}s ago, never finished`,
+		)
 	for (const [key, task] of tasks)
-		if (task.due < Date.now() - 1000 && !fired.has(String(task.id)))
-			fail(
-				`task ${task.id} (${key}), due ${Math.round((Date.now() - task.due) / 1000)}s ago, never ran`,
-			)
+		check(
+			!(task.due < Date.now() - 1000 && !fired.has(String(task.id))),
+			when,
+			`task ${task.id} (${key}), due ${Math.round((Date.now() - task.due) / 1000)}s ago, never ran`,
+		)
 }
 
-// ── The run ─────────────────────────────────────────────────────────────────
+// ── Main run ────────────────────────────────────────────────────────────────
 
 const started = Date.now()
 console.log(
@@ -476,28 +463,37 @@ try {
 	await up()
 	owner = (await api('GET', '/api/server')).me
 	const { key } = await api('POST', '/api/runners', { name: 'bot' })
-	launch('runner/runner.js', ['--server', base, '--name', 'bot', '--dir', dir], {
+	const runner = launch('runner/runner.js', ['--server', base, '--name', 'bot', '--dir', dir], {
 		HOME: home,
 		ARBE_KEY: key,
 	})
-	while (
-		!(await api('GET', '/api/runners')).some((runner) => runner.name === 'bot' && runner.online)
+	const deadline = Date.now() + 20_000
+	while (!(await api('GET', '/api/runners')).some((r) => r.name === 'bot' && r.online)) {
+		if (runner.exitCode !== null || runner.signalCode !== null)
+			throw new Violation(`runner exited ${runner.exitCode ?? runner.signalCode} during setup`)
+		if (Date.now() > deadline) throw new Violation('runner did not connect in 20s')
+		await sleep(25)
+	}
+	await Promise.all(
+		['bot1', 'bot2'].map((name) =>
+			api('POST', '/api/bots', { name, to: 'echo/try@bot', instructions: `You are ${name}.` }),
+		),
 	)
-		await sleep(50)
-	for (const name of ['bot1', 'bot2'])
-		await api('POST', '/api/bots', { name, to: 'echo/try@bot', instructions: `You are ${name}.` })
-	A = (await api('POST', '/api/threads', { title: 'busy' })).id
-	G = (await api('POST', '/api/threads', { title: 'group' })).id
-	await api('POST', `/api/threads/${A}/entries`, { body: 'look around', to: 'echo/try@bot' })
-	await api('POST', `/api/threads/${G}/entries`, { body: 'hello both', to: 'bot1' })
+	;[{ id: A }, { id: G }] = await Promise.all([
+		api('POST', '/api/threads', { title: 'busy' }),
+		api('POST', '/api/threads', { title: 'group' }),
+	])
+	await Promise.all([
+		api('POST', `/api/threads/${A}/entries`, { body: 'look around', to: 'echo/try@bot' }),
+		api('POST', `/api/threads/${G}/entries`, { body: 'hello both', to: 'bot1' }),
+	])
 	await settle('before the first kill')
 
 	for (kill = 1; kill <= kills; kill++) {
 		for (const [key, job] of pending) send(key, job)
 		const moving = Array.from({ length: 1 + Math.floor(random() * 4) }, move)
-		const wait = 30 + Math.floor(random() * 900)
 		const typing = setInterval(() => random() < 0.5 && type(pick([A, G])), 150)
-		await sleep(wait)
+		await sleep(30 + Math.floor(random() * 900))
 		clearInterval(typing)
 		await down()
 		await Promise.allSettled(moving)

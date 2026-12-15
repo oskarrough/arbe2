@@ -1,15 +1,7 @@
-/** A scratch arbe to click through: its own store and port, a real runner `bot` with a scripted echo model, and one thread it has already answered.
- * The bots and director modules are on, with three bots, bot1, bot2 and bot3, that answer at once, each naming itself, its
- * persona and what it was shown last, so who answered and what they saw read off the reply. Send to one by name (`--to bot1`).
- * The director picks too: in a thread of bots, a message naming no one goes to whoever's persona it mentions (review,
- * engineer, design), else nobody.
- * `node scripts/try.js exec -- <command> [args…]` runs one check and stops the house when it ends.
- * `node scripts/try.js --detach` starts it in the background and prints its address and its own stop command.
- * In the foreground, `node scripts/try.js` stops on Ctrl-C. Every server it starts goes with it.
- * The bot's model, echo/try, thinks, writes, reads, edits and runs a command in its folder, then answers in markdown.
- * A message with "send" in it makes it send a message to a new thread too, or to a bot it names; "slow" makes the command take five seconds, to watch live work, and passes on to the thread it posts to.
- * With inbox on, a message starting "ask " makes it ask you the rest with `ask_person`.
- * The server and runner write stamped lines to server.log, in each detached house's own folder, or here in the foreground. */
+/** Scratch arbe with runner `bot` (`echo/try`), bots `bot1`–`bot3`, director on, and one answered thread.
+ * `node scripts/try.js exec -- <command> [args…]` runs one check with ARBE_SERVER and ARBE_THREAD_URL, then stops.
+ * `node scripts/try.js --detach` starts in the background and prints its address, log and stop command.
+ * `node scripts/try.js` runs in the foreground until Ctrl-C. Server and runner lines go to `server.log`. */
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import {
@@ -28,21 +20,19 @@ import { setTimeout as sleep } from 'node:timers/promises'
 
 const [command, name, ...args] = process.argv.slice(2)
 const houses = path.resolve('.work/try')
-// The explicit command still needs its usual tool installs and temporary sockets.
 const { HOME, TMPDIR, TMP, TEMP } = process.env
 const usage = `Usage:
   node scripts/try.js exec -- <command> [args…]   Run a check with ARBE_SERVER and ARBE_THREAD_URL; stop when it ends.
   node scripts/try.js --detach                  Start in the background and print the stop command.
   node scripts/try.js                           Start in the foreground; stop with Ctrl-C.`
-const fail = (text) => {
-	console.error(text)
-	process.exit(1)
-}
+
+const fail = (text) => (console.error(text), process.exit(1))
 const alive = (pid) => {
 	try {
-		return process.kill(pid, 0)
-	} catch {
-		return false
+		process.kill(pid, 0)
+		return true
+	} catch (error) {
+		return error.code === 'EPERM'
 	}
 }
 
@@ -57,7 +47,7 @@ if (command === 'stop' || command === '--run') {
 			process.exit(0)
 		}
 		process.kill(pid, 'SIGTERM')
-		for (let tries = 0; alive(pid) && tries < 100; tries++) await sleep(100)
+		for (let tries = 0; alive(pid) && tries < 400; tries++) await sleep(25)
 		if (alive(pid)) fail(`It's still running after 10 seconds: pid ${pid}`)
 		console.log('stopped')
 		process.exit(0)
@@ -69,6 +59,7 @@ if (command === 'stop' || command === '--run') {
 	const folder = mkdtempSync(path.join(houses, 'house-'))
 	const output = path.join(folder, 'try.out')
 	const log = path.join(folder, 'server.log')
+	// Write to a file (not a pipe) so the detached child never hits EPIPE after this parent exits.
 	const out = openSync(output, 'w')
 	const child = spawn(process.execPath, [process.argv[1], '--run', path.basename(folder)], {
 		detached: true,
@@ -77,7 +68,7 @@ if (command === 'stop' || command === '--run') {
 	closeSync(out)
 	let ended = false
 	child.on('exit', () => (ended = true))
-	for (let tries = 0; tries < 600; tries++) {
+	for (let tries = 0; tries < 2400; tries++) {
 		const printed = readFileSync(output, 'utf8')
 		if (/^stop: /m.test(printed)) {
 			child.unref()
@@ -85,15 +76,15 @@ if (command === 'stop' || command === '--run') {
 			process.exit(0)
 		}
 		if (ended) fail(`${printed}\nIt stopped before it was up; its log is ${log}`)
-		await sleep(100)
+		await sleep(25)
 	}
 	child.kill('SIGTERM')
 	fail(`It wasn't up after a minute; its log is ${log}`)
 } else if (command === 'exec') {
 	if (name !== '--' || !args[0]) fail(usage)
-	// Keep the caller's tool lookup and terminal formatting, not its house, credentials or other settings.
-	for (const name of Object.keys(process.env))
-		if (!/^(PATH|LANG|LC_\w+|TERM|COLORTERM|NO_COLOR)$/.test(name)) delete process.env[name]
+	// Strip inherited house/credential env before importing examples/lib.js (which reads TMPDIR on load).
+	for (const key of Object.keys(process.env))
+		if (!/^(PATH|LANG|LC_\w+|TERM|COLORTERM|NO_COLOR)$/.test(key)) delete process.env[key]
 	mkdirSync(houses, { recursive: true })
 	process.env.TMPDIR = houses
 } else if (command === '--help' || command === '-h') {
@@ -101,8 +92,7 @@ if (command === 'stop' || command === '--run') {
 	process.exit(0)
 } else if (command !== undefined) fail(usage)
 
-// Its ports are set once the server starts, so they're read from the module then, not copied now.
-const lib = await import('../examples/lib.js')
+const [lib, { personas }] = await Promise.all([import('../examples/lib.js'), import('./echo.js')])
 const { api, logTo, runner, server, shellEnv } = lib
 const folder =
 	command === 'exec' ? lib.tmp : command === '--run' ? path.join(houses, name) : process.cwd()
@@ -121,14 +111,11 @@ if (command === 'exec')
 		DB_PATH: lib.db,
 		PI_CODING_AGENT_DIR: path.join(lib.home, '.pi', 'agent'),
 	})
-const { personas } = await import('./echo.js')
 
-// No scratch run reaches a paid model: the provider keys in your shell stay out of the server and runner it starts
-for (const name of Object.keys(process.env))
-	if (/_API_KEY$|_TOKEN(_FILE)?$|^(ANTHROPIC|AWS|AZURE|GOOGLE|GCLOUD)_/.test(name))
-		delete process.env[name]
+for (const key of Object.keys(process.env))
+	if (/_API_KEY$|_TOKEN(_FILE)?$|^(ANTHROPIC|AWS|AZURE|GOOGLE|GCLOUD)_/.test(key))
+		delete process.env[key]
 
-// MODULES=+web-search layers changes on top of this script's own modules.
 const modules = ['+bots,+director', shellEnv.MODULES].filter(Boolean).join(',')
 logTo(log)
 await server({ MODULES: modules, DIRECTOR_MODEL: 'echo/try@bot' })
@@ -137,13 +124,18 @@ await runner('bot', {
 	env: { MODULES: modules },
 })
 
-for (const name of Object.keys(personas))
-	await api('POST', '/api/bots', {
-		name,
-		to: 'echo/try@bot',
-		instructions: `You are ${personas[name]}.`,
-	})
-const { json: thread } = await api('POST', '/api/threads', { title: 'try me' })
+const [, { json: thread }] = await Promise.all([
+	Promise.all(
+		Object.entries(personas).map(([bot, persona]) =>
+			api('POST', '/api/bots', {
+				name: bot,
+				to: 'echo/try@bot',
+				instructions: `You are ${persona}.`,
+			}),
+		),
+	),
+	api('POST', '/api/threads', { title: 'try me' }),
+])
 await api('POST', `/api/threads/${thread.id}/entries`, {
 	body: 'look around',
 	to: { runner: 'bot', model: 'echo/try' },

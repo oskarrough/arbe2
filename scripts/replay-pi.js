@@ -1,7 +1,8 @@
-/** Replays pi sessions into one new thread, to try memory on a real history */
+/** Replays pi `.jsonl` sessions into one new thread to test memory on a real history. */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
+import { messageText } from '../client/message-text.js'
 
 const {
 	values: args,
@@ -10,67 +11,58 @@ const {
 	allowPositionals: true,
 	options: {
 		server: { type: 'string', default: 'http://127.0.0.1:23000' },
-		/** pi's words come in as the person `pi@replay` through the server's Serve listener, the one port people come in by name */
 		serve: { type: 'string', default: 'http://127.0.0.1:23001' },
 		title: { type: 'string' },
 		limit: { type: 'string' },
 	},
 })
-if (!source) {
-	console.error(
+const fail = (message) => (console.error(message), process.exit(1))
+if (!source)
+	fail(
 		'usage: node scripts/replay-pi.js <session.jsonl | sessions folder> [--server URL] [--serve URL] [--title T] [--limit N]',
 	)
-	process.exit(1)
-}
+const limit = args.limit === undefined ? undefined : Number(args.limit)
+if (limit !== undefined && (!Number.isInteger(limit) || limit < 1))
+	fail(`--limit takes a positive whole number, got ${JSON.stringify(args.limit)}`)
 
 const files = statSync(source).isDirectory()
 	? readdirSync(source)
-			.filter((f) => f.endsWith('.jsonl'))
-			.map((f) => path.join(source, f))
+			.filter((file) => file.endsWith('.jsonl'))
+			.map((file) => path.join(source, file))
 	: [source]
-const textOf = (content) =>
-	(typeof content === 'string'
-		? content
-		: (content ?? [])
-				.filter((c) => c.type === 'text')
-				.map((c) => c.text)
-				.join('\n')
-	).trim()
 
-function posts(file) {
+function readSession(file) {
 	const lines = readFileSync(file, 'utf8')
 		.split('\n')
-		.filter(Boolean)
-		.flatMap((l) => {
+		.flatMap((line) => {
+			if (!line) return []
 			try {
-				return [JSON.parse(l)]
+				return [JSON.parse(line)]
 			} catch {
 				return []
 			}
 		})
-	const out = []
+	const posts = []
 	let answer
 	for (const { type, message } of lines) {
 		if (type !== 'message') continue
+		const body = messageText(message).trim()
 		if (message.role === 'user') {
-			if (answer) out.push({ author: 'pi', body: answer })
+			if (answer) posts.push({ author: 'pi', body: answer })
 			answer = undefined
-			const body = textOf(message.content)
-			if (body) out.push({ author: 'oskar', body })
-		} else if (message.role === 'assistant') answer = textOf(message.content) || answer
+			if (body) posts.push({ author: 'oskar', body })
+		} else if (message.role === 'assistant' && body) answer = body
 	}
-	if (answer) out.push({ author: 'pi', body: answer })
-	return { start: lines.find((l) => l.type === 'session')?.timestamp ?? '', out }
+	if (answer) posts.push({ author: 'pi', body: answer })
+	return { start: lines.find((line) => line.type === 'session')?.timestamp ?? '', posts }
 }
 
-const sessions = files.map(posts).sort((a, b) => a.start.localeCompare(b.start))
-let all = sessions.flatMap((s) => s.out)
-if (args.limit) all = all.slice(0, Number(args.limit))
+const sessions = files.map(readSession).sort((a, b) => a.start.localeCompare(b.start))
+const all = sessions.flatMap((session) => session.posts).slice(0, limit)
 
-/** The owner's posts from this machine; pi's through Serve's listener, as a tailnet login would come */
 async function api(method, route, body, author = 'oskar') {
 	const pi = author === 'pi'
-	const res = await fetch((pi ? args.serve : args.server) + route, {
+	const response = await fetch((pi ? args.serve : args.server) + route, {
 		method,
 		headers: {
 			'content-type': 'application/json',
@@ -78,30 +70,35 @@ async function api(method, route, body, author = 'oskar') {
 		},
 		body: JSON.stringify(body),
 	})
-	const json = await res.json()
-	if (!res.ok) throw new Error(json.error ?? res.status)
+	const raw = await response.text()
+	let json
+	try {
+		json = JSON.parse(raw)
+	} catch {}
+	if (!response.ok) throw new Error(json?.error ?? `${response.status} ${raw.slice(0, 120)}`)
 	return json
 }
 
 const { id } = await api('POST', '/api/threads', {
 	title: args.title ?? `replay of ${path.basename(path.resolve(source))}`,
 })
+const posted = { oskar: 0, pi: 0 }
 const failed = []
 const started = Date.now()
-for (const [k, { author, body }] of all.entries()) {
+for (const [index, { author, body }] of all.entries()) {
 	try {
 		await api(
 			'POST',
 			`/api/threads/${id}/entries`,
-			{ body: body.replace(/^\$(\s)/, '＄$1').slice(0, 150000), to: null },
+			{ body: body.replace(/^\$(\s)/, '＄$1').slice(0, 150_000), to: null },
 			author,
 		)
+		posted[author]++
 	} catch (error) {
-		failed.push(`${k}: ${error.message}`)
+		failed.push(`${index}: ${error.message}`)
 	}
 }
-const by = (who) => all.filter((p) => p.author === who).length
 console.log(
-	`thread ${id}: ${all.length - failed.length} posts from ${sessions.length} sessions (${by('oskar')} oskar, ${by('pi')} pi) in ${Date.now() - started} ms`,
+	`thread ${id}: ${posted.oskar + posted.pi} posts from ${sessions.length} sessions (${posted.oskar} oskar, ${posted.pi} pi) in ${Date.now() - started} ms`,
 )
 if (failed.length) console.log(`${failed.length} failed:\n${failed.join('\n')}`)

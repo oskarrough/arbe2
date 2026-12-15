@@ -1,41 +1,36 @@
-/** `pnpm fuzz [3m] [--repeat N] [-- <Bombadil flags>]`: Bombadil clicks, types and reloads its way around a fresh try.js
- * server for that long, holding the client to scripts/fuzz-spec.js, then says "nothing broke", or tells what broke on one
- * screen, the broken property, the last actions and the server's last lines, with a replay command that runs as is.
- * `--repeat N` runs again, one after another, until one breaks. `pnpm fuzz --replay <trace>` replays a run's trace against
- * a fresh try.js. Flags after `--` go to `bombadil browser test`, `--width 390 --height 844` say, and are checked against
- * its own list before anything starts.
- * One run per machine at a time: a second refuses at once and names the first. Each run's log, trace, the scratch
- * server's folder and its stamped output (server.log) go in .work/fuzz/<time>/; try.js keeps provider keys away, so no
- * paid model is reachable. It runs one headless Chrome at the lowest priority, so the machine stays usable meanwhile:
- * CHROME if set, else Playwright's newest Chromium, else whatever is on PATH. Not chrome-headless-shell: lighter, but it
- * stalled within a minute here, as Bombadil's manual warns it may.
- * Exits 0 when nothing broke, 1 when a property broke, 2 when Bombadil or the setup failed. */
+/** `pnpm fuzz [3m] [--repeat N] [-- <Bombadil flags>]`: fuzzes arbe in headless Chrome against a fresh try.js.
+ * `--replay <trace>` replays a trace; `--crash` delegates to fuzz-crash.js. One run per machine at a time.
+ * Logs, traces and server.log go in .work/fuzz/<time>/. Exits 0 on pass, 1 on violation, 2 on setup/tool error. */
 import { execFileSync, spawn } from 'node:child_process'
 import {
 	createWriteStream,
 	existsSync,
 	mkdirSync,
-	openSync,
 	readFileSync,
 	readdirSync,
 	rmSync,
-	writeSync,
+	writeFileSync,
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 
-// `pnpm fuzz --crash` kills the server instead of clicking around: scripts/fuzz-crash.js
-if (process.argv.includes('--crash')) await import('./fuzz-crash.js')
+if (process.argv.includes('--crash')) {
+	await import('./fuzz-crash.js')
+	process.exit(0)
+}
 
 const repo = path.resolve(import.meta.dirname, '..')
 const bombadilBin = path.join(repo, 'node_modules/.bin/bombadil')
 const spec = path.join(repo, 'scripts/fuzz-spec.js')
-const fail = (message) => {
-	console.error(`pnpm fuzz: ${message}`)
-	process.exit(2)
+const fail = (message) => (console.error(`pnpm fuzz: ${message}`), process.exit(2))
+const safeRead = (file) => {
+	try {
+		return readFileSync(file, 'utf8')
+	} catch {
+		return ''
+	}
 }
 
-// Everything is checked before a server or a browser starts
 const args = process.argv.slice(2)
 const dash = args.indexOf('--')
 const own = dash < 0 ? args : args.slice(0, dash)
@@ -46,7 +41,8 @@ let replay = null
 for (let i = 0; i < own.length; i++) {
 	const arg = own[i]
 	if (arg === '--repeat') repeat = Number(own[++i])
-	else if (arg === '--replay') replay = path.resolve(own[++i] ?? '')
+	else if (arg === '--replay')
+		replay = own[++i] ? path.resolve(own[i]) : fail('--replay needs a trace path')
 	else if (/^\d+[smhd]$/.test(arg)) limit = arg
 	else
 		fail(
@@ -59,8 +55,7 @@ if (replay && repeat > 1) fail('--replay plays one trace once; leave out --repea
 if (!existsSync(bombadilBin))
 	fail('Bombadil isn’t installed here: run pnpm install --frozen-lockfile')
 
-/** Bombadil's flags, read off its own help, so a wrong one fails here rather than after the server is up */
-const ours = [
+const reserved = new Set([
 	'--time-limit',
 	'--output-path',
 	'--output-path-overwrite',
@@ -68,25 +63,23 @@ const ours = [
 	'--exit-on-violation',
 	'--headless',
 	'--no-sandbox',
-]
+])
 if (extra.length) {
 	const help = execFileSync(bombadilBin, ['browser', 'test', '--help'], { encoding: 'utf8' })
 	const takes = new Map(
-		[...help.matchAll(/^\s+(?:-\w, )?(--[\w-]+)( <)?/gm)].map(([, name, value]) => [name, !!value]),
+		[...help.matchAll(/^\s+(?:-\w, )?(--[\w-]+)( <)?/gm)].map(([, n, v]) => [n, !!v]),
 	)
 	for (let i = 0; i < extra.length; i++) {
 		const [name, inline] = extra[i].split(/=(.*)/s)
 		if (!takes.has(name)) fail(`Bombadil has no ${name}; bombadil browser test --help lists them`)
-		if (ours.includes(name)) fail(`${name} is pnpm fuzz's to set`)
+		if (reserved.has(name)) fail(`${name} is pnpm fuzz's to set`)
 		const value = takes.get(name) ? (inline ?? extra[++i]) : undefined
 		if (takes.get(name) && value === undefined) fail(`${name} needs a value`)
-		// Its origin and match patterns take http, https, file or *, nothing else: not chrome-error, not about
 		if (name === '--allow-url' && !/^(https?|file|\*):\/\//.test(value) && /:\/\//.test(value))
 			fail(`--allow-url ${value}: Bombadil matches only http, https, file and * schemes`)
 	}
 }
 
-// One run per machine: two headless Chromes slow each other and every worker's machine down
 const lockFile = path.join(tmpdir(), 'arbe-fuzz.lock')
 const alive = (pid) => {
 	try {
@@ -96,109 +89,98 @@ const alive = (pid) => {
 		return error.code === 'EPERM'
 	}
 }
-const lock = () => {
+for (let tries = 0; tries < 2; tries++) {
 	try {
-		const fd = openSync(lockFile, 'wx')
-		writeSync(fd, JSON.stringify({ pid: process.pid, cwd: process.cwd(), since: new Date() }))
-		return true
+		writeFileSync(
+			lockFile,
+			JSON.stringify({ pid: process.pid, cwd: process.cwd(), since: new Date() }),
+			{ flag: 'wx' },
+		)
+		break
 	} catch (error) {
 		if (error.code !== 'EEXIST') throw error
 	}
-	let holder = {}
-	try {
-		holder = JSON.parse(readFileSync(lockFile, 'utf8'))
-	} catch {}
+	const holder = (() => {
+		try {
+			return JSON.parse(safeRead(lockFile))
+		} catch {
+			return {}
+		}
+	})()
 	if (holder.pid && alive(holder.pid))
 		fail(
 			`another fuzz run holds this machine: pid ${holder.pid}, in ${holder.cwd}, since ${holder.since}. Wait for it to end.`,
 		)
 	rmSync(lockFile, { force: true })
-	return lock()
+	if (tries === 1) fail(`could not acquire lock at ${lockFile}`)
 }
-lock()
 
 const groups = new Set()
-const stopAll = () => {
+process.on('exit', () => {
 	for (const child of groups)
 		try {
 			process.kill(-child.pid, 'SIGTERM')
 		} catch {}
-}
-process.on('exit', () => {
-	stopAll()
 	try {
-		if (JSON.parse(readFileSync(lockFile, 'utf8')).pid === process.pid) rmSync(lockFile)
+		if (JSON.parse(safeRead(lockFile)).pid === process.pid) rmSync(lockFile)
 	} catch {}
 })
 process.on('SIGINT', () => process.exit(130))
 process.on('SIGTERM', () => process.exit(143))
 
-const exits = new WeakMap()
-/** Starts a child in its own process group, at the lowest priority, and lets it go only once it has exited */
-const start = (file, childArgs, options) => {
+function start(file, childArgs, options) {
 	const child = spawn('nice', ['-n', '19', file, ...childArgs], {
 		...options,
 		detached: true,
 		stdio: ['ignore', 'pipe', 'pipe'],
 	})
 	groups.add(child)
-	exits.set(
-		child,
-		new Promise((resolve) =>
-			child.on('exit', (code) => {
-				groups.delete(child)
-				resolve(code)
-			}),
-		),
+	const exited = new Promise((resolve) =>
+		child.on('exit', (code) => (groups.delete(child), resolve(code))),
 	)
-	return child
-}
-/** @param {import('node:child_process').ChildProcess} child @returns {Promise<number | null>} */
-const exited = (child) => exits.get(child)
-const stop = async (child) => {
-	if (child.exitCode === null && child.signalCode === null)
-		try {
-			process.kill(-child.pid, 'SIGTERM')
-		} catch {}
-	await exited(child)
+	const stop = async () => {
+		if (child.exitCode === null && child.signalCode === null)
+			try {
+				process.kill(-child.pid, 'SIGTERM')
+			} catch {}
+		await exited
+	}
+	return { child, exited, stop }
 }
 
 const env = { ...process.env }
 for (const name of ['MODULES', 'SERVE_PORT', 'ARBE_SERVER', 'VERBOSE']) delete env[name]
-const playwright = path.join(homedir(), '.cache/ms-playwright')
-const chromium =
-	!env.CHROME &&
-	existsSync(playwright) &&
-	readdirSync(playwright)
-		.filter((name) => /^chromium-\d+$/.test(name))
-		.sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]))
-		.map((name) => path.join(playwright, name, 'chrome-linux64/chrome'))
-		.find((file) => existsSync(file))
-if (chromium) env.CHROME = chromium
+if (!env.CHROME) {
+	const playwright = path.join(homedir(), '.cache/ms-playwright')
+	if (existsSync(playwright)) {
+		const chrome = readdirSync(playwright)
+			.filter((name) => /^chromium-\d+$/.test(name))
+			.sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]))
+			.map((name) => path.join(playwright, name, 'chrome-linux64/chrome'))
+			.find(existsSync)
+		if (chrome) env.CHROME = chrome
+	}
+}
 
 const width = Math.min(process.stdout.columns || 120, 160)
 const clip = (line) => (line.length > width ? `${line.slice(0, width - 1)}…` : line)
 const shown = (file) => (file.startsWith(repo) ? path.relative(repo, file) : file)
 
-/** One run: a fresh try.js, then Bombadil against it until the limit, a broken property, or the replay's end */
-const run = async (number) => {
+async function run(number) {
 	const stamp = new Date().toISOString().replace(/[:.]/g, '-')
 	const folder = path.join(repo, '.work/fuzz', number ? `${stamp}-${number}` : stamp)
 	mkdirSync(folder, { recursive: true })
-	const server = start(process.execPath, [path.join(repo, 'scripts/try.js')], {
-		cwd: folder,
-		env,
-	})
-	// try.js says its address once the server, its runner and bots are up; it's the only line it prints when all is well
+
+	const server = start(process.execPath, [path.join(repo, 'scripts/try.js')], { cwd: folder, env })
 	let printed = ''
 	const address = await new Promise((resolve) => {
-		server.stdout.on('data', (chunk) => {
+		server.child.stdout.on('data', (chunk) => {
 			printed += chunk
 			const found = printed.match(/^arbe at (http:\/\/[^/\s]+)/m)
 			if (found) resolve(found[1])
 		})
-		server.stderr.on('data', (chunk) => (printed += chunk))
-		exited(server).then(() => resolve(null))
+		server.child.stderr.on('data', (chunk) => (printed += chunk))
+		server.exited.then(() => resolve(null))
 	})
 	if (!address) fail(`try.js stopped before it was up:\n${printed.trim()}`)
 
@@ -209,6 +191,7 @@ const run = async (number) => {
 			? `replaying ${shown(replay)} on ${address}; log and trace in ${shown(folder)}/`
 			: `${number ? `run ${number} of ${repeat}: ` : ''}fuzzing ${address} for ${limit}; log and trace in ${shown(folder)}/`,
 	)
+
 	const bombadil = start(
 		bombadilBin,
 		[
@@ -224,24 +207,21 @@ const run = async (number) => {
 		],
 		{ env },
 	)
-	// Its actions come stamped from its own start; read against the clock, they line up with server.log's
+
 	let report = ''
 	let zero
-	const actions = []
-	for (const stream of [bombadil.stdout, bombadil.stderr])
+	for (const stream of [bombadil.child.stdout, bombadil.child.stderr])
 		stream.on('data', (chunk) => {
 			log.write(chunk)
 			report += chunk
-			for (const [, minutes, seconds, what] of String(chunk).matchAll(
-				/^(\d\d):(\d\d\.\d{3}) (.*)$/gm,
-			)) {
-				const at = Number(minutes) * 60_000 + Number(seconds) * 1000
-				zero ??= Date.now() - at
-				actions.push(`${new Date(zero + at).toISOString().slice(11, 23)} ${what}`)
+			if (zero === undefined) {
+				const first = /^(\d\d):(\d\d\.\d{3}) /m.exec(report)
+				if (first) zero = Date.now() - (Number(first[1]) * 60_000 + Number(first[2]) * 1000)
 			}
 		})
-	const code = await exited(bombadil)
-	await stop(server)
+
+	const code = await bombadil.exited
+	await server.stop()
 	await new Promise((resolve) => log.end(resolve))
 
 	const violated = /was violated/.test(report)
@@ -249,7 +229,11 @@ const run = async (number) => {
 		console.log(replay ? 'the replay broke nothing' : `nothing broke in ${limit}`)
 		return true
 	}
-	// The verdict is what's left of Bombadil's output once its action lines and its own advice are gone
+
+	const actions = [...report.matchAll(/^(\d\d):(\d\d\.\d{3}) (.*)$/gm)].map(
+		([, m, s, what]) =>
+			`${new Date((zero ?? Date.now()) + Number(m) * 60_000 + Number(s) * 1000).toISOString().slice(11, 23)} ${what}`,
+	)
 	const verdict = report
 		.split('\n')
 		.filter((line) => !/^\d\d:\d\d\.\d{3} |bombadil_browser::instrumentation/.test(line))
@@ -261,8 +245,8 @@ const run = async (number) => {
 		.replace(/\n{3,}/g, '\n\n')
 		.trim()
 		.split('\n')
-	const serverLines = readFileSync(path.join(folder, 'server.log'), 'utf8').trim().split('\n')
-	const replayCommand = `pnpm fuzz --replay ${replay ?? trace}${extra.length ? ` -- ${extra.join(' ')}` : ''}`
+	const serverLines = safeRead(path.join(folder, 'server.log')).trim().split('\n').filter(Boolean)
+
 	console.log(
 		[
 			'',
@@ -274,13 +258,15 @@ const run = async (number) => {
 			'',
 			`the browser's last actions, of ${actions.length}`,
 			...(actions.length ? actions.slice(-6) : ['(none: it stopped before acting)']).map(
-				(line) => `  ${clip(line)}`,
+				(l) => `  ${clip(l)}`,
 			),
 			'',
 			"the server's last lines",
-			...serverLines.slice(-4).map((line) => `  ${clip(line)}`),
+			...(serverLines.length ? serverLines.slice(-4) : ['(no server.log)']).map(
+				(l) => `  ${clip(l)}`,
+			),
 			'',
-			`replay: ${replayCommand}`,
+			`replay: pnpm fuzz --replay ${replay ?? trace}${extra.length ? ` -- ${extra.join(' ')}` : ''}`,
 			`step through it: ${bombadilBin} browser inspect ${trace}`,
 		].join('\n'),
 	)
