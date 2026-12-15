@@ -411,7 +411,13 @@ button.list-toggle {
 }
 
 .thread-list > aside {
-	bottom: calc(var(--foot-height) + var(--space-2) + 1px);
+	bottom: calc(var(--foot-height) + var(--space-2) + 1px + var(--status-height, 0px));
+
+	@media (min-width: 701px) {
+		&:has(+ footer > .update-status) {
+			--status-height: calc(1lh + var(--space-1));
+		}
+	}
 
 	+ footer {
 		margin-top: 0;
