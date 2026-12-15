@@ -1054,23 +1054,26 @@ export async function server(core) {
 
 	/** Makes the task, its own thread if it needs one, and any hook secret in the same commit */
 	async function make(requestKey, threadId, input) {
+		return core.once(requestKey, 'schedule', (tx) => makeIn(tx, threadId, input))
+	}
+
+	/** Also used by a module that sets its agent's task in the commit that creates the agent. */
+	async function makeIn(tx, threadId, input) {
 		houseWide(input.schedule, input.script)
-		return core.once(requestKey, 'schedule', async (tx) => {
-			const thread =
-				threadId ??
-				(await core.startThread(tx, `Scheduled: ${defaultTitle(input.instructions)}`, null))
-			const id = await tx.createTask(ScheduledTask, input, background(thread))
-			await core.trailed(tx, thread, undefined, 'scheduled', {
-				task: id,
-				by: input.by,
-				schedule: input.schedule,
-				instructions: input.instructions,
-			})
-			if (input.schedule.on !== undefined) await issue(tx, id)
-			if (triggerOf(input.schedule))
-				core.afterCommit(tx, () => signalHappened(already, undefined, id))
-			return id
+		const thread =
+			threadId ??
+			(await core.startThread(tx, `Scheduled: ${defaultTitle(input.instructions)}`, null))
+		const id = await tx.createTask(ScheduledTask, input, background(thread))
+		await core.trailed(tx, thread, undefined, 'scheduled', {
+			task: id,
+			by: input.by,
+			schedule: input.schedule,
+			instructions: input.instructions,
 		})
+		if (input.schedule.on !== undefined) await issue(tx, id)
+		if (triggerOf(input.schedule))
+			core.afterCommit(tx, () => signalHappened(already, undefined, id))
+		return id
 	}
 
 	/** A task that waits for an event anywhere in the house has a script, so it asks no model until the script finds something */
@@ -1501,7 +1504,7 @@ export async function server(core) {
 	return {
 		serve,
 		/** For a module that sets its own task: the API's create, edit, cancel and a thread's list */
-		scheduledTasks: { create, edit, cancel, list: taskList },
+		scheduledTasks: { create, edit, cancel, list: taskList, makeIn },
 		archiving,
 		/** Explicit waits for another thread, not a guess from an unanswered message. */
 		async waitsAfter(ids) {

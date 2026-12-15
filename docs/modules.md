@@ -24,7 +24,7 @@ Another cool thing about this is that you can ask your agent to help change or b
 
 Off until you turn them on:
 
-- `inbox-bot`: start a Hands off bot in Inbox to follow loose ends across threads. Its shared window follows the owner's Inbox. New messages wake it right away. If it’s busy, it checks all the changes together when it’s free. Answering, dismissing or withdrawing a question hides the window until the bot updates it. It’s instructed not to commission work, but can still ask agents questions.
+- `inbox-bot`: start a Hands off bot in Inbox to follow loose ends across threads. It needs `bots`, `inbox`, `schedule` and `script`. Every five minutes a script looks for links and promises in new messages. It wakes the bot for leads, a change of running release or a batch of longer exchanges. The bot keeps notes and sets its own checks so it can notice a missed promise even when nobody posts. Chat, questions and failures still reach it immediately. Answering, dismissing or withdrawing a question hides its shared window at once. The bot can ask an agent for a fact in chat, not commission work. Turning the module off cancels the bot’s checks.
 - `dreams`: bots look back at night and keep what should last
 - `hooks`: start a task from a GitHub push, a failed CI run or any POST
 - `checkouts`: each thread works in its own checkout of a repo

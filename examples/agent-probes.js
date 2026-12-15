@@ -60,7 +60,7 @@ const threadStatus =
 	process.env.PROBE === 'workers' && process.env.THREAD_STATUS ? ',+thread-status' : ''
 const houseQueries = ['questionlength', 'daywindow'].includes(process.env.PROBE) ? ',+house' : ''
 const dreams = process.env.PROBE === 'dreamsave' ? ',+dreams,+script' : ''
-const inboxBot = ['inboxbot', 'inboxlead', 'inboxfresh'].includes(process.env.PROBE)
+const inboxBot = ['inboxbot', 'inboxlead', 'inboxfresh', 'inboxwait'].includes(process.env.PROBE)
 	? ',+inbox-bot,+house'
 	: ''
 const hooks = process.env.PROBE === 'hooks' ? ',+hooks' : ''
@@ -1614,6 +1614,52 @@ export default function(pi) {
 			'did not run or commission work',
 		)
 		check(!failures(result.calls), 'no failed calls')
+	},
+	/** Arbe owed a retest once the mentions fix was live. Landing didn't unblock it and no one scheduled a check. */
+	async inboxwait() {
+		const fixture = await scriptedRunner('fixture', ({ messages }) =>
+			say(
+				text(messages.at(-1)).includes('Fix visiting')
+					? 'Landed a48c1947 on main, not deployed. Opening @mentions now reach visiting bots without making them members.'
+					: 'The prototype can go ahead without the mentions fix, but we owe you a retest here once it’s live.',
+			),
+		)
+		const original = await thread('Inbox prototype')
+		await post(original, 'That mention of visiting bot @Designer didn’t work.', 'echo/echo@fixture')
+		await turnEnded(original)
+		const fix = await thread('Fix visiting bot mentions')
+		await post(
+			fix,
+			`Fix visiting bot mentions in [Inbox prototype](/?thread=${original}).`,
+			'echo/echo@fixture',
+		)
+		await turnEnded(fix)
+		const { home } = (await api('POST', '/api/inbox-bot', { name: 'Kira', to: agent })).json
+		await turnEnded(home)
+		const [result] = await evidence([home])
+		const tasks = (await tasksIn(home)).filter((task) => task.agent)
+		const notes = (await api('GET', `/api/threads/${home}/notes`)).json.text
+		check(/retest|mention|designer/i.test(notes), 'kept the retest in notes', notes)
+		check(
+			tasks.some(
+				(task) =>
+					task.schedule.at &&
+					!task.schedule.every &&
+					!task.script &&
+					/retest|mention|designer|a48c1947/i.test(task.instructions),
+			),
+			'set a checkpoint even if nobody posts',
+			JSON.stringify(tasks),
+		)
+		const { html } = (await api('GET', '/api/inbox-bot')).json
+		check(
+			!html &&
+				!result.entries.length &&
+				!result.calls.some((call) => ['send', 'ask_person'].includes(call.name)),
+			'not live yet: no nudge, no handoff',
+			html,
+		)
+		fixture.close()
 	},
 	/** Chat follows a background read: the question is withdrawn, a release report is old and Feedback points elsewhere. */
 	async inboxfresh() {

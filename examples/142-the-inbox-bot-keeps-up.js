@@ -1,4 +1,4 @@
-/** News wakes an idle bot at once. While it works, closing a question hides even a painting still on its way. */
+/** Questions wake an idle bot at once. While it works, closing a question hides even a painting still on its way. */
 import {
 	answered,
 	api,
@@ -36,8 +36,8 @@ await until(async () => (await window()) === 'Needs you')
 await sendEntry(home, 'Are you there?', 'Finch')
 check(await answered(home), 'the Inbox bot has finished chatting')
 const news = await createThread('News')
-await sendEntry(news, 'An update')
-check(await until(async () => paints.length === 2), 'a post wakes the Inbox bot')
+await sendEntry(news, 'ask', to)
+check(await until(async () => paints.length === 2), 'a question wakes the Inbox bot')
 if (paints.length !== 2) done()
 await api('POST', `/api/threads/${thread}/inbox`, { dismiss: question })
 check((await window()) === '', 'dismissal hides the window before the bot finishes')
