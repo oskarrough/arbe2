@@ -4971,7 +4971,7 @@ svg.ring {
 	}
 
 	.sections & {
-		margin: var(--space-2);
+		margin-block: var(--space-2);
 	}
 }
 
