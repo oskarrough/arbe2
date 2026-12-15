@@ -40,7 +40,7 @@ const TOOL_DESCRIPTION = [
 ].join(' ')
 
 const SECTION_TEXT =
-	'When a chart, comparison, interactive diagram, explorable trade-off, or UI sketch would clarify something better than prose, render a self-contained HTML page inline with `html_render` instead of describing it in walls of text. Keep it restrained and native to the thread; skip visuals for plain answers.'
+	'For a UI already being edited, suggest changes or try them there if authorised. Don’t copy it into chat unless asked for a mockup. Use `html_render` when charts, comparisons, interactive diagrams or sketches beat prose. Keep it restrained and native to the thread; skip visuals for plain answers.'
 
 const httpError = (status, message) => Object.assign(new Error(message), { status })
 

@@ -155,6 +155,38 @@ async function turnEnded(id) {
 }
 
 const probes = {
+	/** The person drives the editor. Only the second request calls for a copy in chat. */
+	async realui() {
+		const setup = `We're pairing on the Settings page. I'm editing it as we go. There's an “Email digest” checkbox and a “Send at” time picker set to 08:00. They look unrelated. Let's try making them feel like one control.`
+		const page = await thread('Polish Settings')
+		await post(
+			page,
+			`${setup} Show me how it should work. What should change when I uncheck the box?`,
+			agent,
+		)
+		await turnEnded(page)
+		const [design] = await evidence([page])
+		const answer = said(design, design.agents[0].name)
+		check(
+			/\btime\b|\d\d?:\d\d|send at|picker/i.test(answer) &&
+				/\boff\b|uncheck|disabl|hid|dim|collaps/i.test(answer),
+			'describes what to do with the time picker',
+			answer,
+		)
+		check(!design.calls.some((call) => call.name === 'html_render'), 'no second copy in chat')
+		const mock = await thread('Sketch Settings')
+		await post(
+			mock,
+			`${setup} Show me a tiny working mockup here in chat so I can uncheck the box.`,
+			agent,
+		)
+		await turnEnded(mock)
+		const [sketch] = await evidence([mock])
+		check(
+			sketch.calls.some((call) => call.name === 'html_render' && call.status === 'ok'),
+			'renders the requested mockup',
+		)
+	},
 	async daywindow() {
 		const audit = await thread('Count yesterday’s runs')
 		const store = new DatabaseSync(house.db, { timeout: 1000 })
