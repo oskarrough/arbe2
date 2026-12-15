@@ -245,9 +245,9 @@ export function createRunners({ changed = () => {}, calls = new Map() } = {}) {
 				fn(value)
 			}
 			const cancel = () => {
-				// The runner is told to stop, but local cancellation never waits for its reply.
-				done(reject)(signal.reason ?? new Error('aborted'))
+				// Send before done: finishing the last call can tell the runner to exit for an update.
 				if (connection.phase !== 'closed') connection.send({ id, op: 'cancel' })
+				done(reject)(signal.reason ?? new Error('aborted'))
 			}
 			calls.set(id, {
 				connection,

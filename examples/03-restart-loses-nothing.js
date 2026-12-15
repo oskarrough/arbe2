@@ -176,6 +176,38 @@ check(
 	`${stopped?.status} ${JSON.stringify(stopped?.entries)}`,
 )
 
+// A queued answer can start while a returning runner is still reporting its models.
+await sendEntry(gone, 'back yet?', 'echo@away')
+const started = Promise.withResolvers()
+const updating = Promise.withResolvers()
+let answering
+await scriptedRunner(
+	'away',
+	async (_request, { signal }) => {
+		answering = signal
+		started.resolve({ offers: ['echo/echo'] })
+		await updating.promise
+		return say('too late')
+	},
+	{
+		query: [
+			['version', 'old'],
+			['updates', '1'],
+		],
+		ops: { models: () => started.promise },
+		onTell: ({ op }) => {
+			if (op === 'update') updating.resolve(answering?.aborted)
+		},
+	},
+)
+await until(async () =>
+	(await api('GET', '/api/runners')).json.some(
+		(row) => row.name === 'away' && row.offers.includes('echo/echo'),
+	),
+)
+await api('POST', `/api/threads/${gone}/stop`, {})
+check(await updating.promise, 'Stop reaches the last call before the runner is told to update')
+
 // A model picker request in flight belongs to the old connection, not its replacement.
 const picking = Promise.withResolvers()
 const old = await scriptedRunner('picker', () => say('unused'), {
