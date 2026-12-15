@@ -17,7 +17,7 @@ A house running from a checkout you work in updates from its own files. `arbe up
 ## Landing on main
 
 `pnpm land` waits for any other land on this machine to finish before fetching main and rebasing your workspace commits.
-It always runs `pnpm check`; it skips the examples only when every landed commit changes `.md` files alone, including docs and skills.
+It always runs `pnpm check`. It skips the examples only when every commit touches just `.md` files, `client/components/*.js`, `client/*.css` or `client/*.html`. The examples don’t run the UI, but they do use shared code elsewhere in `client/`.
 
 ## Packaging
 

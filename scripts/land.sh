@@ -88,11 +88,12 @@ for attempt in 1 2 3; do
   [[ -n "$working_copy" ]] || stop 'the working copy changed before the check.'
   pnpm check 9<&- || stop 'pnpm check failed.'
   check_working_copy
-  code=$(commits "$base..$tip & files(~glob:\"**/*.md\")")
-  if [[ -n "$code" ]]; then
+  browser_and_docs='glob:"**/*.md" | glob:"client/components/*.js" | glob:"client/*.css" | glob:"client/*.html"'
+  needs_examples=$(commits "$base..$tip & files(~($browser_and_docs))")
+  if [[ -n "$needs_examples" ]]; then
     pnpm examples 9<&- || stop 'examples failed; nothing pushed.'
   else
-    echo 'Only Markdown changed; skipping examples.'
+    echo 'Only Markdown, client components, CSS or HTML changed; skipping examples.'
   fi
   check_working_copy
   check_hold
