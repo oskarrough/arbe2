@@ -134,7 +134,7 @@ modules/                 one file each, or a folder with its server.js and clien
                          (drag and resize); per thread in localStorage `notes-float`, the pin in `notes-pinned`
     client.js            Notes page (edit, save, replace, toggle, clear), last seen revision and change tint; Line, addNotes, NotesRow; noteToggle in both thread headers
   inbox-bot/
-    server.js            serve (/api/inbox-bot), Window and its feed, `inbox` (snapshot, replace or clear), handsOffAdvice; posted batches News for Batch to admit quietly; off settles leftovers
+    server.js            serve (/api/inbox-bot), Window and its feed, inboxHome, snapshot (live questions, failures and dated leads in the home prompt; `inbox` adds timestamped history, replaces or clears the window), handsOffAdvice; posted queues one Batch of News until idle; closing a question hides the window until then; off settles leftovers
                          start brings sleeping News forward; clearNews releases the window after a question closes
     client.js            InboxBot, Start and Window (HtmlRow and the latest exchange in the bot’s home)
   inbox.js               `ask_person` and withdrawQuestion; questions (answers, dismissals and withdrawals check in the commit that closes the question), THREAD_QUESTIONS and OPEN_QUESTIONS (shared with house.js), openQuestions and unanswered, questionItems and listQuestions (the `inbox` feed and GET /api/inbox); serve (dismissals and their Inbox messages); posted (the trail's question-answered)
@@ -298,7 +298,7 @@ examples/lib.js          shared: start, command, kill, server, runner, scriptedR
 examples/NN-*.js         one user promise each
   13-a-steer-shares-the-answer.js   steering and withdrawal; holdReply holds the scripted answer, admitted waits for the thread's trail
 examples/*-real-model.js the bench, REAL=1 only (real-model-bench.js: evidence, toolCalls, steps; real-model-bench.md)
-examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 only; messages checks filtering posts before waking a model; movebot and digest check Inbox requests and choices; inboxbot checks that observing never commissions work, inboxlead that a pending decision and its known answer come before a completed update; turnEnded waits past an Inbox question for the final words
+examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 only; messages checks filtering posts before waking a model; movebot and digest check Inbox requests and choices; inboxbot checks that observing never commissions work, inboxlead that a pending decision and its known answer come before a completed update, inboxfresh that chat verifies outstanding work after an earlier read; turnEnded waits past an Inbox question for the final words
 ```
 
 Where a feature lives:

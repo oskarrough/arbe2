@@ -6,6 +6,8 @@ import {
 	check,
 	createThread,
 	done,
+	kill,
+	online,
 	say,
 	scriptedRunner,
 	sendEntry,
@@ -15,9 +17,13 @@ import {
 	view,
 } from './lib.js'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
+import { getCurrentSystemPrompt } from '@earendil-works/pi-ai/utils/transcript'
 
-await server({ MODULES: '+inbox,+bots,+house,+inbox-bot' })
+const modules = { MODULES: '+inbox,+bots,+house,+inbox-bot' }
+const first = await server(modules)
 let read
+let watching
+let chatting
 await scriptedRunner('desk', ({ messages }) => {
 	const last = messages.findLast((message) => message.role !== 'system')
 	if (last.role === 'toolResult') {
@@ -27,8 +33,14 @@ await scriptedRunner('desk', ({ messages }) => {
 	if (text(last) === 'fail')
 		return fauxAssistantMessage([], { stopReason: 'error', errorMessage: 'broken' })
 	if (text(last) === 'ask') return call('ask_person', { body: 'Which one?' })
-	if (text(last).startsWith('House news')) return call('inbox', {})
-	if (text(last).startsWith('paint ')) return call('inbox', { html: text(last).slice(6) })
+	if (text(last).startsWith('House news')) {
+		watching ??= getCurrentSystemPrompt(messages)
+		return call('inbox', {})
+	}
+	if (text(last).startsWith('paint ')) {
+		chatting = getCurrentSystemPrompt(messages)
+		return call('inbox', { html: text(last).slice(6) })
+	}
 	return say('Ready')
 })
 const to = 'echo/echo@desk'
@@ -56,14 +68,35 @@ check(!(await view(home)).entries.length, 'watching the house does not post a me
 check(
 	read?.questions[0]?.thread === question &&
 		read.failures[0]?.thread === failure &&
-		read.finished.some((row) => row.thread === finished) &&
-		read.lastHour.some((row) => row.thread === finished) &&
+		read.history?.finished.some((row) => row.thread === finished) &&
+		read.history.lastHour.some((row) => row.thread === finished && Date.parse(row.at)) &&
 		JSON.stringify(await unread()) === JSON.stringify(before),
 	'sees questions, failures, Activity and Finished without clearing anything',
 	JSON.stringify(read),
 )
+const asked = read.questions[0].message
+const custom = 'Keep an eye on the print deadline.'
+await api('POST', '/api/bots', { name: 'Finch', instructions: custom })
+await kill(first)
+await server(modules)
+await online('desk')
+await api('POST', `/api/threads/${question}/inbox`, { dismiss: asked })
+check(
+	await until(async () => !read.questions.length),
+	'the existing bot sees the dismissal after a restart',
+)
 await sendEntry(home, 'paint first', 'Finch')
 await answered(home, 1)
+const open = JSON.stringify({ thread: question, message: asked })
+const failed = JSON.stringify({ thread: failure, message: read.failures[0].answers[0].id })
+check(
+	chatting.includes(custom) &&
+		watching.includes(open) &&
+		!chatting.includes(open) &&
+		watching.includes(failed) &&
+		chatting.includes(failed),
+	'chat gets current questions and failures alongside the owner’s own instructions',
+)
 check((await window()).html === 'first', 'a message to the bot can change its window')
 await sendEntry(home, 'paint second', 'Finch')
 await answered(home, 2)

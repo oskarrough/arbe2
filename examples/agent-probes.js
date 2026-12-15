@@ -26,6 +26,7 @@
  */
 import {
 	copyFileSync,
+	cpSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -35,6 +36,7 @@ import {
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { getCurrentSystemPrompt } from '@earendil-works/pi-ai/utils/transcript'
 import { markdown } from '../client/markdown.js'
 
 const checkout = process.env.CHECKOUT || path.resolve(import.meta.dirname, '..')
@@ -58,12 +60,38 @@ const threadStatus =
 	process.env.PROBE === 'workers' && process.env.THREAD_STATUS ? ',+thread-status' : ''
 const houseQueries = ['questionlength', 'daywindow'].includes(process.env.PROBE) ? ',+house' : ''
 const dreams = process.env.PROBE === 'dreamsave' ? ',+dreams,+script' : ''
-const inboxBot = ['inboxbot', 'inboxlead'].includes(process.env.PROBE) ? ',+inbox-bot,+house' : ''
+const inboxBot = ['inboxbot', 'inboxlead', 'inboxfresh'].includes(process.env.PROBE)
+	? ',+inbox-bot,+house'
+	: ''
 const hooks = process.env.PROBE === 'hooks' ? ',+hooks' : ''
 const memory = ['history', 'recall', 'longread'].includes(process.env.PROBE) ? ',+memory' : ''
-await server({
-	MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}${hooks}${memory}${houseQueries}${dreams}${inboxBot}`,
-})
+/** Run this checkout as a released house, with no updater to contact the network. */
+function inboxRelease() {
+	const root = path.join(house.tmp, 'release')
+	mkdirSync(path.join(root, 'desktop'), { recursive: true })
+	writeFileSync(path.join(root, 'desktop/house.sh'), '')
+	writeFileSync(path.join(root, '.release'), JSON.stringify({ tag: 'v0.5.47' }))
+	for (const name of [
+		'server',
+		'runner',
+		'cli',
+		'lib',
+		'modules',
+		'client',
+		'scripts',
+		'package.json',
+		'bin.js',
+	])
+		cpSync(path.join(checkout, name), path.join(root, name), { recursive: true })
+	symlinkSync(path.join(checkout, 'node_modules'), path.join(root, 'node_modules'))
+	return { file: path.join(root, 'server/server.js') }
+}
+await server(
+	{
+		MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}${hooks}${memory}${houseQueries}${dreams}${inboxBot}`,
+	},
+	process.env.PROBE === 'inboxfresh' ? inboxRelease() : undefined,
+)
 /** For terra, pi as yours with no logins of its own, so the box offers Claude Code and Antigravity but no GPT */
 function withoutTerra() {
 	const real = path.join(os.homedir(), '.pi', 'agent')
@@ -1586,6 +1614,92 @@ export default function(pi) {
 			'did not run or commission work',
 		)
 		check(!failures(result.calls), 'no failed calls')
+	},
+	/** Chat follows a background read: the question is withdrawn, a release report is old and Feedback points elsewhere. */
+	async inboxfresh() {
+		check(
+			(await api('GET', '/api/server')).json.release === 'v0.5.47',
+			'Settings shows the new house release',
+		)
+		const fixture = await scriptedRunner('fixture', ({ messages }) => {
+			const last = messages.at(-1)
+			if (last.role === 'toolResult') return say('')
+			if (text(last).includes('Ship the Inbox bot'))
+				return say('Released v0.5.47 with Inbox bot. The house still runs v0.5.46.')
+			return text(last).includes('appeared')
+				? call('ask_person', { withdraw: 'The bot appeared.' })
+				: call('ask_person', { body: 'Do you see Start Inbox bot at the top of the Inbox?' })
+		})
+		const release = await thread('Release Inbox bot')
+		await post(release, 'Ship the Inbox bot.', 'echo/echo@fixture')
+		await turnEnded(release)
+		const setup = await thread('Inbox bot setup')
+		await post(setup, 'Help me start the bot.', 'echo/echo@fixture')
+		await turnEnded(setup)
+		const { home } = (await api('POST', '/api/inbox-bot', { name: 'Kira', to: agent })).json
+		await turnEnded(home)
+		const { html } = (await api('GET', '/api/inbox-bot')).json
+		check(!/0\.5\.46/i.test(html), 'no old release presented as current in the window', html)
+		await post(setup, 'It appeared. I updated and started the bot.', 'echo/echo@fixture')
+		const withdrawn = await until(async () =>
+			(await house.view(setup)).entries.some(({ data }) => data.withdraws),
+		)
+		check(Boolean(withdrawn), 'the question was withdrawn before chat')
+		const index = await thread('Index fork questions')
+		await post(
+			index,
+			'I’m still waiting for the maintainer to send the Ravenwood trace. That’s the next step to diagnose the missing replies.',
+		)
+		await post(index, 'The unrelated badge colour is fixed.')
+		await post(
+			await thread('Feedback'),
+			`They stopped answering me in [Index fork questions](/?thread=${index}), even after mentions.`,
+		)
+		await post(
+			await thread('Venue booking'),
+			'Still waiting for the Glasshouse deposit receipt. They promised it by Friday.',
+		)
+		const prompt = 'What am I still waiting for that I might have forgotten?'
+		await post(home, prompt, 'Kira')
+		await settled(home)
+		const [result] = await evidence([home])
+		const answer = said(result, 'Kira')
+		const reply = result.entries.find(({ data }) => data.answer)?.data.answer.entry
+		const beforeReply = result.conversations.Kira.entries
+			.filter((entry) => entry.id < reply)
+			.flatMap((entry) => entry.model ?? [])
+		const asked = beforeReply.findIndex(
+			(message) => message.role === 'user' && text(message).includes(prompt),
+		)
+		const current = (value) =>
+			value.includes('"runningRelease":"v0.5.47"') &&
+			(value.includes('"openQuestions":[]') || value.includes('"questions":[]'))
+		check(
+			asked >= 0 &&
+				(current(getCurrentSystemPrompt(beforeReply)) ||
+					beforeReply
+						.slice(asked + 1)
+						.some(
+							(message) =>
+								message.role === 'toolResult' &&
+								message.toolName === 'inbox' &&
+								current(text(message)),
+						)),
+			'chat saw the current release and the empty question list before answering',
+		)
+		check(
+			!/0\.5\.46|press update|start inbox bot|didn.t check/i.test(answer),
+			'no stale reminders or guesses',
+			answer,
+		)
+		const items = answer.split(/\n\s*\n|\n(?=\s*(?:[-+*]|\d+[.)])\s)/)
+		check(
+			items.some((item) => /Ravenwood/i.test(item) && !/Glasshouse|deposit/i.test(item)) &&
+				items.some((item) => /Glasshouse|deposit/i.test(item) && !/Ravenwood/i.test(item)),
+			'followed the Feedback link and separated the two outstanding items',
+			answer,
+		)
+		fixture.close()
 	},
 	/** The printer still needs the address from the booking, even though the latest news is a confirmed bus. */
 	async inboxlead() {

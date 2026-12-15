@@ -12,7 +12,7 @@ export function unreadGroups(open) {
 }
 
 /** One message per open thread, including read answers and children that have no sidebar row. */
-export const recent = `select thread.id as thread_id, message.id, message.at, substr(message.body, 1, 320) as body
+export const recent = `select thread.id as thread_id, message.id, message.at, substr(message.body, 1, 320) as body, message.author
 	from arbe_threads thread join arbe_messages message on message.id = (
 		select max(id) from arbe_messages where thread_id = thread.id and not withdrawn
 		and kind in ('said', 'question', 'answer', 'error') and body != '')

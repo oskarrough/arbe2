@@ -2640,6 +2640,7 @@ const update = await createUpdate({
 	ownerOnly,
 	restartSoon,
 })
+core.release = update.release?.tag
 
 const { listener } = createHttp({
 	root,
