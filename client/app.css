@@ -4401,7 +4401,37 @@ svg.ring {
 		padding-bottom: var(--space-3);
 	}
 
-	/* Finished: one muted line, its count, and a chevron that turns down once it's open */
+	> ul > li.activity-heading {
+		display: flex;
+		align-items: center;
+		margin: var(--space-3) 0 0;
+		padding-inline: var(--space-2);
+		min-height: 44px;
+		color: var(--mute);
+		font-size: var(--text-ui);
+	}
+
+	> ul > li.mail.recent {
+		margin-inline-start: calc(var(--depth) * var(--space-5));
+
+		.activity-parent {
+			padding-block: var(--space-2);
+
+			> .thread-link {
+				grid-column: 2 / -1;
+				color: var(--mute);
+			}
+		}
+
+		.preview {
+			display: -webkit-box;
+			white-space: normal;
+			-webkit-line-clamp: 2;
+			-webkit-box-orient: vertical;
+		}
+	}
+
+	/* Earlier and Finished: one line, its count, and a chevron that turns down once open */
 	> ul > li.band {
 		margin: var(--space-3) 0 0;
 

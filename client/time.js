@@ -8,6 +8,7 @@ const [minute, setMinute] = createSignal(Date.now())
 setInterval(() => setMinute(Date.now()), 60_000)
 
 const HOUR = 3_600_000
+export const withinHours = (time, hours) => time >= minute() - hours * HOUR
 /** Midnight before `time`, local */
 const dayOf = (time) => new Date(time).setHours(0, 0, 0, 0)
 /** 14:32, whatever the locale's habit */
