@@ -1,6 +1,6 @@
 {
 	"name": "arbe",
-	"version": "0.5.40",
+	"version": "0.5.41",
 	"type": "module",
 	"imports": {
 		"#client/*": "./client/*"
