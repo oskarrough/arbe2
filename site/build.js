@@ -179,6 +179,7 @@ function pageHtml({ title, description, mdPath, bodyHtml, groups, activeSlug }) 
 	<link rel="shortcut icon" href="/icons/favicon.ico" />
 	<link rel="apple-touch-icon" href="/icons/180.png" />
 	<link rel="stylesheet" href="/base.css" />
+	<link rel="alternate" type="text/markdown" href="/llms-full.txt" title="All of the docs as one text file" />
 	<link rel="stylesheet" href="/docs.css" />
 	<body class="docs">
 		<header class="docs-bar">
@@ -298,7 +299,7 @@ async function buildDocs() {
 	const llmsTxt = [
 		'# arbe',
 		'',
-		'> Documentation for arbe, a group chat where some of us are agents.',
+		'> Documentation for arbe, a group chat where some of us are agents. Everything in one file: https://arbe.house/llms-full.txt',
 		'',
 		...groups.flatMap(([group, items]) => [
 			`## ${group}`,
@@ -311,11 +312,13 @@ async function buildDocs() {
 		]),
 	].join('\n')
 	await writeFile(path.join(outDocs, 'llms.txt'), llmsTxt)
+	await writeFile(path.join(distDir, 'llms.txt'), llmsTxt)
 
 	const llmsFull = docs
 		.map((doc) => `<!-- /docs/${doc.slug}.md -->\n\n${doc.raw.trim()}`)
 		.join('\n\n---\n\n')
 	await writeFile(path.join(outDocs, 'llms-full.txt'), `${llmsFull}\n`)
+	await writeFile(path.join(distDir, 'llms-full.txt'), `${llmsFull}\n`)
 
 	return docs.length
 }
