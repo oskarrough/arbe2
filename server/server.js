@@ -1924,11 +1924,22 @@ function descendants(id) {
 	found.delete(id)
 	return [...found]
 }
+/** One live task per working thread, counting a kind that runs quietly in an agent's conversation too. */
+async function workingThreads(agentTaskKind) {
+	const running = new Map()
+	for (const { record } of (await harness.inspect(context)).tasks) {
+		const { kind, conversationId, id } = record
+		if (isWork(kind)) running.set(conversationId, id)
+		else if (kind === agentTaskKind && agentThreads.has(conversationId))
+			running.set(agentThreads.get(conversationId), id)
+	}
+	return running
+}
+
 /** The threads with an agent but `except`'s own working in `dir` on `runner`, or in a folder inside it: the open ones,
  * and archived ones whose work still runs, since archiving doesn't stop it; a bot in `except` counts */
-async function workingIn(runner, dir, except) {
+async function workingIn(runner, dir, except, running) {
 	const ids = new Set()
-	const running = new Set((await work()).map((job) => job.thread))
 	const own = except === undefined ? undefined : (await thread(except)).agents[AGENT]?.conversation
 	for (const [conversation, id] of agentThreads) {
 		if (conversation === own || ids.has(id) || !placed.has(id)) continue
@@ -2026,7 +2037,12 @@ const core = {
 	shown,
 	agentsHere,
 	askable,
+	workingThreads,
 	workingIn,
+	archivedThreadOf(agent) {
+		const id = agentThreads.get(agent)
+		return placed.get(id)?.hidden ? id : undefined
+	},
 	conversation,
 	thread,
 	home,

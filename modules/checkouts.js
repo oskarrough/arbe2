@@ -13,6 +13,7 @@ import { defineDoc, defineExtension, defineTask } from '@earendil-works/pi-durab
 import { remoteEnv } from '../runner/protocol.js'
 import { AGENT } from '../client/to.js'
 import { background, finished } from '../lib/durable.js'
+import { ScriptRun } from './script.js'
 
 /**
  * Which repo a folder is in, the nearest where one is nested in another: its kind, the checkout it's in, that repo's
@@ -471,8 +472,7 @@ export function server(core) {
 			return '[Your checkout was recreated. Any unpushed edits are gone.]'
 	}
 
-	const notPrunable = async (threadId) =>
-		(await core.busy(threadId)) ? 'its thread is working' : ''
+	const notPrunable = (threadId, running) => (running.has(threadId) ? 'its thread is working' : '')
 
 	/** How long since a thread's last message, archived or not; NaN without one */
 	async function idleFor(threadId) {
@@ -482,12 +482,8 @@ export function server(core) {
 		return Date.now() - Date.parse(last?.at ?? '')
 	}
 
-	/**
-	 * Whether pruning may let a thread's uncommitted or unpushed work go with its checkout: its thread has no work going,
-	 * and is archived or has had no message for more than a day
-	 */
+	/** Once nothing is using a checkout, whether pruning may let its uncommitted or unpushed work go too. */
 	async function discards(threadId) {
-		if (await core.busy(threadId)) return false
 		if ((await core.thread(threadId)).hidden) return true
 		return (await idleFor(threadId)) > DISCARD_AFTER_MS
 	}
@@ -510,20 +506,28 @@ export function server(core) {
 			async remove(task, rt, ctx) {
 				const { conversationId: threadId, input } = task
 				const prune = input?.prune === true
-				const ended = input?.ended === true
 				await core.runners.online((await core.snapshot(Checkout, threadId)).runner, rt.signal)
 				// Read again: a runner renamed while this waited wakes it under its new name
 				const doc = await core.snapshot(Checkout, threadId)
-				const notNow = prune || ended ? await notPrunable(threadId) : ''
+				// Once marked removing, later runs wait in beforeRun. Protect those already past it.
+				const running = await core.workingThreads(ScriptRun.definition.name)
+				const notNow = notPrunable(threadId, running)
 				if (notNow || (!prune && !(await core.thread(threadId)).hidden))
 					return rt.commit(async (tx) => {
 						const now = await tx.doc(Checkout, threadId)
-						if (prune) Object.assign(now, { state: input.was, note: input.note })
+						// If work ended while we still held the checkout, its cleanup saw 'removing' and skipped it.
+						if (
+							notNow &&
+							(await core.threadIn(tx, threadId)).hidden &&
+							(await tx.task(running.get(threadId))).state.status === 'terminal'
+						)
+							await tx.createTask(Remove, {}, background(threadId))
+						else if (prune) Object.assign(now, { state: input.was, note: input.note })
 						else Object.assign(now, { state: 'made', note: '' })
 						return finished('completed', { outcome: 'kept', why: notNow })
 					}, ctx)
 				const discard = prune && input?.discard === true && (await discards(threadId))
-				const users = await core.workingIn(doc.runner, doc.path, threadId)
+				const users = await core.workingIn(doc.runner, doc.path, threadId, running)
 				let said = `used ${users.join(', ')}`
 				// A runner renamed meanwhile hides its agents from workingIn under the old name
 				if ((await core.snapshot(Checkout, threadId)).runner !== doc.runner)
@@ -654,12 +658,13 @@ export function server(core) {
 				kept.push({ ...one, why: `it names runner ${doc.runner}, not ${scope.runner}` })
 				continue
 			}
-			let why = doc.kind === 'jj' ? await notPrunable(threadId) : 'only jj checkouts are pruned'
+			const running = await core.workingThreads(ScriptRun.definition.name)
+			let why = doc.kind === 'jj' ? notPrunable(threadId, running) : 'only jj checkouts are pruned'
 			if (!why && !core.runners.isOnline(doc.runner)) why = `${doc.runner} is offline`
 			const discard = !why && (await discards(threadId))
 			let lost
 			if (!why && dryRun) {
-				const users = await core.workingIn(doc.runner, doc.path, threadId)
+				const users = await core.workingIn(doc.runner, doc.path, threadId, running)
 				if (users.length)
 					why = `${users.length === 1 ? 'thread' : 'threads'} ${users.join(', ')} still ${users.length === 1 ? 'works' : 'work'} in it`
 				else {
@@ -811,16 +816,31 @@ export function server(core) {
 		return { kind: repo?.kind ?? null }
 	}
 
+	async function archiving(tx, id) {
+		const doc = await tx.doc(Checkout, id)
+		if (doc.state === 'made' || doc.state === 'kept') {
+			doc.state = 'removing'
+			await tx.createTask(Remove, {}, background(id))
+		}
+	}
+
 	return {
 		serve,
 		ownCheckout,
 		checkoutHolding,
 		beforeRun,
-		async archiving(tx, id) {
-			const doc = await tx.doc(Checkout, id)
-			if (doc.state === 'made' || doc.state === 'kept') {
-				doc.state = 'removing'
-				await tx.createTask(Remove, {}, background(id))
+		archiving,
+		// A quiet script doesn't trigger ended. Resume only the archive it held up.
+		committed({ changes }) {
+			for (const { type, value } of changes) {
+				if (
+					type !== 'task' ||
+					value.kind !== ScriptRun.definition.name ||
+					value.state.status !== 'terminal'
+				)
+					continue
+				const id = core.archivedThreadOf(value.conversationId)
+				if (id) core.commit((tx) => archiving(tx, id)).catch((error) => console.error(error))
 			}
 		},
 		/** Before a runner is renamed: its threads' checkouts, read outside the commit, follow it in the commit */
@@ -842,21 +862,23 @@ export function server(core) {
 		 */
 		async ended(threadId) {
 			const doc = await core.snapshot(Checkout, threadId)
-			if ((doc?.state !== 'made' && doc?.state !== 'kept') || doc.kind !== 'jj') return
+			if (doc?.state !== 'made' && doc?.state !== 'kept') return
 			const scope = await pruneScope()
-			if (doc.main !== scope.main || doc.runner !== scope.runner) return
-			if (!core.runners.isOnline(doc.runner)) return
+			const prune =
+				doc.kind === 'jj' &&
+				doc.main === scope.main &&
+				doc.runner === scope.runner &&
+				core.runners.isOnline(doc.runner)
 			await core.commit(async (tx) => {
 				const now = await tx.doc(Checkout, threadId)
 				if (now.state !== doc.state) return
-				now.state = 'removing'
-				// An archived thread's checkout still here missed archiving's removal, which it gets now
+				// Archiving during a run defers removal until now, even outside the prune scope.
 				const hidden = (await core.threadIn(tx, threadId)).hidden === true
+				if (!hidden && !prune) return
+				now.state = 'removing'
 				await tx.createTask(
 					Remove,
-					hidden
-						? { ended: true }
-						: { prune: true, ended: true, was: doc.state, note: doc.note, hidden },
+					hidden ? {} : { prune: true, ended: true, was: doc.state, note: doc.note, hidden },
 					background(threadId),
 				)
 			})

@@ -19,6 +19,7 @@ server/
     Draft                             a person's unsent draft per thread, and for a new one; `draft/<id>` feed view
     afterCommit                       best-effort work after a commit
     isWork, busy, workIn              whether a thread has work
+    workingThreads, workingIn, archivedThreadOf   which threads use a checkout, counting quiet scripts too
     families, familyField             open families of threads
     core.*                            what modules call: trailed, conversations, feed, presence and serverSources, snapshot, spent, task, tasks, signal, threadRows, threadMatch, houseAddress
     entryStored, documentStored, endedHooks, runnerHooks, withdrawn   modules' hooks of the same names (`ended` for endedHooks, `runner` for runnerHooks, `uninvited` for uninvitedHooks)
@@ -157,7 +158,7 @@ modules/                 one file each, or a folder with its server.js and clien
                          in, read-only, its authorizer), query, schema; serve, the `house` tool
   usage.js, usage/       ledger.js: build, entryStored, spent, settle (compactions), priceRows (list price vs billed), house and thread (usage totals and feeds)
                          limits.js: snapshot, limitsLine and limitsOut (send.js `send` says a model's subscription shows 0% left); sources.js: runner, providers and windowOf for CLI limits; client.js: Limits
-  checkouts.js           a thread's own checkout: Checkout doc, DETECT, PACKAGES, MAKE, REMOVE, ownCheckout (before the thread), addWorkspace (one at a time per jj repo), checkoutHolding and beforeRun (before agent runs and scheduled scripts, waits out removal, recreates a missing checkout from main and tells the agent); PRUNE (judge, each workspace inside it too; `$DISCARD` lets a day-idle or archived thread's work go), notPrunable, discards, pruneScope, prune and pruneDaily (start), ended (prunes as a run ends) for POST /api/checkouts `{prune}` and `arbe checkouts prune` (cli.js)
+  checkouts.js           a thread's own checkout: Checkout doc, DETECT, PACKAGES, MAKE, REMOVE, ownCheckout (before the thread), addWorkspace (one at a time per jj repo), checkoutHolding and beforeRun (before agent runs and scheduled scripts, waits out removal, recreates a missing checkout from main and tells the agent); PRUNE (judge, each workspace inside it too; `$DISCARD` lets a day-idle or archived thread's work go), notPrunable, discards, pruneScope, prune and pruneDaily (start), archiving, committed (resumes archiving after a script), ended (prunes as a run ends) for POST /api/checkouts `{prune}` and `arbe checkouts prune` (cli.js)
                          (in Admit, before its agent runs), Remove task (archiving; workingIn keeps one a fork uses), the
                          `checkout/` feed; serve. `checkout: "own"` on a new thread is commands.js checkoutOf
   pi-sessions.js         threads as pi session files (follow, sync, push, writePiSession on the runner) and back (bring,
