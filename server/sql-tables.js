@@ -31,11 +31,11 @@
 import { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
-import { byAgent } from '../lib/messages.js'
+import { byAgent } from '../client/reply.js'
 import { stepText } from '../lib/events.js'
 
 /** The projector's logic: raise it with any change to what a row holds, so `projection.version` names what wrote the file */
-const LOGIC = 6
+const LOGIC = 7
 /** The one version of Pi's tables this reads */
 const PI_SCHEMA = 3
 const DAY = 86_400_000
@@ -364,7 +364,7 @@ const kindOf = (data) =>
 					? 'withdrew'
 					: data.scheduledTask
 						? 'scheduled'
-						: data.from || data.posted || data.conversation
+						: byAgent(data)
 							? 'posted'
 							: data.stopped
 								? 'stopped'

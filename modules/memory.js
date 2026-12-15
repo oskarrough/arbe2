@@ -23,7 +23,8 @@ import {
 import { messageText } from '../client/message-text.js'
 import { complete, smallModel, configuredModel, addressOnline } from '../lib/side-models.js'
 import { AGENT } from '../client/to.js'
-import { byAgent, written } from '../lib/messages.js'
+import { byAgent } from '../client/reply.js'
+import { written } from '../lib/messages.js'
 import { collect, firstIn, finished, background } from '../lib/durable.js'
 
 export const on = true

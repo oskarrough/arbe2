@@ -1,6 +1,7 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { InboxDoc } from '@earendil-works/pi-durable'
-import { byAgent, MENTIONS_ONLY, summoned } from '../lib/messages.js'
+import { isReply } from '../client/reply.js'
+import { MENTIONS_ONLY, summoned } from '../lib/messages.js'
 import { collect, firstIn } from '../lib/durable.js'
 import { requiredText, scopedKey } from '../lib/util.js'
 import { agentKeyFor } from '../client/to.js'
@@ -178,7 +179,7 @@ export function createCommands({
 
 	/** The questions people's `messages` answer, each by its id to its first line, which the agent reads with the answer */
 	async function questionsAnswered(id, messages) {
-		const ids = new Set(messages.flatMap(({ data }) => (byAgent(data) ? [] : (data.re ?? []))))
+		const ids = new Set(messages.flatMap(({ data }) => (isReply(data) ? (data.re ?? []) : [])))
 		const asked = new Map()
 		for (const question of ids) {
 			const found = await latestMessage(id, (entry) => entry.id === question)

@@ -58,7 +58,8 @@ import { messageText } from '../client/message-text.js'
 import { EVENTS } from '../client/events.js'
 import { marked } from 'marked'
 import { AGENT, writtenTo, storedTo, storedAgentKey, agentKeyFor } from '../client/to.js'
-import { authorConversation, firstLine, said, byAgent, MENTIONS_ONLY } from '../lib/messages.js'
+import { byAgent } from '../client/reply.js'
+import { authorConversation, firstLine, said, MENTIONS_ONLY } from '../lib/messages.js'
 import { collect, firstIn, finished } from '../lib/durable.js'
 import { requiredText, errorLine, scopedKey } from '../lib/util.js'
 import { ownerName } from '../lib/people.js'
@@ -1451,7 +1452,7 @@ async function toNames(stored) {
 }
 
 const person = (row, { data }) =>
-	!byAgent(data) && !data.stopped && !data.conversation && !row.agents[storedAgentKey(data.author)]
+	!byAgent(data) && !data.stopped && !row.agents[storedAgentKey(data.author)]
 
 /** @returns {Recipient} */
 const recipientOf = (row, conversation) =>

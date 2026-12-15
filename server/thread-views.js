@@ -1,6 +1,7 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { addressOf } from '../client/address.js'
-import { byAgent, firstLine } from '../lib/messages.js'
+import { isReply } from '../client/reply.js'
+import { firstLine } from '../lib/messages.js'
 import { stepText } from '../lib/events.js'
 import { addressed } from './images.js'
 
@@ -296,13 +297,7 @@ export function createThreadViews({
 		const homes = (await homesOf?.()) ?? {}
 		const names = (await botLabels?.()) ?? {}
 		const isGroup = Object.keys(row.agents).length > 1 || (await authors(threadId)).length > 1
-		const byPerson = ({ data }) =>
-			!byAgent(data) &&
-			!data.from &&
-			!data.scheduledTask &&
-			!data.stopped &&
-			!data.conversation &&
-			!botSet.has(data.author)
+		const byPerson = ({ data }) => isReply(data) && !botSet.has(data.author)
 		const all = seed ? [seed, ...list] : list
 		const byId = new Map(all.map((entry) => [entry.id, entry]))
 		// A send back to another thread is still a reply when its question is off the page.

@@ -1,16 +1,13 @@
-/**
- * A person's own reply, the one thing but a dismissal that closes an agent's question. An agent's message isn't one (all
- * an agent writes carries its `conversation`, as does its answer's copy in its own thread), nor a scheduled task's run
- * posted in their name, or a Stop.
- */
-export const isReply = (data) =>
-	!(
+/** When an agent answers another thread, its copy here has `conversation` but no `from`. */
+export const byAgent = (data) =>
+	Boolean(
+		data.conversation ||
 		data.answer ||
 		data.error ||
 		data.from ||
 		data.posted ||
-		data.conversation ||
-		data.waitingOnPerson ||
-		data.scheduledTask ||
-		data.stopped
+		data.waitingOnPerson,
 	)
+
+/** A Stop or task run in a person's name counts them as a writer, but can't answer a question. */
+export const isReply = (data) => !byAgent(data) && !data.scheduledTask && !data.stopped
