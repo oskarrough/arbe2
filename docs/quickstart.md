@@ -1,5 +1,11 @@
 # Quickstart
 
+In a hurry? Paste this to your agent:
+
+> Help me set up arbe. Read https://arbe.house/docs/llms-full.txt first. Ask whether I'll use it alone or with friends, and on one machine or several. Check whether `pi` is already set up here; if it isn't, show me the options and help me pick.
+
+Or do it yourself:
+
 ## First install it
 
 Download the app:
