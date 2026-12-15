@@ -16,6 +16,14 @@ check_hold() {
   hold=$(land_jj config list -T 'if(name == "arbe.land-hold", value)')
   [[ -z "$hold" || "$hold" == false ]] || stop 'sprint hold (arbe.land-hold).'
 }
+check_working_copy() {
+  local checked_copy
+  checked_copy=$(commits '@')
+  if [[ "$checked_copy" != "$working_copy" ]]; then
+    land_jj diff --summary --from "$working_copy" --to "$checked_copy" >&2
+    stop 'the working copy changed; review the edits before landing.'
+  fi
+}
 
 from_checkout=false
 if [[ ${1-} == --from-checkout ]]; then
@@ -79,14 +87,14 @@ for attempt in 1 2 3; do
   working_copy=$(commits "@ & empty() & children($tip)")
   [[ -n "$working_copy" ]] || stop 'the working copy changed before the check.'
   pnpm check 9<&- || stop 'pnpm check failed.'
+  check_working_copy
   code=$(commits "$base..$tip & files(~glob:\"**/*.md\")")
   if [[ -n "$code" ]]; then
     pnpm examples 9<&- || stop 'examples failed; nothing pushed.'
   else
     echo 'Only Markdown changed; skipping examples.'
   fi
-  checked_copy=$(commits '@')
-  [[ "$checked_copy" == "$working_copy" ]] || stop 'checks edited the working copy; review and commit those edits before landing.'
+  check_working_copy
   check_hold
 
   # Pin what we checked without publishing the bookmark locally. A rejected push then leaves

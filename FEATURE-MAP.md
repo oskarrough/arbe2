@@ -272,7 +272,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     edit-in-place.js       EditInPlace, every field that renames or sets a value where it's shown
     quote.js               QuoteButton
 scripts/
-  land.sh               `pnpm land`: check and push your finished workspace commits (or one of Oskar’s via `--from-checkout`), then bring the main checkout onto main@origin
+  land.sh               `pnpm land`: check and push your finished workspace commits (or one of Oskar’s via `--from-checkout`), then bring the main checkout onto main@origin. check_working_copy stops on edits after `pnpm check` and after examples
   rebase-checkout-onto-main.sh `pnpm rebase-checkout-onto-main`: bring the main checkout onto main@origin, recovering stale edits and listing conflicts
   echo.js                echo/try scripted model responses
   try.js                 scratch server with a real runner using echo/try; `exec --` runs one check in an isolated environment and stops the house; `--detach` prints its own log and stop command
