@@ -10,9 +10,9 @@ setInterval(() => setMinute(Date.now()), 60_000)
 const HOUR = 3_600_000
 export const withinHours = (time, hours) => time >= minute() - hours * HOUR
 /** Midnight before `time`, local */
-const dayOf = (time) => new Date(time).setHours(0, 0, 0, 0)
+export const dayOf = (time) => new Date(time).setHours(0, 0, 0, 0)
 /** 14:32, whatever the locale's habit */
-const clockOf = (time) =>
+export const clockOf = (time) =>
 	new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
 /** now, 4m, 2h today; before today, the clock time */
@@ -57,10 +57,11 @@ export const ahead = (time) => {
 	return `${new Date(time).toLocaleDateString('en-GB', { weekday: 'short' })} at ${clockOf(time)}`
 }
 
-/** Today, Yesterday, or Tue 18 Nov, with the year when it isn't this one */
-const dayLabel = (time, now) => {
+/** Today, Tomorrow, Yesterday, or Tue 18 Nov, with the year when it isn't this one */
+export const dayLabel = (time, now) => {
 	const days = Math.round((dayOf(now) - dayOf(time)) / (24 * HOUR))
 	if (days === 0) return 'Today'
+	if (days === -1) return 'Tomorrow'
 	if (days === 1) return 'Yesterday'
 	const date = new Date(time)
 	return date.toLocaleDateString('en-GB', {

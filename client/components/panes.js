@@ -65,12 +65,14 @@ export function Panes(props) {
 						<${Show} when=${backs}>
 							<button
 								type="button"
-								class="ghost round"
+								class=${() => (props.beside ? 'ghost parent' : 'ghost round')}
 								aria-label=${() => `Back to ${props.title}`}
 								ref=${(element) => (back = element)}
-								onClick=${(event) => props.onBack(event)}
+								onClick=${(event) => (props.beside ? props.onParent() : props.onBack(event))}
 							>
-								<${Icon} name="back" />
+								<${Show} when=${() => props.beside} fallback=${html`<${Icon} name="back" />`}>
+									${() => props.title} <${Icon} name="next" />
+								<//>
 							</button>
 						<//>
 						<h2>${() => props.detailTitle}</h2>

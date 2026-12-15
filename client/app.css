@@ -2314,7 +2314,8 @@ svg.ring {
 }
 
 .rows.tasks {
-	--task-when-width: 5.5em;
+	--task-when-width: calc(5.5 * var(--text-ui));
+	--task-indent: calc(3 * var(--space-2) + var(--icon) + var(--task-when-width));
 
 	> li {
 		display: block;
@@ -2368,8 +2369,7 @@ svg.ring {
 
 	> li > .opened {
 		font-size: var(--text-ui);
-		padding: 0 var(--space-2) var(--space-2)
-			calc(3 * var(--space-2) + var(--icon) + var(--task-when-width));
+		padding: 0 var(--space-2) var(--space-2) var(--task-indent);
 
 		> .controls {
 			display: flex;
@@ -2384,16 +2384,30 @@ svg.ring {
 		}
 	}
 
-	> li:is(.paused, .more) > .row {
+	> li.paused > .row {
 		color: var(--mute);
 	}
 
 	> li.failed > .row :is(.ring, .when) {
 		color: var(--danger);
 	}
+}
 
-	> li.more > .row {
-		padding-left: calc(2 * var(--space-2) + var(--icon));
+.schedule-list .rows.tasks {
+	> li > .row {
+		padding-block: var(--space-2) 0;
+
+		> .words {
+			color: inherit;
+		}
+	}
+
+	.task-thread {
+		margin-inline: var(--task-indent) var(--space-2);
+		padding-bottom: var(--space-2);
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		overflow: hidden;
 	}
 }
 
@@ -2876,6 +2890,14 @@ svg.ring {
 		font: inherit;
 		color: inherit;
 
+		> button.parent {
+			font-weight: 500;
+			display: inline-flex;
+			align-items: center;
+			gap: var(--space-2);
+			padding-right: 0;
+		}
+
 		> h2 {
 			color: inherit;
 		}
@@ -3014,6 +3036,10 @@ svg.ring {
 }
 
 .house-page {
+	display: flex;
+	flex-direction: column;
+	min-height: 100%;
+
 	> header {
 		padding: var(--space-2) var(--space-2) var(--space-4);
 
@@ -3041,34 +3067,39 @@ svg.ring {
 		overflow-wrap: anywhere;
 	}
 
-	.house-version > div {
+	.house-modules,
+	> footer > div {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-2);
+	}
+
+	.house-modules {
+		margin: var(--space-1) var(--space-2) var(--space-4);
+	}
+
+	> footer {
+		margin-top: auto;
+		padding: var(--space-4) var(--space-2) var(--space-2);
+		color: var(--mute);
+		font-size: var(--text-small);
 		overflow-wrap: anywhere;
 	}
 
 	> .rows .row {
-		justify-content: space-between;
+		display: grid;
+		grid-template-columns: minmax(max-content, 4rem) minmax(0, 1fr) auto;
 
 		> small {
 			display: flex;
 			flex-wrap: wrap;
-			justify-content: end;
 			gap: 0 var(--space-3);
-			max-width: 65%;
-			text-align: end;
-
-			.dot {
-				margin-inline-end: var(--space-1);
-			}
 		}
-	}
 
-	:is(p, details) {
-		margin: var(--space-2);
-		overflow-wrap: anywhere;
+		.dot {
+			margin-inline-end: var(--space-1);
+		}
 	}
 
 	[data-found] {
@@ -4424,20 +4455,8 @@ svg.ring {
 	> ul > li.mail.recent {
 		margin-inline-start: calc(var(--depth) * var(--space-5));
 
-		.activity-parent {
-			padding-block: var(--space-2);
-
-			> .thread-link {
-				grid-column: 2 / -1;
-				color: var(--mute);
-			}
-		}
-
-		.preview {
-			display: -webkit-box;
-			white-space: normal;
-			-webkit-line-clamp: 2;
-			-webkit-box-orient: vertical;
+		.inbox-row {
+			grid-template-rows: var(--text-ui-line) max(var(--text-ui-line), var(--small-button));
 		}
 	}
 

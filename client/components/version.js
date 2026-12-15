@@ -260,33 +260,29 @@ export function WhatChanged() {
 export function HouseVersion(props) {
 	const updateNow = restartUpdate()
 	return html`<div data-find="version">
-		<div class="house-version">
-			<div>
-				<span class="version-number selectable" role="status"
-					>${() => [versions(), updateStatus()].filter(Boolean).join(' · ')}</span
-				>
-				<${Show} when=${() => updateShown() && !restarting()}>
-					<button
-						type="button"
-						class="primary small"
-						data-find=${() => (houseRestartShown() ? 'restart' : undefined)}
-						data-fuzz-skip
-						disabled=${() => updateNow.state() === 'busy'}
-						onClick=${(_e) => updateNow()}
-					>
-						<${Busy} state=${updateNow.state}>${updateLabel}<//>
-					</button>
-				<//>
-				<button
-					type="button"
-					data-find="changes"
-					class="ghost small"
-					onClick=${(_e) => props.onChanges()}
-				>
-					Changes <${Icon} name="next" />
-				</button>
-			</div>
-		</div>
+		<span class="version-number selectable" role="status"
+			>${() => [versions(), updateStatus()].filter(Boolean).join(' · ')}</span
+		>
+		<${Show} when=${() => updateShown() && !restarting()}>
+			<button
+				type="button"
+				class="primary small"
+				data-find=${() => (houseRestartShown() ? 'restart' : undefined)}
+				data-fuzz-skip
+				disabled=${() => updateNow.state() === 'busy'}
+				onClick=${(_e) => updateNow()}
+			>
+				<${Busy} state=${updateNow.state}>${updateLabel}<//>
+			</button>
+		<//>
+		<button
+			type="button"
+			data-find="changes"
+			class="ghost small"
+			onClick=${(_e) => props.onChanges()}
+		>
+			Changes <${Icon} name="next" />
+		</button>
 	</div>`
 }
 

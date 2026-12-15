@@ -92,6 +92,7 @@ export function Sections(props) {
 			title=${() => sectionOf(section()?.parent)?.label ?? props.title}
 			beside=${beside}
 			back=${() => Boolean(section()?.parent)}
+			onParent=${(_event) => go(section().parent)}
 			closer=${props.closer}
 			sheet=${props.sheet}
 			head=${() =>

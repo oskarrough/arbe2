@@ -403,6 +403,14 @@ export function Settings() {
 			<//>`
 	}
 
+	const houseRow = (id, label, note) =>
+		html`<li>
+			<button type="button" class="row" onClick=${(_e) => openSection(id)}>
+				${label}
+				<small>${note}</small>
+				<${Icon} name="next" />
+			</button>
+		</li>`
 	const peoplePreview = () => {
 		const names = [server().settings?.owner]
 		if (!isOwner()) names.push(unmarked(me()))
@@ -463,60 +471,63 @@ export function Settings() {
 						</div>
 					</header>
 					<ul class="rows">
-						<li>
-							<button type="button" class="row" onClick=${(_e) => openSection('people')}>
-								<span>People</span>
-								<small>${peoplePreview}</small>
-								<${Icon} name="next" />
-							</button>
-						</li>
-						<li>
-							<button type="button" class="row" onClick=${(_e) => openSection('runners')}>
-								<span>Runners</span>
-								<small>
-									<${For} each=${runnerPreview} fallback="None">
-										${(runner) =>
-											html`<span
-												aria-label=${() => `${runner.name} ${runner.online ? 'online' : 'offline'}`}
-											>
-												<${Dot}
-													state=${() => (runner.online ? 'on' : 'offline')}
-													title=${() => (runner.online ? 'Online' : 'Offline')}
-												/>
-												${() => runner.name}
-											</span>`}
-									<//>
-									<${Show} when=${() => runners.length > housePreviewLimit}>
-										+${() => runners.length - housePreviewLimit}
-									<//>
-								</small>
-								<${Icon} name="next" />
-							</button>
-						</li>
-						<li>
-							<${HouseVersion} onChanges=${(_e) => setOpen('changes')} />
-						</li>
-						<li>
-							<button type="button" class="row" onClick=${(_e) => setOpen('modules')}>
-								Modules <${Icon} name="next" />
-							</button>
-						</li>
-						<${Show} when=${house}>
-							<li data-find="log">
-								<button type="button" class="row" onClick=${(_e) => houseControls.openLog()}>
-									Open house log <${Icon} name="next" />
-								</button>
-							</li>
-						<//>
+						${houseRow('people', 'People', peoplePreview)}
+						${houseRow(
+							'runners',
+							'Runners',
+							html`
+								<${For} each=${runnerPreview} fallback="None">
+									${(runner) =>
+										html`<span
+											aria-label=${() => `${runner.name} ${runner.online ? 'online' : 'offline'}`}
+										>
+											<${Dot}
+												state=${() => (runner.online ? 'on' : 'offline')}
+												title=${() => (runner.online ? 'Online' : 'Offline')}
+											/>
+											${() => runner.name}
+										</span>`}
+								<//>
+								<${Show} when=${() => runners.length > housePreviewLimit}>
+									+${() => runners.length - housePreviewLimit}
+								<//>
+							`,
+						)}
+						${houseRow('modules', 'Modules', () => `${server().modules.length} on`)}
 					</ul>
-					<${Show} when=${commandPath}>
-						<details>
-							<summary>arbe command</summary>
-							Installed at <code>${commandPath}</code>. If <code>command -v arbe</code> finds
-							nothing in your terminal, run <code>${commandPathHint}</code>.
-						</details>
-					<//>
-					<p data-find="welcome"><a href="/welcome">Read more about arbe</a></p>
+					<div class="house-modules">
+						<${For}
+							each=${() => shownSettingsSections().filter((section) => section.parent === 'modules')}
+						>
+							${(section) =>
+								html`<button type="button" class="small" onClick=${(_e) => setOpen(section.id)}>
+									${section.label}
+								</button>`}
+						<//>
+					</div>
+					<footer>
+						<${HouseVersion} onChanges=${(_e) => setOpen('changes')} />
+						<div>
+							<a data-find="welcome" href="/welcome">Read more about arbe</a>
+							<${Show} when=${house}>
+								<button
+									type="button"
+									data-find="log"
+									class="ghost small"
+									onClick=${(_e) => houseControls.openLog()}
+								>
+									Open house log
+								</button>
+							<//>
+						</div>
+						<${Show} when=${commandPath}>
+							<details>
+								<summary>arbe command</summary>
+								Installed at <code>${commandPath}</code>. If <code>command -v arbe</code> finds
+								nothing in your terminal, run <code>${commandPathHint}</code>.
+							</details>
+						<//>
+					</footer>
 				</div>`,
 		},
 		{

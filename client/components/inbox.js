@@ -4,6 +4,7 @@ import { createEffect, createMemo, createSignal, For, Show, untrack } from 'soli
 import { api, feedView } from '../feed.js'
 import { server } from '../server.js'
 import { shortLabel } from '../agent.js'
+import { tintOf } from '../hues.js'
 import { excerpt } from '../markdown.js'
 import { messageText } from '../message-text.js'
 import {
@@ -302,56 +303,55 @@ function Activity() {
 			gone = true
 		}
 	})
-	const active = createMemo(
-		() =>
-			new Map(
-				open()
-					.filter((row) => row.agents.some((agent) => agent.status === 'working'))
-					.map((row) => [row.id, row.parent]),
-			),
-	)
-	// Keep a parent in place while its workers run, even after it stops working itself.
-	const working = createMemo(() => {
-		const parents = new Set(active().values())
-		const shown = open().filter((row) => active().has(row.id) || parents.has(row.id))
-		const children = Map.groupBy(shown, (row) => row.parent)
-		const branch = (thread, depth) => [
-			{ id: thread.id, thread, depth, running: active().has(thread.id) },
-			...(children.get(thread.id) ?? []).flatMap((child) => branch(child, depth + 1)),
-		]
-		const ids = new Set(shown.map((row) => row.id))
-		return shown.filter((row) => !ids.has(row.parent)).flatMap((row) => branch(row, 0))
-	})
+	// A parent belongs with its active children. Its recent message goes there too, not in both lists.
 	const periods = createMemo(() => {
 		const available = new Map(open().map((row) => [row.id, row.parent]))
+		const running = new Set(
+			open()
+				.filter((row) => row.agents.some((agent) => agent.status === 'working'))
+				.map((row) => row.id),
+		)
+		const shown = new Set(running)
+		for (const id of running) {
+			const parent = available.get(id)
+			if (available.has(parent)) shown.add(parent)
+		}
+		const parents = new Map()
 		const hour = []
 		const older = []
 		for (const row of messages() ?? []) {
-			if (!available.has(row.id) || active().has(row.id) || !withinHours(row.at, 24)) continue
+			if (!available.has(row.id) || running.has(row.id) || !withinHours(row.at, 24)) continue
+			if (shown.has(row.id)) {
+				parents.set(row.id, row)
+				continue
+			}
 			const group = withinHours(row.at, 1) ? hour : older
 			group.push({ ...row, parent: available.get(row.id) })
 		}
-		return { hour, older }
+		const threads = open().filter((row) => shown.has(row.id))
+		const children = Map.groupBy(threads, (row) => row.parent)
+		const branch = (thread, depth) => {
+			const below = children.get(thread.id) ?? []
+			return [
+				{
+					...parents.get(thread.id),
+					id: thread.id,
+					thread,
+					depth,
+					running: running.has(thread.id),
+					workers: below.length,
+				},
+				...below.flatMap((child) => branch(child, depth + 1)),
+			]
+		}
+		const working = threads.filter((row) => !shown.has(row.parent)).flatMap((row) => branch(row, 0))
+		return { working, hour, older }
 	})
 	return html`
-		<${Show} when=${() => active().size}>
+		<${Show} when=${() => periods().working.length}>
 			<li class="activity-heading">Active</li>
-			<${For} each=${working} keyed=${(row) => row.id}>
-				${(row) =>
-					html` <li class="mail recent" style=${() => ({ '--depth': Math.min(3, row().depth) })}>
-						<div class=${() => ['inbox-row', { 'activity-parent': !row().running }]}>
-							<${Show} when=${() => row().running}><${Dot} state="working" /><//>
-							<a
-								class="thread-link"
-								href=${() => hrefOf(row().id)}
-								onClick=${(event) => followThread(event, row().id)}
-								>${() => titleOf(row().id)}</a
-							>
-							<${Show} when=${() => row().running}
-								><${WorkingThread} thread=${() => row().thread}
-							/><//>
-						</div>
-					</li>`}
+			<${For} each=${() => periods().working} keyed=${(row) => row.id}>
+				${(row) => html`<${ActivityRow} row=${row} />`}
 			<//>
 		<//>
 		<${Show} when=${() => periods().hour.length}>
@@ -375,7 +375,7 @@ function Activity() {
 			<${Show} when=${earlier}><${RecentThreads} messages=${() => periods().older} /><//>
 		<//>
 		<${Show}
-			when=${() => messages() && !active().size && !periods().hour.length && !periods().older.length && !inboxWaits()}
+			when=${() => messages() && !periods().working.length && !periods().hour.length && !periods().older.length && !inboxWaits()}
 		>
 			<li class="brief">No activity in the last 24 hours.</li>
 		<//>
@@ -412,33 +412,50 @@ function RecentThreads(props) {
 	return html`
 		<${For} each=${rows} keyed=${(row) => row.id}>
 			${(row) =>
-				html` <li class="mail recent" style=${() => ({ '--depth': Math.min(3, row().depth) })}>
-					<div class="inbox-row">
-						<${Dot} state=${() => threadOf(row().id)?.status} />
-						<a
-							class="thread-link"
-							href=${() => messageHref(row().id, row().message)}
-							onClick=${followMessage}
-							>${() => titleOf(row().id)}</a
+				html`<${ActivityRow} row=${row}>
+					<${Show} when=${() => row().count > 0}>
+						<button
+							type="button"
+							class="ghost small"
+							aria-expanded=${() => String(row().expanded)}
+							onClick=${() => setFolds((previous) => new Map(previous).set(row().id, !row().expanded))}
 						>
-						<small class="when">${() => agoNow(row().at)}</small>
-						<span class="preview"
-							>${() => excerpt(row().body.replace(/\[([^\]]+)\]\([^)]*(?:\)|$)/g, '$1'))}</span
-						>
-						<${Show} when=${() => row().count > 0}>
-							<button
-								type="button"
-								class="ghost small"
-								aria-expanded=${() => String(row().expanded)}
-								onClick=${() => setFolds((previous) => new Map(previous).set(row().id, !row().expanded))}
-							>
-								${() => (row().expanded ? 'Fold' : `${row().count} more`)}
-							</button>
-						<//>
-					</div>
-				</li>`}
+							${() => (row().expanded ? 'Fold' : `${row().count} more`)}
+						</button>
+					<//>
+				<//>`}
 		<//>
 	`
+}
+
+function ActivityRow(props) {
+	const row = () => props.row
+	const preview = () =>
+		row().body
+			? excerpt(row().body.replace(/\[([^\]]+)\]\([^)]*(?:\)|$)/g, '$1'))
+			: row().workers === 1
+				? '1 active thread'
+				: `${row().workers} active threads`
+	return html`<li class="mail recent" style=${() => ({ '--depth': Math.min(3, row().depth) })}>
+		<div class="inbox-row">
+			<${Dot} state=${() => (row().running ? 'working' : threadOf(row().id)?.status)} />
+			<a
+				class="thread-link"
+				style=${() => tintOf(row().id)}
+				href=${() => (row().message ? messageHref(row().id, row().message) : hrefOf(row().id))}
+				onClick=${(event) => (row().message ? followMessage(event) : followThread(event, row().id))}
+				>${() => titleOf(row().id)}</a
+			>
+			<${Show} when=${() => row().at}><small class="when">${() => agoNow(row().at)}</small><//>
+			<${Show}
+				when=${() => row().running}
+				fallback=${() => html`<span class="preview" title=${preview}>${preview}</span>`}
+			>
+				<${WorkingThread} thread=${() => row().thread} />
+			<//>
+			${() => props.children}
+		</div>
+	</li>`
 }
 
 /** Only follow the active threads, and only while this page is open. */
@@ -454,7 +471,13 @@ function WorkingThread(props) {
 		if (!live?.run) return 'Working'
 		return messageText(live.message) ? 'Writing' : 'Thinking'
 	}
-	return html`<${For} each=${() => thread().agents.filter((agent) => agent.status === 'working')}>
-		${(agent) => html`<span class="preview">${() => [agent.name !== thread().title && shortLabel(agent.name), step(agent)].filter(Boolean).join(' · ')}</span>`}
-	<//>`
+	const status = createMemo(() =>
+		thread()
+			.agents.filter((agent) => agent.status === 'working')
+			.map((agent) =>
+				agent.name === thread().title ? step(agent) : `${shortLabel(agent.name)} · ${step(agent)}`,
+			)
+			.join(' · '),
+	)
+	return html`<span class="preview" title=${status}>${status}</span>`
 }

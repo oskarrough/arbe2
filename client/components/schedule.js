@@ -1,7 +1,7 @@
 /**
  * Scheduled tasks: instructions that arrive in a thread later. The next one as a faint line at the end of its chat; a
  * thread's as a timetable in its details, one line each with a ring that fills as its run nears; every task in the
- * house from the list's foot, grouped by thread, with a form for a new one; the row a schedule call leaves in the chat,
+ * house from the list's foot, grouped by day, with a form for a new one; the row a schedule call leaves in the chat,
  * and a run's own line.
  */
 import { requestKey } from '../request-key.js'
@@ -19,7 +19,7 @@ import { Sure } from './sure.js'
 import { modelWord, shortLabel, thinkingWord } from '../agent.js'
 import { ModelPicker } from './model-picker.js'
 import { PlainStep } from './run.js'
-import { ahead } from '../time.js'
+import { ahead, clockOf, dayLabel, dayOf } from '../time.js'
 import { report } from './notice.js'
 import { copyText } from '../copy-text.js'
 import { showMessage } from './thread.js'
@@ -349,7 +349,7 @@ function Controls(props) {
 }
 
 /** When it runs next, for a timetable's column: in 12m within the hour, then 09:00 or Tue 09:00; paused, or what it waits for */
-const nextOf = (task) => {
+const nextOf = (task, byDay = false) => {
 	if (task.pausedByFailure) return 'script failed'
 	if (task.paused) return 'paused'
 	const { schedule } = task
@@ -359,7 +359,8 @@ const nextOf = (task) => {
 		if (schedule.when !== undefined) return EVENTS[schedule.when.event]?.short ?? 'waiting'
 		return 'waiting'
 	}
-	return task.at - now() < 3_600_000 ? countdown(task.at) : runLabel(task.at)
+	if (task.at - now() < 3_600_000) return countdown(task.at)
+	return byDay ? clockOf(task.at) : runLabel(task.at)
 }
 
 /** Who answers its runs: the ones it asks, else its bot or agent, else the thread's own; empty when none is known */
@@ -430,11 +431,28 @@ function TaskLine(props) {
 					>${() =>
 						html`<${Ring} task=${() => props.task} running=${() => runningOf(props.task)} />`}<//
 				>
-				<span class="when">${() => nextOf(props.task)}</span>
+				<span class="when">${() => nextOf(props.task, props.byDay)}</span>
 				<span class="words"
 					>${() => (open() ? props.task.instructions : firstLine(props.task.instructions))}</span
 				>
 			</button>
+			<${Show} when=${() => props.byDay}>
+				<small class="task-thread">
+					<a
+						class="thread-link"
+						href=${() => hrefOf(props.task.thread)}
+						onClick=${(event) => {
+							event.preventDefault()
+							props.onOpen()
+							openThread(props.task.thread)
+						}}
+						>${() => titleOf(props.task.thread)}</a
+					>
+					<${Show} when=${() => !open() && repeatOf(props.task.schedule) !== 'once'}>
+						· ${() => repeatOf(props.task.schedule)}
+					<//>
+				</small>
+			<//>
 			<${Show} when=${open}>
 				<div class="opened">
 					<small>${() => planOf(props.task)}</small>
@@ -532,9 +550,6 @@ export const openTaskForm = (thread, task = undefined) => {
 	openSettings('task')
 }
 
-/** A group shows this many tasks until its +N opens the rest */
-const FOLDED = 3
-
 /** Opens every task in the house: Settings on Scheduled tasks */
 const openScheduled = () => openSettings('scheduled')
 
@@ -556,69 +571,40 @@ export const NewTaskButton = (props) =>
 		New task
 	</button>`
 
-/**
- * Every task in the house, Settings' Scheduled tasks page, as one timetable per thread: the thread whose next run
- * comes first on top, each folded to its next three and a +N. Editing opens the form a page deeper (`onForm`);
- * following a thread or a run leaves Settings (`onLeave`). Fetched while shown, and again on each change.
- */
+/** The house's timetable shows each task once, on the day it next runs. Events and paused tasks come last. */
 export function ScheduledTasks(props) {
-	const [unfolded, setUnfolded] = createSignal(new Set())
 	const tasks = withRunning(feedView(() => 'schedule', { sort: taskSort }))
-	/** The tasks by thread, in the order of each thread's soonest */
+	const today = createMemo(() => dayOf(now()))
 	const groups = createMemo(() => {
-		const byThread = new Map()
-		for (const task of tasks()) {
-			if (!byThread.has(task.thread)) byThread.set(task.thread, [])
-			byThread.get(task.thread).push(task)
-		}
-		return [...byThread].map(([thread, list]) => ({ thread, tasks: list }))
+		const byDay = Map.groupBy(tasks(), (task) =>
+			task.paused ? 'Paused' : task.at === undefined ? 'Waiting' : dayOf(task.at),
+		)
+		return Array.from(byDay, ([day, tasks]) => ({ day, tasks }))
 	})
 	return html`<div class="schedule-list">
-		<${For} each=${groups} keyed=${(group) => group.thread}
-			>${(group) => {
-				const whole = () => unfolded().has(group().thread)
-				const shown = () => (whole() ? group().tasks : group().tasks.slice(0, FOLDED))
-				const more = () => group().tasks.length - shown().length
-				return html`
-					<h3 class="task-group">
-						<a
-							class="thread-link"
-							href=${() => hrefOf(group().thread)}
-							onClick=${(event) => {
-								event.preventDefault()
-								props.onLeave()
-								openThread(group().thread)
-							}}
-							>${() => titleOf(group().thread)}</a
-						>
-					</h3>
-					<ul class="rows tasks">
-						<${For} each=${shown} keyed=${(task) => task.id}
-							>${(task) =>
-								html`<${TaskLine}
-									task=${() => task()}
-									path="/api/schedule"
-									onEdit=${(_e) => props.onForm(formFor(task().thread, task()))}
-									onOpen=${(_e) => props.onLeave()}
-								/>`}<//
-						>
-						<${Show} when=${() => more() > 0}>
-							<li class="more">
-								<button
-									type="button"
-									class="row"
-									aria-label=${() => `${more()} more in ${titleOf(group().thread)}`}
-									onClick=${(_e) => setUnfolded((was) => new Set([...was, group().thread]))}
-								>
-									${() => `+${more()}`}
-								</button>
-							</li>
-						<//>
-					</ul>
-				`
-			}}<//
+		<${For}
+			each=${groups}
+			keyed=${(group) => group.day}
+			fallback=${html`<p class="mute">Nothing scheduled.</p>`}
 		>
-		<${Show} when=${() => tasks().length === 0}><p class="mute">Nothing scheduled.</p><//>
+			${(group) => html`
+				<h3 class="task-group">
+					${() => (typeof group().day === 'string' ? group().day : dayLabel(group().day, today()))}
+				</h3>
+				<ul class="rows tasks">
+					<${For} each=${() => group().tasks} keyed=${(task) => task.id}>
+						${(task) =>
+							html`<${TaskLine}
+								byDay
+								task=${() => task()}
+								path="/api/schedule"
+								onEdit=${(_e) => props.onForm(formFor(task().thread, task()))}
+								onOpen=${(_e) => props.onLeave()}
+							/>`}
+					<//>
+				</ul>
+			`}
+		<//>
 	</div>`
 }
 
