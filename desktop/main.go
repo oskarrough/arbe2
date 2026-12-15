@@ -4,7 +4,7 @@
 // you something into the system's notifications, keeps to the tray when
 // closed, and updates itself.
 //
-//	go run . -url http://localhost:3000
+//	go run . -url http://localhost:23000
 //
 // The URL is kept in the app's data folder, so later starts need no flag, and
 // a start with the same flag again keeps the server you switched to since.
@@ -91,7 +91,7 @@ func loadSettings() (saved settings) {
 	return saved
 }
 
-const defaultHouseURL = "http://localhost:3000"
+const defaultHouseURL = "http://localhost:23000"
 
 func startURL(flagged string) string {
 	saved := loadSettings()
@@ -745,7 +745,7 @@ func main() {
 	}
 	flagHouse := flag.String("house", "", `folder for starting the house, e.g. ~/sites/arbe2 ("off" disables automatic startup)`)
 	flagHouseCommand := flag.String("house-command", "", `with -house, the command that starts it, like "arbe start" (default: arbe by its path)`)
-	flagURL := flag.String("url", "", "house address, e.g. http://localhost:3000 or http://box.tailnet.ts.net:3000")
+	flagURL := flag.String("url", "", "house address, e.g. http://localhost:23000 or http://box.tailnet.ts.net:23000")
 	flag.Parse()
 
 	if !mygo.App.RequestSingleInstanceLock() {

@@ -178,8 +178,11 @@ async function main() {
 	if (args[0] === 'start') {
 		const flags = startFlags(args)
 		if (flags === null) return
-		const { makeHouse, saveAddress } = await import('./server/modules.js')
-		if (making) await makeHouse()
+		const { houseDir, saveAddress } = await import('./server/modules.js')
+		if (making) {
+			const { mkdirSync } = await import('node:fs')
+			mkdirSync(houseDir(), { recursive: true, mode: 0o700 })
+		}
 		if (flags.address !== undefined) await saveAddress(flags.address)
 		const detach = flags.detach
 		// The server reads its flags after `start`, which stays, so a restart starts it again the same way

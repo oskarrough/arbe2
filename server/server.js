@@ -49,7 +49,8 @@ import {
 	convertModuleList,
 	houseDir,
 	houseStore,
-	whereHouse,
+	housePorts,
+	firstPort,
 	withHouseFolder,
 	dockerBridge,
 	dataDir,
@@ -203,10 +204,9 @@ const { values: flags } = parseArgs({
 		address: { type: 'string' },
 	},
 })
-/** A named house keeps the ports it had, picked when `arbe start --house` made it; the machine's first starts at 3000 */
-const assigned = houseDir() ? whereHouse() : undefined
-/** PORT, or where it was, or 3000, and up to the first free one; PORT=0 lets the system pick */
-let port = Number(assigned?.port ?? (process.env.PORT || 3000))
+const assigned = await housePorts()
+/** Explicit ports override allocation on the first house. PORT=0 lets the system pick. */
+let port = Number(assigned?.port ?? (process.env.PORT || firstPort))
 const free = (candidate) =>
 	new Promise((resolve) => {
 		const probe = http.createServer().once('error', () => resolve(false))

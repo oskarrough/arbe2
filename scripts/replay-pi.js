@@ -9,9 +9,9 @@ const {
 } = parseArgs({
 	allowPositionals: true,
 	options: {
-		server: { type: 'string', default: 'http://127.0.0.1:3000' },
+		server: { type: 'string', default: 'http://127.0.0.1:23000' },
 		/** pi's words come in as the person `pi@replay` through the server's Serve listener, the one port people come in by name */
-		serve: { type: 'string', default: 'http://127.0.0.1:3001' },
+		serve: { type: 'string', default: 'http://127.0.0.1:23001' },
 		title: { type: 'string' },
 		limit: { type: 'string' },
 	},

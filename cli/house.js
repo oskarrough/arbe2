@@ -162,7 +162,7 @@ async function startInBackground() {
 		}
 		if (!alive(child.pid)) {
 			const where = whereHouse(one.store)
-			if (one.name !== 'default')
+			if (one.name !== 'default' || (!process.env.PORT && !process.env.SERVE_PORT))
 				for (const port of [where.port, where.servePort])
 					if (port && !(await free(port)))
 						throw new Error(

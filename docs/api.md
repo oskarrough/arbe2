@@ -3,7 +3,7 @@
 Everything the page does, you can do with a few requests. You don't say who you are; the server knows from how you came in ([SECURITY.md](../SECURITY.md)), and ignores an `x-user` header or a `?user=`. On its own machine you're the owner. Anywhere else you need a key, as `Authorization: Bearer <key>`: the owner's `owner.key` beside the store, or an invite's. A tailnet login alone gets you nothing. `GET /api/server` answers with `me`, the name your messages, read marks and drawings get. The owner's is `owner` in arbe.json, or their login on the server's machine; set it to the name your history has, and it stays yours. A guest is `~` and the name on their invite, so they never read as a bot or an agent.
 
 ```sh
-api() { curl -s -H 'content-type: application/json' "localhost:3000/api/$1" ${2:+-d "$2"}; }
+api() { curl -s -H 'content-type: application/json' "localhost:23000/api/$1" ${2:+-d "$2"}; }
 
 api threads '{"title": "hello"}' # → {"id": 3}
 api threads/3/entries '{"body": "what machine is this?", "to": "sonnet@laptop"}'

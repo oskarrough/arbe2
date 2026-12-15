@@ -22,7 +22,15 @@ import { check, command, done, kill, repo, until } from './lib.js'
 const tmp = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'arbe-houses-')))
 /** @type {NodeJS.ProcessEnv} */
 const env = { ...process.env, XDG_DATA_HOME: tmp, XDG_CONFIG_HOME: tmp, HOME: tmp }
-for (const name of ['PORT', 'DB_PATH', 'ARBE_HOUSE', 'ARBE_DESKTOP_HOUSE', 'HOST', 'MODULES'])
+for (const name of [
+	'PORT',
+	'SERVE_PORT',
+	'DB_PATH',
+	'ARBE_HOUSE',
+	'ARBE_DESKTOP_HOUSE',
+	'HOST',
+	'MODULES',
+])
 	delete env[name]
 const started = new Set()
 process.on('exit', () => {
@@ -72,7 +80,48 @@ for (const command of [
 	)
 }
 const key = (name) => readFileSync(path.join(tmp, 'arbe', 'houses', name, 'owner.key'), 'utf8')
-// Every suite's houses start from 3100, so with suites running side by side another can take the port picked before
+// Start with an old first house and an old named one, as they would be on disk before the update.
+const firstPorts = path.join(tmp, 'arbe', 'ports.json')
+const old = path.join(tmp, 'arbe', 'houses', 'old')
+mkdirSync(old, { recursive: true })
+writeFileSync(firstPorts, JSON.stringify({ port: 3000, servePort: 3001 }))
+writeFileSync(path.join(old, 'ports.json'), JSON.stringify({ port: 3100, servePort: 3101 }))
+await arbe('start', '-d', '--no-runner')
+const firstPair = JSON.parse(readFileSync(firstPorts, 'utf8'))
+started.add(firstPair.pid)
+check(
+	firstPair.port >= 23000 &&
+		firstPair.port % 10 === 0 &&
+		firstPair.servePort === firstPair.port + 1,
+	'the first house moves off 3000 onto its own pair',
+)
+await arbe('stop')
+await arbe('start', '--house', 'old', '-d', '--no-runner')
+started.add(where('old').pid)
+const moved = where('old')
+check(
+	moved.port >= 23010 &&
+		moved.port % 10 === 0 &&
+		moved.servePort === moved.port + 1 &&
+		moved.port !== firstPair.port,
+	'a named house moves off 3100 without taking a stopped house’s ports',
+)
+await arbe('stop', '--house', 'old')
+check(
+	JSON.parse(readFileSync(firstPorts + '.bak', 'utf8')).port === 3000 &&
+		JSON.parse(readFileSync(path.join(old, 'ports.json.bak'), 'utf8')).port === 3100,
+	'both old pairs are backed up',
+)
+await arbe('start', '-d', '--no-runner')
+const resumed = JSON.parse(readFileSync(firstPorts, 'utf8'))
+started.add(resumed.pid)
+check(
+	resumed.port === firstPair.port && resumed.servePort === firstPair.servePort,
+	'the first house keeps its new ports too',
+)
+await arbe('stop')
+
+// Every suite's houses start from 23010, so with suites running side by side another can take the port picked before
 // this one listens: then move it to a random port of its own and start again.
 const newHouse = async (name, tries = 0) => {
 	const said = await (
@@ -82,7 +131,7 @@ const newHouse = async (name, tries = 0) => {
 	).catch((error) => error)
 	if (typeof said === 'string') return said
 	if (!said.stderr?.includes('is in use') || tries >= 3) throw said
-	const spare = 10000 + 2 * Math.floor(Math.random() * 10000)
+	const spare = 24000 + 10 * Math.floor(Math.random() * 700)
 	writeFileSync(
 		path.join(tmp, 'arbe', 'houses', name, 'ports.json'),
 		JSON.stringify({ port: spare, servePort: spare + 1 }),
@@ -106,7 +155,12 @@ for (const name of ['north', 'south']) {
 		said,
 	)
 }
-check(where('north').port !== where('south').port, 'each house keeps a port of its own')
+check(
+	new Set([firstPair.port, moved.port, where('north').port, where('south').port]).size === 4 &&
+		where('north').port >= 23010 &&
+		where('south').port >= 23010,
+	'each new house skips the pairs of running and stopped houses',
+)
 const twice = await arbe('house', 'new', 'north').catch((error) => error)
 check(
 	twice.code === 1 && twice.stderr.includes('arbe start --house north'),
@@ -196,6 +250,7 @@ const again = await arbe(
 	'https://north.tail1.ts.net',
 )
 started.add(where('north').pid)
+check(where('north').port === Number(env.PORT), 'a restart keeps the same port')
 const restartedModules = (await asOwner('north', '/api/server')).modules
 check(!restartedModules.includes('search'), 'an existing house keeps Search off')
 check(

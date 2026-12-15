@@ -1,4 +1,5 @@
 import {
+	copyFileSync,
 	existsSync,
 	mkdirSync,
 	readdirSync,
@@ -44,33 +45,69 @@ export function houseDir(name = process.env.ARBE_HOUSE) {
 	return path.join(housesDir(), name)
 }
 
-/** The house ARBE_HOUSE names, made if it's missing: its folder, and two ports by tens from 3100 that no other house
- * keeps and nothing listens on, so it keeps its own across restarts. A folder holding only settings gets its ports */
-export async function makeHouse() {
-	const dir = houseDir()
-	if (!dir || existsSync(path.join(dir, 'ports.json'))) return false
-	const free = (port) =>
-		new Promise((resolve) => {
-			const probe = net.createServer().once('error', () => resolve(false))
-			probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)))
-		})
-	const folders = [
-		path.dirname(housesDir()),
-		...(existsSync(housesDir())
-			? readdirSync(housesDir()).map((name) => path.join(housesDir(), name))
-			: []),
-	]
-	const taken = new Set(
-		folders.flatMap((folder) =>
-			Object.values(whereHouse(path.join(folder, 'arbe.sqlite'))).filter(Number.isInteger),
-		),
+export const firstPort = 23000
+
+/** Reserve the owner and Serve ports together, even while the house is stopped. */
+export async function housePorts() {
+	const named = houseDir()
+	if (!named && process.env.PORT) return
+	const serve = !named && process.env.SERVE_PORT ? Number(process.env.SERVE_PORT) : undefined
+	const store = houseStore()
+	const dir = path.dirname(store)
+	const file = path.join(dir, 'ports.json')
+	const saved = whereHouse(store)
+	const aligned = saved.port % 10 === 0 && saved.servePort === saved.port + 1
+	const legacy = named
+		? aligned && saved.port >= 3100 && saved.port < firstPort
+		: saved.port >= 3000 && saved.port < 3100
+	if (named && saved.port && saved.servePort && !legacy) return saved
+	if (
+		!named &&
+		saved.port >= firstPort &&
+		(aligned || (serve !== undefined && saved.port % 10 === 0))
 	)
-	let port = 3100
-	while (taken.has(port) || taken.has(port + 1) || !(await free(port)) || !(await free(port + 1)))
-		port += 10
-	mkdirSync(dir, { recursive: true, mode: 0o700 })
-	writeFileSync(path.join(dir, 'ports.json'), JSON.stringify({ port, servePort: port + 1 }))
-	return true
+		return { port: saved.port, servePort: serve ?? saved.port + 1 }
+
+	// Keep both sockets until the reservation is on disk, even when two houses start together.
+	const bind = (port) =>
+		new Promise((resolve) => {
+			const socket = net.createServer().once('error', () => resolve(null))
+			socket.listen(port, '127.0.0.1', () => resolve(socket))
+		})
+	for (let port = firstPort + (named ? 10 : 0); port < 65535; port += 10) {
+		const servePort = serve ?? port + 1
+		if (port === servePort) continue
+		const owner = await bind(port)
+		if (!owner) continue
+		let listener
+		try {
+			listener = await bind(servePort)
+			if (!listener) {
+				if (serve !== undefined) throw new Error(`Serve port ${servePort} is in use`)
+				continue
+			}
+			const folders = [path.dirname(housesDir())]
+			if (existsSync(housesDir()))
+				for (const name of readdirSync(housesDir())) folders.push(path.join(housesDir(), name))
+			const taken = new Set()
+			for (const folder of folders) {
+				if (folder === dir) continue
+				const other = whereHouse(path.join(folder, 'arbe.sqlite'))
+				taken.add(other.port)
+				taken.add(other.servePort)
+			}
+			if (serve !== undefined && taken.has(serve))
+				throw new Error(`Serve port ${serve} belongs to another house`)
+			if (taken.has(port) || taken.has(servePort)) continue
+			if (legacy) copyFileSync(file, file + '.bak')
+			writeFileSync(file, JSON.stringify({ port, servePort }))
+			return { port, servePort }
+		} finally {
+			listener?.close()
+			owner.close()
+		}
+	}
+	throw new Error('No free pair of house ports')
 }
 
 /** `arbe start --address`: the address the house's links use, kept in arbe.json, when something other than this
@@ -157,8 +194,8 @@ export function dockerBridge() {
 	}
 }
 
-/** The house's address on this machine: where it last listened, or 3000 */
-export const houseUrl = (host = '127.0.0.1') => `http://${host}:${whereHouse().port || 3000}`
+/** The house's address on this machine */
+export const houseUrl = (host = '127.0.0.1') => `http://${host}:${whereHouse().port || firstPort}`
 
 /** The named house's local address, when a command dials another address instead. */
 export function insteadOfHouse(server) {

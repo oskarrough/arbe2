@@ -193,7 +193,7 @@ async function ready() {
 		.then(async (res) => ({ ok: res.ok, json: await res.json().catch(() => []) }))
 		.catch(() =>
 			stop(
-				`No arbe server answers at ${server}. Start one with \`arbe\`, or name yours:\n  ${again('--server', 'http://<host>:3000')}`,
+				`No arbe server answers at ${server}. Start one with \`arbe\`, or name yours:\n  ${again('--server', 'http://<host>:23000')}`,
 			),
 		)
 	const holder = list.ok && list.json.find((runner) => runner.name === name)

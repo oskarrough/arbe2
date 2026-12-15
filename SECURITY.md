@@ -44,7 +44,7 @@ A bot can change itself in its home thread, including when a guest asks it to.
 The rest is for whoever changes the code: `whoSent` and `answersTo` in server/server.js.
 
 - A key decides first, on either port, as a bearer or the `HttpOnly`, `SameSite=Strict` cookie `POST /api/me` sets: the owner key is the owner, and an invite's key is `~` and the name on it.
-- Otherwise the main port, 3000 unless taken, lets in the owner: a request straight from this machine, to a localhost name, with no `X-Forwarded-For`, `Forwarded` or `Tailscale-User-Login`. Anything through a proxy is nobody here. With `HOST` set to a network address, only a key gets past it.
+- Otherwise the main port, normally 23000 for the first house, lets in the owner: a request straight from this machine, to a localhost name, with no `X-Forwarded-For`, `Forwarded` or `Tailscale-User-Login`. Anything through a proxy is nobody here. With `HOST` set to a network address, only a key gets past it.
 - The Serve port, the next free one or `SERVE_PORT`, lets in no one without one, whatever `Tailscale-User-Login` says.
 - Both refuse a `Host` they don't answer to (DNS rebinding) and a write whose `Origin` isn't their own page.
 
