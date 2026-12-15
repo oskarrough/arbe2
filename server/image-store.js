@@ -3,8 +3,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite'
 import { NodeSqliteDatabase } from '@earendil-works/pi-durable/storage/sqlite/node'
 
-const imageTable =
-	'create table arbe_images (hash text primary key, data text not null) strict, without rowid;'
+const imageTable = `create table arbe_images (hash text primary key, data any not null check (typeof(data) in ('blob', 'text'))) strict;`
 const imageTrigger = `
 	create trigger if not exists arbe_pack_images after insert on entries
 	when instr(new.record, '"image"') > 0
@@ -28,15 +27,21 @@ function* images(entry) {
 			for (const part of parts(message)) if (isImage(part)) yield part
 }
 
-/** Keep the exact base64 string, including its spelling, so reopening a conversation returns the same image parts. */
+/** Keep a noncanonical spelling as text: Pi replays the string, not just the decoded bytes. */
+function imageBytes(data) {
+	const bytes = Buffer.from(data, 'base64')
+	return bytes.toString('base64') === data ? bytes : data
+}
+
 function packer(db) {
-	const put = db.prepare('insert into arbe_images values (?, ?) on conflict(hash) do nothing')
+	const known = db.prepare('select 1 from arbe_images where hash = ?')
+	const put = db.prepare('insert into arbe_images values (?, ?)')
 	return (record) => {
 		const entry = JSON.parse(record)
 		let packed = false
 		for (const image of images(entry)) {
 			const hash = createHash('sha256').update(image.data).digest('hex')
-			put.run(hash, image.data)
+			if (!known.get(hash)) put.run(hash, imageBytes(image.data))
 			image.data = hash
 			packed = true
 		}
@@ -46,6 +51,22 @@ function packer(db) {
 
 const has = (db, name) =>
 	Boolean(db.prepare('select 1 from sqlite_schema where name = ?').get(name))
+
+export function convertImageStorage(db) {
+	if (!has(db, 'arbe_images')) return
+	return {
+		summary: 'Converted saved pictures to bytes',
+		write() {
+			db.exec(`alter table arbe_images rename to arbe_images_base64; ${imageTable}`)
+			// Release each old picture's pages before writing its bytes so both tables need not fit at once.
+			const take = db.prepare(`delete from arbe_images_base64
+				where hash = (select hash from arbe_images_base64 limit 1) returning hash, data`)
+			const put = db.prepare('insert into arbe_images values (?, ?)')
+			for (let row; (row = take.get());) put.run(row.hash, imageBytes(row.data))
+			db.exec('drop table arbe_images_base64')
+		},
+	}
+}
 
 /** Images and their references are written by the same SQLite transaction Pi Durable uses to commit entries. */
 export async function openImageStorage(file) {
@@ -78,7 +99,13 @@ function withImages(storage, db) {
 			if (!cache.has(hash)) {
 				const found = read.get(hash)
 				if (!found) throw new Error(`Missing image ${hash} in entry ${entry.id}`)
-				cache.set(hash, found.data)
+				const { data } = found
+				cache.set(
+					hash,
+					typeof data === 'string'
+						? data
+						: Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('base64'),
+				)
 			}
 			image.data = cache.get(hash)
 		}

@@ -19,6 +19,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { EVENTS } from '../client/events.js'
 import { AGENT } from '../client/to.js'
 import { firstLine, MENTIONS_ONLY } from '../lib/messages.js'
+import { convertImageStorage } from './image-store.js'
 
 /** A string replaced the default, even when empty. Keep it as the house's own text, with the default off. */
 export function convertSharedInstructions(settings) {
@@ -524,5 +525,6 @@ export function convertStore(file) {
 	applyStoreConversion(file, 2, 'mentions-only', convertMentionsOnly)
 	applyStoreConversion(file, 3, 'thinking', convertThinking)
 	applyStoreConversion(file, 4, 'checkout-saves', convertCheckoutSaves)
+	applyStoreConversion(file, 5, 'image-bytes', convertImageStorage)
 	convertCheckoutRunners(file)
 }

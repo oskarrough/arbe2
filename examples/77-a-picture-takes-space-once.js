@@ -22,6 +22,9 @@ import {
 
 const house = await server()
 const picture = readFileSync(path.join(repo, 'client/icons/512.png')).toString('base64')
+const unpadded = readFileSync(path.join(repo, 'client/icons/96.png'))
+	.toString('base64')
+	.replace(/=+$/, '')
 const to = 'echo/echo@laptop'
 await scriptedRunner(
 	'laptop',
@@ -29,8 +32,11 @@ await scriptedRunner(
 		const pictures = request.messages.flatMap((message) =>
 			Array.isArray(message.content) ? message.content.filter((part) => part.type === 'image') : [],
 		)
+		const originals = pictures.filter(
+			(part) => part.data === picture && part.mimeType === 'image/png',
+		)
 		return say(
-			`${pictures.filter((part) => part.data === picture && part.mimeType === 'image/png').length} pictures`,
+			`${originals.length} pictures, ${pictures.filter((part) => part.data === unpadded).length} unpadded`,
 		)
 	},
 	{ model: { input: ['text', 'image'] } },
@@ -47,12 +53,16 @@ for (let count = 1; count <= 4; count++) {
 	const sent = await api('POST', `/api/threads/${id}/entries`, {
 		body: 'Same picture',
 		to,
-		images: [{ type: 'image', data: picture, mimeType: 'image/png' }],
+		images: [picture, unpadded].map((data) => ({ type: 'image', data, mimeType: 'image/png' })),
 	})
 	if (sent.status !== 201 || !(await answered(id, count))) throw new Error(JSON.stringify(sent))
 }
 const growth = (await backupSize('after')) - before
-check(growth < 3 * picture.length, 'the backup grows by one picture, not eight', `${growth} bytes`)
+check(
+	growth < 3 * picture.length,
+	'repeating pictures does not duplicate their bytes in the backup',
+	`${growth} bytes`,
+)
 
 await kill(house)
 await server()
@@ -69,7 +79,7 @@ check(
 await sendEntry(fork, 'How many pictures?', to)
 const replied = await answered(fork, 5)
 check(
-	answers(replied ?? (await view(fork))).at(-1)?.data.body === '4 pictures',
-	'the forked agent still sees all four pictures after restart',
+	answers(replied ?? (await view(fork))).at(-1)?.data.body === '4 pictures, 4 unpadded',
+	'the forked agent sees the exact base64 spellings after restart',
 )
 done()
