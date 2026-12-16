@@ -16,7 +16,7 @@ import WebSocket from 'ws'
 import { renderUnicodeCompact } from 'uqr'
 import { serverFor, localServer, ownerKeyHere } from '../server/modules.js'
 import { copyAt, fetchNewest, newestOf, versionOf } from '../server/install.js'
-import { helpFor } from './help.js'
+import { commandOf, helpFor } from './help.js'
 
 /** Bytes as a person reads them: 1.4 GB, 12 KB */
 const size = (bytes) => {
@@ -368,12 +368,12 @@ async function namingRunners(error) {
 }
 
 /** What a sent message leaves on stdout: with --json the receipt and nothing more, else the thread's link */
-async function sentLine(id, sent) {
+async function sentLine(thread, { entry }) {
 	// The message is already sent. If the house can't give us a link, leave one we know works here.
 	const house = await api('GET', '/api/link').catch(() => null)
-	const link = `${house?.address ?? new URL(server).origin}/?thread=${id}`
+	const link = `${house?.address ?? new URL(server).origin}/?thread=${thread}`
 	console.log(
-		flags.json ? JSON.stringify({ thread: id, link, address: `${id}/${sent.entry}` }) : link,
+		flags.json ? JSON.stringify({ thread, entry, link, address: `${thread}/${entry}` }) : link,
 	)
 }
 
@@ -585,9 +585,11 @@ async function listThreads() {
 		const { modules } = await api('GET', '/api/server')
 		if (!modules.includes('thread-status'))
 			throw new Error('Turn on thread-status in Settings → Modules on this house')
-		for (const row of await api('GET', `/api/threads/${under}/thread-status`))
-			console.log(statusLine(row))
-		return
+		return list(
+			await api('GET', `/api/threads/${under}/thread-status`),
+			(row) => row.id,
+			statusLine,
+		)
 	}
 	const newest = (one, other) => (other.latest ?? other.id) - (one.latest ?? one.id)
 	const open = [...(await openThreads())].sort(newest)
@@ -636,10 +638,12 @@ async function lastAsk(id) {
 /** The message the owner sends a friend: join the machine on Tailscale, then open the invite link; `--share` keeps
  * the Tailscale share link for every invite after. Unreachable, the step that fixes it instead. */
 async function inviteNamed(name) {
-	const { link, message, fix, serve, share, machine } = await api('POST', '/api/invites', {
+	const invite = await api('POST', '/api/invites', {
 		name,
 		...(flags.share !== undefined && { share: flags.share }),
 	})
+	if (flags.json) return console.log(JSON.stringify(invite))
+	const { link, message, fix, serve, share, machine } = invite
 	if (!message) {
 		console.log(`${unreachable(fix, serve)}\nThen run \`arbe invite ${name}\` again.`)
 		return
@@ -692,7 +696,9 @@ const commands = {
 		const id = await threadRef(rest[0], 'trail needs a thread')
 		for (const step of await api('GET', `/api/threads/${id}/trail${message}`))
 			console.log(
-				`${new Date(step.at).toLocaleTimeString()}  ${step.entry === undefined ? '' : `#${step.entry} `}${step.text}`,
+				flags.json
+					? JSON.stringify(step)
+					: `${new Date(step.at).toLocaleTimeString()}  ${step.entry === undefined ? '' : `#${step.entry} `}${step.text}`,
 			)
 	},
 	/** Each event as it lands; the feed's first frame is what it kept from before, which isn't news here */
@@ -885,8 +891,11 @@ const commands = {
 				throw new Error(
 					'arbe runner key <name>: name the runner, as threads will address it, like\n  arbe runner key laptop',
 				)
-			const had = (await api('GET', '/api/runners')).find((runner) => runner.name === name)
-			const { arbe, connect } = await api('POST', '/api/runners', { name })
+			const had =
+				!flags.json && (await api('GET', '/api/runners')).find((runner) => runner.name === name)
+			const runner = await api('POST', '/api/runners', { name })
+			if (flags.json) return console.log(JSON.stringify(runner))
+			const { arbe, connect } = runner
 			const heading = had
 				? `A new key for ${name}${had.online ? ', which is cut off until it runs this' : ''}; the old one stops working.`
 				: `A key for ${name}.`
@@ -932,7 +941,9 @@ const commands = {
 		}
 		if (verb) return inviteNamed(verb)
 		if (!ownerKey) throw new Error('No owner key here: run this on the house’s machine')
-		const { link, local, fix, serve } = await api('POST', '/api/link')
+		const invite = await api('POST', '/api/link')
+		if (flags.json) return console.log(JSON.stringify(invite))
+		const { link, local, fix, serve } = invite
 		console.log(link)
 		if (flags.qr) console.log(qr(link))
 		if (fix) console.log(unreachable(fix, serve))
@@ -940,10 +951,12 @@ const commands = {
 	},
 	async checkouts() {
 		if (rest[0] !== 'prune') throw new Error('arbe checkouts prune [--dry-run]')
-		const { removed, discarded, kept, counts } = await api('POST', '/api/checkouts', {
+		const result = await api('POST', '/api/checkouts', {
 			prune: true,
 			dryRun: flags['dry-run'] === true,
 		})
+		if (flags.json) return console.log(JSON.stringify(result))
+		const { removed, discarded, kept, counts } = result
 		const name = (one) => one.path.split('/').at(-1)
 		for (const one of kept) console.log(`kept ${name(one)}: ${one.why}`)
 		const verb = flags['dry-run'] ? 'would remove' : 'removed'
@@ -960,9 +973,11 @@ const commands = {
 	},
 	async backup() {
 		if (!rest[0]) throw new Error('back up into which folder?')
-		const { files, ms } = await api('POST', '/api/backup', {
+		const backup = await api('POST', '/api/backup', {
 			folder: path.resolve(rest[0]),
 		})
+		if (flags.json) return console.log(JSON.stringify(backup))
+		const { files, ms } = backup
 		for (const { file, bytes } of files) console.log(`wrote ${file} (${size(bytes)})`)
 		console.log(`in ${(ms / 1000).toFixed(1)} s`)
 	},
@@ -996,7 +1011,7 @@ const commands = {
 			...(flags.dir ? { dir: flags.dir } : {}),
 			...(flags.title ? { title: flags.title } : {}),
 		})
-		console.log(`thread ${id}`)
+		console.log(flags.json ? JSON.stringify({ thread: id }) : `thread ${id}`)
 	},
 }
 
@@ -1021,6 +1036,15 @@ if (!Object.hasOwn(commands, command)) {
 		`This arbe, ${versionOf(mine)}, ${mine.what}, has no command \`${command}\`. A newer one may: ${mine.update}. See arbe --help.`,
 	)
 	process.exit(1)
+}
+if (flags.json) {
+	const words = commandOf([command, ...rest])
+	if (
+		['thread stop', 'runner revoke', 'runner rename', 'invite remove', 'update'].includes(words)
+	) {
+		console.error(`arbe ${words} takes no --json`)
+		process.exit(1)
+	}
 }
 if (flags.for !== undefined && command !== 'wait') {
 	console.error('--for is only for wait')

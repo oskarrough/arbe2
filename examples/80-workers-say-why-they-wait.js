@@ -134,17 +134,31 @@ check(
 		!states.get(failure).text.includes('Stack trace'),
 	'a failure says why in one line',
 )
-const cli = await promisify(execFile)(process.execPath, [
-	'bin.js',
-	'--server',
-	base,
-	'thread',
-	'ls',
-	'--under',
-	String(lead),
-])
+const list = async (...flags) =>
+	(
+		await promisify(execFile)(process.execPath, [
+			'bin.js',
+			'--server',
+			base,
+			'thread',
+			'ls',
+			'--under',
+			String(lead),
+			...flags,
+		])
+	).stdout
+const listed = (await list('--json'))
+	.trim()
+	.split('\n')
+	.map((line) => JSON.parse(line))
 check(
-	cli.stdout.includes(states?.get(report)?.address) && !cli.stdout.includes('Earlier attempt'),
+	listed.find((row) => row.id === report)?.reason.address === states?.get(report)?.address &&
+		(await list('-q')).trim() === listed.map((row) => row.id).join('\n'),
+	'a script can list worker reasons or just their thread numbers',
+)
+const cli = await list()
+check(
+	cli.includes(states?.get(report)?.address) && !cli.includes('Earlier attempt'),
 	'the CLI shows the same branch and report address',
 )
 await sendEntry(lead, 'Get the listing', desk)

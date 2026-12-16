@@ -496,4 +496,25 @@ check(
 	'a stopped delivery posts no answer, only who stopped it',
 	JSON.stringify((await view(stopped)).entries.map((entry) => entry.data.body)),
 )
+const invited = JSON.parse(await cli('invite', 'sam', '--json'))
+const connection = JSON.parse(await cli('runner', 'key', 'tablet', '--json'))
+check(
+	invited.name === 'sam' &&
+		invited.link.endsWith('#key=' + invited.key) &&
+		connection.name === 'tablet' &&
+		connection.arbe.includes(connection.key),
+	'a script gets the invite link and runner key without parsing instructions',
+)
+const unsupported = await output('invite', 'rm', 'sam', '--json').catch((error) => error)
+check(
+	unsupported.code === 1 && (await cli('invite', 'ls', '-q')).includes('sam'),
+	'an action with no data refuses --json before changing anything',
+)
+const folder = path.join(dir, 'backup')
+const backup = JSON.parse(await cli('backup', folder, '--json'))
+check(
+	backup.folder === folder &&
+		backup.files.some((one) => one.file === path.join(folder, 'arbe.sqlite') && one.bytes > 0),
+	'a script can check the files in a backup',
+)
 done()

@@ -1,8 +1,10 @@
 /** A thread's agent is a pi session in its folder, which `pi --resume` there lists, named after the thread; a pi
  * session there starts a thread again, the folder written as the model picker takes it, `~` included. */
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
-import { answered, api, check, done, home, runner, server, until, view } from './lib.js'
+import { answered, api, base, check, done, home, runner, server, until, view } from './lib.js'
 
 await server({ MODULES: '+pi-sessions' })
 await runner('here')
@@ -42,19 +44,26 @@ check(
 	JSON.stringify(tilde),
 )
 
-const brought = await api('POST', '/api/pi-sessions', {
-	runner: 'here',
-	dir: '~/project',
-	session: sessions?.[0]?.id,
-})
-const copy = brought.json?.id && (await view(brought.json.id))
+const brought = await promisify(execFile)(process.execPath, [
+	'bin.js',
+	'--server',
+	base,
+	'import',
+	'here',
+	sessions[0].id,
+	'--dir',
+	'~/project',
+	'--json',
+])
+const { thread } = JSON.parse(brought.stdout)
+const copy = await view(thread)
 check(
 	copy?.entries.some((entry) => entry.data.body === 'Where does the keeper sleep?'),
 	'and starts a thread from it again',
-	JSON.stringify(brought.json),
+	brought.stdout,
 )
 check(
-	(await api('GET', `/api/threads/${brought.json?.id}/pi-sessions`)).json?.from?.runner === 'here',
+	(await api('GET', `/api/threads/${thread}/pi-sessions`)).json?.from?.runner === 'here',
 	'which says where it came from',
 )
 

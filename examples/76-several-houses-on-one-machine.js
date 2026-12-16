@@ -58,6 +58,8 @@ const where = (name) =>
 	JSON.parse(readFileSync(path.join(tmp, 'arbe', 'houses', name, 'ports.json'), 'utf8'))
 
 await arbe()
+const copy = JSON.parse(await arbe('--version', '--json'))
+check(copy.version && copy.what, 'a script can identify this copy of arbe without a house')
 check(!(await arbe('house', 'ls')).includes(' up '), 'plain arbe starts no house')
 const flagsAlone = await arbe('--no-runner').catch((error) => error)
 check(
@@ -140,12 +142,13 @@ await arbe('server', 'stop')
 // Every suite's houses start from 23010, so with suites running side by side another can take the port picked before
 // this one listens: then move it to a random port of its own and start again.
 const newHouse = async (name, tries = 0) => {
+	const json = name === 'south' && !tries
 	const said = await (
 		tries
 			? arbe('server', 'start', '--house', name, '--no-runner')
-			: arbe('house', 'new', name, '-d', '--no-runner')
+			: arbe('house', 'new', name, json ? '--json' : '-d', '--no-runner')
 	).catch((error) => error)
-	if (typeof said === 'string') return said
+	if (typeof said === 'string') return { said, json }
 	if (!said.stderr?.includes('is in use') || tries >= 3) throw said
 	const spare = 24000 + 10 * Math.floor(Math.random() * 700)
 	writeFileSync(
@@ -161,14 +164,21 @@ for (const name of ['north', 'south']) {
 		env.SERVE_PORT = String(where('north').servePort)
 		env.ARBE_SERVER = `http://127.0.0.1:${env.PORT}`
 	}
-	const said = await newHouse(name)
+	const { said, json } = await newHouse(name)
 	started.add(where(name).pid)
-	check(
-		said.startsWith(`${name}  http://127.0.0.1:${where(name).port}/#key=${key(name).trim()}\n`) &&
-			said.includes(`~/arbe/houses/${name}/arbe.log`),
-		`arbe house new ${name} makes it, starts it in the background, and prints the link that opens it as its owner`,
-		said,
-	)
+	if (json) {
+		const row = JSON.parse(said)
+		check(
+			row.name === name && row.up && row.link === `http://127.0.0.1:${where(name).port}`,
+			'house new --json returns a running house without exposing the owner key',
+		)
+	} else
+		check(
+			said.startsWith(`${name}  http://127.0.0.1:${where(name).port}/#key=${key(name).trim()}\n`) &&
+				said.includes(`~/arbe/houses/${name}/arbe.log`),
+			`arbe house new ${name} makes it, starts it in the background, and prints the link that opens it as its owner`,
+			said,
+		)
 	const log = readFileSync(path.join(tmp, 'arbe', 'houses', name, 'arbe.log'), 'utf8')
 	check(!log.includes(key(name).trim()), `the owner key for ${name} stays out of the server log`)
 }
@@ -197,6 +207,10 @@ check(
 )
 check(key('north') !== key('south'), 'each house has its own owner key')
 const link = await arbe('invite', '--house', 'south')
+check(
+	link.startsWith(JSON.parse(await arbe('invite', '--house', 'south', '--json')).link),
+	'a script gets the same owner link',
+)
 check(
 	link.includes(`http://127.0.0.1:${where('south').port}/#key=${key('south').trim()}`),
 	"the owner link is the named house's own",

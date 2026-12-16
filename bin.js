@@ -110,7 +110,7 @@ function startFlags(args, making) {
 				dir: { type: 'string', multiple: true },
 				'no-runner': { type: 'boolean' },
 				address: { type: 'string' },
-				...(making && { detach: { type: 'boolean', short: 'd' } }),
+				...(making && { detach: { type: 'boolean', short: 'd' }, json: { type: 'boolean' } }),
 			},
 		}).values
 	} catch (error) {
@@ -137,9 +137,14 @@ async function main() {
 				options: Object.fromEntries(CLI_VALUES.map((name) => [name, { type: 'string' }])),
 			}).positionals,
 		)
-	if (args[0] === '--version' || args[0] === '-v') {
+	const first = args.find((arg) => arg !== '--json')
+	if (first === '--version' || first === '-v') {
 		const { copyAt, versionOf } = await import('./server/install.js')
 		const copy = copyAt(import.meta.dirname)
+		if (args.includes('--json')) {
+			const { release, commit, what } = copy
+			return console.log(JSON.stringify({ version: versionOf(copy), release, commit, what }))
+		}
 		console.log(`arbe ${versionOf(copy)}, ${copy.what}`)
 		return
 	}
@@ -196,7 +201,7 @@ async function main() {
 			mkdirSync(houseDir(), { recursive: true, mode: 0o700 })
 		}
 		if (flags.address !== undefined) await saveAddress(flags.address)
-		const background = making ? flags.detach : args[1] === 'start'
+		const background = making ? flags.detach || flags.json : args[1] === 'start'
 		// A restart reuses process.argv; never repeat house creation or start a second background process.
 		process.argv.splice(
 			2,

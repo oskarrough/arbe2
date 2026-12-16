@@ -74,6 +74,17 @@ const everyHouse = () => [
 		: []),
 ]
 
+/** The same local address for a new house and a listed one, without the owner key. */
+function houseRow(one) {
+	const { port } = whereHouse(one.store)
+	return {
+		name: one.name,
+		up: Boolean(serving(one.store)),
+		link: port ? `http://127.0.0.1:${port}` : '',
+		dir: one.dir,
+	}
+}
+
 const houses = {
 	async remove() {
 		if (!name || process.argv.length !== 5) throw new Error('arbe house remove <name>')
@@ -114,15 +125,13 @@ Type ${name} to remove it:`)
 		const json = process.argv.includes('--json')
 		const quiet = process.argv.includes('-q') || process.argv.includes('--quiet')
 		for (const one of everyHouse()) {
-			const { port } = whereHouse(one.store)
-			const up = Boolean(serving(one.store))
-			const link = port ? `http://127.0.0.1:${port}` : ''
+			const row = houseRow(one)
 			console.log(
 				json
-					? JSON.stringify({ name: one.name, up, link, dir: one.dir })
+					? JSON.stringify(row)
 					: quiet
 						? one.name
-						: `${one.name.padEnd(16)} ${(up ? 'up' : 'down').padEnd(5)} ${link.padEnd(23)} ${tilde(one.dir)}`,
+						: `${one.name.padEnd(16)} ${(row.up ? 'up' : 'down').padEnd(5)} ${row.link.padEnd(23)} ${tilde(one.dir)}`,
 			)
 		}
 	},
@@ -133,7 +142,7 @@ async function startInBackground() {
 	const one = currentHouse()
 	const pid = serving(one.store)
 	if (pid) throw new Error(`${one.label} is up already, process ${pid}`)
-	const flags = process.argv.slice(4)
+	const flags = process.argv.slice(4).filter((arg) => arg !== '--json')
 	const bin = path.join(import.meta.dirname, '..', 'bin.js')
 	const logFile = path.join(one.dir, 'arbe.log')
 	const from = existsSync(logFile) ? statSync(logFile).size : 0
@@ -163,6 +172,7 @@ async function startInBackground() {
 			)
 			for (const line of said.slice(0, start))
 				if (line.startsWith('no module named ')) console.warn(line)
+			if (process.argv.includes('--json')) return console.log(JSON.stringify(houseRow(one)))
 			const key = ownerKeyHere()
 			if (start >= 0 && key) said[start] += `#key=${key}`
 			console.log(said.slice(Math.max(start, 0), end).join('\n'))

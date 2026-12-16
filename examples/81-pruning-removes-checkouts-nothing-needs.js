@@ -17,6 +17,7 @@ import {
 	answered,
 	answers,
 	api,
+	base,
 	check,
 	configDir,
 	dir,
@@ -103,7 +104,13 @@ check(
 	'only the owner prunes checkouts',
 )
 
-const dry = await prune(true)
+const dry = JSON.parse(
+	execFileSync(
+		process.execPath,
+		['bin.js', '--server', base, 'checkouts', 'prune', '--dry-run', '--json'],
+		{ encoding: 'utf8' },
+	),
+)
 check(
 	removedIds(dry) === sorted(ignored, scratch) &&
 		existsSync(paths[scratch]) &&

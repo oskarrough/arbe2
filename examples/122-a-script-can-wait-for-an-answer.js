@@ -33,6 +33,7 @@ const thread = String(sent.thread)
 const ask = JSON.parse(await cli('read', '--json', sent.address))
 check(
 	sent.link === `${base}/?thread=${thread}` &&
+		sent.entry === ask.id &&
 		sent.address === `${thread}/${ask.id}` &&
 		ask.data.body === 'start work',
 	'the receipt opens the thread and the exact message',
@@ -75,9 +76,18 @@ check(
 const next = JSON.parse(await cli('send', thread, '--json', '--to', 'nobody', 'thank you'))
 check(
 	next.thread === sent.thread &&
-		next.address !== sent.address &&
+		next.entry > sent.entry &&
+		next.address === `${thread}/${next.entry}` &&
 		JSON.parse(await cli('read', '--json', next.address)).data.body === 'thank you',
 	'a follow-up has its own address in the same thread',
+)
+const steps = (await cli('trail', thread, '--message', String(ask.id), '--json'))
+	.trim()
+	.split('\n')
+	.map((line) => JSON.parse(line))
+check(
+	steps[0].entry === ask.id && steps.at(-1).kind === 'answered',
+	'a script can follow the first message through its answer without the follow-up',
 )
 for (const command of ['read', 'wait']) {
 	const missing = await cli(command, '999999999').catch((error) => error)

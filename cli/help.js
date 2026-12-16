@@ -30,7 +30,7 @@ const commands = {
 			['--dir FOLDER', "its agent's folder (default: this one on this machine, else the runner's)"],
 			['--title TITLE', "the thread's title (default: the message's start)"],
 			['--no-wait', 'start it and return'],
-			['--json', 'return at once with {thread, link, address} for the first message'],
+			['--json', 'return at once with {thread, entry, link, address} for the first message'],
 		],
 	},
 	send: {
@@ -47,7 +47,7 @@ const commands = {
 			],
 			['--steer', 'join the answer being written'],
 			['--no-wait', 'send and return'],
-			['--json', 'return at once with {thread, link, address} for the sent message'],
+			['--json', 'return at once with {thread, entry, link, address} for the sent message'],
 		],
 	},
 	thread: {
@@ -138,6 +138,7 @@ const commands = {
 			"Without a name, run on the house's machine: the link brings a browser in as the owner. With a name, it makes a key with their name on it and the message to send them: join this machine on Tailscale, then open the link that brings their browser in as them. Asking again for the same name replaces their key.",
 		options: [
 			['--qr', 'print the link as a QR code to scan with a phone'],
+			['--json', 'print the invite as JSON, including the private link'],
 			['--share LINK', 'keep this Tailscale share link for every invite after'],
 		],
 	},
@@ -156,7 +157,10 @@ const commands = {
 	trail: {
 		summary: 'Show what happened in a thread, step by step',
 		usage: 'arbe trail THREAD [flags]',
-		options: [['--message ID', 'only what happened to message ID']],
+		options: [
+			['--message ID', 'only what happened to message ID'],
+			['--json', 'print each step as a JSON line'],
+		],
 	},
 	events: {
 		summary: 'Print what happens in the house, until Ctrl-C',
@@ -177,7 +181,7 @@ const commands = {
 		options: [
 			['--dir FOLDER', 'look in FOLDER instead'],
 			['--title TITLE', "the new thread's title"],
-			['--json', 'print each session as a JSON line'],
+			['--json', 'print each session as a JSON line, or {thread} after importing'],
 			quiet('session ids'),
 		],
 	},
@@ -196,6 +200,7 @@ const commands = {
 		options: [
 			...startOptions,
 			['-d, --detach', 'run in the background, logging to arbe.log beside its store'],
+			['--json', 'run in the background and print the house as in house ls --json'],
 		],
 	},
 	'house ls': {
@@ -238,7 +243,8 @@ const commands = {
 	},
 	'runner key': {
 		summary: 'Make a key for a runner, and the line that connects it',
-		usage: 'arbe runner key NAME',
+		usage: 'arbe runner key NAME [flags]',
+		options: [['--json', 'print the private key and connection commands as JSON']],
 		about:
 			"A new key replaces the runner's old one. The name is yours to pick; threads address that machine by it.",
 	},
@@ -262,7 +268,8 @@ const commands = {
 	},
 	backup: {
 		summary: 'Copy the store and settings into a new folder',
-		usage: 'arbe backup FOLDER',
+		usage: 'arbe backup FOLDER [flags]',
+		options: [['--json', 'print the folder, files and elapsed time as JSON']],
 		about:
 			"On the house's machine, safe while it runs, readable only by you. No owner key, runner keys or .env. To restore, see the README.",
 	},
@@ -271,7 +278,10 @@ const commands = {
 		usage: 'arbe checkouts prune [flags]',
 		about:
 			"With checkouts on, as the house does at startup and daily: removes clean, pushed checkouts whose threads aren't working; once a thread is archived or a day idle, removes its checkout with uncommitted or unpushed work too, its commits left in jj. Lists each one kept and why.",
-		options: [['--dry-run', 'change nothing and estimate']],
+		options: [
+			['--dry-run', 'change nothing and estimate'],
+			['--json', 'print the checkouts and counts as JSON'],
+		],
 	},
 	help: {
 		summary: 'Help about any command',
@@ -332,7 +342,7 @@ ${groups
 	.join('\n\n')}
 
 Options:
-${optionRows([...globals, ['-h, --help', 'help for arbe'], ['-v, --version', "this copy's version and where it came from"]])}
+${optionRows([...globals, ['-h, --help', 'help for arbe'], ['-v, --version', "this copy's version and where it came from (also with --json)"]])}
 
 A thread goes by its number or the start of its code; a runner or invite by the start of its
 name, a pi session of its id. \`arbe COMMAND --help\` gives a command's options.
