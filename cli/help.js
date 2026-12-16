@@ -52,7 +52,7 @@ const commands = {
 	},
 	thread: {
 		aliases: ['t'],
-		summary: 'Start, list and stop threads',
+		summary: 'Start, list, stop, archive, rename and fork threads',
 		usage: 'arbe thread [command] [flags]',
 		about:
 			'A thread goes by its number or by the start of its code, the letters `arbe thread ls` shows in bold. A start several codes share is an error that names them.',
@@ -77,6 +77,77 @@ const commands = {
 	'thread stop': {
 		summary: "Stop a thread's agents",
 		usage: 'arbe thread stop THREAD',
+	},
+	'thread archive': {
+		summary: 'Archive a thread',
+		usage: 'arbe thread archive THREAD [flags]',
+		about:
+			'It leaves the list and its scheduled tasks end. `arbe thread unarchive` brings it back.',
+		options: [['--json', 'print {id, archived}']],
+	},
+	'thread unarchive': {
+		summary: 'Bring an archived thread back',
+		usage: 'arbe thread unarchive THREAD [flags]',
+		options: [['--json', 'print {id, archived}']],
+	},
+	'thread rename': {
+		summary: 'Give a thread another title',
+		usage: 'arbe thread rename THREAD TITLE [flags]',
+		options: [['--json', 'print {id, title}']],
+	},
+	'thread fork': {
+		summary: 'Start a new thread from a point in this one',
+		usage: 'arbe thread fork THREAD [flags]\n  arbe thread fork MESSAGE [flags]',
+		about:
+			"Prints the new thread's link. THREAD forks at its newest entry; MESSAGE, a thread/message address or a message's link, forks there, with everything up to it.",
+		options: [
+			['--title TITLE', "the fork's title (default: this one's, with (fork))"],
+			['--json', 'print {thread, from, at, link}'],
+		],
+	},
+	search: {
+		summary: 'Find where something was said, in any thread',
+		usage: 'arbe search WORDS [flags]',
+		about:
+			'With the search module on. Every word must match; "quoted words" match as a phrase. Each match is its address, thread, author and time, then the words around it with the match in [brackets]. `arbe read ADDRESS` prints it whole.',
+		options: [['--json', 'print each match as a JSON line'], quiet('addresses')],
+	},
+	inbox: {
+		summary: 'List the questions agents left open for you',
+		usage: 'arbe inbox [flags]',
+		about:
+			'With the inbox module on. Each question is its address, its thread and who asks, then its first line. Answer one with `arbe send THREAD`.',
+		options: [['--json', 'print each question as a JSON line'], quiet('addresses')],
+	},
+	schedule: {
+		summary: 'List, pause, run and cancel scheduled tasks',
+		usage: 'arbe schedule [command] [flags]',
+		about:
+			'With the schedule module on. A task goes by its id, the first column of `arbe schedule ls`. To set a new one, ask an agent in the thread it should come back to.',
+	},
+	'schedule ls': {
+		aliases: ['l', 'list'],
+		summary: 'List scheduled tasks',
+		usage: 'arbe schedule ls [THREAD] [flags]',
+		about:
+			"Every task that hasn't ended, or only THREAD's: id, when it runs next, its thread and its instructions' first line.",
+		options: [['--json', 'print each task as a JSON line'], quiet('task ids')],
+	},
+	'schedule cancel': {
+		summary: 'End a task',
+		usage: 'arbe schedule cancel TASK',
+	},
+	'schedule pause': {
+		summary: 'Hold a task until you resume it',
+		usage: 'arbe schedule pause TASK',
+	},
+	'schedule resume': {
+		summary: 'Let a paused task go on',
+		usage: 'arbe schedule resume TASK',
+	},
+	'schedule run': {
+		summary: 'Run a task now, besides when it is due',
+		usage: 'arbe schedule run TASK',
 	},
 	read: {
 		aliases: ['r'],
@@ -209,6 +280,13 @@ const commands = {
 			['--json', 'run in the background and print the house as in house ls --json'],
 		],
 	},
+	'house sql': {
+		summary: 'Ask the running house about itself in SQL',
+		usage: 'arbe house sql SELECT [flags]',
+		about:
+			"With the house module on. One read-only SQLite select over the house's threads, runs, questions, tool calls and costs, at most 200 rows, tab-separated under a line of column names. `arbe house sql schema` lists the views and tables with their columns.",
+		options: [['--json', 'print each row as a JSON line, keyed by column']],
+	},
 	'house ls': {
 		aliases: ['l', 'list'],
 		summary: 'List the houses here: whether each is up, where, and its folder',
@@ -300,7 +378,7 @@ commands['thread new'] = { ...commands.new, aliases: ['n'] }
 /** @type {[string, string[]][]} */
 const groups = [
 	['Common commands', ['new', 'send', 'thread', 'read', 'wait', 'server', 'invite']],
-	['Threads', ['steps', 'events', 'import']],
+	['Threads', ['search', 'inbox', 'schedule', 'steps', 'events', 'import']],
 	['House', ['house', 'runner', 'update', 'backup', 'checkouts']],
 	['Other', ['help']],
 ]

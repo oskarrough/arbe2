@@ -6,6 +6,7 @@ import { duration } from '../client/clock.js'
 import { defaultTitle } from '../client/title.js'
 import { addressOf } from '../client/address.js'
 import { workLine } from '../lib/agent-work.js'
+import { firstLine } from '../lib/messages.js'
 import { statusLine } from '../modules/thread-status/lines.js'
 import { parseArgs } from 'node:util'
 import { on, once } from 'node:events'
@@ -252,6 +253,12 @@ const runnerRef = async (name) =>
 		'runners',
 	)
 
+/** A time to the minute on this machine's clock, from milliseconds or ISO text */
+const localMinute = (at) => {
+	const time = new Date(at)
+	return minute(new Date(time.getTime() - time.getTimezoneOffset() * 60_000).toISOString())
+}
+
 /** An ISO time to the minute: 2026-12-07 16:15 */
 const minute = (at) => at.slice(0, 16).replace('T', ' ')
 
@@ -373,11 +380,15 @@ async function namingRunners(error) {
 	throw error
 }
 
+/** A thread's link. If the house can't give us its address, one we know works here. */
+async function threadLink(thread) {
+	const house = await api('GET', '/api/link').catch(() => null)
+	return `${house?.address ?? new URL(server).origin}/?thread=${thread}`
+}
+
 /** What a sent message leaves on stdout: with --json the receipt and nothing more, else the thread's link */
 async function sentLine(thread, { entry: message }) {
-	// The message is already sent. If the house can't give us a link, leave one we know works here.
-	const house = await api('GET', '/api/link').catch(() => null)
-	const link = `${house?.address ?? new URL(server).origin}/?thread=${thread}`
+	const link = await threadLink(thread)
 	console.log(
 		flags.json ? JSON.stringify({ thread, message, link, address: `${thread}/${message}` }) : link,
 	)
@@ -613,7 +624,14 @@ async function listThreads() {
 	)
 }
 
-/** `arbe thread new`, `ls` and `stop` */
+/** A module's route, saying so when a 404 means the module is off */
+const moduleApi = (name, method, route, body) =>
+	api(method, route, body).catch((error) => {
+		if (error.message !== 'Not found') throw error
+		throw new Error(`The ${name} module is off. Turn it on in Settings → Modules.`)
+	})
+
+/** `arbe thread new`, `ls`, `stop`, `archive`, `unarchive`, `rename` and `fork` */
 async function thread() {
 	const verb = { n: 'new', l: 'ls', list: 'ls' }[rest[0]] ?? rest[0]
 	if (verb === 'new') return startThread(rest.slice(1))
@@ -623,10 +641,82 @@ async function thread() {
 		await api('POST', `/api/threads/${id}/stop`)
 		return console.log(`thread ${id} stopped`)
 	}
+	if (verb === 'archive' || verb === 'unarchive') {
+		const id = await threadRef(rest[1], `arbe thread ${verb} THREAD: which thread?`)
+		const archived = await api('POST', `/api/threads/${id}/archive`, {
+			archived: verb === 'archive',
+		})
+		return console.log(
+			flags.json ? JSON.stringify({ id, archived: archived.archived }) : `thread ${id} ${verb}d`,
+		)
+	}
+	if (verb === 'rename') {
+		const id = await threadRef(rest[1], 'arbe thread rename THREAD TITLE: which thread?')
+		const title = rest.slice(2).join(' ')
+		if (!title.trim()) throw new Error('arbe thread rename THREAD TITLE: what should it be called?')
+		await api('POST', `/api/threads/${id}/title`, { title })
+		return console.log(flags.json ? JSON.stringify({ id, title }) : `thread ${id} is ${title}`)
+	}
+	if (verb === 'fork') {
+		// A message's address forks there; a thread alone forks at its newest entry
+		const address = /\D/.test(String(rest[1] ?? '').replace(/^#/, '')) && addressOf(rest[1])
+		let id = address?.thread
+		if (address && !id) id = (await api('GET', `/api/messages/${address.message}`)).thread
+		id ??= await threadRef(rest[1], 'arbe thread fork THREAD or MESSAGE: which one?')
+		const at =
+			address?.message ?? (await api('GET', `/api/threads/${id}?last=1`)).entries.at(-1)?.id
+		if (!at) throw new Error(`Thread ${id} has nothing to fork yet`)
+		const fork = await api('POST', `/api/threads/${id}/fork`, {
+			at,
+			...(flags.title !== undefined && { title: flags.title }),
+		})
+		const made = { thread: fork.id, from: id, at, link: await threadLink(fork.id) }
+		return console.log(flags.json ? JSON.stringify(made) : made.link)
+	}
 	throw new Error(
 		rest[0]
-			? `arbe thread has no command ${rest[0]}: new MESSAGE, ls or stop THREAD. See arbe thread --help.`
-			: 'arbe thread new MESSAGE, ls or stop THREAD. See arbe thread --help.',
+			? `arbe thread has no command ${rest[0]}: new, ls, stop, archive, unarchive, rename or fork. See arbe thread --help.`
+			: 'arbe thread new MESSAGE, ls, stop, archive, unarchive, rename or fork. See arbe thread --help.',
+	)
+}
+
+/** When a scheduled task runs next, in a few words */
+function taskWhen(task) {
+	if (task.paused) return 'paused'
+	if (task.at === undefined) return 'on an event'
+	return localMinute(task.at)
+}
+
+/** `arbe schedule ls`, and `cancel`, `pause`, `resume` or `run` by a task's id */
+async function schedule() {
+	const verb = { l: 'ls', list: 'ls' }[rest[0]] ?? rest[0]
+	if (verb === 'ls') {
+		const id = rest[1] === undefined ? undefined : await threadRef(rest[1], '')
+		const tasks = await moduleApi(
+			'schedule',
+			'GET',
+			id === undefined ? '/api/schedule' : `/api/threads/${id}/schedule`,
+		)
+		const width = Math.max(0, ...tasks.map((task) => String(task.id).length))
+		return list(
+			tasks,
+			(task) => task.id,
+			(task) =>
+				`${String(task.id).padStart(width)}  ${taskWhen(task).padEnd(16)}  thread ${task.thread}  ${firstLine(task.instructions)}`,
+		)
+	}
+	if (['cancel', 'pause', 'resume', 'run'].includes(verb)) {
+		if (!/^\d+$/.test(rest[1] ?? ''))
+			throw new Error(`arbe schedule ${verb} TASK: which task? arbe schedule ls shows their ids.`)
+		const id = Number(rest[1])
+		const answer = await moduleApi('schedule', 'POST', '/api/schedule', { [verb]: id })
+		const done = { cancel: 'cancelled', pause: 'paused', resume: 'resumed', run: 'running now' }
+		return console.log(flags.json ? JSON.stringify({ id, ...answer }) : `task ${id} ${done[verb]}`)
+	}
+	throw new Error(
+		rest[0]
+			? `arbe schedule has no command ${rest[0]}: ls, cancel, pause, resume or run. See arbe schedule --help.`
+			: 'arbe schedule ls, or cancel, pause, resume or run TASK. See arbe schedule --help.',
 	)
 }
 
@@ -668,6 +758,61 @@ const commands = {
 	new: () => startThread(rest),
 	send,
 	thread,
+	schedule,
+	/** `arbe house sql`: the house asked about itself; bin.js keeps the other `house` verbs for cli/house.js */
+	async house() {
+		const sql = rest.slice(1).join(' ')
+		if (!sql.trim())
+			throw new Error(
+				'arbe house sql "select …": ask what? arbe house sql schema lists the tables.',
+			)
+		const { columns, rows, more } = await moduleApi(
+			'house',
+			'GET',
+			`/api/house?${new URLSearchParams({ sql })}`,
+		)
+		if (flags.json)
+			for (const row of rows)
+				console.log(JSON.stringify(Object.fromEntries(columns.map((name, at) => [name, row[at]]))))
+		else {
+			const cell = (value) => String(value ?? '').replace(/\s+/g, ' ')
+			console.log(columns.join('\t'))
+			for (const row of rows) console.log(row.map(cell).join('\t'))
+		}
+		if (more) console.error('More rows than shown; add a limit or narrow the where.')
+	},
+	/** Where something was said, in any thread */
+	async search() {
+		const words = rest.join(' ')
+		if (!words.trim()) throw new Error('arbe search WORDS: search for what?')
+		const found = await moduleApi(
+			'search',
+			'GET',
+			`/api/search?${new URLSearchParams({ q: words })}`,
+		)
+		if (!found.length && !flags.json && !flags.quiet)
+			return console.log('No messages match all those words.')
+		list(
+			found,
+			(row) => `${row.thread}/${row.message}`,
+			(row) =>
+				`${row.thread}/${row.message}  ${row.title}${row.archived ? ' (archived)' : ''} · ${row.author}${row.createdAt ? ` · ${localMinute(row.createdAt)}` : ''}\n  ${row.snippet.replace(/\s+/g, ' ').replaceAll('\u0001', '[').replaceAll('\u0002', ']')}`,
+		)
+	},
+	/** Every question an agent left open */
+	async inbox() {
+		const questions = await moduleApi('inbox', 'GET', '/api/inbox')
+		if (!questions.length && !flags.json && !flags.quiet) return console.log('No open questions.')
+		const titles = new Map(
+			flags.json || flags.quiet ? [] : (await everyThread()).map((one) => [one.id, one.title]),
+		)
+		list(
+			questions,
+			(item) => `${item.thread}/${item.question.id}`,
+			(item) =>
+				`${item.thread}/${item.question.id}  ${titles.get(item.thread) ?? ''} · ${item.question.data.author}\n  ${firstLine(item.question.data.body)}`,
+		)
+	},
 	async read() {
 		const address = addressOf(rest[0] ?? '')
 		/** A message whole, by its address; a number alone is a thread's when one has it, ids being the house's */

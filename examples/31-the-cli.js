@@ -545,4 +545,47 @@ check(
 		backup.files.some((one) => one.file === path.join(folder, 'arbe.sqlite') && one.bytes > 0),
 	'a script can check the files in a backup',
 )
+// A thread's upkeep from the terminal: rename, fork at a message, archive, and finding what was said
+const kept = JSON.parse(await cli('new', '--to', 'nobody', '--json', 'the gruyere moon'))
+await cli('thread', 'rename', String(kept.thread), 'Cheese', 'moon')
+const forked = JSON.parse(
+	await cli('thread', 'fork', kept.address, '--title', 'Other moon', '--json'),
+)
+const forkView = await view(forked.thread)
+check(
+	forked.from === kept.thread &&
+		forked.at === kept.message &&
+		forkView.title === 'Other moon' &&
+		forkView.entries.some((entry) => entry.data.body === 'the gruyere moon') &&
+		(await view(kept.thread)).title === 'Cheese moon',
+	'arbe thread rename retitles a thread and arbe thread fork MESSAGE starts a new one from there',
+	JSON.stringify([forked, forkView.title]),
+)
+const found = (await cli('search', 'gruyere', '-q')).trim().split('\n')
+check(
+	found.includes(kept.address),
+	'arbe search finds a message in any thread by its address',
+	JSON.stringify(found),
+)
+const archived = JSON.parse(await cli('thread', 'archive', String(kept.thread), '--json'))
+const listed = (await cli('thread', 'ls', '-q')).trim().split('\n')
+check(
+	archived.archived === true &&
+		!listed.includes(String(kept.thread)) &&
+		listed.includes(String(forked.thread)),
+	'arbe thread archive takes a thread off the list and leaves its fork',
+	JSON.stringify([archived, listed]),
+)
+await cli('thread', 'unarchive', String(kept.thread))
+check(
+	(await cli('thread', 'ls', '-q')).trim().split('\n').includes(String(kept.thread)),
+	'arbe thread unarchive brings it back',
+)
+// `arbe house sql` goes to the running house, not to the houses on this machine; here its module is off
+const houseSql = await output('house', 'sql', 'select 1 as one').catch((error) => error)
+check(
+	houseSql.code === 1 && /house module is off/.test(houseSql.stderr),
+	'arbe house sql asks the running house, which says when its module is off',
+	JSON.stringify([houseSql.stdout, houseSql.stderr]),
+)
 done()
