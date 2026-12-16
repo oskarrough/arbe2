@@ -21,7 +21,22 @@ const names = ALL_TOOLS.map((tool) => tool.name)
 const ran = await tools.bash({ command: 'echo from-bash' })
 const runners = await tools.runners({})
 const threads = await tools.threads({})
-return JSON.stringify({ names, bash: ran.output, runners, threads })`
+const thread = threads.find(row => row.title === 'scripts').id
+const page = await tools.threads({thread,query:'LONG',last:1})
+const message = page.entries[0].id
+const full = await tools.threads({message})
+const steps = await tools.threads({thread,steps:true,message})
+const work = await tools.threads({thread,agent:'agent',query:'run a script'})
+const branch = await tools.threads({under:thread})
+const before = await tools.threads({thread,before:message})
+const after = await tools.threads({thread,after:message})
+const all = await tools.threads({thread,all:true})
+return JSON.stringify({
+ names, bash: ran.output, runners, title: page.title, kind: page.entries[0].kind,
+ full: full.entry.data.body === page.entries[0].data.body && full.entry.data.body.endsWith('end'),
+ step: steps[0].kind, handed: work.entries.some(one=>one.role==='user'), branch: branch.length,
+ before: before.entries.length, after: after.entries.length, all: all.entries.length
+})`
 await scriptedRunner('here', (asked) => {
 	request = asked
 	const last = asked.messages.at(-1)
@@ -32,6 +47,7 @@ await scriptedRunner('here', (asked) => {
 })
 
 const id = await createThread('scripts')
+await sendEntry(id, 'long' + 'x'.repeat(17000) + 'end', null)
 await sendEntry(id, 'run a script', 'echo/echo@here')
 const answer = answers(await answered(id))[0]?.data.body ?? ''
 const found = /\{.*\}/s.exec(answer)?.[0]
@@ -45,11 +61,23 @@ check(
 		scriptable.every((name) => result.names?.includes(name)) &&
 		result.bash?.trim() === 'from-bash' &&
 		result.runners?.includes('here') &&
-		result.threads?.includes('scripts'),
+		result.title === 'scripts',
 	'a script finds every tool its agent is offered, and calls them',
 	JSON.stringify([offered, answer]),
 )
 
+check(
+	result.kind === 'arbe.message' &&
+		result.full &&
+		result.step === 'posted' &&
+		result.handed &&
+		result.branch === 0 &&
+		result.before === 0 &&
+		result.after === 1 &&
+		result.all === 2,
+	'a script reads whole entries, one message, an agent’s work, steps and descendants without parsing text',
+	JSON.stringify(result),
+)
 const system = JSON.stringify(request.messages.map((message) => message.sections ?? {}))
 const twice = tools.filter(
 	(tool) =>

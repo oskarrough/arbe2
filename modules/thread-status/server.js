@@ -93,12 +93,5 @@ export function server(core) {
 		},
 		sources: [core.presence],
 	})
-	return {
-		threadStatusList,
-		serve: (id, _query, body) => {
-			if (body !== undefined)
-				throw Object.assign(new Error('Thread status is read-only'), { status: 405 })
-			return threadStatusList(id)
-		},
-	}
+	return { threadStatusList }
 }

@@ -5,6 +5,7 @@ import { agentTo, exactTo } from '../client/to.js'
 import { duration } from '../client/clock.js'
 import { defaultTitle } from '../client/title.js'
 import { addressOf } from '../client/address.js'
+import { workLine } from '../lib/agent-work.js'
 import { statusLine } from '../modules/thread-status/lines.js'
 import { parseArgs } from 'node:util'
 import { on, once } from 'node:events'
@@ -75,6 +76,9 @@ const {
 	last: { type: 'string' },
 	all: { type: 'boolean' },
 	after: { type: 'string' },
+	before: { type: 'string' },
+	query: { type: 'string' },
+	agent: { type: 'string' },
 	for: { type: 'string' },
 	message: { type: 'string' },
 	under: { type: 'string' },
@@ -293,8 +297,9 @@ function agentFor(name, runners, dirOf = (_runner) => undefined) {
 	}
 }
 
-function show({ id, data }) {
-	if (flags.json) return console.log(JSON.stringify({ id, data }))
+function show(entry) {
+	if (flags.json) return console.log(JSON.stringify(entry))
+	const { id, data } = entry
 	console.log(
 		`#${id} ${data.author}${data.to ? ` → ${data.to.join(', ')}` : ''}${data.from ? ` (from thread ${data.from})` : ''}\n${data.withdrawn ? `(taken back by ${data.author})` : data.body}\n`,
 	)
@@ -579,34 +584,33 @@ async function startThread(words) {
 	}
 }
 
-/** `arbe thread ls`: the open threads with the newest messages first, the newest 20 unless --all, which adds the archived */
+/** The API selects the entries. JSON Lines and the text views print the same rows. */
+function readOptions(...names) {
+	const query = new URLSearchParams()
+	for (const name of ['last', ...names]) if (flags[name] !== undefined) query.set(name, flags[name])
+	if (flags.all) query.set('all', '')
+	return query
+}
+
 async function listThreads() {
+	const query = readOptions()
 	if (flags.under !== undefined) {
-		const under = await threadRef(flags.under, '--under needs a thread')
-		const { modules } = await api('GET', '/api/server')
-		if (!modules.includes('thread-status'))
-			throw new Error('Turn on thread-status in Settings → Modules on this house')
-		return list(
-			await api('GET', `/api/threads/${under}/thread-status`),
-			(row) => row.id,
-			statusLine,
-		)
+		query.set('under', String(await threadRef(flags.under, '--under needs a thread')))
+		return list(await api('GET', `/api/threads?${query}`), (row) => row.id, statusLine)
 	}
-	const newest = (one, other) => (other.latest ?? other.id) - (one.latest ?? one.id)
-	const open = [...(await openThreads())].sort(newest)
-	const gone = flags.all ? [...(await archivedThreads())].sort(newest) : []
-	const shown = flags.all ? [...open, ...gone] : open.slice(0, 20)
-	const openCodes = open.map((one) => codeOf(one.id))
-	const everyCode = [...openCodes, ...gone.map((one) => codeOf(one.id))]
+	const shown = await api('GET', `/api/threads?${query}`)
+	// A prefix has to be unique even among threads not on this page.
+	const codes =
+		color && !flags.json && !flags.quiet ? (flags.all ? shown : await everyThread()) : []
+	const openCodes = codes.filter((one) => !one.archived).map((one) => codeOf(one.id))
+	const everyCode = codes.map((one) => codeOf(one.id))
 	const width = Math.max(0, ...shown.map((one) => String(one.id).length))
 	list(
 		shown.map((one) => ({ code: codeOf(one.id), ...one })),
 		(one) => one.id,
 		(one) =>
-			`${shownCode(one.code, one.archived ? everyCode : openCodes)}  ${String(one.id).padStart(width)}  ${(one.archived ? 'archived' : one.status).padEnd(8)}  ${one.title}${one.agents.length ? `  ${one.agents.map((agent) => agent.name).join(', ')}` : ''}`,
+			`${shownCode(one.code, one.archived ? everyCode : openCodes)}  ${String(one.id).padStart(width)}  ${(one.archived ? 'archived' : one.status).padEnd(8)}  ${one.title}${one.agents.length ? '  ' + one.agents.map((agent) => agent.name).join(', ') : ''}`,
 	)
-	if (shown.length < open.length && !flags.json && !flags.quiet)
-		console.error(`${open.length - shown.length} more open; --all lists every thread`)
 }
 
 /** `arbe thread new`, `ls` and `stop` */
@@ -679,23 +683,21 @@ const commands = {
 		}
 		if (address && (address.thread || !/^#?\d+$/.test(rest[0]))) return readMessage()
 		const id = await threadRef(rest[0], 'read which thread?')
-		const query = [
-			flags.after !== undefined && `after=${Number(flags.after)}`,
-			flags.last !== undefined && `last=${Number(flags.last)}`,
-			flags.all && 'all',
-		].filter(Boolean)
-		const read = await api('GET', `/api/threads/${id}?${query.join('&')}`).catch((error) => {
+		const query = readOptions('after', 'before', 'agent', 'query')
+		const read = await api('GET', `/api/threads/${id}?${query}`).catch((error) => {
 			if (address && error.exitCode === 3) return null
 			throw error
 		})
 		if (!read) return readMessage()
-		const { entries } = read
-		for (const entry of entries.slice(-(Number(flags.last) || entries.length))) show(entry)
+		for (const entry of read.entries) {
+			if (read.agent && !flags.json) console.log(workLine(entry))
+			else show(entry)
+		}
 	},
-	async trail() {
-		const message = flags.message === undefined ? '' : `?message=${Number(flags.message)}`
-		const id = await threadRef(rest[0], 'trail needs a thread')
-		for (const step of await api('GET', `/api/threads/${id}/steps${message}`))
+	async steps() {
+		const id = await threadRef(rest[0], 'steps needs a thread')
+		const query = readOptions('message')
+		for (const step of await api('GET', `/api/threads/${id}/steps?${query}`))
 			console.log(
 				flags.json
 					? JSON.stringify(step)

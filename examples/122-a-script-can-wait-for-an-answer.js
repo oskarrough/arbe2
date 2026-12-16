@@ -81,7 +81,12 @@ check(
 		JSON.parse(await cli('read', '--json', next.address)).data.body === 'thank you',
 	'a follow-up has its own address in the same thread',
 )
-const steps = (await cli('trail', thread, '--message', String(ask.id), '--json'))
+const shown = await cli('steps', thread, '--message', String(ask.id), '--json')
+check(
+	shown === (await cli('trail', thread, '--message', String(ask.id), '--json')),
+	'the old name still works',
+)
+const steps = shown
 	.trim()
 	.split('\n')
 	.map((line) => JSON.parse(line))

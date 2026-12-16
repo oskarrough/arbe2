@@ -11,18 +11,23 @@ const cli = (...args) =>
 	}).catch((error) => error)
 
 await server()
-// Seventeen codes over sixteen letters: at least two start alike
-for (let k = 0; k < 17; k++) await sendEntry(await createThread(`thread ${k}`), `note ${k}`, null)
+// Twenty-four codes over sixteen letters: at least two start alike
+for (let k = 0; k < 24; k++) await sendEntry(await createThread(`thread ${k}`), `note ${k}`, null)
 const listed = (await cli('thread', 'ls', '--all', '--json')).stdout
 	.trim()
 	.split('\n')
 	.map((line) => JSON.parse(line))
 check(
-	listed.length === 17 && listed.every((one) => /^[k-z]{8}$/.test(one.code)),
+	listed.length === 24 && listed.every((one) => /^[k-z]{8}$/.test(one.code)),
 	'thread ls --json gives each thread its code',
 	JSON.stringify(listed.map((one) => one.code)),
 )
 
+const recent = (await cli('thread', 'ls', '--last', '21', '-q')).stdout.trim().split('\n')
+check(
+	recent.length === 21 && Number(recent[20]) === listed[20].id,
+	'last widens the open list beyond twenty threads',
+)
 const [one, other] = listed
 	.map((thread) => [
 		thread,

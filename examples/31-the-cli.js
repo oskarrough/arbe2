@@ -309,6 +309,29 @@ check(
 	'read --last 1 prints only the last message',
 	read,
 )
+const oneEntry = JSON.parse(
+	await cli(
+		'read',
+		id,
+		'--before',
+		String(whole.at(-1).id),
+		'--query',
+		'AND AGAIN',
+		'--last',
+		'1',
+		'--json',
+	),
+)
+const oneTurn = JSON.parse(
+	await cli('read', id, '--agent', 'agent', '--query', 'and again', '--last', '1', '--json'),
+)
+check(
+	oneEntry.kind === 'arbe.message' &&
+		oneEntry.id === whole.at(-2).id &&
+		oneTurn.role === 'assistant' &&
+		oneTurn.text.includes('and again'),
+	'read can search entries before one or search an agent’s work',
+)
 const before = (await view(id)).entries.at(-1).id
 await cli('send', id, '--to', 'echo/echo@laptop', '--no-wait', 'later please')
 const waited = await cli('wait', id, '--after', String(before))

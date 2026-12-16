@@ -64,6 +64,7 @@ const commands = {
 		about:
 			'The 20 open threads with the newest messages, newest first: code, number, status, title and agents.',
 		options: [
+			['--last N', 'the newest N open threads'],
 			['--all', 'every thread, archived ones included'],
 			[
 				'--under THREAD',
@@ -79,15 +80,18 @@ const commands = {
 	},
 	read: {
 		aliases: ['r'],
-		summary: "Print a thread's messages, or one message whole",
+		summary: 'Print a thread’s entries or one message whole',
 		usage: 'arbe read THREAD [flags]\n  arbe read MESSAGE',
 		about:
-			"Prints the thread's newest 50 messages. MESSAGE is thread/message, a message's number alone, or its link.",
+			"Prints the thread's newest 20 entries. MESSAGE is thread/message, a message's number alone, or its link.",
 		options: [
-			['--last N', 'its newest N messages'],
-			['--after ID', 'the messages after message ID'],
-			['--all', 'every message'],
-			['--json', 'print each message as a JSON line {id, data}'],
+			['--agent NAME', 'read one agent’s work instead; use agent for the thread’s own'],
+			['--query TEXT', 'entries containing TEXT, ignoring case'],
+			['--last N', 'the newest N matching entries'],
+			['--before ID', 'entries before ID'],
+			['--after ID', 'every entry after ID unless limited by --last'],
+			['--all', 'all matching entries'],
+			['--json', 'print each entry as a JSON line'],
 		],
 	},
 	wait: {
@@ -106,7 +110,7 @@ const commands = {
 				'--for TIME',
 				'stop waiting after TIME, like 90s, 5m, 1h30m or 2d, and exit 124; not the work',
 			],
-			['--json', 'print each message as a JSON line {id, data}'],
+			['--json', 'print each entry as a JSON line'],
 		],
 	},
 	server: {
@@ -154,11 +158,13 @@ const commands = {
 		usage: 'arbe invite remove NAME',
 		about: 'Its key opens nothing from the next request. NAME is theirs or the start of it.',
 	},
-	trail: {
+	steps: {
 		summary: 'Show what happened in a thread, step by step',
-		usage: 'arbe trail THREAD [flags]',
+		usage: 'arbe steps THREAD [flags]',
 		options: [
 			['--message ID', 'only what happened to message ID'],
+			['--last N', 'the newest N steps (default 20)'],
+			['--all', 'all matching steps'],
 			['--json', 'print each step as a JSON line'],
 		],
 	},
@@ -294,7 +300,7 @@ commands['thread new'] = { ...commands.new, aliases: ['n'] }
 /** @type {[string, string[]][]} */
 const groups = [
 	['Common commands', ['new', 'send', 'thread', 'read', 'wait', 'server', 'invite']],
-	['Threads', ['trail', 'events', 'import']],
+	['Threads', ['steps', 'events', 'import']],
 	['House', ['house', 'runner', 'update', 'backup', 'checkouts']],
 	['Other', ['help']],
 ]

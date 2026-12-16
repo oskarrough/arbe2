@@ -2372,7 +2372,6 @@ const rewritesItselfIn = hook('rewritesItselfIn')
 const expand = hook('expand')
 /** With inbox on, a thread's open `ask_person` messages, oldest first */
 const openQuestions = hook('openQuestions')
-core.threadStatusList = hook('threadStatusList')
 core.waitsAfter = hook('waitsAfter')
 core.notesIn = hook('notesIn')
 core.mergeScheduled = hook('mergeScheduled')
@@ -2391,7 +2390,7 @@ core.ownCheckout = ownCheckout
 core.agentTitled = hook('agentTitled')
 const beforeRun = hook('beforeRun')
 Object.assign(hooks, {
-	threadStatusList: core.threadStatusList,
+	threadStatusList: hook('threadStatusList'),
 	botAt,
 	botAgent,
 	homesOf,

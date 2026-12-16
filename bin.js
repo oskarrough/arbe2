@@ -22,6 +22,9 @@ const CLI_VALUES = [
 	'title',
 	'last',
 	'after',
+	'before',
+	'query',
+	'agent',
 	'for',
 	'under',
 	'message',
@@ -29,7 +32,15 @@ const CLI_VALUES = [
 ]
 
 /** Short names for the commands typed most, as jj has them (`arbe h ls` is `arbe house ls`), and other names habit types */
-const SHORT = { h: 'house', s: 'send', t: 'thread', r: 'read', w: 'wait', upgrade: 'update' }
+const SHORT = {
+	h: 'house',
+	s: 'send',
+	t: 'thread',
+	r: 'read',
+	w: 'wait',
+	upgrade: 'update',
+	trail: 'steps',
+}
 
 /** The command's own name in place of its short one, wherever it sits among the flags */
 function takeShort(args) {

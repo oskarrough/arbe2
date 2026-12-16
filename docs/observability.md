@@ -15,7 +15,7 @@ It reads the house's own tables, read-only: threads, runs, tool calls, questions
 ## Look yourself
 
 - Usage, in Settings: tokens and cost per thread, model and day.
-- `arbe trail 3`: what happened in thread 3, step by step.
+- `arbe steps 3`: what happened in thread 3, step by step.
 - The same tables with plain SQL:
 
 ```sh

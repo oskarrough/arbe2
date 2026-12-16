@@ -2,11 +2,11 @@
  * Gives agents `send`, to ask another thread or answer one, and `threads`, to read any thread or any agent's work.
  * A `send` call does everything in one commit, with a receipt keyed by its task id, so a replay finds it.
  */
-import { num, obj, opt, str, union } from '@earendil-works/pi-schema'
+import { arr, bool, nullable, num, obj, opt, str, union, unknown } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
-import { messageText } from '../client/message-text.js'
-import { AGENT, exactTo, writtenTo } from '../client/to.js'
-import { said, mentioned } from '../lib/messages.js'
+import { workLine } from '../lib/agent-work.js'
+import { AGENT, exactTo } from '../client/to.js'
+import { mentioned } from '../lib/messages.js'
 import { defaultTitle } from '../client/title.js'
 import { TITLE_RULES } from './auto-title.js'
 import { addressOf } from '../client/address.js'
@@ -19,13 +19,74 @@ export const on = true
 
 const MESSAGE_PAGE = 16 * 1024
 
+// The HTTP views have extra fields for the page. Describe the data scripts read without dropping those fields.
+const entrySchema = obj(
+	{
+		id: num(),
+		kind: str(),
+		data: obj(
+			{
+				author: str(),
+				body: str(),
+				createdAt: opt(str()),
+				from: opt(num()),
+				to: opt(arr(str())),
+				re: opt(arr(num())),
+				withdrawn: opt(bool()),
+			},
+			{ open: true },
+		),
+	},
+	{ open: true },
+)
+const rowFields = {
+	id: num(),
+	title: str(),
+	parent: opt(nullable(num())),
+	archived: bool(),
+	status: str(),
+	busy: bool(),
+	latest: num(),
+	agents: arr(obj({ name: str() }, { open: true })),
+}
+const reads = union([
+	arr(obj(rowFields, { open: true })),
+	arr(obj({ id: num(), title: str(), reason: obj({ kind: str() }, { open: true }) })),
+	obj(
+		{ ...rowFields, people: arr(str()), earlier: opt(bool()), entries: arr(entrySchema) },
+		{ open: true },
+	),
+	obj({ thread: num(), title: str(), entry: entrySchema }),
+	obj({
+		thread: num(),
+		agent: str(),
+		entries: arr(
+			obj({
+				id: num(),
+				kind: str(),
+				role: str(),
+				text: opt(str()),
+				tool: opt(str()),
+				arguments: opt(unknown()),
+				isError: opt(bool()),
+			}),
+		),
+	}),
+	arr(
+		obj(
+			{ id: num(), thread: num(), entry: opt(num()), at: num(), kind: str(), text: str() },
+			{ open: true },
+		),
+	),
+])
+
 export function server(core) {
 	const { agentOf, home } = core
 	/** Numbers and digit strings are ids; other strings are exact titles. */
 	async function resolveThread(thread) {
 		if (typeof thread !== 'string') return thread
 		if (/^\d+$/.test(thread)) return Number(thread)
-		const rows = (await Promise.all([core.threadList(), core.threadList(undefined, true)])).flat()
+		const rows = await core.readThreads(undefined, { all: true })
 		const matches = rows.filter((row) => row.title === thread)
 		if (matches.length !== 1)
 			throw new Error(
@@ -264,15 +325,15 @@ export function server(core) {
 	const threads = defineTool({
 		name: 'threads',
 		description:
-			"Read a thread's latest entries, or those containing `query`, or list every thread by leaving out both. " +
+			"Read a thread's latest entries, or those containing `query`, or list open threads by leaving out both. " +
 			"With `agent`, read that agent's own work there instead: what it was handed, its tool calls and what they printed, word for word. " +
-			'With `message`, read one message whole. A message is `#141700` in these lines and `141238/141700` (thread/message) in an address.',
+			'With `message`, read one message whole. With `steps`, follow what happened in a thread or to one message. A message is `#141700` in these lines and `141238/141700` (thread/message) in an address.',
 		parameters: obj({
 			...(threadStatus && {
 				under: opt(
 					num({
 						description:
-							'List the open threads below this thread (children and deeper), one line each with why they are waiting, working, or done. Use on its own.',
+							'List the open threads below this thread (children and deeper), one line each with why they are waiting, working, or done. Use last for more or all for every open descendant.',
 					}),
 				),
 			}),
@@ -297,80 +358,123 @@ export function server(core) {
 			at: opt(
 				num({ description: "With `message`, the character a long one's next page starts at" }),
 			),
-			last: opt(num({ description: 'How many entries, 20 by default' })),
+			steps: opt(
+				bool({
+					description:
+						'What happened in the thread, step by step; message limits it to one message',
+				}),
+			),
+			last: opt(num({ description: 'Newest matching entries, threads or steps, 20 by default' })),
+			all: opt(
+				bool({ description: 'All matches; in the thread list, include archived threads too' }),
+			),
+			before: opt(num({ description: 'Entries before this id' })),
+			after: opt(num({ description: 'All entries after this id unless limited by last' })),
 			query: opt(str({ description: 'Only entries containing this text, ignoring case' })),
 		}),
+		structuredOutputSchema: reads,
 		replay: 'safe',
 		execute: async (input, api) => {
 			const args = /** @type {any} */ (input)
-			if (threadStatus && args.under !== undefined) {
-				if (Object.keys(args).some((key) => key !== 'under'))
-					throw new Error('Use under on its own')
-				const text =
-					(await core.threadStatusList(args.under)).map(statusLine).join('\n') ||
-					'No open threads below it.'
-				return { output: [{ type: 'text', text }] }
-			}
-			if (args.message !== undefined) {
-				const parsed = addressOf(String(args.message))
-				if (!parsed) throw new Error(`${args.message} is no message address`)
-				const thread = parsed.thread ?? (await resolveThread(args.thread))
-				const address =
-					thread === undefined ? String(parsed.message) : `${thread}/${parsed.message}`
-				return { output: [{ type: 'text', text: await openMessage(address, args.at ?? 0) }] }
-			}
 			const { thread: mine, name } = await home(api.conversationId)
-			const thread = await resolveThread(args.thread)
-			if (args.agent !== undefined) {
-				const [, id, agent = args.agent] = args.agent.match(/^(\d+)\/(.+)$/) ?? []
-				const text = await readAgentWork(Number(id) || thread || mine, { ...args, agent })
-				return { output: [{ type: 'text', text }] }
+			const address = args.message === undefined ? undefined : addressOf(String(args.message))
+			if (args.message !== undefined && !address)
+				throw new Error(`${args.message} is no message address`)
+			const [, prefix, agent = args.agent] = args.agent?.match(/^(\d+)\/(.+)$/) ?? []
+			const thread = address?.thread ?? (prefix ? Number(prefix) : await resolveThread(args.thread))
+			if (address && !args.steps) {
+				if (Object.keys(args).some((key) => !['message', 'thread', 'at', 'steps'].includes(key)))
+					throw new Error('Read one message with just message, thread and at')
+				const value = await core.messageAt(
+					thread === undefined ? String(address.message) : `${thread}/${address.message}`,
+					name,
+				)
+				return result(value, openMessage(value, args.at ?? 0))
 			}
-			const shownIn = thread ?? mine
-			const query = args.query?.toLowerCase()
-			const listing = args.thread === undefined && args.query === undefined
-			const lines = listing
-				? (await core.threadList(name)).map((row) =>
-						[
-							`#${row.id} ${row.title}`,
-							row.parent && `child of #${row.parent}`,
-							row.agents.map((agent) => agent.name).join(' '),
-							row.status,
-							row.id === mine && '(yours)',
-						]
-							.filter(Boolean)
-							.join(', '),
+			if (args.at !== undefined) throw new Error('Use at to read one long message')
+			const id = thread ?? (agent !== undefined || args.query !== undefined ? mine : undefined)
+			const value = await core.readThreads(name, {
+				...args,
+				thread: id,
+				agent,
+				message: address?.message,
+			})
+			if (args.steps)
+				return result(
+					value,
+					value
+						.map(
+							(step) =>
+								`#${step.id} ${step.entry === undefined ? '' : `(entry #${step.entry}) `}${step.text}`,
+						)
+						.join('\n') || 'No steps.',
+				)
+			if (args.under !== undefined)
+				return result(value, value.map(statusLine).join('\n') || 'No open threads below it.')
+			if (id === undefined)
+				return result(
+					value,
+					value
+						.map((row) =>
+							[
+								`#${row.id} ${row.title}`,
+								row.parent && `child of #${row.parent}`,
+								row.agents.map((agent) => agent.name).join(' '),
+								row.status,
+								row.id === mine && '(yours)',
+							]
+								.filter(Boolean)
+								.join(', '),
+						)
+						.join('\n') || 'No threads to list.',
+				)
+			if (agent !== undefined) {
+				const lines = value.entries
+					.map(workLine)
+					.map((line) =>
+						line.length > 4000
+							? `${line.slice(0, 4000)}… (${line.length - 4000} more characters; narrow it with query)`
+							: line,
 					)
-				: await Promise.all(
-						(
-							await core.messages(shownIn, {
-								last: args.last ?? 20,
-								matches: query ? (entry) => said(entry).toLowerCase().includes(query) : undefined,
-							})
-						).map(
-							async ({ id, data }) =>
-								`#${id} ${await messageByline(data)}: ${data.body.length > 2000 ? `${data.body.slice(0, 2000)}… (${data.body.length - 2000} more characters: threads({message: "${shownIn}/${id}"}))` : data.body}`,
-						),
-					)
-			const text =
+				return result(
+					value,
+					lines.join('\n') ||
+						(args.query
+							? 'Nothing in its work contains it.'
+							: `${value.agent} has done nothing here yet.`),
+				)
+			}
+			const lines = value.entries.map(({ id: message, data }) => {
+				const body = data.body ?? ''
+				const preview =
+					body.length > 2000
+						? `${body.slice(0, 2000)}… (${body.length - 2000} more characters: threads({message: "${id}/${message}"}))`
+						: body
+				return `#${message} ${messageByline(data)}: ${preview}`
+			})
+			return result(
+				value,
 				lines.join('\n') ||
-				(listing
-					? 'No threads to list.'
-					: query
-						? 'No entry contains it.'
-						: 'No messages in this thread yet.')
-			return { output: [{ type: 'text', text }] }
+					(args.query ? 'No entry contains it.' : 'No messages in this thread yet.'),
+			)
 		},
 	})
 
-	async function messageByline({ author, from, to }) {
-		return `${author}${from ? ` from thread ${from}` : ''}${to ? ` to ${(await core.toNames(to)).join(', ')}` : ''}`
+	/** Drop undefined fields exactly as the HTTP response does. */
+	function result(value, text) {
+		return {
+			output: [{ type: /** @type {const} */ ('text'), text }],
+			structuredOutput: JSON.parse(JSON.stringify(value)),
+		}
 	}
 
-	async function openMessage(address, at) {
-		const { thread, title, entry } = await core.messageAt(address)
+	function messageByline({ author, from, to }) {
+		return `${author}${from ? ` from thread ${from}` : ''}${to ? ` to ${to.join(', ')}` : ''}`
+	}
+
+	function openMessage({ thread, title, entry }, at) {
 		const { data: message } = entry
-		const head = `#${entry.id} in thread ${thread} "${title}", ${await messageByline(message)}, ${message.createdAt}:`
+		const head = `#${entry.id} in thread ${thread} "${title}", ${messageByline(message)}, ${message.createdAt}:`
 		if (message.withdrawn) return `${head}\n(taken back by ${message.author})`
 		const body = message.body ?? ''
 		if (!Number.isInteger(at) || at < 0 || (at && at >= body.length))
@@ -379,60 +483,6 @@ export function server(core) {
 		// Offsets are UTF-16 indices, but an emoji belongs to just one page.
 		if (body.codePointAt(end - 1) > 0xffff) end--
 		return `${head}\n${body.slice(at, end)}${end < body.length ? `\n\n[characters ${at} to ${end} of ${body.length}: threads({message: "${thread}/${entry.id}", at: ${end}}) goes on]` : ''}`
-	}
-
-	async function readAgentWork(threadId, { agent, query, last = 20 }) {
-		const { agents } = await core.thread(threadId)
-		/** The thread's agent goes by its key and by the model it runs as now */
-		const candidates = await Promise.all(
-			Object.entries(agents).map(async ([key, { conversation }]) => {
-				const one = await agentOf(conversation, key)
-				return [one ? writtenTo(one) : key, key, conversation]
-			}),
-		)
-		const exact = candidates.filter(([name, key]) => name === agent || key === agent)
-		const found = exact.length ? exact : candidates.filter(([name]) => name.includes(agent))
-		if (found.length !== 1)
-			throw new Error(
-				`${found.length ? 'Several' : 'No'} agents in thread ${threadId} match ${agent}: ${(found.length ? found : candidates).map(([name]) => name).join(', ') || 'none'}`,
-			)
-		const [[shownName, , conversation]] = found
-		const lines = []
-		const needle = query?.toLowerCase()
-		// Its newest work first, read back only as far as `last` lines that match
-		for (let cursor; lines.length < last;) {
-			const page = await core.commit((tx) =>
-				tx.scanEntries({ conversationId: conversation, order: 'descending' }, 100, cursor),
-			)
-			const own = []
-			for (const { id, model = [] } of page.items.toReversed())
-				for (const message of model) {
-					if (message.role === 'user') own.push(`#${id} handed: ${messageText(message)}`)
-					if (message.role === 'toolResult')
-						own.push(
-							`#${id} ${message.toolName}${message.isError ? ' failed' : ''}: ${messageText(message)}`,
-						)
-					if (message.role === 'assistant')
-						for (const part of message.content) {
-							if (part.type === 'text' && part.text) own.push(`#${id} said: ${part.text}`)
-							if (part.type === 'toolCall')
-								own.push(`#${id} called ${part.name} ${JSON.stringify(part.arguments)}`)
-						}
-				}
-			lines.unshift(...(needle ? own.filter((line) => line.toLowerCase().includes(needle)) : own))
-			if (!(cursor = page.next)) break
-		}
-		const shown = lines
-			.slice(-last)
-			.map((line) =>
-				line.length > 4000
-					? `${line.slice(0, 4000)}… (${line.length - 4000} more characters; narrow it with query)`
-					: line,
-			)
-		return (
-			shown.join('\n') ||
-			(query ? 'Nothing in its work contains it.' : `${shownName} has done nothing here yet.`)
-		)
 	}
 
 	const section = {
