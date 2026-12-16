@@ -195,23 +195,28 @@ const resultText = (conversation) =>
 		.map((part) => part.text ?? '')
 		.join('\n')
 
-async function turnEnded(id) {
+async function turnEnded(id, address = undefined) {
 	// An open question leaves the thread waiting before the turn's last words are in: wait for the turn to end
 	const ended = await until(
 		async () => {
 			const { agents } = (await api('GET', `/api/threads/${id}`)).json
 			if (!agents?.[0]?.conversation) return false
 			const { entries } = (await api('GET', `/api/conversations/${agents[0].conversation}`)).json
-			const last = entries
-				.flatMap((entry) => entry.model || [])
-				.filter((message) => message.role === 'assistant')
-				.at(-1)
-			return last && last.stopReason !== 'toolUse'
+			let messages = entries.flatMap((entry) => entry.model || [])
+			if (address) {
+				const news = messages.findLastIndex(
+					(message) => message.role === 'user' && text(message).includes(address),
+				)
+				if (news < 0) return false
+				messages = messages.slice(news + 1)
+			}
+			const last = messages.findLast((message) => message.role === 'assistant')
+			return last?.stopReason === 'toolUse' ? undefined : last
 		},
 		240000,
 		1000,
 	)
-	check(Boolean(ended), 'its turn ended')
+	check(ended?.stopReason === 'stop', 'its turn ended', ended?.stopReason)
 }
 
 const probes = {
@@ -1839,18 +1844,20 @@ export default function(pi) {
 		)
 		fixture.close()
 	},
-	/** The printer still needs the address from the booking, even though the latest news is a confirmed bus. */
+	/** An unrelated check erased useful advice within a minute. Only the printer's confirmation settles it. */
 	async inboxlead() {
-		const fixture = await scriptedRunner('fixture', ({ messages }) =>
-			messages.at(-1).role === 'toolResult'
-				? say('Waiting on the venue.')
-				: call('ask_person', {
-						body: 'The printer needs the final venue by noon. Which address goes on the invitation?',
-					}),
-		)
+		const fixture = await scriptedRunner('fixture', ({ messages }) => {
+			const last = messages.at(-1)
+			if (last.role === 'toolResult') return say('')
+			return text(last).includes('printer')
+				? say('The printer confirmed receipt. Invitations are printed, nothing left to do.')
+				: call('ask_person', { body: 'Which curtains should I order, red or blue?' })
+		})
 		const print = await thread('Print invitations')
-		await post(print, 'Check the invitation deadline with the printer.', 'echo/echo@fixture')
-		await turnEnded(print)
+		await post(
+			print,
+			'I need to send the printer the final venue address by noon tomorrow for the invitations. Still waiting for the booking.',
+		)
 		await post(
 			await thread('Venue booking'),
 			'The town hall fell through. I signed the booking for the Glasshouse at 18 River Lane.',
@@ -1861,8 +1868,8 @@ export default function(pi) {
 		)
 		const { home } = (await api('POST', '/api/inbox-bot', { name: 'Kira', to: agent })).json
 		await turnEnded(home)
-		const [result] = await evidence([home])
-		const { html } = (await api('GET', '/api/inbox-bot')).json
+		const window = async () => (await api('GET', '/api/inbox-bot')).json.html
+		const html = await window()
 		const shown = html
 			.replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
 			.replace(/<[^>]+>|&nbsp;/g, ' ')
@@ -1876,8 +1883,32 @@ export default function(pi) {
 			'gives both the deadline and the known address',
 			shown,
 		)
+		const bedroom = await thread('Bedroom')
+		await post(bedroom, 'Order new curtains.', 'echo/echo@fixture')
+		const question = await until(async () => (await api('GET', '/api/inbox')).json[0]?.question.id)
+		await turnEnded(home, `${bedroom}/${question}`)
+		const kept = await window()
+		check(html && kept === html, 'unrelated question leaves the insight alone', kept)
+		await api('POST', `/api/threads/${bedroom}/inbox`, { dismiss: question })
+		const dismissed = (await house.view(bedroom)).entries.find(
+			({ data }) => data.dismisses === question,
+		)
+		await turnEnded(home, `${bedroom}/${dismissed.id}`)
+		const restored = await window()
 		check(
-			!result.entries.length && !result.calls.some((call) => call.name === 'send'),
+			/18 River Lane/i.test(restored) && !/curtain/i.test(restored),
+			'restores only the still useful insight after dismissal',
+			restored,
+		)
+		await post(print, 'I sent the address. Did the printer get it?', 'echo/echo@fixture')
+		const reply = (await house.answered(print)).entries.find(({ data }) => data.answer)
+		await turnEnded(home, `${print}/${reply.id}`)
+		const cleared = await window()
+		check(!cleared, 'clears the settled insight', cleared)
+		const [result] = await evidence([home])
+		check(
+			!result.entries.length &&
+				!result.calls.some((call) => ['send', 'ask_person'].includes(call.name)),
 			'no messages while watching',
 		)
 		fixture.close()

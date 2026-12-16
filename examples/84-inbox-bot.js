@@ -39,6 +39,7 @@ await scriptedRunner('desk', ({ messages }) => {
 		watching ??= getCurrentSystemPrompt(messages)
 		return call('inbox', {})
 	}
+	if (text(last) === 'read') return call('inbox', {})
 	if (text(last).startsWith('paint ')) {
 		chatting = getCurrentSystemPrompt(messages)
 		return call('inbox', { html: text(last).slice(6) })
@@ -79,6 +80,8 @@ check(
 const asked = read.questions[0].message
 const custom = 'Keep an eye on the print deadline.'
 await api('POST', '/api/bots', { name: 'Finch', instructions: custom })
+await sendEntry(home, 'paint choice', 'Finch')
+await answered(home, 1)
 await api('POST', `/api/threads/${question}/inbox`, { dismiss: asked })
 await kill(first)
 await server(modules)
@@ -87,8 +90,9 @@ check(
 	(await until(async () => !read.questions.length, 45000)) && checks === 2,
 	'a restart catches up with the pending dismissal once',
 )
+check(read.window === '', 'the bot sees an empty window after dismissal')
 await sendEntry(home, 'paint first', 'Finch')
-await answered(home, 1)
+await answered(home, 2)
 const open = JSON.stringify({ thread: question, message: asked })
 const failed = JSON.stringify({ thread: failure, message: read.failures[0].answers[0].id })
 check(
@@ -101,8 +105,11 @@ check(
 )
 check((await window()).html === 'first', 'a message to the bot can change its window')
 await sendEntry(home, 'paint second', 'Finch')
-await answered(home, 2)
+await answered(home, 3)
 check((await window()).html === 'second', 'the second painting replaces the first')
+await sendEntry(home, 'read', 'Finch')
+await answered(home, 4)
+check(read.window === 'second', 'the bot sees what the owner sees in its window')
 await thread('paint other')
 check((await window()).html === 'second', 'another agent cannot change the window')
 done()
