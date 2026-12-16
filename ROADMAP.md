@@ -18,7 +18,24 @@ A scheduled task with `when`, a script and `models.classify` is already the rule
 
 ## Records that fill themselves
 
-Would a typed record in a thread fill itself from plain chat, well enough that you read it instead of scrolling? One module, off by default: declare a type, a Jev rule that runs on each new message, and one live table in the thread. A score in the grey zone, about 0.4 to 0.7, shows as a one-click confirm. Open: a yes or no from Jev can't turn a message into fields, and that part would take the week.
+Would a typed record in a thread fill itself from plain chat, well enough that you read it instead of scrolling? That flips Notion and normal chat alike: the chat log stays the source of truth so nobody has to fill out forms, while Jev and live views act as disposable lenses over it. One module, off by default: declare a type, a Jev rule that runs on each new message off the render path (cached by message and predicate), and one live table in the thread. A score in the grey zone, about 0.4 to 0.7, shows as a one-click confirm.
+
+Open: a yes or no from Jev can't turn a message into free-text fields, and LLM extraction could eat the week or erode trust. One way around it is filling rows from what the message already has (author, link, excerpt) plus closed-set `jev-choice` fields like status, kind or owner from thread participants, and backfilling a new rule over the last 30 messages so you test trust in ten seconds instead of waiting days for traffic.
+
+## Three speeds and scoped views
+
+Once agents drop the authoring tax of a malleable system to one sentence, three speeds can share one grammar: exact rules and views for state and layout, Jev for millisecond fuzzy judgment, and a full agent only when real thought or authoring a new lens is needed.
+
+The hard problem then flips from friction to entropy: how do you keep a house from turning into an attic when tweaks take three seconds? Defaulting every custom type, rule and view to its thread (carried on fork, rolled back by replay) and promoting to house scope only on purpose is one answer.
+
+Open questions:
+
+- Should live views stay inside one thread or sidebar slot while Solid owns the core shell, rather than rebuilding the UI?
+- Could agents discover a house's live definitions (`apropos`, `source`) and `dry-run` changes against recent history instead of carrying large prompt docs?
+
+## Soft grants without shell access
+
+Inviting a friend today means handing them bash on your runners. Could a bounded, no-shell layer for records, views and rules let guests and untrusted bots act inside a house safely? Combined with Jev, grants could check meaning as well as field names: routine changes pass above high confidence while uncertain ones route to Inbox.
 
 ## Ideas borrowed from Lisp
 
