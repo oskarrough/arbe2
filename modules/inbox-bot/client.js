@@ -1,7 +1,7 @@
 /** The bot's one painting, with a conversation that stays folded until you ask. */
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
-import { feedItem, write } from '#client/feed.js'
+import { write } from '#client/feed.js'
 import { isOwner } from '#client/server.js'
 import { firstModel } from '#client/components/bot.js'
 import { agent } from '#client/components/composer.js'
@@ -12,18 +12,17 @@ import { Icon } from '#client/components/icons.js'
 import { Dot } from '#client/components/dot.js'
 import { report } from '#client/components/notice.js'
 import { Busy, busy } from '#client/busy.js'
-import { homeBot, markRead, threadOf } from '#client/lists.js'
+import { homeBot, inboxBotPage, inboxHome, markRead, threadOf } from '#client/lists.js'
 import { entries, sendMessage, watchThread } from '#client/messages.js'
 import { requestKey } from '#client/request-key.js'
 import { openThread } from '#client/router.js'
 import { HtmlRow } from '../html/client.js'
 
 export function InboxBot() {
-	const page = feedItem(() => 'inbox-bot')
-	return html`<${Show} when=${() => page()?.home} keyed>
-			${(home) => html`<${Window} home=${home} page=${() => page()} />`}
+	return html`<${Show} when=${inboxHome} keyed>
+			${(home) => html`<${Window} home=${home} page=${inboxBotPage} />`}
 		<//>
-		<${Show} when=${() => page()?.home === 0 && isOwner()}><${Start} /><//>`
+		<${Show} when=${() => inboxHome() === 0 && isOwner()}><${Start} /><//>`
 }
 function Start() {
 	const [name, setName] = createSignal('Finch')

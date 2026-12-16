@@ -10,6 +10,7 @@ import {
 	archivedThreads,
 	bots,
 	homeBot,
+	inboxHome,
 	inboxQuestions,
 	inboxWaits,
 	setMentionsOnly,
@@ -122,12 +123,16 @@ export function ThreadList() {
 		if (!selection.selected().size) selection.clear()
 	})
 	// Latest answer anywhere first; bots without an answer come last, oldest home first.
-	const sortedBots = () =>
-		bots.toSorted((left, right) => {
-			if (!left.answeredAt) return right.answeredAt ? 1 : left.home - right.home
-			if (!right.answeredAt) return -1
-			return left.answeredAt < right.answeredAt ? 1 : -1
-		})
+	const sortedBots = () => {
+		const home = inboxHome()
+		return bots
+			.filter((bot) => bot.home !== home)
+			.sort((left, right) => {
+				if (!left.answeredAt) return right.answeredAt ? 1 : left.home - right.home
+				if (!right.answeredAt) return -1
+				return left.answeredAt < right.answeredAt ? 1 : -1
+			})
+	}
 	return html`
 		<nav class="thread-list" aria-label="Threads">
 			<${HoverFrame} />

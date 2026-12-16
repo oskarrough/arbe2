@@ -27,6 +27,8 @@ export const {
 	runners,
 	bots,
 	homeBot,
+	inboxBotPage,
+	inboxHome,
 	sidebarReady,
 	inboxQuestions,
 	inboxUnread,
@@ -48,6 +50,13 @@ export const {
 	// The sidebar waits for bots, so they're asked for before the archive and the runners
 	const [bots, setOptimisticBots] = viewStore(subscribeView('bots'), 'home')
 	const botsByHome = createMemo(() => new Map(bots.map((bot) => [bot.home, bot])))
+	// The Inbox composer replaces its bot's sidebar and Activity rows, even before you visit Inbox.
+	const inboxBot = subscribeView('inbox-bot')
+	const hasInboxBot = createMemo(() =>
+		['inbox', 'bots', 'inbox-bot'].every((name) => server().modules.includes(name)),
+	)
+	const inboxBotPage = createMemo(() => (hasInboxBot() ? inboxBot.rows()[0] : undefined))
+	const inboxHome = createMemo(() => inboxBotPage()?.home)
 	const archivedSub = subscribeView('archived', { sort: byNewest })
 	const [threads, setOptimisticThreads] = viewStore(openSub, 'id')
 	const [archivedThreads, setOptimisticArchived] = viewStore(archivedSub, 'id')
@@ -65,6 +74,7 @@ export const {
 		'server',
 		'threads',
 		...(server().modules.includes('bots') ? ['bots'] : []),
+		...(hasInboxBot() ? ['inbox-bot'] : []),
 	]
 	createEffect(
 		() => !sidebarReady() && sidebarViews().every(viewArrived),
@@ -217,6 +227,8 @@ export const {
 		runners,
 		bots,
 		homeBot: (id) => botsByHome().get(id),
+		inboxBotPage,
+		inboxHome,
 		sidebarReady,
 		inboxQuestions,
 		inboxUnread,

@@ -184,7 +184,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   server.js              the `server` view: server, clientVersion, behind, changes, me, isOwner, isPerson
   messages.js            each thread's messages as one store per thread, derived from the feed's window, older pages and an optimistic store of sends on their way: entries, earlier, people, loadEarlier, prependOlder, watchThread, sendMessage (an action)
   inbox.js               unreadGroups, recent SQL, activityGroups and recentRows shared by Inbox and the Inbox bot
-  lists.js               the lists and their actions: threads, archivedThreads, threadRows, bots, runners, inboxQuestions (`inbox` feed), inboxUnread (`threads` feed, split into replies, failures and Finished), inboxWaits (badge count),
+  lists.js               the lists and their actions: threads, archivedThreads, threadRows, bots, inboxBotPage and inboxHome (the Inbox composer replaces that home in Bots and Activity), runners, inboxQuestions (`inbox` feed), inboxUnread (`threads` feed, split into replies, failures and Finished), inboxWaits (badge count),
                          `archiveRow`, `renameThread`, `setMentionsOnly`, `dismissQuestion`, `markRead`, `saveBot`, `forgetBotRow`, `revokeRunner`; threadOf, homeOf, homeBot, familyOf, forksIn, titleOf
   hues.js                hues, paint, hueOf, colorOf, tintOf
   router.js              router and columns: current, page, openThread, followThread, hrefOf, Back and Forward, family, columns, openBeside; archiveThread and forgetBot (leave the thread first), createThread, fork

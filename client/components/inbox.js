@@ -9,6 +9,7 @@ import { tintOf } from '../hues.js'
 import { excerpt } from '../markdown.js'
 import { messageText } from '../message-text.js'
 import {
+	inboxHome,
 	inboxQuestionKey,
 	inboxQuestions,
 	inboxTitle,
@@ -145,10 +146,7 @@ export function Inbox() {
 			</header>
 			<ul ref=${(element) => (list = element)}>
 				<li class="room"><${Notice} /></li>
-				<${Show}
-					when=${() => server().modules.includes('inbox-bot') && server().modules.includes('bots')}
-					><${InboxBot}
-				/><//>
+				<${InboxBot} />
 				<${Show} when=${() => !inboxWaits() && !activity()}>
 					<li class="brief">${() => brief(idle)}</li>
 				<//>
@@ -315,7 +313,11 @@ function animateActivity(list) {
 
 function Activity() {
 	const [messages, setMessages] = createSignal(null)
-	const open = createMemo(() => threadRows().open)
+	const open = createMemo(() => {
+		const home = inboxHome()
+		const { open } = threadRows()
+		return home ? open.filter((row) => row.id !== home) : open
+	})
 	const latest = createMemo(() => open().reduce((last, row) => Math.max(last, row.latest), 0))
 	createEffect(latest, (through) => {
 		let gone = false
