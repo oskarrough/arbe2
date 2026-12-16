@@ -23,7 +23,7 @@ import {
 	section,
 	SubmissionSettled,
 } from '@earendil-works/pi-durable'
-import { arr, bool, num, obj, opt, str } from '@earendil-works/pi-schema'
+import { arr, bool, num, obj, opt, str, union } from '@earendil-works/pi-schema'
 import {
 	createBashTool,
 	createEditTool,
@@ -616,28 +616,33 @@ registry.install(
 					),
 					name: opt(str({ description: 'Only this runner, by exact name' })),
 				}),
-				structuredOutputSchema: arr(
-					obj(
-						{
-							name: str(),
-							online: bool(),
-							host: opt(str()),
-							dir: opt(str()),
-							readOnly: opt(bool()),
-							model: opt(str()),
-							offers: arr(str()),
-							models: arr(str()),
-							available: arr(str({ description: 'provider/model' })),
-							cached: bool({ description: 'Only the cached shortlist was available' }),
-						},
-						{ open: true },
+				structuredOutputSchema: union([
+					arr(
+						str({ description: 'With model: matching provider/model@runner addresses for send' }),
 					),
-				),
+					arr(
+						obj(
+							{
+								name: str(),
+								online: bool(),
+								host: opt(str()),
+								dir: opt(str()),
+								readOnly: opt(bool()),
+								model: opt(str()),
+								offers: arr(str()),
+								models: arr(str()),
+								available: arr(str({ description: 'provider/model' })),
+								cached: bool({ description: 'Only the cached shortlist was available' }),
+							},
+							{ open: true },
+						),
+					),
+				]),
 				replay: 'safe',
 				async execute(args, api, { abortSignal }) {
 					const own = api.env?.id.replace(/^runner:/, '')
 					const { rows, model } = await selectRunners(args)
-					const [catalogs, limits] = await Promise.all([
+					const [{ catalogs, value }, limits] = await Promise.all([
 						runnerCatalogs(rows, model, abortSignal),
 						model ? [] : Promise.all(rows.map(({ name }) => limitsLine?.(name, abortSignal))),
 					])
@@ -662,7 +667,7 @@ registry.install(
 					const text = model && !lines.length ? `No matching models: ${model}` : lines.join('\n')
 					return {
 						output: [{ type: 'text', text }],
-						structuredOutput: catalogs,
+						structuredOutput: value,
 					}
 				},
 			}),
@@ -704,27 +709,32 @@ async function runnerCatalogs(rows, model, abortSignal = undefined) {
 			abortSignal?.throwIfAborted()
 			const refs = live ?? offered(runner)
 			const available = model
-				? refs.filter(
-						(ref) =>
-							ref.toLowerCase().startsWith(provider) && matches(search, ref.slice(provider.length)),
-					)
+				? refs
+						.filter(
+							(ref) =>
+								ref.toLowerCase().startsWith(provider) &&
+								matches(search, ref.slice(provider.length)),
+						)
+						.map((ref) => exactTo({ model: ref, runner: runner.name }))
 				: refs
 			return { ...runner, available, cached: !live }
 		}),
 	)
-	return model
-		? catalogs.filter((row) => row.available.length || row.cached || !row.online)
-		: catalogs
+	if (!model) return { catalogs, value: catalogs }
+	// The agent sees offline and cached warnings. A script gets only addresses it can pass to send.
+	return {
+		catalogs: catalogs.filter((row) => row.available.length || row.cached || !row.online),
+		value: catalogs.flatMap((row) => row.available),
+	}
 }
 
 /** Matching addresses for send, or the full catalog grouped by provider with the default marked. */
 function modelLines({ name, online, available, cached, model }, search) {
 	if (!online) return search ? `${name} is offline` : ''
-	if (search) {
-		const targets = available.map((ref) => exactTo({ model: ref, runner: name }))
-		if (cached) targets.unshift(`${name}: catalog unavailable; cached shortlist only`)
-		return targets.join('\n')
-	}
+	if (search)
+		return cached
+			? [`${name}: catalog unavailable; cached shortlist only`, ...available].join('\n')
+			: available.join('\n')
 	const byProvider = Map.groupBy(available, (ref) => ref.slice(0, ref.indexOf('/')))
 	return (
 		(cached ? '\n  Catalog unavailable; cached shortlist only:' : '') +
@@ -2534,7 +2544,7 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 		'GET /api/runners': async (_req, _id, { searchParams }) => {
 			if (!searchParams.has('name') && !searchParams.has('model')) return houseRunners.runnerList()
 			const { rows, model } = await selectRunners(Object.fromEntries(searchParams))
-			return runnerCatalogs(rows, model)
+			return (await runnerCatalogs(rows, model)).value
 		},
 		'POST /api/runners': async (req) => {
 			const body = await readJson(req)

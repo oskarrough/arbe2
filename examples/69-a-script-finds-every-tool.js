@@ -20,6 +20,8 @@ const script = String.raw`
 const names = ALL_TOOLS.map((tool) => tool.name)
 const ran = await tools.bash({ command: 'echo from-bash' })
 const runners = await tools.runners({})
+const matches = await tools.runners({model: 'ech', name: 'here'})
+const missing = await tools.runners({model: 'not-a-model'})
 const threads = await tools.threads({})
 const thread = threads.find(row => row.title === 'scripts').id
 const page = await tools.threads({thread,query:'LONG',last:1})
@@ -32,7 +34,7 @@ const before = await tools.threads({thread,before:message})
 const after = await tools.threads({thread,after:message})
 const all = await tools.threads({thread,all:true})
 return JSON.stringify({
- names, bash: ran.output, runners, title: page.title, kind: page.entries[0].kind,
+ names, bash: ran.output, runners, matches, missing, title: page.title, kind: page.entries[0].kind,
  full: full.entry.data.body === page.entries[0].data.body && full.entry.data.body.endsWith('end'),
  step: steps[0].kind, handed: work.entries.some(one=>one.role==='user'), branch: branch.length,
  before: before.entries.length, after: after.entries.length, all: all.entries.length
@@ -68,6 +70,14 @@ check(
 	JSON.stringify([offered, answer]),
 )
 
+check(
+	result.matches?.length === 1 &&
+		result.matches[0] === 'echo/echo@here' &&
+		Array.isArray(result.missing) &&
+		result.missing.length === 0,
+	'Code Mode gets only send-ready addresses for model matches, even from a cached catalog',
+	JSON.stringify(result.matches),
+)
 check(
 	result.kind === 'arbe.message' &&
 		result.full &&

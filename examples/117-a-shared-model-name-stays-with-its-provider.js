@@ -114,14 +114,20 @@ await scriptedRunner(
 )
 await api('GET', '/api/runners')
 check(catalogs === 0, 'listing runners does not fetch catalogs')
-const rows = (await api('GET', '/api/runners?name=laptop&model=relay/sam')).json
+const rows = (await api('GET', '/api/runners?name=laptop')).json
 check(
 	rows.length === 1 &&
 		rows[0].name === 'laptop' &&
 		rows[0].cached === false &&
-		rows[0].available.join() === 'relay/beta/same',
-	'a model lookup returns the matching live catalog on its runner row',
+		rows[0].available.join() === 'echo/echo,relay/beta/same',
+	'a runner lookup without a model returns the live catalog on its runner row',
 	JSON.stringify(rows),
+)
+const addresses = (await api('GET', '/api/runners?name=laptop&model=relay/sam')).json
+check(
+	addresses.length === 1 && addresses[0] === 'relay/beta/same@laptop',
+	'a model lookup gives only send-ready addresses',
+	JSON.stringify(addresses),
 )
 const lookup = async (args) => {
 	filters = args

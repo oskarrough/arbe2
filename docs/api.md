@@ -96,7 +96,7 @@ The house:
 GET    /api/server                               its name, version, modules and who it takes you for
 GET    /api/link                                 the house address without a key, or {address: null} if none
 GET    /api/runners                              each runner and the models it offers, without asking it
-GET    /api/runners?name=laptop&model=opus       matching models; either filter works alone
+GET    /api/runners?name=laptop&model=opus       matching provider/model@runner addresses
 GET    /api/runners/:name/available              the runner's live catalog
 POST   /api/runners {name}                       a key for a new runner, and the command that connects it
 DELETE /api/runners/:name
@@ -109,7 +109,9 @@ GET    /api/house?sql=select&limit=20            {columns, rows, more}; `sql=sch
 POST   /api/backup {folder}
 ```
 
-In Code Mode, `tools.runners({name, model})` returns the same rows as the filtered request. Each row has `available`, a list of matching `provider/model` names. If the live catalog failed, `cached` is true and only the runner's shortlist was searched. With no filters the tool asks every online runner for its full catalog.
+`tools.runners({model: "opus", name: "laptop"})` and the filtered API request return a list of addresses you can pass straight to `send`, or `[]` for no matches. Omit `name` to search all online runners. If a live catalog fails, only the cached shortlist is searched.
+
+Without `model`, `tools.runners({})` lists runners and their catalogs. Use `tools.runners({name: "laptop"})` or `GET /api/runners?name=laptop` for one runner. Each row has `available`, a list of `provider/model` names, and `cached`, true when only the shortlist was available.
 
 `tools.house({sql, limit})` and the API accept one read-only SQLite query. `limit` defaults to 200 rows. Values below 1 become 1 and values above 200 become 200. `more` is true if the query found another row.
 
