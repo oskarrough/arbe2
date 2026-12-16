@@ -42,7 +42,7 @@ for (let n = 0; n < 4; n++) {
 	if (!restarting.json.restarts)
 		throw new Error(`the server can't restart in place: ${restarting.json}`)
 	const printed = srv.printed.length
-	await until(async () => /^ +modules /m.test(srv.printed.slice(printed)), 15000)
+	await until(async () => /^ +log /m.test(srv.printed.slice(printed)), 15000)
 	await until(async () =>
 		(await api('GET', '/api/runners')).json.some(
 			(runner) => runner.name === own.name && runner.online,

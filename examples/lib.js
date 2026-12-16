@@ -161,7 +161,7 @@ export async function server(
 	const printed = await new Promise((resolve, reject) => {
 		const read = (chunk) => {
 			child.printed += chunk
-			if (!/^ +modules /m.test(child.printed)) return
+			if (!/^ +log /m.test(child.printed)) return
 			child.off('close', exited)
 			resolve(child.printed)
 		}

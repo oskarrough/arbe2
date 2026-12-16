@@ -62,7 +62,6 @@ export function createInvites({
 	readConfig,
 	writeConfig,
 	inConfigTurn,
-	ownerKey,
 	owner,
 	houseName,
 	newKey,
@@ -133,19 +132,10 @@ export function createInvites({
 		return { address, fix: address === null ? await serveFix() : null }
 	}
 
-	const ownerLink = async (here) => {
-		const { machine, service } = await servedAt()
-		const address = settings.config.address || (service ?? machine ?? onNetwork(here))
-		return {
-			link: `${address ?? here}/#key=${ownerKey}`,
-			fix: address ? null : await serveFix(),
-		}
-	}
-
-	const houseAddress = async () => {
+	const houseAddress = async (here = undefined) => {
 		if (settings.config.address) return settings.config.address
 		const { service, machine } = await servedAt()
-		return service ?? machine
+		return service ?? machine ?? (here ? (onNetwork(here) ?? here) : null)
 	}
 
 	/** An invite's key, from its seed and the owner key, so its link can be shown again while the store holds no key */
@@ -241,7 +231,6 @@ export function createInvites({
 
 	return {
 		reachableAt,
-		ownerLink,
 		houseAddress,
 		listInvites,
 		inviteSharing,

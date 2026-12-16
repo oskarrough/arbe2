@@ -160,10 +160,12 @@ if (holder) {
 	process.exit(1)
 }
 
-/** Everything the server prints, with the time, plus how it ended, next to its store: arbe.sqlite logs to arbe.log */
+/** The owner link goes straight to the terminal, never through the log. */
+const terminal = process.stdout.write.bind(process.stdout)
 const logFile = `${file.replace(/\.sqlite$/, '')}.log`
-const logged = (text) => {
-	const time = new Date().toISOString()
+let startupShown = false
+const logged = (text, now = new Date()) => {
+	const time = now.toISOString()
 	const lines = String(text).replace(/\n$/, '').split('\n')
 	try {
 		appendFileSync(logFile, lines.map((line) => `${time} ${line}\n`).join(''))
@@ -171,7 +173,16 @@ const logged = (text) => {
 }
 for (const stream of [process.stdout, process.stderr]) {
 	const write = stream.write.bind(stream)
-	stream.write = (chunk, ...rest) => (logged(chunk), write(chunk, ...rest))
+	stream.write = (chunk, ...rest) => {
+		const now = new Date()
+		logged(chunk, now)
+		if (startupShown && stream.isTTY) {
+			write(`${now.toTimeString().slice(0, 8)} `)
+			if (stream === process.stderr && typeof chunk === 'string')
+				chunk = chunk.replace(/(?<=;) stack=.*|\r?\n[ \t]+at .*/s, '\n')
+		}
+		return write(chunk, ...rest)
+	}
 }
 logged(`started, process ${process.pid}`)
 process.on('uncaughtExceptionMonitor', (error, origin) =>
@@ -961,7 +972,7 @@ const threadIds = () => [...placed.keys()].sort((a, b) => b - a)
 
 // ── Small helpers ─────────────────────────────────────────────────────────
 
-const say = (label, text) => console.log(`  ${label.padEnd(8)} ${text}`)
+const say = (label, text) => console.log(`  ${label.padEnd(7)} ${text}`)
 const tilde = (dir) => (dir?.startsWith(os.homedir()) ? `~${dir.slice(os.homedir().length)}` : dir)
 
 // ── Addressing: whom a message asks ───────────────────────────────────────
@@ -2248,6 +2259,8 @@ core.houseEvent = async (step) => {
 	}
 }
 const modules = await load('server', core, settings)
+const modulesOn = modules.map((module) => module.name)
+const modulesOff = Object.keys(defaults).filter((name) => !modulesOn.includes(name))
 // The prompt keeps its sections in this order, and a cached prompt survives up to its first change, so the sections
 // that change most go last: a module's `volatility`, 0 unless it says otherwise
 for (const module of modules.toSorted((a, b) => (a.volatility ?? 0) - (b.volatility ?? 0)))
@@ -2383,8 +2396,8 @@ async function serverInfo(viewer) {
 		/** For display, not proof of identity */
 		me: viewer,
 		house: houseName(),
-		modules: modules.map((module) => module.name),
-		off: Object.keys(defaults).filter((name) => !modules.some((module) => module.name === name)),
+		modules: modulesOn,
+		off: modulesOff,
 		about: aboutModules,
 		threads: (await threadIds()).length,
 		runners: Object.keys(await keys()).length,
@@ -2977,7 +2990,6 @@ const invites = createInvites({
 	readConfig,
 	writeConfig,
 	inConfigTurn,
-	ownerKey,
 	owner,
 	houseName,
 	newKey,
@@ -3005,20 +3017,6 @@ const sockets = createSockets({
 
 // ── Listeners and start-up banner ─────────────────────────────────────────
 
-const wrap = (items, width = 60) => {
-	const lines = []
-	for (const item of items) {
-		const last = lines.at(-1)
-		if (last && `${last}, ${item}`.length <= width) lines[lines.length - 1] = `${last}, ${item}`
-		else lines.push(item)
-	}
-	return lines
-}
-// A list of names alone replaces the defaults, so say which of them it left out.
-const off = (on) =>
-	Object.keys(defaults).filter(
-		(name) => defaults[name] === on && !modules.some((module) => module.name === name),
-	)
 const serving = listener(true)
 /** A Serve port chosen here, not by SERVE_PORT, that something took since it was found free: the next one */
 const chosen = !assigned && !process.env.SERVE_PORT
@@ -3070,24 +3068,25 @@ for (const host of process.env.HOST ? [process.env.HOST] : ['127.0.0.1', '::1'])
 		)
 		const here = `http://${host === '0.0.0.0' ? '127.0.0.1' : addresses[0]}:${listening.port}`
 		void (async () => {
-			const { link } = await invites.ownerLink(here)
-			const data = path.dirname(file)
-			const config = path.dirname(settings.file)
-			console.log(`${process.env.ARBE_HOUSE || 'arbe'}  ${link}`)
-			say('folder', data === config ? tilde(data) : `${tilde(data)}, settings in ${tilde(config)}`)
-			if (hookPort)
-				say('hooks', `http://127.0.0.1:${hookPort}/hooks/<task-id>  (point tailscale funnel here)`)
-			const onNames = modules.map((module) => module.name)
-			const offCount = off(false).length + off(true).length
-			const offNote = offCount
-				? `(${offCount} off${off(true).length ? `; defaults off: ${off(true).join(', ')}` : ''})`
-				: ''
-			const lines = onNames.length ? wrap(onNames) : ['none']
-			if (offNote) lines[lines.length - 1] = `${lines.at(-1)} ${offNote}`
-			say('modules', lines.join(',\n           '))
-			await houseRunners.connectSelf(here).catch((error) => console.error(error))
+			const address = await invites.houseAddress(here)
+			const changes = [
+				...modulesOn.filter((name) => !defaults[name]).map((name) => `+${name}`),
+				...modulesOff.filter((name) => defaults[name]).map((name) => `-${name}`),
+			]
+			logged(
+				`modules on: ${modulesOn.join(', ') || 'none'}\nmodules off: ${modulesOff.join(', ') || 'none'}`,
+			)
 			const house = process.env.ARBE_HOUSE
-			console.log(`Let someone in: arbe invite NAME${house ? ` --house ${house}` : ''}`)
+			const first = `${house ? `${house}  ` : ''}${address}/`
+			logged(first)
+			if (!process.env.ARBE_DESKTOP_HOUSE) terminal(`${first}#key=${ownerKey}\n`)
+			say('folder', tilde(path.dirname(file)))
+			if (hookPort) say('hooks', `http://127.0.0.1:${hookPort}/hooks/<task-id>`)
+			if (changes.length) say('modules', changes.join(' '))
+			say('log', tilde(logFile))
+			await houseRunners.connectSelf(here).catch((error) => console.error(error))
+			logged(`ready, process ${process.pid}`)
+			startupShown = true
 		})()
 	})
 }

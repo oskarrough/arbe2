@@ -9,7 +9,7 @@ const save = async (modules, others = {}) => {
 	const started = new Promise((resolve, reject) => {
 		const exited = (code) => reject(new Error(`The house did not restart: ${code}`))
 		const read = () => {
-			if (!/^ +modules /m.test(house.printed.slice(before))) return
+			if (!/^ +log /m.test(house.printed.slice(before))) return
 			house.off('exit', exited)
 			house.stdout.off('data', read)
 			resolve(undefined)

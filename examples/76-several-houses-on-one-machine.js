@@ -165,11 +165,12 @@ for (const name of ['north', 'south']) {
 	started.add(where(name).pid)
 	check(
 		said.startsWith(`${name}  http://127.0.0.1:${where(name).port}/#key=${key(name).trim()}\n`) &&
-			said.includes(`\n  folder   ~/arbe/houses/${name}\n`) &&
-			said.trimEnd().endsWith(`arbe invite NAME --house ${name}`),
+			said.includes(`~/arbe/houses/${name}/arbe.log`),
 		`arbe house new ${name} makes it, starts it in the background, and prints the link that opens it as its owner`,
 		said,
 	)
+	const log = readFileSync(path.join(tmp, 'arbe', 'houses', name, 'arbe.log'), 'utf8')
+	check(!log.includes(key(name).trim()), `the owner key for ${name} stays out of the server log`)
 }
 check(
 	new Set([firstPair.port, moved.port, where('north').port, where('south').port]).size === 4 &&

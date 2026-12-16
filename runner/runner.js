@@ -172,15 +172,19 @@ if (!args.name && saved?.dir && saved.dir !== dir && args.key === saved.key)
 	stop(`${name} is the runner for ${saved.dir}. ${ownName('this folder')}`)
 /** Its terminal's lines, kept beside the server's store; the server's own runner prints into the server's log */
 const logFile = path.join(dataDir(), `runner.${name}.log`)
+let shown = false
 if (!lent) {
 	// Only its owner reads it: it can hold what agents ran and printed
 	appendFileSync(logFile, '', { mode: 0o600 })
 	chmodSync(logFile, 0o600)
 	for (const method of /** @type {const} */ (['log', 'error'])) {
 		const print = console[method]
+		const stream = method === 'log' ? process.stdout : process.stderr
 		console[method] = (...parts) => {
+			const now = new Date()
+			if (shown && stream.isTTY) stream.write(`${now.toTimeString().slice(0, 8)} `)
 			print(...parts)
-			appendFileSync(logFile, `${new Date().toISOString()} ${parts.join(' ')}\n`)
+			appendFileSync(logFile, `${now.toISOString()} ${parts.join(' ')}\n`)
 		}
 	}
 }
@@ -652,7 +656,6 @@ async function connect() {
 		// The server's own runner: the server already printed its row
 		if (lent) return
 		if (shown) return console.log(`${name} back online`)
-		shown = true
 		const home = (file) =>
 			file.startsWith(os.homedir()) ? `~${file.slice(os.homedir().length)}` : file
 		console.log(
@@ -663,6 +666,7 @@ async function connect() {
 				'Ctrl+C to stop',
 			].join('\n'),
 		)
+		shown = true
 	}
 	/** The house pings every 15 seconds; silence for longer than two means the connection died, as after sleep */
 	let silence
@@ -702,7 +706,6 @@ async function connect() {
 		if (!shown) why = message
 	}
 }
-let shown = false
 /** Why the last try to connect failed, before the first one got in */
 let why = ''
 const givingUp = lent

@@ -419,10 +419,15 @@ export async function load(end, core, settings) {
 		for (const name of on.filter(theirs)) console.warn(`no module named ${name}; skipping it`)
 	on = on.filter((name) => !theirs(name))
 	core.modulesOn = on
+	const failed = (name, error) =>
+		new Error(`Module ${name} failed to load: ${error.message ?? error}`, { cause: error })
 	const loaded = await Promise.all(
 		on.map(async (name) => {
 			const own = name.includes('/')
-			const mod = await import((own ? pathToFileURL(path.resolve(name)) : builtInFile(name)).href)
+			const url = own ? pathToFileURL(path.resolve(name)) : builtInFile(name)
+			const mod = await import(url.href).catch((error) => {
+				throw failed(name, error)
+			})
 			return { named: own ? path.basename(name, '.js') : name, make: mod[end] }
 		}),
 	)
@@ -430,7 +435,12 @@ export async function load(end, core, settings) {
 	for (const { named, make } of loaded) {
 		if (modules.some((module) => module.name === named))
 			throw new Error(`${file}: two modules are named ${named}; rename one`)
-		if (make) modules.push({ name: named, ...(await make(core)) })
+		if (!make) continue
+		try {
+			modules.push({ name: named, ...(await make(core)) })
+		} catch (error) {
+			throw failed(named, error)
+		}
 	}
 	return modules
 }

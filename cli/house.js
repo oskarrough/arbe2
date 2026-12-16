@@ -11,6 +11,7 @@ import {
 	houseDir,
 	houseName,
 	housesDir,
+	ownerKeyHere,
 	whereHouse,
 	withHouseFolder,
 } from '../server/modules.js'
@@ -154,13 +155,22 @@ async function startInBackground() {
 					.split('\n')
 					.map((line) => line.replace(/^\S+ /, ''))
 			: []
-		const end = said.findIndex((line) => line.startsWith('Let someone in'))
+		const end = said.indexOf(`ready, process ${child.pid}`)
 		if (end >= 0) {
-			const start = said.findIndex((line) => /^\S+ {2}\S+:\/\//.test(line))
-			console.log(said.slice(Math.max(start, 0), end + 1).join('\n'))
+			const start = said.findIndex(
+				(line, index) =>
+					/^(?:\S+  )?https?:\/\//.test(line) && said[index + 1]?.startsWith('  folder '),
+			)
+			for (const line of said.slice(0, start))
+				if (line.startsWith('no module named ')) console.warn(line)
+			const key = ownerKeyHere()
+			if (start >= 0 && key) said[start] += `#key=${key}`
+			console.log(said.slice(Math.max(start, 0), end).join('\n'))
 			return
 		}
 		if (!alive(child.pid)) {
+			const failure = said.find((line) => /^Module .+ failed to load:/.test(line))
+			if (failure) throw new Error(failure)
 			const where = whereHouse(one.store)
 			if (one.name !== 'default' || (!process.env.PORT && !process.env.SERVE_PORT))
 				for (const port of [where.port, where.servePort])

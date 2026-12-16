@@ -38,7 +38,7 @@ const cli = async (...args) =>
 		})
 	).stdout
 /** The owner link the server printed as it started, once it has */
-const said = (srv) => until(() => Promise.resolve(/^arbe +(\S+)$/m.exec(srv.printed)?.[1]))
+const said = (srv) => until(() => Promise.resolve(/^(https?:\/\/\S+)$/m.exec(srv.printed)?.[1]))
 
 let srv = await server(env)
 const ownerKey = readFileSync(path.join(path.dirname(db), 'owner.key'), 'utf8').trim()
@@ -50,7 +50,6 @@ const fix = `Run \`tailscale serve --bg ${servePort}\` here.`
 		'unserved, `arbe invite` gives the localhost link and the command that lets other devices in',
 		printed,
 	)
-	await until(() => Promise.resolve(srv.printed.includes('Let someone in')))
 	check(
 		(await said(srv)) === `${base}/#key=${ownerKey}` && !srv.printed.includes('tailscale serve'),
 		'the server prints the localhost link as it starts, and leaves Tailscale to `arbe invite`',
