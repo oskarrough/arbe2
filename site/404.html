@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+	<meta name="theme-color" content="#100f0f" />
+	<meta name="robots" content="noindex" />
+	<title>Not found · arbe</title>
+	<link rel="icon" type="image/png" href="/icons/96.png" sizes="96x96" />
+	<link rel="shortcut icon" href="/icons/favicon.ico" />
+	<link rel="stylesheet" href="/base.css" />
+	<style>
+		/* The Worker sends this page for unknown addresses on arbe.house, with a 404 status. Always dark, the numerals drawn as outlines: the paper-coloured fill hides the strokes where the variable font's contours overlap, and the half of each stroke it covers is why it's drawn twice as wide. */
+		:root {
+			color-scheme: dark;
+		}
+
+		body {
+			display: grid;
+			place-content: center;
+			justify-items: center;
+			gap: var(--space-5);
+			min-height: 100svh;
+			margin: 0;
+			padding: var(--space-5);
+			background: var(--paper);
+			text-align: center;
+		}
+
+		h1 {
+			margin: 0;
+			font-size: clamp(9rem, 44vw, 30rem);
+			font-weight: 400;
+			line-height: 0.8;
+			letter-spacing: -0.04em;
+			font-variant-numeric: lining-nums;
+			color: var(--paper);
+			paint-order: stroke fill;
+			-webkit-text-stroke: max(2px, 0.008em) hsl(30 6% 38%);
+			user-select: none;
+		}
+
+		p {
+			margin: 0;
+			font-size: 18px;
+			color: var(--mute);
+		}
+
+		a[href] {
+			color: inherit;
+			text-underline-offset: 0.2em;
+			text-decoration-thickness: 1px;
+			text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+
+			&:hover {
+				color: var(--ink);
+				text-decoration-color: currentColor;
+			}
+		}
+	</style>
+
+	<body class="welcome">
+		<h1 aria-label="404, not found">404</h1>
+		<p>Nothing lives here. <a href="/">Back to arbe</a></p>
+	</body>
+</html>

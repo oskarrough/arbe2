@@ -170,7 +170,7 @@ modules/                 one file each, or a folder with its server.js and clien
 desktop/                 the Arbe app, a Go app on mygo (main.go, tray.go, preload.js, starting/ with its fonts, release.sh; README.md there); .github/workflows/desktop-release.yml builds its releases
   house.go, house.sh     runHouse sends the embedded script to a login shell; ARBE_DESKTOP_HOUSE identifies the process it started and tells a bare bin.js to start the house. main.go probeHouse checks the address before loading it in the window
   install-command.go     adds the terminal command at app start on Linux and macOS; install-command.sh calls the same installer from the Linux one-liner, and arbe-command.sh runs the house’s active release
-site/                    the public website at arbe.house (`pnpm build` outputs `site/dist/` for `pnpm deploy`; cloudflare.config.ts, wrangler.config.ts)
+site/                    the public website at arbe.house (`pnpm build` outputs `site/dist/` for `pnpm deploy`; cloudflare.config.ts, wrangler.config.ts); 404.html is what worker.js sends a browser for an unknown address
   build.js               assembles static files, shared client/ assets (base.css, fonts, icons) and all docs/*.md into site/dist/ (with .md twins, llms.txt and llms-full.txt)
   index.html, welcome.css, welcome/   the homepage and its interactive examples
   docs.css               layout and typography for arbe.house/docs

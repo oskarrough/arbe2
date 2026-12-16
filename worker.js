@@ -1,8 +1,22 @@
 import { githubRefs, latestTag } from './lib/releases.js'
+// @ts-ignore -- wrangler bundles .html as text; Node never loads this file.
+import notFoundPage from './site/404.html'
 
 const wantsMarkdown = (accept) =>
 	!!accept &&
 	accept.split(',').some((part) => part.trim().toLowerCase().startsWith('text/markdown'))
+
+// A browser asking for a page gets site/404.html; anything else gets an empty 404.
+const notFound = (request) => {
+	const browsing =
+		request.method === 'GET' && !!request.headers.get('accept')?.includes('text/html')
+	return browsing
+		? new Response(notFoundPage, {
+				status: 404,
+				headers: { 'content-type': 'text/html; charset=utf-8' },
+			})
+		: new Response(null, { status: 404 })
+}
 
 const withVary = (response, contentType) => {
 	const headers = new Headers(response.headers)
@@ -36,8 +50,9 @@ export default {
 				if (twin.ok) return withVary(twin, 'text/markdown; charset=utf-8')
 			}
 			const asset = await env.ASSETS.fetch(request)
+			if (asset.status === 404) return notFound(request)
 			return negotiable ? withVary(asset) : asset
 		}
-		return new Response(null, { status: 404 })
+		return notFound(request)
 	},
 }

@@ -77,7 +77,9 @@ if (detach) {
 				statSync(candidate, { throwIfNoEntry: false })?.isFile(),
 			)
 			if (!file || !realpathSync(file).startsWith(dist + path.sep))
-				return response.writeHead(404).end('Not found')
+				return response
+					.writeHead(404, { 'Content-Type': MIME['.html'] })
+					.end(readFileSync(path.join(dist, '404.html')))
 			response.setHeader('Content-Type', MIME[path.extname(file)] ?? 'text/plain; charset=utf-8')
 			response.end(request.method === 'HEAD' ? undefined : readFileSync(file))
 		} catch (error) {
