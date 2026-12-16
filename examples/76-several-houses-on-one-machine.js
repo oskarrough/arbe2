@@ -59,7 +59,10 @@ const where = (name) =>
 
 await arbe()
 const copy = JSON.parse(await arbe('--version', '--json'))
-check(copy.version && copy.what, 'a script can identify this copy of arbe without a house')
+check(
+	copy.version && copy.what && copy.release === null,
+	'a script can identify this copy of arbe without a house',
+)
 check(!(await arbe('house', 'ls')).includes(' up '), 'plain arbe starts no house')
 const flagsAlone = await arbe('--no-runner').catch((error) => error)
 check(

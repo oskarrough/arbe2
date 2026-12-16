@@ -368,12 +368,12 @@ async function namingRunners(error) {
 }
 
 /** What a sent message leaves on stdout: with --json the receipt and nothing more, else the thread's link */
-async function sentLine(thread, { entry }) {
+async function sentLine(thread, { entry: message }) {
 	// The message is already sent. If the house can't give us a link, leave one we know works here.
 	const house = await api('GET', '/api/link').catch(() => null)
 	const link = `${house?.address ?? new URL(server).origin}/?thread=${thread}`
 	console.log(
-		flags.json ? JSON.stringify({ thread, entry, link, address: `${thread}/${entry}` }) : link,
+		flags.json ? JSON.stringify({ thread, message, link, address: `${thread}/${message}` }) : link,
 	)
 }
 
@@ -920,6 +920,8 @@ const commands = {
 	 * a cookie and drops it. Localhost's below it, or what to run when nothing else reaches the house. `arbe invite NAME`
 	 * invites someone, `invite ls` and `invite rm NAME` list and take back invites */
 	async invite() {
+		if (flags.json && flags.qr)
+			throw new Error('Choose either --qr or --json for an invite, not both')
 		const verb = { l: 'ls', list: 'ls', rm: 'remove' }[rest[0]] ?? rest[0]
 		if (verb === 'ls') {
 			const { invites } = await api('GET', '/api/invites')

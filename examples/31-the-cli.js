@@ -496,6 +496,11 @@ check(
 	'a stopped delivery posts no answer, only who stopped it',
 	JSON.stringify((await view(stopped)).entries.map((entry) => entry.data.body)),
 )
+const conflict = await output('invite', 'sue', '--qr', '--json').catch((error) => error)
+check(
+	conflict.code === 1 && !conflict.stdout && !(await cli('invite', 'ls', '-q')).includes('sue'),
+	'asking for both a QR code and JSON makes no invite',
+)
 const invited = JSON.parse(await cli('invite', 'sam', '--json'))
 const connection = JSON.parse(await cli('runner', 'key', 'tablet', '--json'))
 check(

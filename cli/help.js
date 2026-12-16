@@ -30,7 +30,7 @@ const commands = {
 			['--dir FOLDER', "its agent's folder (default: this one on this machine, else the runner's)"],
 			['--title TITLE', "the thread's title (default: the message's start)"],
 			['--no-wait', 'start it and return'],
-			['--json', 'return at once with {thread, entry, link, address} for the first message'],
+			['--json', 'return at once with {thread, message, link, address} for the first message'],
 		],
 	},
 	send: {
@@ -47,7 +47,7 @@ const commands = {
 			],
 			['--steer', 'join the answer being written'],
 			['--no-wait', 'send and return'],
-			['--json', 'return at once with {thread, entry, link, address} for the sent message'],
+			['--json', 'return at once with {thread, message, link, address} for the sent message'],
 		],
 	},
 	thread: {
@@ -137,7 +137,7 @@ const commands = {
 		about:
 			"Without a name, run on the house's machine: the link brings a browser in as the owner. With a name, it makes a key with their name on it and the message to send them: join this machine on Tailscale, then open the link that brings their browser in as them. Asking again for the same name replaces their key.",
 		options: [
-			['--qr', 'print the link as a QR code to scan with a phone'],
+			['--qr', 'print the link as a QR code to scan with a phone (without --json)'],
 			['--json', 'print the invite as JSON, including the private link'],
 			['--share LINK', 'keep this Tailscale share link for every invite after'],
 		],

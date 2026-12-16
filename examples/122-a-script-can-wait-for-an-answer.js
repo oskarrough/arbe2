@@ -33,7 +33,7 @@ const thread = String(sent.thread)
 const ask = JSON.parse(await cli('read', '--json', sent.address))
 check(
 	sent.link === `${base}/?thread=${thread}` &&
-		sent.entry === ask.id &&
+		sent.message === ask.id &&
 		sent.address === `${thread}/${ask.id}` &&
 		ask.data.body === 'start work',
 	'the receipt opens the thread and the exact message',
@@ -76,8 +76,8 @@ check(
 const next = JSON.parse(await cli('send', thread, '--json', '--to', 'nobody', 'thank you'))
 check(
 	next.thread === sent.thread &&
-		next.entry > sent.entry &&
-		next.address === `${thread}/${next.entry}` &&
+		next.message > sent.message &&
+		next.address === `${thread}/${next.message}` &&
 		JSON.parse(await cli('read', '--json', next.address)).data.body === 'thank you',
 	'a follow-up has its own address in the same thread',
 )

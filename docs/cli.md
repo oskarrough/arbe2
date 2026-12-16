@@ -34,14 +34,14 @@ Ctrl+C stops waiting for answers. The agents keep working.
 
 ## In scripts
 
-`arbe new` and `arbe send` return at once with `--no-wait` (the thread link) or `--json` (a receipt). The receipt has the thread number, the message number (`entry`), the thread link and the message address, like `3/7`.
+`arbe new` and `arbe send` return at once with `--no-wait` (the thread link) or `--json` (a receipt). The receipt has the thread number, the message number (`message`), the thread link and the message address, like `3/7`.
 
 ```sh
 sent=$(arbe new --json "Review this folder")
 thread=$(echo "$sent" | jq -r .thread)
-entry=$(echo "$sent" | jq -r .entry)
-arbe wait "$thread" --after "$entry" --json | jq -r .data.body
-arbe trail "$thread" --message "$entry" --json | jq -r .kind
+message=$(echo "$sent" | jq -r .message)
+arbe wait "$thread" --after "$message" --json | jq -r .data.body
+arbe trail "$thread" --message "$message" --json | jq -r .kind
 ```
 
 `wait` prints the answers once the agents are done. With `--json`, it prints one object per message, just like `read`. Listings, `trail` and `events` also print one object per line. Use `-q` on listings for just the names or numbers.

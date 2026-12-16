@@ -142,7 +142,7 @@ async function main() {
 		const { copyAt, versionOf } = await import('./server/install.js')
 		const copy = copyAt(import.meta.dirname)
 		if (args.includes('--json')) {
-			const { release, commit, what } = copy
+			const { release = null, commit, what } = copy
 			return console.log(JSON.stringify({ version: versionOf(copy), release, commit, what }))
 		}
 		console.log(`arbe ${versionOf(copy)}, ${copy.what}`)
