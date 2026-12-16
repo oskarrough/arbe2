@@ -22,7 +22,7 @@ import {
 	openUsage,
 } from '../router.js'
 import { isOwner, server } from '../server.js'
-import { matches } from './model-picker.js'
+import { matches } from '../matches.js'
 import { house, houseControls, joinHouse } from '../desktop.js'
 import { report } from './notice.js'
 import { restartUpdate, updateShown } from './version.js'

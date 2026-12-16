@@ -48,3 +48,7 @@ Everyone in your house uses every runner, so they spend its logins too. A subscr
 ## Picking one
 
 An agent is a model, how hard it thinks, and the runner it works on. We can express that as `opus:high@laptop`. Change any of the three whenever you like, even mid-conversation and stuff just works.
+
+Ask “Where can I run Opus?” The agent can use `runners({ model: "opus" })` to find every match on online runners. Each answer is an address it can pass to `send`, like `claude-code/claude-opus-5-5@laptop`.
+
+Use `model: "claude-code/opus"` to search just that provider. Add `name: "laptop"` to search one runner. With no `model`, `runners` lists the runner and its whole catalog, or all runners if you leave out `name` too.

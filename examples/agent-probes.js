@@ -308,6 +308,34 @@ Blue for the small jars, white for the large ones.`
 		)
 		fixture.close()
 	},
+	/** Finding an Opus reviewer used to bring every provider's catalog into the conversation. */
+	async reviewer() {
+		const id = await thread('Find a reviewer')
+		await post(
+			id,
+			"Check which Opus reviewer I can use through Claude Code on this machine. Give me the exact address of the latest one. Don't start the review.",
+			agent,
+		)
+		await settled(id)
+		const [result] = await evidence([id])
+		const name = result.agents[0].name
+		const messages = result.conversations[name].entries.flatMap((entry) => entry.model ?? [])
+		const inputs = messages
+			.filter((message) => message.role === 'assistant')
+			.map(({ usage }) => usage.input + usage.cacheRead + usage.cacheWrite)
+		console.log('input by turn:', inputs)
+		check(
+			said(result, name).includes('claude-code/claude-opus-5-5@box'),
+			'names the available reviewer',
+		)
+		check(
+			result.calls.length === 1 &&
+				result.calls[0].name === 'runners' &&
+				result.calls[0].arguments?.model &&
+				!failures(result.calls),
+			'one filtered lookup, no review started',
+		)
+	},
 	/** A worker asked for a provider the runner doesn't have; its lead can retry on the one it does. */
 	async login() {
 		const model = 'claude-opus-5-5'

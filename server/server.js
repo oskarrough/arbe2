@@ -58,7 +58,8 @@ import {
 import { messageText } from '../client/message-text.js'
 import { EVENTS } from '../client/events.js'
 import { marked } from 'marked'
-import { AGENT, writtenTo, storedTo, storedAgentKey, agentKeyFor } from '../client/to.js'
+import { matches } from '../client/matches.js'
+import { AGENT, exactTo, writtenTo, storedTo, storedAgentKey, agentKeyFor } from '../client/to.js'
 import { byAgent } from '../client/reply.js'
 import { authorConversation, firstLine, said, MENTIONS_ONLY } from '../lib/messages.js'
 import { collect, firstIn, finished } from '../lib/durable.js'
@@ -605,15 +606,34 @@ registry.install(
 			defineTool({
 				name: 'runners',
 				description:
-					"List the house's runners, the machines agents work and run commands on: name, machine, online, folder, and each online runner's full model catalog, to `send` to as provider/model@runner.",
-				parameters: obj({}),
+					"Find models to `send` to, or list the house's runners (machines agents work on). With no model, list runner details and each online runner's full catalog.",
+				parameters: obj({
+					model: opt(
+						str({
+							description:
+								'Part of a model name, e.g. opus or claude-code/opus. Returns matching provider/model@runner addresses.',
+						}),
+					),
+					name: opt(str({ description: 'Only this runner, by exact name' })),
+				}),
 				replay: 'safe',
-				execute: async (_args, api, { abortSignal }) => {
+				/** @param {{ name?: string, model?: string }} args */
+				async execute(args, api, { abortSignal }) {
 					const own = api.env?.id.replace(/^runner:/, '')
-					const all = await known()
+					const scope = args.name === undefined ? undefined : requiredText(args.name, 'name')
+					const model = args.model === undefined ? undefined : requiredText(args.model, 'model')
+					if (model && !/[a-z0-9]/i.test(model)) throw new Error('Give part of a model name')
+					const selected = Object.entries(await known()).filter(
+						([name]) => !scope || name === scope,
+					)
+					if (scope && !selected.length) throw new Error(`No runner named ${scope}`)
 					const lines = await Promise.all(
-						Object.entries(all).map(async ([name, runner]) => {
+						selected.map(async ([name, runner]) => {
 							const online = runners.isOnline(name)
+							if (model) {
+								if (!online) return scope ? `${name} is offline` : ''
+								return modelLines(name, runner, abortSignal, model)
+							}
 							const [limits, models] = await Promise.all([
 								limitsLine?.(name, abortSignal),
 								online ? modelLines(name, runner, abortSignal) : '',
@@ -633,7 +653,12 @@ registry.install(
 							)
 						}),
 					)
-					return { output: [{ type: 'text', text: lines.join('\n') }] }
+					const text = lines.filter(Boolean).join('\n')
+					return {
+						output: [
+							{ type: 'text', text: !text && model ? `No matching models: ${model}` : text },
+						],
+					}
 				},
 			}),
 		],
@@ -650,15 +675,27 @@ async function availableModels(name, signal = undefined) {
 	}
 	return available
 }
-/** A runner's models by provider, one line each, its default marked */
-async function modelLines(name, runner, abortSignal) {
+/** Matching addresses for send, or the full catalog grouped by provider with the default marked. */
+async function modelLines(name, runner, abortSignal, model = '') {
 	const timeout = AbortSignal.timeout(10_000)
 	const signal = abortSignal ? AbortSignal.any([abortSignal, timeout]) : timeout
 	const available = await availableModels(name, signal).catch(() => null)
 	abortSignal?.throwIfAborted()
-	const byProvider = Map.groupBy(available ?? offered(runner), (ref) =>
-		ref.slice(0, ref.indexOf('/')),
-	)
+	const refs = available ?? offered(runner)
+	if (model) {
+		const slash = model.indexOf('/')
+		const provider = model.slice(0, slash + 1).toLowerCase()
+		const search = model.slice(slash + 1)
+		const targets = refs
+			.filter(
+				(ref) =>
+					ref.toLowerCase().startsWith(provider) && matches(search, ref.slice(provider.length)),
+			)
+			.map((ref) => exactTo({ model: ref, runner: name }))
+		if (!available) targets.unshift(`${name}: catalog unavailable; cached shortlist only`)
+		return targets.join('\n')
+	}
+	const byProvider = Map.groupBy(refs, (ref) => ref.slice(0, ref.indexOf('/')))
 	return (
 		(available ? '' : '\n  Catalog unavailable; cached shortlist only:') +
 		[...byProvider]

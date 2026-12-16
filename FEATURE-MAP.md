@@ -35,7 +35,7 @@ server/
     threadIds                         newest-first thread ids
     loadEntries                       the shared entry cache
     recent, older, back, conversationRecord   each thread's newest entries, older ones on demand
-    anyRunner                         `bash` with a `runner`, and the `runners` tool (modelLines groups each online runner's models by provider; availableModels also serves the picker)
+    anyRunner                         `bash` with a `runner`, and `runners` by name or model (modelLines gives matching addresses or groups models by provider; availableModels also serves the picker)
     harnessSettings, provide          Pi's settings; a runner's models as Pi's provider
     httpRoutes, moduleHttpRoutes      the HTTP route table and the house-wide and per-thread routes each module's `serve` adds
     threadMatch, place, movedFamilies   which rows a commit updates on the `threads`, `archived` and `thread/<id>` feeds, including open families split or joined by archiving
@@ -194,6 +194,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   full-entry.js          askEntry, askWhole, resultText, thoughtText, argsOf: an agent's long parts (output, thought, arguments, a summary above the page), sent cut on first open, fetched whole when opened
   time.js                Stamp, Break, breakOf
   folder.js              homeShort shows the runner’s home as ~ in paths
+  matches.js             matches: word search for the model picker, `runners`, Jump and @mentions
   to.js                  writtenTo, exactTo, storedTo, storedAgentKey and agentKeyFor; agentTo: reads a typed agent (a word alone is a runner), for the house, CLI and page alike
   message-text.js        messageText: a pi message's text ('' for Claude Code's `(no content)`), for the runner, house and page alike
   agent.js               agent labels and live work: doing, shownTo, formatAgent, modelWord, lastToolCall, liveOf, modelsOf
@@ -248,7 +249,7 @@ client/                  the web client, Solid 2, no build (README.md there)
       piKey                pi's keys: Shift+Tab cycleThinking, Ctrl/Cmd+P cycleModel (shortList), Ctrl/Cmd+L opens the picker
       PickerBot            bots in the picker
     login.js               LogIn: a runner's Log in to a model dialog, providers then one login's steps (sign-in link, device code, prompts); `logins` makes pickers ask again
-    model-picker.js        model search, thinking and folder: ModelPicker, ModelButton (Inbox bot and scheduled tasks), matches, fromRunner, metered, Metered; LogIn under a runner with no model login
+    model-picker.js        model search, thinking and folder: ModelPicker, ModelButton (Inbox bot and scheduled tasks), fromRunner, metered, Metered; LogIn under a runner with no model login
     runner.js              Runners (Settings' page: what a runner is for, each runner, revoke), ConnectRunner (the commands carry the house's reachable address, or say how to get one; Commands, under the new runner's row, and the In a Docker box tick that adds --docker); Stranded, runnersWith
     bot.js                 BotSettings, Versions and lineDiff (a version against the next, line by line, as version-lines.js counts it), Learned and lessonOf (learned as a list; edit for the raw text), Prompt (See what the bot or agent gets), ForgetBot, NewBot, botThreads, BotItem (its menu is thread-list.js threadMenu), BotCard
     thread-list.js         ThreadList, Inbox toggle, SectionToggle (Bots and Threads), startNewBot, threadMenu, archiveThreads (a sidebar selection or a parent with its openDescendants),
@@ -298,7 +299,7 @@ examples/lib.js          shared: start, command, kill, server, runner, scriptedR
 examples/NN-*.js         one user promise each
   13-a-steer-shares-the-answer.js   steering and withdrawal; holdReply holds the scripted answer, admitted waits for the thread's trail
 examples/*-real-model.js the bench, REAL=1 only (real-model-bench.js: evidence, toolCalls, steps; real-model-bench.md)
-examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 only; messages checks filtering posts before waking a model; movebot and digest check Inbox requests and choices; inboxbot and inboxmention check that observing never commissions work, inboxfact that the bot can ask an existing thread for a fact, inboxlead that a pending decision and its known answer come before a completed update, inboxfresh that chat verifies outstanding work after an earlier read; turnEnded waits past an Inbox question for the final words
+examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 only; reviewer checks a filtered model lookup; messages checks filtering posts before waking a model; movebot and digest check Inbox requests and choices; inboxbot and inboxmention check that observing never commissions work, inboxfact that the bot can ask an existing thread for a fact, inboxlead that a pending decision and its known answer come before a completed update, inboxfresh that chat verifies outstanding work after an earlier read; turnEnded waits past an Inbox question for the final words
 ```
 
 Where a feature lives:

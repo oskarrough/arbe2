@@ -1,6 +1,7 @@
 /** Model, thinking and folder controls, without owning a popup or changing a thread themselves. */
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
+import { matches } from '../matches.js'
 import { listKeys } from '../list-keys.js'
 import { api } from '../feed.js'
 import { runners } from '../lists.js'
@@ -11,15 +12,6 @@ import { Icon } from './icons.js'
 import { ConnectRunner } from './runner.js'
 import { LogIn, logins } from './login.js'
 import { CheckoutChoice } from './checkouts.js'
-
-/** Every word of the search is somewhere in the text, also with dashes, dots and spaces left out: sonnet55 finds sonnet-5-5. */
-export const matches = (search, text) => {
-	const flat = (words) => words.toLowerCase().replace(/[^a-z0-9]/g, '')
-	return search
-		.toLowerCase()
-		.split(/\s+/)
-		.every((word) => text.toLowerCase().includes(word) || flat(text).includes(flat(word)))
-}
 
 /** Only API-key providers charge per token, and not for their free models. */
 export const metered = (runner, model) => {

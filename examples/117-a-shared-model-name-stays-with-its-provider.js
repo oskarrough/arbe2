@@ -8,13 +8,17 @@ import {
 	answered,
 	answers,
 	api,
+	call,
 	check,
 	createThread,
 	dir,
 	done,
 	sendEntry,
 	runner,
+	say,
+	scriptedRunner,
 	server,
+	text,
 	until,
 	view,
 } from './lib.js'
@@ -89,5 +93,42 @@ check(
 		answers(childThread).at(-1)?.data.body === 'beta',
 	'an agent naming a shared model gets it from its own provider',
 	JSON.stringify({ child, model: child && (await modelOf(child.id)) }),
+)
+
+let filters
+await scriptedRunner(
+	'laptop',
+	({ messages }) => {
+		const last = messages.at(-1)
+		return last.role === 'toolResult' ? say(text(last)) : call('runners', filters)
+	},
+	{ ops: { available: async () => ({ available: ['echo/echo', 'relay/beta/same'] }) } },
+)
+const lookup = async (args) => {
+	filters = args
+	const id = await createThread('Find a model')
+	await sendEntry(id, 'look up', 'echo/echo@laptop')
+	return answers(await answered(id))[0].data.body
+}
+const all = await lookup({ model: 'SAM' })
+check(
+	['alpha/same@desk', 'beta/same@desk', 'relay/beta/same@laptop'].every((to) => all.includes(to)) &&
+		!/own|echo/.test(all),
+	'a partial model name finds every matching address across runners and providers',
+	all,
+)
+const one = await lookup({ name: 'desk', model: 'beta/sam' })
+check(one.trim() === 'beta/same@desk', 'a runner and provider narrow the same lookup', one)
+const desk = await lookup({ name: 'desk' })
+check(
+	desk.includes('alpha-own') && !desk.includes('laptop'),
+	'a runner alone lists only its catalog',
+	desk,
+)
+const missing = await lookup({ model: 'missing' })
+check(
+	missing && !/same|echo|own/.test(missing),
+	'a miss never falls back to the full catalog',
+	missing,
 )
 done()
