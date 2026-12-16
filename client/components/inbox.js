@@ -230,7 +230,7 @@ function FinishedThread(props) {
 				message=${() => newest().id}
 				state="done"
 				data=${newest}
-				preview=${() => newest().opening || 'An answer with no words'}
+				preview=${() => excerpt(newest().opening) || 'An answer with no words'}
 			/>
 		</li>
 	`
