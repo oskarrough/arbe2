@@ -126,7 +126,7 @@ srv = await server(env)
 await until(listed)
 await event(task, 'third build')
 const ended = await until(async () =>
-	(await api('GET', `/api/threads/${id}/trail`)).json.find(
+	(await api('GET', `/api/threads/${id}/steps?all`)).json.find(
 		(step) => step.task === task && step.kind === 'ended',
 	),
 )
@@ -192,7 +192,7 @@ await api('POST', '/api/schedule', {
 await until(async () => (await listed(failing))?.schedule.until)
 await event(failing, 'last run')
 const trail = await until(async () => {
-	const steps = (await api('GET', `/api/threads/${id}/trail`)).json.filter(
+	const steps = (await api('GET', `/api/threads/${id}/steps?all`)).json.filter(
 		(step) => step.task === failing,
 	)
 	return steps.some((step) => step.kind === 'ended') && steps

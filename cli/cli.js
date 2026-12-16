@@ -189,9 +189,10 @@ const idOfCode = (code) => {
 	return Math.imul(mixed, UNMIX[0]) >>> 0
 }
 /** The house's open threads, then its archived ones, each read once */
-let open, archived
-const openThreads = () => (open ??= api('GET', '/api/threads'))
-const archivedThreads = () => (archived ??= api('GET', '/api/threads/archived'))
+let every
+const everyThread = () => (every ??= api('GET', '/api/threads?all'))
+const openThreads = async () => (await everyThread()).filter((one) => !one.archived)
+const archivedThreads = async () => (await everyThread()).filter((one) => one.archived)
 /** How much of a code tells it apart from the others, as jj bolds a change id's start */
 function uniqueLength(code, codes) {
 	for (let length = 1; length < code.length; length++)
@@ -692,9 +693,9 @@ const commands = {
 		for (const entry of entries.slice(-(Number(flags.last) || entries.length))) show(entry)
 	},
 	async trail() {
-		const message = flags.message === undefined ? '' : `?entry=${Number(flags.message)}`
+		const message = flags.message === undefined ? '' : `?message=${Number(flags.message)}`
 		const id = await threadRef(rest[0], 'trail needs a thread')
-		for (const step of await api('GET', `/api/threads/${id}/trail${message}`))
+		for (const step of await api('GET', `/api/threads/${id}/steps${message}`))
 			console.log(
 				flags.json
 					? JSON.stringify(step)

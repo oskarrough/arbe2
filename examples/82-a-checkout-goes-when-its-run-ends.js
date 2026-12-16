@@ -185,7 +185,7 @@ const recorded = await until(
 	30_000,
 )
 const kept = (await settled(writer, 'made')) && (await checkout(writer))
-const steps = (await api('GET', `/api/threads/${writer}/trail`)).json.map((step) => step.kind)
+const steps = (await api('GET', `/api/threads/${writer}/steps?all`)).json.map((step) => step.kind)
 check(
 	recorded &&
 		kept &&

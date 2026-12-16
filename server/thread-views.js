@@ -1,4 +1,7 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
+import { writtenTo } from '../client/to.js'
+import { messageText } from '../client/message-text.js'
+import { workLine } from '../lib/agent-work.js'
 import { addressOf } from '../client/address.js'
 import { isReply } from '../client/reply.js'
 import { firstLine } from '../lib/messages.js'
@@ -28,6 +31,7 @@ const shortLabel = (author) =>
 /** Thread lists, rows, message shaping, paged windows, trails, message lookup, and cached thread facts. */
 export function createThreadViews({
 	getOwner,
+	agentOf,
 	harness,
 	storage,
 	sqlTables,
@@ -263,6 +267,149 @@ export function createThreadViews({
 	const threadList = async (reader, archived = false) =>
 		(await threadRows(threadIds(), reader, archived)).flatMap(([, row]) => row ?? [])
 
+	/** Sort before shaping rows: a short list needs only the newest threads' agents and unread answers. */
+	async function mostRecent(ids, last, archived = false) {
+		const rows = await Promise.all(
+			ids
+				.filter((id) => placed.get(id)?.hidden === archived)
+				.map(async (id) => ({ id, latest: (await factsOf(id))?.latest ?? id })),
+		)
+		return rows
+			.sort((a, b) => b.latest - a.latest || b.id - a.id)
+			.slice(0, last)
+			.map((one) => one.id)
+	}
+
+	/** The API and threads tool share the same bounds; live feeds still need every open row. */
+	async function readThreads(
+		reader,
+		{
+			thread: id = undefined,
+			under,
+			agent,
+			message,
+			steps = false,
+			query,
+			after,
+			before,
+			last,
+			all,
+			archived = false,
+		},
+	) {
+		const invalid = (text) => {
+			throw Object.assign(new Error(text), { status: 400 })
+		}
+		for (const [name, value] of Object.entries({ after, before, last, message, under })) {
+			if (
+				value !== undefined &&
+				(!Number.isSafeInteger(value) || value < (name === 'after' ? 0 : 1))
+			)
+				invalid(`${name} needs ${name === 'after' ? 'a nonnegative' : 'a positive'} integer`)
+		}
+		if (all && last !== undefined) invalid('Choose all or last, not both')
+		if (!all && after === undefined) last ??= 20
+		if (steps) {
+			if (
+				!id ||
+				agent !== undefined ||
+				query !== undefined ||
+				under !== undefined ||
+				after !== undefined ||
+				before !== undefined
+			)
+				invalid('Give steps a thread and optionally a message, last or all')
+			return trail(id, { entry: message, last: last ?? Infinity })
+		}
+		if (message !== undefined) invalid('Give message with steps, or read it by its address')
+		if (id === undefined) {
+			if (agent !== undefined || query !== undefined || before !== undefined || after !== undefined)
+				invalid('Give a thread to read')
+			if (under !== undefined) {
+				if (!hooks.threadStatusList)
+					invalid('Turn on thread-status in Settings → Modules on this house')
+				return hooks.threadStatusList(under, last)
+			}
+			const sorted = async (hidden) => {
+				const ids = await mostRecent(threadIds(), last, hidden)
+				return (await threadRows(ids, reader, hidden)).flatMap(([, row]) => row ?? [])
+			}
+			if (all && !archived) return (await Promise.all([sorted(false), sorted(true)])).flat()
+			return sorted(archived)
+		}
+		if (under !== undefined) invalid('Use under to list threads, not to read one')
+		const needle = query?.toLowerCase()
+		if (agent !== undefined)
+			return agentWork(id, agent, { needle, after, before, last: last ?? Infinity })
+		const {
+			entries: raw,
+			earlier,
+			seed,
+		} = await windowOf(await conversation(id), { after, before, last, needle })
+		return {
+			...(await threadPage(id, reader, raw, seed)),
+			...(earlier !== undefined && { earlier }),
+		}
+	}
+
+	/** One agent's visible words, calls and results, never its thinking or system instructions. */
+	async function agentWork(id, agent, { needle, after, before, last }) {
+		await conversation(id)
+		const { agents } = await thread(id)
+		const candidates = await Promise.all(
+			Object.entries(agents).map(async ([key, { conversation }]) => {
+				const one = await agentOf(conversation, key)
+				return { name: one ? writtenTo(one) : key, key, conversation }
+			}),
+		)
+		const exact = candidates.filter((one) => one.name === agent || one.key === agent)
+		const found = exact.length ? exact : candidates.filter((one) => one.name.includes(agent))
+		if (!agent || found.length !== 1)
+			throw Object.assign(
+				new Error(
+					`${found.length ? 'Several' : 'No'} agents in thread ${id} match ${agent}: ${(found.length ? found : candidates).map((one) => one.name).join(', ') || 'none'}`,
+				),
+				{ status: 400 },
+			)
+		const [selected] = found
+		const handle = await harness.conversation(selected.conversation, context)
+		const entries = []
+		const bounds = {
+			order: /** @type {const} */ ('descending'),
+			...(before !== undefined && { maxEntryId: before - 1 }),
+			...(after !== undefined && { minEntryId: after + 1 }),
+		}
+		for (let cursor; entries.length < last;) {
+			const page = await handle.entries(bounds, 100, cursor, context)
+			const own = []
+			for (const { id, kind, model = [] } of page.items.toReversed())
+				for (const message of model) {
+					const { role } = message
+					if (role === 'user') own.push({ id, kind, role, text: messageText(message) })
+					if (role === 'toolResult')
+						own.push({
+							id,
+							kind,
+							role,
+							tool: message.toolName,
+							isError: message.isError,
+							text: messageText(message),
+						})
+					if (role === 'assistant')
+						for (const part of message.content) {
+							if (part.type === 'text' && part.text) own.push({ id, kind, role, text: part.text })
+							if (part.type === 'toolCall')
+								own.push({ id, kind, role, tool: part.name, arguments: part.arguments })
+						}
+				}
+			entries.unshift(
+				...(needle ? own.filter((one) => workLine(one).toLowerCase().includes(needle)) : own),
+			)
+			if (!(cursor = page.next)) break
+		}
+		return { thread: id, agent: selected.name, entries: entries.slice(-last) }
+	}
+
 	/**
 	 * A thread's first message, `question`, and the first answer to it, `answer`, as `viewer` sees them, or `null` each:
 	 * read from the start only until the answer's there
@@ -450,13 +597,14 @@ export function createThreadViews({
 	/** A window of non-withdrawn messages from `handle`, plus `earlier` and the 1-entry `seed` before it when `last` is given */
 	async function windowOf(
 		handle,
-		{ after = undefined, before = undefined, last = undefined } = {},
+		{ after = undefined, before = undefined, last = undefined, needle = undefined } = {},
 	) {
 		const found = await newest(handle, {
 			after,
 			before,
 			last: last === undefined ? Infinity : last + 1,
-			matches: (entry) => !entry.data.withdrawn,
+			matches: (entry) =>
+				!entry.data.withdrawn && (!needle || entry.data.body?.toLowerCase().includes(needle)),
 		})
 		if (last === undefined) return { entries: found, earlier: undefined, seed: undefined }
 		const earlier = found.length > last
@@ -477,23 +625,6 @@ export function createThreadViews({
 		])
 		const people = [...new Set([...wrote, ...persons(row.readers)])]
 		return { ...row, people, entries: entries.map((entry) => addressed(id, entry)) }
-	}
-
-	/**
-	 * A thread's page with its newest `last` messages, the newest 50 unless it says, or those after `after` or before
-	 * `before`; every message only with `all`, which for a long thread is megabytes
-	 */
-	async function threadView(id, reader, { after, before, last, all } = {}) {
-		if (after === undefined && before === undefined) last ??= 50
-		const {
-			entries: raw,
-			earlier,
-			seed,
-		} = await windowOf(await conversation(id), all ? {} : { after, before, last })
-		return {
-			...(await threadPage(id, reader, raw, seed)),
-			...(earlier !== undefined && { earlier }),
-		}
 	}
 
 	/**
@@ -526,7 +657,10 @@ export function createThreadViews({
 	 * A thread's trail: its steps oldest first, each `{id, entry?, at, kind, text, …}`. With `entry`, that message's story
 	 * only: its own steps and the runs that took it; else the newest `last` steps.
 	 */
-	async function trail(id, { entry = undefined, last = 200 } = {}) {
+	async function trail(
+		id,
+		{ entry = undefined, last = entry === undefined ? 200 : Infinity } = {},
+	) {
 		await conversation(id)
 		const kept = (await thread(id)).trail
 		const handle = kept && (await harness.conversation(kept, context))
@@ -552,7 +686,7 @@ export function createThreadViews({
 			}
 			if (!(cursor = page.next) || (entry === undefined && steps.length >= last)) break
 		}
-		return entry === undefined ? steps.slice(0, last).reverse() : steps
+		return entry === undefined ? steps.slice(0, last).reverse() : steps.slice(-last)
 	}
 
 	return {
@@ -563,6 +697,7 @@ export function createThreadViews({
 		threadRow,
 		threadRows,
 		threadList,
+		mostRecent,
 		factsOf,
 		invalidateFacts,
 		fillFacts,
@@ -570,7 +705,7 @@ export function createThreadViews({
 		shapeMessages,
 		windowOf,
 		threadPage,
-		threadView,
+		readThreads,
 		messageAt,
 		trail,
 		newest,

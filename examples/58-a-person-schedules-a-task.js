@@ -121,7 +121,7 @@ check(
 
 await api('POST', '/api/schedule', { run: daily.id })
 const twice = await until(async () => {
-	const steps = (await api('GET', `/api/threads/${id}/trail`)).json.filter(
+	const steps = (await api('GET', `/api/threads/${id}/steps?all`)).json.filter(
 		(step) => step.kind === 'fired' && step.task === daily.id,
 	)
 	return steps.length === 2 && steps

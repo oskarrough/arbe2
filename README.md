@@ -72,6 +72,8 @@ arbe send 3 "The skeptic has a point. Revise the plan."
 
 [In a script](docs/cli.md#in-scripts), `arbe new` and `arbe send` with `--json` give you the thread and message numbers without waiting for answers.
 
+`arbe read 3` prints the newest 20 entries. [The API](docs/api.md#reading-threads) can also search a thread or show one agent’s work.
+
 Follow [new messages](docs/api.md#following-along) in that thread with `arbe events --thread 3 --json`. A [scheduled task](docs/scheduling.md) can listen for them too.
 
 Stop the server with `arbe server stop`. `arbe --help` shows the rest.

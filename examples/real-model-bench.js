@@ -49,11 +49,11 @@ export async function post(id, body, to) {
 /** Wait for deliveries, including answers that wake the asker, not a fixed quiet period. */
 export async function settled(ms = 120000) {
 	const rows = await until(async () => {
-		const rows = (await api('GET', '/api/threads')).json
+		const rows = (await api('GET', '/api/threads?all')).json.filter((row) => !row.archived)
 		return rows.every((row) => !['working', 'waiting', 'offline'].includes(row.status)) && rows
 	}, ms)
 	check(Boolean(rows), 'all deliveries finished')
-	return rows || (await api('GET', '/api/threads')).json
+	return rows || (await api('GET', '/api/threads?all')).json.filter((row) => !row.archived)
 }
 /** A nested call's arguments are only evidence if its whole JSON object fits in Pi's preview. */
 function previewArguments(preview) {

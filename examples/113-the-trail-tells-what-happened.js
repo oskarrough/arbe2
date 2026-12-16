@@ -35,7 +35,7 @@ await api('POST', '/api/bots', { name: 'Kira', to: 'echo/echo@laptop' })
 const { id } = (await api('POST', '/api/threads', { title: 'what happened' })).json
 const post = async (body, to) =>
 	(await api('POST', `/api/threads/${id}/entries`, { body, ...(to ? { to } : {}) })).json
-const story = async (entry) => (await api('GET', `/api/threads/${id}/trail?entry=${entry}`)).json
+const story = async (entry) => (await api('GET', `/api/threads/${id}/steps?message=${entry}`)).json
 const kinds = (steps) => steps.map((step) => step.kind).join(' → ')
 
 const hello = await post('hello', ['Jeroen', 'Kira'])
@@ -85,7 +85,7 @@ await api('POST', `/api/threads/${id}/title`, { title: 'what happened then' })
 await api('POST', `/api/threads/${id}/archive`, { archived: true })
 await api('POST', `/api/threads/${id}/archive`, { archived: false })
 await api('POST', '/api/bots', { name: 'Jeroen', instructions: 'Answer in one word.' })
-const whole = (await api('GET', `/api/threads/${id}/trail`)).json
+const whole = (await api('GET', `/api/threads/${id}/steps?all`)).json
 const changes = whole.filter((step) => step.entry === undefined)
 check(
 	changes[0].kind === 'created' &&
@@ -102,7 +102,7 @@ check(
 	JSON.stringify(changes),
 )
 const jeroen = (await api('GET', '/api/bots')).json.find((bot) => bot.name === 'Jeroen')
-const home = (await api('GET', `/api/threads/${jeroen.home}/trail`)).json
+const home = (await api('GET', `/api/threads/${jeroen.home}/steps?all`)).json
 check(
 	kinds(home.filter((step) => step.kind.startsWith('bot-'))) === 'bot-created → bot-changed' &&
 		home.at(-1).instructions === 'Answer in one word.',
@@ -110,10 +110,10 @@ check(
 	JSON.stringify(home),
 )
 
-const before = (await api('GET', `/api/threads/${id}/trail`)).json
+const before = (await api('GET', `/api/threads/${id}/steps?all`)).json
 await kill(srv, 'SIGKILL')
 srv = await server(modules)
-const after = (await api('GET', `/api/threads/${id}/trail`)).json
+const after = (await api('GET', `/api/threads/${id}/steps?all`)).json
 check(
 	after.length === before.length && JSON.stringify(after) === JSON.stringify(before),
 	'a restart keeps the whole trail',

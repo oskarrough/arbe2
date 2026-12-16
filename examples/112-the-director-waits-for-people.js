@@ -122,7 +122,7 @@ check(configured.json.restarts === false, 'the director’s context can change w
 const back = await post(id, 'back again?')
 await routed(id, back.json.entry)
 const pickedBack = (
-	await api('GET', `/api/threads/${id}/trail?entry=${back.json.entry}`)
+	await api('GET', `/api/threads/${id}/steps?all&message=${back.json.entry}`)
 ).json.find((step) => step.kind === 'picked')
 check(
 	pickedBack?.chose?.read?.length === 1,
@@ -134,7 +134,7 @@ check(
 	'answering without mentions again: the next message gets a pick, and nothing from before is picked again',
 	JSON.stringify(picked.slice(quiet)),
 )
-const steps = (await api('GET', `/api/threads/${id}/trail`)).json.filter(
+const steps = (await api('GET', `/api/threads/${id}/steps?all`)).json.filter(
 	(step) => step.kind === 'mentions-only',
 )
 check(

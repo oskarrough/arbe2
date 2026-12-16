@@ -537,7 +537,7 @@ export function Thread(props) {
 				const oldest = (entries[id] ?? []).find((entry) => !entry.sending)?.id
 				if (oldest === undefined) return Promise.resolve()
 				asking = (async () => {
-					const found = await api(`/api/threads/${id}?before=${oldest}${all ? '' : '&last=50'}`)
+					const found = await api(`/api/threads/${id}?before=${oldest}${all ? '&all' : '&last=50'}`)
 					await reachBack(all ? 0 : (found.entries[0]?.id ?? 0))
 					hold()
 					prependOlder(id, found.entries, all ? false : Boolean(found.earlier))

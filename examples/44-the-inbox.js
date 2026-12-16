@@ -132,7 +132,7 @@ await post(review, 'ask: ship friday?')
 const asker = await until(async () => (await inbox()).find((item) => item.thread === review))
 const leadHome = (await api('GET', '/api/bots')).json.find((bot) => bot.name === 'lead').home
 const trailOf = async () =>
-	(await api('GET', `/api/threads/${review}/trail`)).json.filter(
+	(await api('GET', `/api/threads/${review}/steps?all`)).json.filter(
 		(step) => step.kind === 'question-answered',
 	)
 const stillOpen = async () => {
@@ -193,7 +193,9 @@ const elsewhere = await createThread('elsewhere')
 await sendEntry(elsewhere, 'ask: tray menu or window?', 'wick')
 const wicks = await until(async () => (await inbox()).find((item) => item.thread === elsewhere))
 const stepsOf = async (kind) =>
-	(await api('GET', `/api/threads/${elsewhere}/trail`)).json.filter((step) => step.kind === kind)
+	(await api('GET', `/api/threads/${elsewhere}/steps?all`)).json.filter(
+		(step) => step.kind === kind,
+	)
 await sendEntry(leadHome, `tell ${elsewhere} to echo/echo@laptop: withdraw: not mine`, 'lead')
 const refused = await until(async () =>
 	(await view(elsewhere)).entries.find(
@@ -479,7 +481,7 @@ const recorded = (await view(nested)).entries.filter((entry) =>
 )
 const replayed = recorded.length && (await compete(recorded[0].data.key))
 const closures = async (id) =>
-	(await api('GET', `/api/threads/${id}/trail`)).json.filter(
+	(await api('GET', `/api/threads/${id}/steps?all`)).json.filter(
 		(step) => step.entry === asked.question.id && step.kind.startsWith('question-'),
 	)
 const events = await closures(nested)

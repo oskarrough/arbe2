@@ -105,4 +105,29 @@ check(
 check((await api('POST', `/api/threads/${id}/stop`, {})).status < 300, 'stop answers')
 
 socket.close()
+const matches = (await api('GET', `/api/threads/${id}?query=HELLO&last=1`)).json
+check(
+	matches.entries.length === 1 && matches.entries[0].data.body.toLowerCase().includes('hello'),
+	'query ignores case and filters before taking the newest entries',
+)
+const work = (await api('GET', `/api/threads/${id}?agent=agent&query=and+now`)).json
+check(
+	work.thread === id &&
+		work.agent &&
+		work.entries.some((one) => one.role === 'user' && one.text.includes('and now')),
+	'an agent read finds what it was handed, even after a model switch',
+)
+await api('POST', `/api/threads/${fork.json.id}/archive`, { archived: true })
+for (let n = 0; n < 21; n++) await api('POST', '/api/threads', { title: `other ${n}` })
+await api('POST', `/api/threads/${id}/entries`, { body: 'newest', to: null })
+const recent = (await api('GET', '/api/threads')).json
+const more = (await api('GET', '/api/threads?last=21')).json
+const every = (await api('GET', '/api/threads?all')).json
+check(
+	recent.length === 20 &&
+		recent[0].id === id &&
+		more.length === 21 &&
+		every.some((one) => one.id === fork.json.id && one.archived),
+	'the list puts the newest activity first, last widens it, all includes archived threads',
+)
 done()

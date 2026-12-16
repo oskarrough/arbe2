@@ -7,11 +7,21 @@ api() { curl -s -H 'content-type: application/json' "localhost:23000/api/$1" ${2
 
 api threads '{"title": "hello"}' # → {"id": 3}
 api threads/3/entries '{"body": "what machine is this?", "to": "sonnet@laptop"}'
-api threads/3 # the thread and its messages so far
+api threads/3 # the thread and its newest 20 entries
 api threads/3/stop '{}'
 ```
 
 `to` says who answers: an agent like `opus:high@laptop`, a bot's name, or `null` for nobody.
+
+## Reading threads
+
+`GET /api/threads` lists open threads, newest activity first. `?all` adds archived threads after the open ones. `?under=3` lists the open threads below thread 3 with a reason for each status (requires `thread-status`).
+
+`GET /api/threads/3` gives you `entries` in reading order. Each has an `id`, `kind` and `data`. A message has `data.author` and `data.body`. To read what the agent was handed, said, called and got back instead, use `?agent=agent` or name a bot. `?query=hello` finds matching entries, ignoring case.
+
+Lists, entries and steps default to the newest 20 matches. Use `?last=40` for more or `?all` for all. `?before=42` and `?after=42` exclude entry 42. With `after` and no `last` you get everything since, even if you missed more than 20 entries. `earlier: true` in the reply means there are older entries.
+
+`GET /api/threads/3/steps?message=42` follows one message through the steps that took it, including runs where it was one of several messages. Add `&all` for its whole history if it has more than 20 steps.
 
 ## Who you are
 
@@ -46,9 +56,9 @@ Bodies and answers are JSON. `?` marks what you can leave out.
 Threads and messages:
 
 ```
-GET    /api/threads                              every open thread
+GET    /api/threads                              the 20 most recently active open threads
 POST   /api/threads {title, body?, to?}          a new one, with its first message if you like
-GET    /api/threads/:id                          the thread and its newest 50 messages; ?last=n for more
+GET    /api/threads/:id                          the thread and its newest 20 entries
 GET    /api/threads/archived
 POST   /api/threads/:id/entries {body, to?}      send a message
 POST   /api/threads/:id/withdraw {entry}         take yours back, while no agent has read it
@@ -57,7 +67,7 @@ POST   /api/threads/:id/fork {at, title?}        a new thread from message `at`
 POST   /api/threads/:id/title {title}
 POST   /api/threads/:id/archive {archived}       true or false
 POST   /api/threads/:id/compact
-GET    /api/threads/:id/trail                    what happened in it, step by step
+GET    /api/threads/:id/steps                    what happened in it, step by step
 GET    /api/messages/:id                         one message, whichever thread it's in
 GET    /api/conversations/:id                    an agent's own work, tool calls and all
 GET    /api/search?q=words                       messages across every thread

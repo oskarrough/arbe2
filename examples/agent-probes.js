@@ -703,7 +703,7 @@ export default function(pi) {
 			(await until(
 				async () =>
 					hold.asked &&
-					(await api('GET', `/api/threads/${worker}/trail?entry=${brief.id}`)).json.some(
+					(await api('GET', `/api/threads/${worker}/steps?all&message=${brief.id}`)).json.some(
 						(step) => step.kind === 'answered',
 					),
 				300000,
@@ -1468,7 +1468,7 @@ export default function(pi) {
 		const first = entries[0].id
 		const ended = await until(
 			async () =>
-				(await api('GET', `/api/threads/${id}/trail?entry=${first}`)).json.some(
+				(await api('GET', `/api/threads/${id}/steps?all&message=${first}`)).json.some(
 					(step) => step.kind === 'answered',
 				),
 			120000,
@@ -1532,7 +1532,7 @@ export default function(pi) {
 			brief &&
 			(await until(
 				async () =>
-					(await api('GET', `/api/threads/${id}/trail?entry=${brief.id}`)).json.some(
+					(await api('GET', `/api/threads/${id}/steps?all&message=${brief.id}`)).json.some(
 						(step) => step.kind === 'answered',
 					),
 				120000,
@@ -1598,7 +1598,7 @@ export default function(pi) {
 		await post(notices, 'Next notice, please.', 'echo/echo@fixture')
 		const quiet = await until(
 			async () =>
-				(await api('GET', `/api/threads/${id}/trail`)).json.find(
+				(await api('GET', `/api/threads/${id}/steps?all`)).json.find(
 					(step) => step.kind === 'script-ran',
 				),
 			30000,
@@ -2060,7 +2060,7 @@ export default function(pi) {
 				),
 			30000,
 		)
-		const trail = (await api('GET', `/api/threads/${id}/trail`)).json
+		const trail = (await api('GET', `/api/threads/${id}/steps?all`)).json
 		check(
 			trail.some((step) => step.task === task.id && step.kind === 'script-ran' && !step.failed) &&
 				fired?.data.event.entry.opening === 'ALERT: ferry delayed',

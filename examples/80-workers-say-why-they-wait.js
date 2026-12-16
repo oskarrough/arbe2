@@ -20,7 +20,7 @@ import {
 
 await server({ MODULES: '+thread-status,+inbox,+schedule,-auto-title' })
 const lead = await createThread('Ship the kit')
-const rows = async () => (await api('GET', `/api/threads/${lead}/thread-status`)).json
+const rows = async () => (await api('GET', `/api/threads?under=${lead}`)).json
 const empty = await rows()
 check(
 	Array.isArray(empty) && !empty.length,
@@ -71,7 +71,7 @@ const desk = 'echo/echo@desk'
 await sendEntry(report, 'Check the copy', desk)
 const silent = await sendEntry(quiet, 'Leave nothing', desk)
 await until(async () =>
-	(await api('GET', `/api/threads/${quiet}/trail?entry=${silent.json.entry}`)).json.some(
+	(await api('GET', `/api/threads/${quiet}/steps?all&message=${silent.json.entry}`)).json.some(
 		(step) => step.kind === 'answered',
 	),
 )

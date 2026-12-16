@@ -255,7 +255,7 @@ const WITHDRAWN = 'withdrawn'
 /**
  * One step of a message's story, written in the commit that takes it: `{thread, entry, at, kind, …}`, `entry` the
  * message it's about. They go in a conversation of the thread's own, its `trail`, so reading messages never reads them;
- * the thread's trail reads them back (GET /api/threads/:id/trail).
+ * the thread's trail reads them back (GET /api/threads/:id/steps).
  */
 const TRAIL = 'arbe.trail'
 /** An agent's input in its conversation; `held` names the thread messages it gave */
@@ -2028,6 +2028,7 @@ const {
 	authors,
 	threadRows,
 	threadList,
+	mostRecent,
 	factsOf,
 	invalidateFacts,
 	fillFacts,
@@ -2035,12 +2036,13 @@ const {
 	shapeMessages,
 	windowOf,
 	threadPage,
-	threadView,
+	readThreads,
 	messageAt,
 	trail,
 	newest,
 } = createThreadViews({
 	getOwner: () => owner,
+	agentOf,
 	harness,
 	storage,
 	sqlTables,
@@ -2112,6 +2114,7 @@ const core = {
 	home,
 	beforeRun: (agent, signal) => beforeRun?.(agentThreads.get(agent), agent, signal),
 	threadList,
+	mostRecent,
 	threadRows,
 	threadStates,
 	latestRun,
@@ -2132,6 +2135,7 @@ const core = {
 	entries,
 	messages,
 	messageAt,
+	readThreads,
 	/** All deliveries in this turn, including steers, not follow-ups still queued for the next turn. */
 	async heldNow(conversationId) {
 		const inputs = await collect((cursor) =>
@@ -2387,6 +2391,7 @@ core.ownCheckout = ownCheckout
 core.agentTitled = hook('agentTitled')
 const beforeRun = hook('beforeRun')
 Object.assign(hooks, {
+	threadStatusList: core.threadStatusList,
 	botAt,
 	botAgent,
 	homesOf,
@@ -2587,21 +2592,14 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 		'GET /api/changes': (_req, _id, url) => update.changes(url.searchParams.get('since')),
 		'GET /api/changes/coming': async () => ({ commits: await update.comingChanges() }),
 		'GET /runner/bundle': () => bundle,
-		'GET /api/threads': (req) => threadList(user(req)),
-		'GET /api/threads/archived': (req) => threadList(user(req), true),
+		'GET /api/threads': (req, _id, url) => readThreads(user(req), readOptions(url)),
+		'GET /api/threads/archived': (req, _id, url) =>
+			readThreads(user(req), { ...readOptions(url), archived: true }),
 		'POST /api/threads': async (req) => createThread(await readJson(req), user(req)),
 		'GET /api/draft': readDraft,
 		'POST /api/draft': writeDraft,
-		'GET /api/threads/:id': (req, id, url) => {
-			const number = (name) =>
-				url.searchParams.has(name) ? Number(url.searchParams.get(name)) : undefined
-			return threadView(id, user(req), {
-				after: number('after'),
-				before: number('before'),
-				last: number('last'),
-				all: url.searchParams.has('all'),
-			})
-		},
+		'GET /api/threads/:id': (req, id, url) =>
+			readThreads(user(req), { ...readOptions(url), thread: id }),
 		'POST /api/threads/:id/archive': async (req, id) => {
 			const body = await readJson(req)
 			return archiveThread(id, body.archived, body.key)
@@ -2631,10 +2629,8 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 				url.searchParams.has('thread') ? `${url.searchParams.get('thread')}/${id}` : String(id),
 				user(req),
 			),
-		'GET /api/threads/:id/trail': (_req, id, url) =>
-			trail(id, {
-				entry: url.searchParams.has('entry') ? Number(url.searchParams.get('entry')) : undefined,
-			}),
+		'GET /api/threads/:id/steps': (req, id, url) =>
+			readThreads(user(req), { ...readOptions(url), thread: id, steps: true }),
 		'POST /api/threads/:id/read': (req, id) => markRead(id, user(req)),
 		'POST /api/threads/:id/stop': async (req, id) => {
 			const working = await busy(id)
@@ -2661,6 +2657,20 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 	new RegExp(`^${key.replace(':id', String.raw`(?<id>\d+)`).replace(':name', '(?<name>[^/]+)')}$`),
 	handle,
 ])
+
+function readOptions({ searchParams: params }) {
+	const number = (name) => (params.has(name) ? Number(params.get(name)) : undefined)
+	return {
+		after: number('after'),
+		before: number('before'),
+		last: number('last'),
+		under: number('under'),
+		message: number('message'),
+		agent: params.get('agent') ?? undefined,
+		query: params.get('query') ?? undefined,
+		all: params.has('all'),
+	}
+}
 
 /** @returns {Generator<[string, Function]>} */
 function* moduleHttpRoutes() {

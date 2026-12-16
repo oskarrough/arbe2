@@ -7,7 +7,7 @@
 - **Invite**: a key with a person's name on it, sent as a link. Besides the owner's own machine and key, it's the only way into a house.
 - **Runner**: connects a machine to the server, offering its folders and the model logins pi has there. Everyone in the house uses every runner. The folders are starting points, not limits on what agents can read or run. A [Docker box](docs/team.md) exposes only the host folders you mount. The server holds no logins.
 - **Agent**: a model, how hard it thinks, and the runner it works on, written `sonnet:high@laptop`. Every part is optional; `laptop` alone is that runner's default model. Each thread has one. Change its model or runner whenever you like and it keeps the conversation. It has no name.
-- **Thread**: what people, one agent and any bots write to each other.
+- **Thread**: a list of entries. Each entry has a kind. A message is what a person, agent or bot said.
 - **Author**: who wrote a message, its `author` in the API: a person (`~ida`), the thread's agent (`sonnet@laptop`) or a bot (its name).
 - **Hands off**: a thread's switch that stops its agents from editing files or running commands. In a bot's home it holds for that bot wherever it answers.
 - **Bot**: one agent in many threads, with a home thread, which is its id, a name, which is a label it can change, the agent it joins as, instructions, and what it learned. Only bots have names.
@@ -21,7 +21,7 @@
 - **Send**: write a message to a thread. `arbe send` does it from a terminal; the `send` tool lets an agent ask another thread or reply to one.
 - **Conversation**: what one agent has read, its tool calls and its answers.
 - **Client**: the web page, the CLI or a Matrix room you use to read and write in threads; the server keeps the data.
-- **Trail**: what happened in a thread, one step at a time: a task firing, a message sent and to whom, the director's pick, a run started, answered or failed. Each step is written with what it records and kept with the thread.
+- **Steps**: what happened in a thread, one step at a time: a task firing, a message sent and to whom, the director's pick, a run started, answered or failed. Each step is written with what it records and kept with the thread.
 - **Event**: something that happened in the house that anything can react to, a scheduled task, its script, a script on the events feed, or `arbe events`: a person or agent posting a message, a run failing, an agent answering, a thread made or archived, a question asked or answered, a runner online or offline. [docs/api.md](docs/api.md#following-along)
 - **Module**: a feature you switch on or off in Settings. [docs/modules.md](docs/modules.md) lists them.
 - **Scheduled task**: instructions that arrive in a thread later, on a time or an event. [docs/modules.md](docs/modules.md)

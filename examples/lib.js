@@ -278,7 +278,7 @@ export { text }
 export async function routed(id, entry) {
 	await until(
 		async () =>
-			(await api('GET', `/api/threads/${id}/trail?entry=${entry}`)).json.some(
+			(await api('GET', `/api/threads/${id}/steps?all&message=${entry}`)).json.some(
 				(step) => step.kind === 'picked',
 			),
 		30000,

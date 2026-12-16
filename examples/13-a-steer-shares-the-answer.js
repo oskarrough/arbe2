@@ -38,7 +38,7 @@ function holdReply() {
 // The trail records admission even while Pi is still busy with the previous input.
 const admitted = (thread, entry) =>
 	until(async () =>
-		(await api('GET', `/api/threads/${thread}/trail?entry=${entry}`)).json.some(
+		(await api('GET', `/api/threads/${thread}/steps?all&message=${entry}`)).json.some(
 			(step) => step.kind === 'started',
 		),
 	)

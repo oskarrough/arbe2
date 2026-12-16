@@ -295,21 +295,26 @@ check(
 	[...turns.values()].filter((entry) => entry.kind === 'arbe.delivery').length === 2,
 	"the agent's turns for the earlier messages arrive as the view reaches back to them",
 )
-const allBefore = (await api('GET', `/api/threads/${id}?before=${openedEntries[0].id}`)).json
+const allBefore = (await api('GET', `/api/threads/${id}?before=${openedEntries[0].id}&all`)).json
 check(
 	JSON.stringify([...allBefore.entries, ...openedEntries].map((entry) => entry.data.body)) ===
 		JSON.stringify(paged),
 	'asked for all earlier messages, the rest comes at once',
 	`${allBefore.entries.length}`,
 )
+const catchUp = (await api('GET', `/api/threads/${id}?after=${pages[0][0].id}`)).json
+check(
+	catchUp.entries.length === paged.length - 1,
+	'after catches up on more than one page without dropping an entry',
+)
 const plain = (await api('GET', `/api/threads/${id}`)).json
 const whole = (await api('GET', `/api/threads/${id}?all`)).json
 check(
 	plain.earlier === true &&
 		JSON.stringify(plain.entries.map((entry) => entry.data.body)) ===
-			JSON.stringify(paged.slice(-50)) &&
+			JSON.stringify(paged.slice(-20)) &&
 		JSON.stringify(whole.entries.map((entry) => entry.data.body)) === JSON.stringify(paged),
-	'read plainly, a long thread answers its newest 50 messages and says there are earlier ones; ?all answers every one',
+	'read plainly, a long thread answers its newest 20 entries and says there are earlier ones; ?all answers every one',
 	`${plain.entries.length} ${plain.earlier}, ${whole.entries.length}`,
 )
 check(

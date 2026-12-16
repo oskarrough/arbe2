@@ -5,11 +5,12 @@ import { SCHEDULED_TASK } from '../schedule.js'
 export const on = true
 
 export function server(core) {
-	async function threadStatusList(under) {
+	async function threadStatusList(under, last = undefined) {
 		if (!Number.isSafeInteger(under) || under < 1)
 			throw Object.assign(new Error('under needs a thread number'), { status: 400 })
 		await core.conversation(under)
-		const ids = new Set(core.descendants(under))
+		const children = core.descendants(under)
+		const ids = new Set(last === undefined ? children : await core.mostRecent(children, last))
 		if (!ids.size) return []
 		const [jobs, homes, waits] = await Promise.all([
 			core.work(ids),

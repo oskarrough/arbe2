@@ -266,7 +266,7 @@ function move() {
 // ── Invariant checks ────────────────────────────────────────────────────────
 
 async function views() {
-	const list = await api('GET', '/api/threads')
+	const list = (await api('GET', '/api/threads?all')).filter((row) => !row.archived)
 	return new Map(
 		await Promise.all(
 			list.map(async (row) => [

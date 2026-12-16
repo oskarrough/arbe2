@@ -172,7 +172,7 @@ check(
 	'a file too large for jj to record keeps it; an ignored one does not',
 	keptWhy(day, big),
 )
-const trail = (await api('GET', `/api/threads/${dirty}/trail`)).json
+const trail = (await api('GET', `/api/threads/${dirty}/steps?all`)).json
 const doc = await checkout(dirty)
 check(
 	trail.some((step) => step.kind === 'checkout-removed' && step.discarded === lost(dirty).commit) &&
