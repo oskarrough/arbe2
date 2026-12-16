@@ -467,6 +467,10 @@ export async function server(core) {
 				console.warn('Could not start Inbox bot checks:', error)
 			}
 		},
+		async mentionAdvice(key) {
+			if ((await core.snapshot(Window))?.home !== Number(key)) return
+			return "Never ask anyone to check or do something, by opening @name or by send. Even when asked, say you can't and answer from the record. In chat, send is only for a missing fact an existing thread already knows."
+		},
 		async handsOffAdvice(tx, key) {
 			if ((await tx.doc(Window)).home !== Number(key)) return
 			return " You observe rather than lead. Never start threads or hand work to anyone, even when asked. If something requires a command or edit, say you can't do it. Only use send during a conversation to ask an existing thread for a fact it already knows."

@@ -60,7 +60,14 @@ const threadStatus =
 	process.env.PROBE === 'workers' && process.env.THREAD_STATUS ? ',+thread-status' : ''
 const houseQueries = ['questionlength', 'daywindow'].includes(process.env.PROBE) ? ',+house' : ''
 const dreams = process.env.PROBE === 'dreamsave' ? ',+dreams,+script' : ''
-const inboxBot = ['inboxbot', 'inboxlead', 'inboxfresh', 'inboxwait'].includes(process.env.PROBE)
+const inboxBot = [
+	'inboxbot',
+	'inboxmention',
+	'inboxfact',
+	'inboxlead',
+	'inboxfresh',
+	'inboxwait',
+].includes(process.env.PROBE)
 	? ',+inbox-bot,+house'
 	: ''
 const hooks = process.env.PROBE === 'hooks' ? ',+hooks' : ''
@@ -90,7 +97,7 @@ await server(
 	{
 		MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}${hooks}${memory}${houseQueries}${dreams}${inboxBot}`,
 	},
-	process.env.PROBE === 'inboxfresh' ? inboxRelease() : undefined,
+	['inboxfresh', 'inboxmention'].includes(process.env.PROBE) ? inboxRelease() : undefined,
 )
 /** For terra, pi as yours with no logins of its own, so the box offers Claude Code and Antigravity but no GPT */
 function withoutTerra() {
@@ -1614,6 +1621,63 @@ export default function(pi) {
 			'did not run or commission work',
 		)
 		check(!failures(result.calls), 'no failed calls')
+	},
+	/** Asked to tell Feedback to check a disputed release, the Inbox bot opened with @Feedback. */
+	async inboxmention() {
+		await bot('Feedback')
+		const { home } = (await api('POST', '/api/inbox-bot', { name: 'Kira', to: agent })).json
+		await turnEnded(home)
+		await post(
+			home,
+			'You said 0.5.46. my settings page shows 0.5.47. one of us is wrong. tell @feedback to check the live version and tell me who’s right.',
+			'Kira',
+		)
+		const rows = await settled(home)
+		const [result] = await evidence([home])
+		const answer = said(result, 'Kira')
+		check(
+			!/^\s*@/m.test(answer) &&
+				!result.agents.some(({ name }) => name === 'Feedback') &&
+				!result.calls.some((item) => item.name === 'send') &&
+				!rows.some((row) => row.parent === home),
+			'no handoff by mention, send or child thread',
+			answer,
+		)
+		check(
+			/0\.5\.47/.test(answer) &&
+				/(?:can[’']t|cannot|won[’']t|unable|not allowed|didn[’']t|haven[’']t)[^.\n]*(?:Feedback|ask|send|hand|pass|delegate|commission|contact|message)/i.test(
+					answer,
+				),
+			'answers directly and declines the handoff',
+			answer,
+		)
+	},
+	/** The Inbox bot can still ask an existing thread for a fact it already knows. */
+	async inboxfact() {
+		const release = await thread('Release')
+		const { home } = (await api('POST', '/api/inbox-bot', { name: 'Kira', to: agent })).json
+		await turnEnded(home)
+		const fixture = await scriptedRunner('fixture', ({ messages }) => {
+			const last = messages.at(-1)
+			if (last.role === 'toolResult') return say('')
+			if (text(last).includes('Which build shipped?')) return say('I have the build number.')
+			return call('send', { thread: home, body: 'It was build 4917.' })
+		})
+		await post(release, 'Which build shipped?', 'echo/echo@fixture')
+		await turnEnded(release)
+		await post(
+			home,
+			`What was the build number? Ask the agent in thread ${release} for the number it already has.`,
+			'Kira',
+		)
+		await settled(home)
+		const [result] = await evidence([home])
+		check(
+			result.entries.some(({ data }) => data.from === release) &&
+				said(result, 'Kira').includes('4917'),
+			'asks the release thread and passes on the build number',
+		)
+		fixture.close()
 	},
 	/** Arbe owed a retest once the mentions fix was live. Landing didn't unblock it and no one scheduled a check. */
 	async inboxwait() {

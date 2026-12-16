@@ -2111,6 +2111,7 @@ const core = {
 	seat,
 	/** A bot's instructions, by its home */
 	instructionsOf: (home) => instructionsOf?.(home),
+	mentionAdvice: (key) => hook('mentionAdvice')?.(key),
 	botAgent: (name) => botAgent?.(name),
 	prepareBot: (options) => hook('prepareBot')(options),
 	listQuestions: () => hook('listQuestions')?.() ?? [],
