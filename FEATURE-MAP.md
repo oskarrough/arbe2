@@ -35,7 +35,7 @@ server/
     threadIds                         newest-first thread ids
     loadEntries                       the shared entry cache
     recent, older, back, conversationRecord   each thread's newest entries, older ones on demand
-    anyRunner                         `bash` with a `runner`, and `runners` by name or model (modelLines gives matching addresses or groups models by provider; availableModels also serves the picker)
+    anyRunner                         `bash` with a `runner`; selectRunners and runnerCatalogs for `runners` and GET /api/runners by name or model (modelLines gives matching addresses or groups models by provider; availableModels also serves the picker)
     harnessSettings, provide          Pi's settings; a runner's models as Pi's provider
     httpRoutes, moduleHttpRoutes      the HTTP route table and the house-wide and per-thread routes each module's `serve` adds
     threadMatch, place, movedFamilies   which rows a commit updates on the `threads`, `archived` and `thread/<id>` feeds, including open families split or joined by archiving
@@ -158,9 +158,9 @@ modules/                 one file each, or a folder with its server.js and clien
     client.js            whenShown and moments (the page's spans, timed as scripts/perf.js does), startSentry (Sentry's pinned CDN script, from client.js once settings carry a DSN), caught (client.js's
                          Errored boundary); client settings.js sentryPage (the switch, the DSN with its Client Keys a tap away,
                          and what leaves the house)
-  house.js               the house asked about itself in SQL: VIEWS (house_run_calls, house_threads, house_runs, house_questions,
+  house.js               the house asked about itself in SQL: VIEWS (arbe_steps, house_run_calls, house_threads, house_runs, house_questions,
                          house_tool_calls, house_days; RUN_SPANS, each run's entries up to the next), CHILD (the process a query runs
-                         in, read-only, its authorizer), query, schema; serve, the `house` tool
+                         in, read-only, its authorizer), query, SCHEMA; serve, the `house` tool
   usage.js, usage/       ledger.js: spent (hourly module calls), priceRows (list price vs billed), house and thread (usage totals and feeds from arbe_spend)
                          limits.js: snapshot, limitsLine and limitsOut (send.js `send` says a model's subscription shows 0% left); sources.js: runner, providers and windowOf for CLI limits; client.js: Limits
   checkouts.js           a thread's own checkout: Checkout doc, DETECT, PACKAGES, MAKE, REMOVE, ownCheckout (before the thread), addWorkspace (one at a time per jj repo), checkoutHolding and beforeRun (before agent runs and scheduled scripts, waits out removal, recreates a missing checkout from main and tells the agent); PRUNE (judge, each workspace inside it too; `$DISCARD` lets a day-idle or archived thread's work go), notPrunable, discards, pruneScope, prune and pruneDaily (start), archiving, committed (resumes archiving after a script), ended (prunes as a run ends) for POST /api/checkouts `{prune}` and `arbe checkouts prune` (cli.js)

@@ -96,13 +96,32 @@ check(
 )
 
 let filters
+let catalogs = 0
 await scriptedRunner(
 	'laptop',
 	({ messages }) => {
 		const last = messages.at(-1)
 		return last.role === 'toolResult' ? say(text(last)) : call('runners', filters)
 	},
-	{ ops: { available: async () => ({ available: ['echo/echo', 'relay/beta/same'] }) } },
+	{
+		ops: {
+			available: async () => {
+				catalogs++
+				return { available: ['echo/echo', 'relay/beta/same'] }
+			},
+		},
+	},
+)
+await api('GET', '/api/runners')
+check(catalogs === 0, 'listing runners does not fetch catalogs')
+const rows = (await api('GET', '/api/runners?name=laptop&model=relay/sam')).json
+check(
+	rows.length === 1 &&
+		rows[0].name === 'laptop' &&
+		rows[0].cached === false &&
+		rows[0].available.join() === 'relay/beta/same',
+	'a model lookup returns the matching live catalog on its runner row',
+	JSON.stringify(rows),
 )
 const lookup = async (args) => {
 	filters = args

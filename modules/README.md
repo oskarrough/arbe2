@@ -28,7 +28,7 @@ Landing one: off by default; an example only for a new promise ([AGENTS.md](../A
 
 ## The house as SQL
 
-Arbe's database also holds the house as ordinary tables, beside the records Pi Durable keeps there: threads, bots, agents, messages, runs, turns, model calls, tool calls, the trail and scheduled tasks, and a full-text index over the messages. Everything of ours starts with `arbe_`; the rest is Pi's. Open it with `sqlite3 ~/.local/share/arbe/arbe.sqlite`, and `.schema arbe_runs` says what each column is. `arbe_messages` holds a message once, in the thread that wrote it; to include what a fork inherited, read `arbe_thread_messages` with `shown_in_thread_id` set to the fork's id. With `house` on, agents and the API ask these tables through a few named views (see the top of [house.js](house.js)).
+Arbe's database also holds the house as ordinary tables, beside the records Pi Durable keeps there: threads, bots, agents, messages, runs, turns, model calls, tool calls, steps and scheduled tasks, and a full-text index over the messages. Everything of ours starts with `arbe_`; the rest is Pi's. Open it with `sqlite3 ~/.local/share/arbe/arbe.sqlite`, and `.schema arbe_runs` says what each column is. `arbe_messages` holds a message once, in the thread that wrote it; to include what a fork inherited, read `arbe_thread_messages` with `shown_in_thread_id` set to the fork's id. With `house` on, agents and the API ask these tables through a few named views (see the top of [house.js](house.js)).
 
 Pi's records stay the truth; arbe works these tables out from them, and reads them itself for the threads list. After a crash, or once arbe changes what they hold, reads wait while a worker makes them again; if a commit ever fails to apply, `arbe_projection` says `broken` and they're made again. The owner's `POST /api/read {"rebuild": true}` makes them again now. Ids are Pi's own: a message's id here is its entry id everywhere else. Times are ISO text in UTC, and null where Pi holds none, as for messages older than their timestamps.
 
@@ -38,7 +38,7 @@ Usage reads `arbe_spend`, a view that combines `arbe_model_calls` (one row per a
 
 A row in `arbe_dismissed` pairs a thread with a question it shows as dismissed. A fork inherits the dismissal only if it includes the notice.
 
-The tables are what the house is now. What a thread, a bot or a scheduled task used to be is in `arbe_trail`, which keeps a step for each change (see [the trail](../docs/observability.md)).
+The tables are what the house is now. The `house` module's `arbe_steps` view shows [what happened](../docs/observability.md), one step for each change to a thread, bot or scheduled task. In SQLite directly, read the underlying `arbe_trail` table.
 
 Why did this fail? The failed runs since a date, with what was asked, and one message's whole story:
 

@@ -31,8 +31,13 @@ check(
 	'an arbe.json that turned on the sql module turns on house instead, and keeps the old file beside it',
 	readFileSync(settings, 'utf8'),
 )
+const sql = `select 1 as n, 'a' || char(10) || 'b' as body, null as missing union all select 2, '', null`
 await scriptedRunner('laptop', (request) => {
 	const last = request.messages.findLast((m) => m.role !== 'system')
+	if (last.role === 'user' && text(last).includes('script'))
+		return call('codemode', {
+			code: `return JSON.stringify(await tools.house({sql: ${JSON.stringify(sql)}, limit: 1}))`,
+		})
 	const thread = /thread (\d+)/.exec(JSON.stringify(request.messages))?.[1]
 	if (last.role !== 'toolResult') return call('bash', { command: 'true' })
 	if (last.toolName === 'bash')
@@ -79,13 +84,35 @@ check(
 	JSON.stringify(runs),
 )
 
-const listed = (await api('GET', '/api/house')).json.views.map(([name]) => name)
+const { views } = (await api('GET', '/api/house')).json
+const listed = views.map(([name]) => name)
 check(
 	['house_threads', 'house_runs', 'house_questions', 'house_tool_calls', 'house_days'].every(
 		(name) => listed.includes(name),
 	) && listed.includes('arbe_tool_calls'),
 	'GET /api/house lists the views and tables it can ask',
 	JSON.stringify(listed),
+)
+
+const schema = (await house('schema')).json
+check(
+	schema.columns?.join() === 'name,columns' &&
+		JSON.stringify(schema.rows) === JSON.stringify(views) &&
+		listed.includes('arbe_steps') &&
+		listed.includes('arbe_trail') &&
+		(await house('select id from arbe_steps join arbe_trail using (id) limit 1')).json.rows?.length,
+	'house SQL lists and reads steps alongside the stored table',
+)
+const script = await createThread('SQL rows')
+await sendEntry(script, 'run a script', 'echo/echo@laptop')
+const result = (await answered(script)).entries.at(-1).data.body
+const limited = (await api('GET', `/api/house?sql=${encodeURIComponent(sql)}&limit=1`)).json
+check(
+	limited.more &&
+		JSON.stringify(limited.rows) === JSON.stringify([[1, 'a\nb', null]]) &&
+		result.includes(JSON.stringify(limited)),
+	'Code Mode and the API limit the same rows, keeping numbers, line breaks and nulls',
+	JSON.stringify({ result, limited }),
 )
 
 const pi = await house('select record from entries limit 1')

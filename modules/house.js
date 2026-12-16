@@ -5,15 +5,15 @@
  * It adds nothing to the store. It reads the read model's `arbe_` tables (server/sql-tables.js), the house as SQL, through
  * a few `house_` views that name what people ask about: threads with their start, reports and end, runs with their
  * wait, model, cost and outcome, Inbox questions with how long they waited, tool calls, and days. Agents ask with the
- * `house` tool; `GET /api/house?sql=<select>` answers `{columns, rows, more}` the same way, at most 200 rows, and
- * `GET /api/house` lists the views and tables with their columns.
+ * `house` tool; `GET /api/house?sql=<select>&limit=20` answers `{columns, rows, more}` the same way, at most 200 rows.
+ * `sql=schema` lists the views and tables with their columns. `GET /api/house` gives just those rows as `views`.
  *
- * A query runs in a process of its own, on a read-only connection, and sees only `arbe_` tables and `house_` views,
+ * A query runs in a process of its own, on a read-only connection, and sees only arbe's own tables and views,
  * never Pi's records, which hold whole transcripts and the runners' keys. It sees every thread, as search does. One
  * that runs past five seconds is killed with its process, which starts again for the next, so a slow query costs the
  * house nothing but a core for those seconds; SQLite can't be stopped mid-statement from another thread.
  */
-import { num, obj, opt, str } from '@earendil-works/pi-schema'
+import { arr, bool, nullable, num, obj, opt, str, union } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { spawn } from 'node:child_process'
 import { OPEN_QUESTIONS, THREAD_QUESTIONS } from './inbox.js'
@@ -30,7 +30,7 @@ const QUEUE = 4
 const CELL = 2000
 /** What a query may read: arbe's tables, none of Pi's or the search index, and the views */
 const TABLES = [
-	...'threads ancestry thread_messages bots agents messages asks replies dismissed reads turns runs run_messages model_calls spend_buckets spend tool_calls trail schedules projection'
+	...'threads ancestry thread_messages bots agents messages asks replies dismissed reads turns runs run_messages model_calls spend_buckets spend tool_calls steps trail schedules projection'
 		.split(' ')
 		.map((name) => `arbe_${name}`),
 	...'run_calls runs threads questions tool_calls days'.split(' ').map((name) => `house_${name}`),
@@ -42,6 +42,8 @@ const RUN_SPANS = String.raw`(select *, (select min(n.first_entry_id) from arbe_
 
 /** The views, each a question people ask, over the read model's tables. Times are ISO text in UTC, durations ms */
 const VIEWS = String.raw`
+create temp view arbe_steps as select * from arbe_trail;
+
 create temp view house_run_calls as
 select r.id as run_id, count(s.entry_id) as n, sum(s.ms) as ms, round(sum(s.cost), 4) as cost,
 	sum(s.input + s.output + s.cache_read + s.cache_write) as tokens, max(s.model) as model, max(s.runner) as runner
@@ -132,10 +134,17 @@ from messages left join threads using (day) left join runs using (day)
 	left join spend using (day) left join tools using (day) order by day;
 `
 
+const SCHEMA = `select m.name, group_concat(p.name, ', ') as columns
+	from (select name from sqlite_temp_master where type = 'view'
+		union all select name from sqlite_master where type in ('table', 'view')) m,
+		pragma_table_info(m.name) p
+	where m.name in (${TABLES.map((name) => `'${name}'`).join(', ')}) group by m.name
+	order by m.name like 'house_%' desc, m.name`
+
 /** The process a query runs in: the views made once, then read-only, each statement allowed only what reading needs */
 const CHILD = String.raw`
 const { DatabaseSync, constants: c } = require('node:sqlite')
-const [file, views, rows] = JSON.parse(process.argv[1])
+const [file, views] = JSON.parse(process.argv[1])
 const db = new DatabaseSync(file, { readOnly: true, timeout: 1000 })
 db.exec(views)
 db.exec('pragma query_only = 1')
@@ -151,13 +160,13 @@ db.setAuthorizer((action, first, second) =>
 	: action === c.SQLITE_READ && refused.has(first) ? c.SQLITE_DENY
 	: c.SQLITE_OK)
 process.on('disconnect', () => process.exit())
-process.on('message', ({ id, sql }) => {
+process.on('message', ({ id, sql, limit }) => {
 	try {
 		const statement = db.prepare(sql)
 		const columns = statement.columns().map((column) => column.name)
 		const found = []
 		for (const row of statement.iterate()) {
-			if (found.length === rows) return process.send({ id, columns, rows: found, more: true })
+			if (found.length === limit) return process.send({ id, columns, rows: found, more: true })
 			found.push(columns.map((name) => {
 				const value = row[name]
 				if (typeof value === 'bigint') return Number(value)
@@ -178,7 +187,7 @@ export function server(core) {
 	/** Each query waiting on an answer, with the process it was sent to */
 	const pending = new Map()
 	const start = () => {
-		const made = spawn(process.execPath, ['-e', CHILD, JSON.stringify([core.file, VIEWS, ROWS])], {
+		const made = spawn(process.execPath, ['-e', CHILD, JSON.stringify([core.file, VIEWS])], {
 			stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
 		})
 		made.on('message', (/** @type {any} */ { id, ...answer }) => {
@@ -202,7 +211,8 @@ export function server(core) {
 	}
 
 	/** One query's `{columns, rows, more}`; one past its time is killed with its process */
-	async function query(sql) {
+	async function query(sql, limit = ROWS) {
+		if (!Number.isFinite(limit)) throw queryError('Give a number for limit')
 		if (typeof sql !== 'string' || !sql.trim()) throw queryError('Give a select')
 		if (pending.size > QUEUE)
 			throw queryError('The house is busy with other questions; ask again in a moment', 503)
@@ -221,24 +231,21 @@ export function server(core) {
 					error: `stopped after ${SECONDS}s; narrow it, or lean on what's indexed (ids, thread_id, at)`,
 				})
 			}, SECONDS * 1000).unref()
-			asking.send({ id, sql })
+			asking.send({
+				id,
+				sql: sql.trim() === 'schema' ? SCHEMA : sql,
+				limit: Math.min(ROWS, Math.max(1, Math.trunc(limit))),
+			})
 		})
 		if (answer.error) throw queryError(answer.error)
 		return answer
 	}
 
-	const schema = () =>
-		query(
-			`select m.name, group_concat(p.name, ', ') as columns from sqlite_temp_master m, pragma_table_info(m.name) p
-			where m.type = 'view' and m.name like 'house_%' group by m.name
-			union all select m.name, group_concat(p.name, ', ') from sqlite_master m, pragma_table_info(m.name) p
-			where m.type in ('table', 'view') and m.name in (${TABLES.map((name) => `'${name}'`).join(', ')}) group by m.name`,
-		).catch(() => ({ rows: [] }))
-
 	async function serve(threadId, params, body) {
 		if (threadId !== undefined || body !== undefined)
 			throw new Error('Ask with GET /api/house?sql=<select>')
-		return params.has('sql') ? query(params.get('sql')) : { views: (await schema()).rows }
+		if (!params.has('sql')) return { views: (await query('schema')).rows }
+		return query(params.get('sql'), Number(params.get('limit') ?? ROWS))
 	}
 
 	const cell = (value) => {
@@ -256,7 +263,7 @@ export function server(core) {
 			'- arbe_messages: id, thread_id, at, author, kind, body (full text). A house_questions id is its message id.',
 			'- house_tool_calls: id, thread_id, conversation_id, at, tool, error, ms, model, runner.',
 			'- house_days: day, said, threads_made, runs, failed_runs, model_calls, tool_calls, tool_errors, cost, questions.',
-			'Use sql: "schema" for the readable tables and their exact columns. Underneath are the arbe_ tables (threads, messages, runs, turns, spend, tool_calls, trail, schedules, agents, bots); arbe_trail is every step that happened, by kind. Cost is list price in dollars, not what a subscription bills. A house older than its trail has messages and spend from before it, but no runs or steps.',
+			'Use sql: "schema" for the readable tables and their exact columns. Underneath are the arbe_ tables (threads, messages, runs, turns, spend, tool_calls, schedules, agents, bots). The arbe_steps view lists every step that happened, by kind. Cost is list price in dollars, not what a subscription bills. Older houses have messages and spend from before they recorded runs and steps.',
 		].join('\n'),
 		parameters: obj({
 			sql: str({
@@ -264,22 +271,23 @@ export function server(core) {
 			}),
 			limit: opt(num({ description: `At most this many rows, ${ROWS} at most` })),
 		}),
+		structuredOutputSchema: obj({
+			columns: arr(str()),
+			rows: arr(arr(nullable(union([str(), num()])))),
+			more: bool(),
+		}),
 		replay: 'safe',
 		execute: async ({ sql, limit }) => {
-			const answer =
-				sql.trim() === 'schema'
-					? await schema().then(({ rows }) => ({
-							columns: ['name', 'columns'],
-							rows,
-							more: false,
-						}))
-					: await query(sql)
-			const rows = answer.rows.slice(0, Math.min(Math.max(1, limit ?? ROWS), ROWS))
-			const more = answer.more || rows.length < answer.rows.length ? '\n(more rows; narrow it)' : ''
+			const answer = await query(sql, limit)
+			const { rows } = answer
+			const more = answer.more ? '\n(more rows; narrow it)' : ''
 			const body = rows.length
 				? rows.map((row) => row.map(cell).join('\t')).join('\n') + more
 				: '(no rows)'
-			return { output: [{ type: 'text', text: `${answer.columns.join('\t')}\n${body}` }] }
+			return {
+				output: [{ type: 'text', text: `${answer.columns.join('\t')}\n${body}` }],
+				structuredOutput: answer,
+			}
 		},
 	})
 

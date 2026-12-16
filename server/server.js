@@ -23,7 +23,7 @@ import {
 	section,
 	SubmissionSettled,
 } from '@earendil-works/pi-durable'
-import { num, obj, opt, str } from '@earendil-works/pi-schema'
+import { arr, bool, num, obj, opt, str } from '@earendil-works/pi-schema'
 import {
 	createBashTool,
 	createEditTool,
@@ -616,48 +616,53 @@ registry.install(
 					),
 					name: opt(str({ description: 'Only this runner, by exact name' })),
 				}),
+				structuredOutputSchema: arr(
+					obj(
+						{
+							name: str(),
+							online: bool(),
+							host: opt(str()),
+							dir: opt(str()),
+							readOnly: opt(bool()),
+							model: opt(str()),
+							offers: arr(str()),
+							models: arr(str()),
+							available: arr(str({ description: 'provider/model' })),
+							cached: bool({ description: 'Only the cached shortlist was available' }),
+						},
+						{ open: true },
+					),
+				),
 				replay: 'safe',
-				/** @param {{ name?: string, model?: string }} args */
 				async execute(args, api, { abortSignal }) {
 					const own = api.env?.id.replace(/^runner:/, '')
-					const scope = args.name === undefined ? undefined : requiredText(args.name, 'name')
-					const model = args.model === undefined ? undefined : requiredText(args.model, 'model')
-					if (model && !/[a-z0-9]/i.test(model)) throw new Error('Give part of a model name')
-					const selected = Object.entries(await known()).filter(
-						([name]) => !scope || name === scope,
-					)
-					if (scope && !selected.length) throw new Error(`No runner named ${scope}`)
-					const lines = await Promise.all(
-						selected.map(async ([name, runner]) => {
-							const online = runners.isOnline(name)
-							if (model) {
-								if (!online) return scope ? `${name} is offline` : ''
-								return modelLines(name, runner, abortSignal, model)
-							}
-							const [limits, models] = await Promise.all([
-								limitsLine?.(name, abortSignal),
-								online ? modelLines(name, runner, abortSignal) : '',
-							])
-							return (
-								[
-									name,
-									`machine ${runner.host || '?'}`,
-									online ? 'online' : 'offline',
-									`folder ${runner.dir}`,
-									runner.readOnly && 'read-only',
-									name === own && '(yours)',
-									limits,
-								]
-									.filter(Boolean)
-									.join(', ') + models
-							)
-						}),
-					)
-					const text = lines.filter(Boolean).join('\n')
+					const { rows, model } = await selectRunners(args)
+					const [catalogs, limits] = await Promise.all([
+						runnerCatalogs(rows, model, abortSignal),
+						model ? [] : Promise.all(rows.map(({ name }) => limitsLine?.(name, abortSignal))),
+					])
+					const lines = catalogs.map((runner, index) => {
+						const { name, online } = runner
+						const models = modelLines(runner, model)
+						if (model) return models
+						return (
+							[
+								name,
+								`machine ${runner.host || '?'}`,
+								online ? 'online' : 'offline',
+								`folder ${runner.dir}`,
+								runner.readOnly && 'read-only',
+								name === own && '(yours)',
+								limits[index],
+							]
+								.filter(Boolean)
+								.join(', ') + models
+						)
+					})
+					const text = model && !lines.length ? `No matching models: ${model}` : lines.join('\n')
 					return {
-						output: [
-							{ type: 'text', text: !text && model ? `No matching models: ${model}` : text },
-						],
+						output: [{ type: 'text', text }],
+						structuredOutput: catalogs,
 					}
 				},
 			}),
@@ -675,33 +680,58 @@ async function availableModels(name, signal = undefined) {
 	}
 	return available
 }
-/** Matching addresses for send, or the full catalog grouped by provider with the default marked. */
-async function modelLines(name, runner, abortSignal, model = '') {
+/** @param {{ name?: string, model?: string }} args */
+async function selectRunners({ name, model }) {
+	const scope = name === undefined ? undefined : requiredText(name, 'name')
+	const search = model === undefined ? '' : requiredText(model, 'model')
+	if (search && !/[a-z0-9]/i.test(search)) throw new Error('Give part of a model name')
+	const rows = await houseRunners.runnerList({ only: scope && [scope], everConnected: true })
+	if (scope && !rows.length) throw new Error(`No runner named ${scope}`)
+	return { rows: search && !scope ? rows.filter((row) => row.online) : rows, model: search }
+}
+
+/** Each online runner's live catalog, or its cached shortlist if the catalog couldn't be read. */
+async function runnerCatalogs(rows, model, abortSignal = undefined) {
+	const slash = model.indexOf('/')
+	const provider = model.slice(0, slash + 1).toLowerCase()
+	const search = model.slice(slash + 1)
 	const timeout = AbortSignal.timeout(10_000)
 	const signal = abortSignal ? AbortSignal.any([abortSignal, timeout]) : timeout
-	const available = await availableModels(name, signal).catch(() => null)
-	abortSignal?.throwIfAborted()
-	const refs = available ?? offered(runner)
-	if (model) {
-		const slash = model.indexOf('/')
-		const provider = model.slice(0, slash + 1).toLowerCase()
-		const search = model.slice(slash + 1)
-		const targets = refs
-			.filter(
-				(ref) =>
-					ref.toLowerCase().startsWith(provider) && matches(search, ref.slice(provider.length)),
-			)
-			.map((ref) => exactTo({ model: ref, runner: name }))
-		if (!available) targets.unshift(`${name}: catalog unavailable; cached shortlist only`)
+	const catalogs = await Promise.all(
+		rows.map(async (runner) => {
+			if (!runner.online) return { ...runner, available: [], cached: false }
+			const live = await availableModels(runner.name, signal).catch(() => null)
+			abortSignal?.throwIfAborted()
+			const refs = live ?? offered(runner)
+			const available = model
+				? refs.filter(
+						(ref) =>
+							ref.toLowerCase().startsWith(provider) && matches(search, ref.slice(provider.length)),
+					)
+				: refs
+			return { ...runner, available, cached: !live }
+		}),
+	)
+	return model
+		? catalogs.filter((row) => row.available.length || row.cached || !row.online)
+		: catalogs
+}
+
+/** Matching addresses for send, or the full catalog grouped by provider with the default marked. */
+function modelLines({ name, online, available, cached, model }, search) {
+	if (!online) return search ? `${name} is offline` : ''
+	if (search) {
+		const targets = available.map((ref) => exactTo({ model: ref, runner: name }))
+		if (cached) targets.unshift(`${name}: catalog unavailable; cached shortlist only`)
 		return targets.join('\n')
 	}
-	const byProvider = Map.groupBy(refs, (ref) => ref.slice(0, ref.indexOf('/')))
+	const byProvider = Map.groupBy(available, (ref) => ref.slice(0, ref.indexOf('/')))
 	return (
-		(available ? '' : '\n  Catalog unavailable; cached shortlist only:') +
+		(cached ? '\n  Catalog unavailable; cached shortlist only:' : '') +
 		[...byProvider]
 			.map(
 				([provider, refs]) =>
-					`\n  ${provider}: ${refs.map((ref) => ref.slice(provider.length + 1) + (ref === runner.model ? ' (default)' : '')).join(', ')}`,
+					`\n  ${provider}: ${refs.map((ref) => ref.slice(provider.length + 1) + (ref === model ? ' (default)' : '')).join(', ')}`,
 			)
 			.join('')
 	)
@@ -2501,7 +2531,11 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 		'POST /api/restart': () => restartSoon('updating'),
 		'POST /api/checkout/check': () => update.checkCheckout(),
 		'POST /api/update': (req) => update.updateServer(req),
-		'GET /api/runners': () => houseRunners.runnerList(),
+		'GET /api/runners': async (_req, _id, { searchParams }) => {
+			if (!searchParams.has('name') && !searchParams.has('model')) return houseRunners.runnerList()
+			const { rows, model } = await selectRunners(Object.fromEntries(searchParams))
+			return runnerCatalogs(rows, model)
+		},
 		'POST /api/runners': async (req) => {
 			const body = await readJson(req)
 			const { address } = await invites.reachableAt(req, { own: user(req) === owner })
@@ -2725,7 +2759,9 @@ feed.define('runners', {
 	all: () => houseRunners.runnerList(),
 	/** A call starting or ending rereads its runner's row alone */
 	rows: async (names) => {
-		const found = new Map((await houseRunners.runnerList(names)).map((row) => [row.name, row]))
+		const found = new Map(
+			(await houseRunners.runnerList({ only: names })).map((row) => [row.name, row]),
+		)
 		return names.map((name) => [name, found.get(name) ?? null])
 	},
 	sources: [presence, runnerCalls],
@@ -2986,11 +3022,6 @@ for (let index = 0; index < topConvs.length; index++) {
 }
 for (const [name, runner] of Object.entries(knownRunners)) provide(name, runner.models)
 fillFacts()
-harness.resume()
-sqlTables.start()
-for (const module of modules) await module.start?.()
-
-conversationViews.defineFeed()
 
 // ── Runner keys ───────────────────────────────────────────────────────────
 
@@ -3026,6 +3057,13 @@ const houseRunners = createHouseRunners({
 	Lent,
 	Draft,
 })
+
+// A resumed `runners` call already needs the house's runner list.
+harness.resume()
+sqlTables.start()
+for (const module of modules) await module.start?.()
+
+conversationViews.defineFeed()
 
 // ── Invites ───────────────────────────────────────────────────────────────
 

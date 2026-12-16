@@ -92,11 +92,11 @@ export function createHouseRunners({
 }) {
 	let lent
 
-	/** The house's runners, or just those `only` names that still have a key */
-	async function runnerList(only = undefined) {
+	/** Settings lists keys. Catalogs list runners we've seen, even if an agent now waits for a revoked one. */
+	async function runnerList({ only = undefined, everConnected = false } = {}) {
 		const [all, last] = [await work(), await known()]
 		const makers = (await harness.snapshot(Makers, context)) ?? {}
-		const names = Object.keys(await keys())
+		const names = Object.keys(everConnected ? last : await keys())
 		return (only ? names.filter((name) => only.includes(name)) : names).map((name) => {
 			const { models, offers, levels, ...runner } = last[name] ?? {}
 			const here = all.filter((job) => job.runner === name)

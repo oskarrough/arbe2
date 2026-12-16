@@ -23,6 +23,8 @@ Lists, entries and steps default to the newest 20 matches. Use `?last=40` for mo
 
 `GET /api/threads/3/steps?message=42` follows one message through the steps that took it, including runs where it was one of several messages. Add `&all` for its whole history if it has more than 20 steps.
 
+In Code Mode, `tools.threads({thread: 3, query: "hello"})` returns the same thread, including full entry bodies even when the agent sees a preview. Use `tools.threads({message: "3/42"})` for one message and `tools.threads({thread: 3, steps: true, message: 42})` for its steps.
+
 ## Who you are
 
 On the house's own machine you're the owner, no key needed. From anywhere else send a key, the owner's or an invite's:
@@ -93,16 +95,23 @@ The house:
 ```
 GET    /api/server                               its name, version, modules and who it takes you for
 GET    /api/link                                 the house address without a key, or {address: null} if none
-GET    /api/runners                              each runner and the models it offers
+GET    /api/runners                              each runner and the models it offers, without asking it
+GET    /api/runners?name=laptop&model=opus       matching models; either filter works alone
+GET    /api/runners/:name/available              the runner's live catalog
 POST   /api/runners {name}                       a key for a new runner, and the command that connects it
 DELETE /api/runners/:name
 GET    /api/invites
 POST   /api/invites {name}
 DELETE /api/invites/:name
 GET    /api/usage?since=ms&until=ms              tokens and cost
-GET    /api/house?sql=select                     ask the house's own tables, read-only (`house` module)
+GET    /api/house                                {views}: tables and columns (`house` module)
+GET    /api/house?sql=select&limit=20            {columns, rows, more}; `sql=schema` lists the tables
 POST   /api/backup {folder}
 ```
+
+In Code Mode, `tools.runners({name, model})` returns the same rows as the filtered request. Each row has `available`, a list of matching `provider/model` names. If the live catalog failed, `cached` is true and only the runner's shortlist was searched. With no filters the tool asks every online runner for its full catalog.
+
+`tools.house({sql, limit})` and the API accept one read-only SQLite query. `limit` defaults to 200 rows. Values below 1 become 1 and values above 200 become 200. `more` is true if the query found another row.
 
 That's most of it, not all. Every route is one line in the table near the end of [server/server.js](../server/server.js), and a module's own are in its file in [modules/](../modules). For the exact fields, make the request and look at what comes back, or have your agent read the code.
 

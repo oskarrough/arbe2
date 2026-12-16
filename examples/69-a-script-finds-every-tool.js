@@ -60,7 +60,9 @@ check(
 	scriptable.length > 5 &&
 		scriptable.every((name) => result.names?.includes(name)) &&
 		result.bash?.trim() === 'from-bash' &&
-		result.runners?.includes('here') &&
+		result.runners?.[0]?.name === 'here' &&
+		result.runners[0].cached === true &&
+		result.runners[0].available.includes('echo/echo') &&
 		result.title === 'scripts',
 	'a script finds every tool its agent is offered, and calls them',
 	JSON.stringify([offered, answer]),
