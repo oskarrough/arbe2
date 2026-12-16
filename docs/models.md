@@ -25,6 +25,8 @@ pi install https://github.com/oskarrough/pi-claude-code
 
 Then pick a Claude Code model in the model picker.
 
+The extension borrows Claude Code's login and models, nothing else: the agent still runs in Pi's loop with Pi's and arbe's tools. Claude Code's own settings, Code Mode included, don't reach it; Pi's `codemode` tool is the one it gets.
+
 Anthropic may change how this kind of use is billed. The extension's README says where that stands.
 
 ## ChatGPT
