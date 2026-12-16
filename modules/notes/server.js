@@ -146,20 +146,15 @@ export function server(core) {
 		execute: async (args, api) => {
 			const home = await core.home(api.conversationId)
 			if (!home) throw new Error('Only an agent in a thread has notes')
-			const missed = []
-			const now = await write(home.thread, home.name ?? 'an agent', (text) => {
-				const { next, missed: not } = edited(text, args)
-				missed.push(...not)
+			let receipt = ''
+			await write(home.thread, home.name ?? 'an agent', (text) => {
+				const { next, missed } = edited(text, args)
+				receipt = missed.length ? `${missed.join('; ')}. ` : ''
+				if (!next.trim()) receipt += 'The notes are empty.'
+				else receipt += next === text ? 'Notes unchanged.' : 'Notes updated.'
 				return next
 			})
-			return {
-				output: [
-					{
-						type: 'text',
-						text: `${missed.length ? `${missed.join('; ')}.\n\n` : ''}The notes now:\n${now.text || '(empty)'}`,
-					},
-				],
-			}
+			return { output: [{ type: 'text', text: receipt }] }
 		},
 	})
 

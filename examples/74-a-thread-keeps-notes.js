@@ -26,13 +26,17 @@ const env = { MODULES: '+notes,+inbox,-auto-title' }
 let srv = await server(env)
 /** What the agent's last request was told */
 let prompt = ''
+let receipt = ''
 const held = Promise.withResolvers()
 const parcel = Promise.withResolvers()
 const stopping = Promise.withResolvers()
 await scriptedRunner('laptop', async (request) => {
 	prompt = getCurrentSystemPrompt(request.messages)
 	const last = request.messages.findLast((message) => message.role !== 'system')
-	if (last.role === 'toolResult') return say('noted')
+	if (last.role === 'toolResult') {
+		receipt = text(last)
+		return say('noted')
+	}
 	if (text(last) === 'hold the delivery') {
 		await held.promise
 		return say('delivered')
@@ -51,7 +55,7 @@ await scriptedRunner('laptop', async (request) => {
 	if (text(last) === 'fail the delivery')
 		return fauxAssistantMessage([], { stopReason: 'error', errorMessage: 'no delivery' })
 	return text(last).includes('tick milk')
-		? call('notes', { tick: 'milk', add: ['- [ ] call the vet'] })
+		? call('notes', { tick: ['milk', 'butter'], add: ['- [ ] call the vet'] })
 		: say('ok')
 })
 
@@ -100,10 +104,15 @@ check(
 	now.text.includes('- [x] milk') &&
 		now.text.endsWith('- [ ] call the vet') &&
 		now.text.includes('stamps') &&
-		prompt.includes('stamps') &&
 		now.by !== owner,
 	"the agent ticks and adds with its tool, has read the person's edit since, and is named as the one who touched them",
 	JSON.stringify(now),
+)
+
+check(
+	prompt.includes(now.text) && receipt.includes('butter') && !receipt.includes('stamps'),
+	'the next request sees the updated pad in the prompt and only the missed errand in the receipt',
+	receipt,
 )
 
 // An edit started before the agent writes can shift its lines without taking credit for them.
