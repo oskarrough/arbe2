@@ -815,7 +815,7 @@ export function TaskForm(props) {
 		if (!['once', 'every', 'days'].includes(kind())) return []
 		const kept = !retimed()
 		const schedule = kept ? { ...task.schedule } : timing()
-		if (schedule.times && (!schedule.times.length || !schedule.days.length)) return []
+		if (schedule.times && (!schedule.times.length || schedule.days?.length === 0)) return []
 		if ('every' in schedule) {
 			if (!(schedule.every >= 60_000)) return []
 			schedule.at ??= now() + schedule.every
