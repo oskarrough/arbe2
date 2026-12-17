@@ -300,7 +300,7 @@ examples/lib.js          shared: start, command, kill, server, runner, scriptedR
 examples/NN-*.js         one user promise each
   13-a-steer-shares-the-answer.js   steering and withdrawal; holdReply holds the scripted answer, admitted waits for the thread's trail
 examples/*-real-model.js the bench, REAL=1 only (real-model-bench.js: evidence, toolCalls, steps; real-model-bench.md)
-examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 only; reviewer checks a filtered model lookup; messages checks filtering posts before waking a model; movebot and digest check Inbox requests and choices; inboxbot and inboxmention check that observing never commissions work, inboxfact that the bot can ask an existing thread for a fact, inboxlead that a verified next step survives an unrelated question and clears on resolution, inboxfresh that chat verifies outstanding work after an earlier read; turnEnded waits past an Inbox question for the final words
+examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 only; reviewer checks a filtered model lookup; naming checks a settled rename; messages checks filtering posts before waking a model; movebot and digest check Inbox requests and choices; inboxbot and inboxmention check that observing never commissions work, inboxfact that the bot can ask an existing thread for a fact, inboxlead that a verified next step survives an unrelated question and clears on resolution, inboxfresh that chat verifies outstanding work after an earlier read; turnEnded waits past an Inbox question for the final words
 ```
 
 Where a feature lives:

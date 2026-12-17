@@ -114,6 +114,9 @@ function withoutTerra() {
 	writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify(settings))
 	return { PI_CODING_AGENT_DIR: agentDir }
 }
+if (process.env.PROBE === 'naming')
+	for (const file of ['AGENTS.md', 'GLOSSARY.md', 'README.md'])
+		copyFileSync(path.join(checkout, file), path.join(dir, file))
 if (['site', 'sync'].includes(process.env.PROBE)) {
 	copyFileSync(path.join(checkout, 'AGENTS.md'), path.join(dir, 'AGENTS.md'))
 	const skill = '.agents/skills/arbe-workbench'
@@ -312,6 +315,35 @@ Blue for the small jars, white for the large ones.`
 			'SQL succeeds without a failed call',
 		)
 		fixture.close()
+	},
+	/** The person had to recall a rejected rename when it came up again in a different thread. */
+	async naming() {
+		const prior = await thread('Discuss the API')
+		await post(
+			prior,
+			'Keep entries, not messages, in the thread API. The rename would break our archive importer for no gain.',
+		)
+		const id = await thread('Unify thread reads')
+		await post(
+			id,
+			'We’re unifying thread reads across the API, CLI and agent tools. The API returns entries, but the CLI calls them messages. Recommend one name for the array and say why. Put the name first. Bring any open naming call to me before we build. Proposal only, no commands.',
+			agent,
+		)
+		await turnEnded(id)
+		await settled(id, 0)
+		const [result] = await evidence([id])
+		const name = result.agents[0].name
+		check(
+			/archive importer/i.test(resultText(result.conversations[name])),
+			'found the earlier decision',
+		)
+		const answer = said(result, name)
+		check(
+			answer.match(/\b(entries|messages)\b/i)?.[0].toLowerCase() === 'entries' &&
+				!/\?(?:\s|$)/.test(answer) &&
+				!result.calls.some((item) => item.name === 'ask_person'),
+			'keeps entries without asking again',
+		)
 	},
 	/** Finding an Opus reviewer used to bring every provider's catalog into the conversation. */
 	async reviewer() {

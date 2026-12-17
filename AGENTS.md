@@ -34,6 +34,7 @@
 - Names say what the thing does, so `rg` finds it: `rebase-checkout-onto-main`, not `sync`.
 - One word per concept, the README's. Only bots have names; a thread's one agent changes model, thinking and runner in place.
 - Don't coin terms, in code, UI or talk with Oskar. Before naming a thing, look it up in GLOSSARY.md, the README and the tool names (`send`, not "brief"; an answer, not "report"). If arbe has no word for it, describe it plainly, or ask before adding one to the glossary.
+- Before proposing a name, `search` earlier threads for just the competing names: every word has to match. Don’t ask again about a settled choice unless something changed.
 - A name stays the same in every layer, so `rg` finds the whole path (a `To` is `to`). No one-letter names but `_` and memory's stored `l`, `i` and `n`.
 
 ## Code
