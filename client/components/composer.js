@@ -243,9 +243,11 @@ export function Composer(props) {
 		const body = draft().text,
 			images = snapshot(draft().images),
 			// A new thread's model goes along when its opening @s ask bots alone: the server makes it the thread's agent, unasked
-			to = snapshot(
-				!props.thread && named().length && agent(null) ? [agent(null), ...whom()] : whom(),
-			)
+			asked = !props.thread && named().length && agent(null) ? [agent(null), ...whom()] : whom()
+		// Ask a bot by home, not with settings saved in a draft. A typed name=model@runner has no home and overrides them.
+		const to = snapshot(asked).map((recipient) =>
+			recipient.home ? { home: recipient.home } : recipient,
+		)
 		// It sends under its draft's key, so it lands once and empties that draft wherever it's open
 		const sent = draft().key || requestKey()
 		const message = { body, key: sent, ...(images.length && { images }) }
@@ -976,17 +978,18 @@ export const agent = (thread = current()) => {
 /** The bots it asks beside it: those picked, or those the thread asked last, as they run */
 const askedBots = (thread) => {
 	if (homeBot(thread)) return []
-	const chosen = pick(thread)
-	// Picked before a rename, a bot shows its name now
-	if (chosen?.bots)
-		return chosen.bots.map((to) => {
-			const bot = to.home && bots.find((one) => one.home === to.home)
-			return bot ? { ...to, name: bot.name } : to
-		})
-	const last = lastTo(thread)
-	return here(thread)
-		.map((agent) => agent.to)
-		.filter((to) => to?.name && last?.includes(to.name))
+	let asked = pick(thread)?.bots
+	if (!asked) {
+		const last = lastTo(thread)
+		asked = here(thread)
+			.map((agent) => agent.to)
+			.filter((to) => to?.name && last?.includes(to.name))
+	}
+	// A bot may have moved or been renamed since its last answer or the draft.
+	return asked.map((to) => {
+		const bot = to.home && homeBot(to.home)
+		return bot ? botAgent(bot) : to
+	})
 }
 const isHere = (bot, thread) =>
 	here(thread).some((agent) => agent.to?.name === bot.name) ||
