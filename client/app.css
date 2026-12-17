@@ -3599,6 +3599,10 @@ svg.ring {
 		backdrop-filter: blur(24px);
 	}
 
+	&:not(.zoomed) .picture {
+		touch-action: pinch-zoom;
+	}
+
 	.picture {
 		grid-column: 2;
 		grid-row: 1;
@@ -3609,7 +3613,6 @@ svg.ring {
 		overflow: hidden;
 		padding: var(--space-8) var(--space-7);
 		cursor: zoom-out;
-		touch-action: pan-y;
 
 		img {
 			display: block;
@@ -3618,7 +3621,7 @@ svg.ring {
 			max-height: 100%;
 			object-fit: contain;
 			border-radius: var(--radius);
-			translate: var(--drag, 0) 0;
+			translate: var(--drag, 0);
 			cursor: default;
 			user-select: none;
 			-webkit-touch-callout: none;

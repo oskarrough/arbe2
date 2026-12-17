@@ -225,7 +225,7 @@ client/                  the web client, Solid 2, no build (README.md there)
       showMessage, reveal, wanted   open a thread on one message, unfolding memory lines and loading earlier pages until its row shows, then light it
       Body, MessageMarkdown, threadLink   a message's markdown; addCopyButtons, Copy pinned to each code block; thread titles as links; markdown.js `dragAttribute` leaves a drag in a message link to text selection
       Images               a message's images; a click opens the thread or Inbox Lightbox
-      Lightbox             every image in the thread over the page, thumbnails down the side, arrows and swipes between, go to message (`images`, `showRow`)
+      Lightbox             every image in the thread over the page, thumbnails, pinch to zoom, arrows or sideways swipes between images, swipe down to close, go to message (`images`, `showRow`)
     run.js                 an agent's turns
       heardAgents, conversations   each agent's entries, cut and live work from `agents/<id>`
       turnsOf, cutOf       turns, and the newest compaction cut

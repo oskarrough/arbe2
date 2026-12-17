@@ -1570,13 +1570,13 @@ export const Images = (props) => html`
 	<//>
 `
 
-/** The image a swipe has to travel, in px, to move to the next */
+/** How far a swipe has to travel, in px, to change images or close */
 const SWIPE = 48
 
 /**
  * A thread's images over the page: the open one large, every image in the thread down the side to pick from, along the
- * foot on a phone. The arrow keys, a thumbnail or a swipe move between them; Escape or a click beside the image closes.
- * An image from another thread, seen in an ask line, opens on its own.
+ * foot on a phone. Arrow keys, thumbnails or sideways swipes move between them. Swipe down, press Escape or click
+ * beside the image to close. An image from another thread, seen in an ask line, opens on its own.
  */
 export function Lightbox(props) {
 	let dialog, picture
@@ -1635,31 +1635,53 @@ export function Lightbox(props) {
 	)
 	const entry = () => list()[at()]?.entry
 	const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-	// A swipe drags the image with the finger; far enough, it moves on, else it settles back
+	// The browser owns a pinch (even after one finger lifts) and all pans while zoomed.
+	const zoomed = () => visualViewport?.scale > 1
+	createEffect(shown, (image) => {
+		if (!image) return
+		const update = () => dialog.classList.toggle('zoomed', zoomed())
+		update()
+		visualViewport?.addEventListener('resize', update)
+		return () => visualViewport?.removeEventListener('resize', update)
+	})
 	let swipe = null
 	let swiped = false
-	const drag = (x) => picture?.style.setProperty('--drag', `${x}px`)
+	const resetSwipe = () => {
+		swipe = null
+		picture.classList.remove('dragging')
+		picture.style.removeProperty('--drag')
+	}
+	const cancelSwipe = () => {
+		swiped = true
+		if (swipe) resetSwipe()
+	}
 	const onPointerDown = (event) => {
+		if (!event.isPrimary) return cancelSwipe()
 		swiped = false
-		if (event.pointerType === 'mouse') return
+		if (event.pointerType === 'mouse' || !picture.contains(event.target) || zoomed()) return
 		swipe = { x: event.clientX, y: event.clientY, id: event.pointerId }
 		picture.classList.add('dragging')
 	}
 	const onPointerMove = (event) => {
 		if (!swipe || event.pointerId !== swipe.id) return
 		const x = event.clientX - swipe.x
-		if (Math.abs(x) > 8) swiped = true
+		const y = event.clientY - swipe.y
+		if (Math.max(Math.abs(x), Math.abs(y)) > 8) swiped = true
+		const sideways = Math.abs(x) > Math.abs(y)
 		const edge = (x > 0 && at() === 0) || (x < 0 && at() === list().length - 1)
-		drag(edge ? x / 4 : x)
+		picture.style.setProperty(
+			'--drag',
+			sideways ? `${edge ? x / 4 : x}px` : `0 ${Math.max(0, y)}px`,
+		)
 	}
 	const onPointerUp = (event) => {
 		if (!swipe || event.pointerId !== swipe.id) return
 		const x = event.clientX - swipe.x
 		const y = event.clientY - swipe.y
-		swipe = null
-		picture.classList.remove('dragging')
-		drag(0)
-		if (Math.abs(x) > SWIPE && Math.abs(x) > Math.abs(y)) step(x < 0 ? 1 : -1)
+		resetSwipe()
+		if (Math.abs(x) > Math.abs(y)) {
+			if (Math.abs(x) > SWIPE) step(x < 0 ? 1 : -1)
+		} else if (y > SWIPE) dialog.close()
 	}
 	const onKeyDown = (event) => {
 		const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key]
@@ -1684,6 +1706,8 @@ export function Lightbox(props) {
 			props.onPick(null)
 		}}
 		onKeyDown=${onKeyDown}
+		onPointerDown=${onPointerDown}
+		onPointerCancel=${cancelSwipe}
 		onClick=${(event) => {
 			if (swiped) return
 			if (event.target === dialog || event.target === picture) dialog.close()
@@ -1693,10 +1717,8 @@ export function Lightbox(props) {
 			<div
 				class="picture"
 				ref=${(element) => (picture = element)}
-				onPointerDown=${onPointerDown}
 				onPointerMove=${onPointerMove}
 				onPointerUp=${onPointerUp}
-				onPointerCancel=${onPointerUp}
 			>
 				<img src=${() => imageUrl(shown())} alt="" draggable="false" />
 			</div>
