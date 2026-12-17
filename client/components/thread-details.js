@@ -24,7 +24,7 @@ import { archiveThread, family, newThreadTools, setNewThreadTools } from '../rou
 import { server } from '../server.js'
 import { formatAgent, shortLabel } from '../agent.js'
 import { Prompt, BotSettings, botThreads, ForgetBot } from './bot.js'
-import { ThreadItem } from './thread-list.js'
+import { previewThreads, stateOf, ThreadItem, urgency } from './thread-list.js'
 import { Switch } from './dot.js'
 import { PiSource } from './pi-sessions.js'
 import { threadSpent, ThreadUsage } from './usage.js'
@@ -40,12 +40,6 @@ const withoutStatus = (reason, line) =>
 	['working', 'done', 'failed'].includes(reason.kind)
 		? line.replace(/^(Working|Done|Failed)(: | · )?/, '') || undefined
 		: line
-
-/** How soon a state wants you, smallest first: your move, a failure, a runner to start, running, an answer to read, nothing */
-const URGENCY = (state) => {
-	const rank = ['waiting', 'error', 'offline', 'working', 'done'].indexOf(state)
-	return rank < 0 ? 5 : rank
-}
 
 /** Show the live branches by default. Opening the fold brings back the quiet threads in tree order. */
 function PieceItem(props) {
@@ -78,8 +72,7 @@ function PieceItem(props) {
 /**
  * A thread's details as a page of the side column, the same list for a thread and a bot's home, built as Settings is:
  * its threads, its scheduled tasks, its settings and its usage, each a row with its count or total that opens its own
- * page in the column, with ‹ back. Above the rows, only what needs you: a thread around this one waiting on you, or
- * one that failed. A bot's settings add the bot's own.
+ * page in the column, with ‹ back. Above the rows, up to five live threads. A bot's settings add the bot's own.
  */
 export function DetailsPage(props) {
 	const id = () => props.id
@@ -134,11 +127,10 @@ export function DetailsPage(props) {
 			back: () => setPage(page() === 'prompt' ? 'settings' : ''),
 		}),
 	)
-	const botFamily = createMemo(() => (bot() ? botThreads(bot()) : { own: [], elsewhere: [] }))
 	/** Every thread around this one: the bot's, or the thread's own line without itself */
 	const others = createMemo(() =>
 		bot()
-			? [...botFamily().own, ...botFamily().elsewhere]
+			? botThreads(bot())
 			: lineage()
 					.filter((member) => member !== id())
 					.map(threadOf)
@@ -151,70 +143,67 @@ export function DetailsPage(props) {
 			server().modules.includes('thread-status') &&
 			`thread-status/${id()}`,
 	)
-	/** What a thread asks of you now: `waiting`, `working`, `offline`, or a failure or answer you haven't read; else `idle` */
-	const stateOf = (thread) =>
-		['waiting', 'working', 'offline'].includes(thread.status) || thread.unread
-			? thread.status
-			: 'idle'
+	const reasons = createMemo(() => new Map(statusRows().map((row) => [row.id, row.reason])))
+	const questions = createMemo(
+		() => new Map(inboxQuestions.toReversed().map((item) => [item.thread, item.question])),
+	)
+	const memberOf = (thread, level) => {
+		const reason = reasons().get(thread.id)
+		const state = stateOf(thread)
+		const note =
+			reason && reason.kind !== 'idle'
+				? withoutStatus(
+						reason,
+						statusReason(
+							reason,
+							reason.since && (lasted(reason.since) || '<1m'),
+							reason.kind === 'thread' ? threadOf(reason.thread)?.title : undefined,
+						),
+					)
+				: state === 'waiting'
+					? questions().get(thread.id)?.data?.body?.trim().split('\n')[0]
+					: thread.unread?.answers[0].opening
+		const label = reason
+			? undefined
+			: state === 'waiting' && thread.agents.some((agent) => agent.status === 'working')
+				? 'Still working'
+				: level && state === 'working'
+					? 'Working'
+					: undefined
+		return {
+			thread,
+			level,
+			state,
+			note,
+			label,
+			address: reason?.address,
+			hasReason: Boolean(reason),
+			waitingForThread: reason?.kind === 'thread',
+		}
+	}
+	const preview = createMemo(() => previewThreads(others()))
 	/**
 	 * The threads around this one as pieces of work: each thread whose parent isn't among them, with everything
 	 * under it. Sort by the most urgent member, then by latest activity. Keep the path to each live
 	 * member visible, even when the thread that asked it has gone quiet.
 	 */
-	const pieces = createMemo(() => {
+	const pieces = () => {
 		const list = others()
 		const ids = new Set(list.map((thread) => thread.id))
 		const children = Map.groupBy(
 			list.filter((thread) => ids.has(parentOf(thread.id))),
 			(thread) => parentOf(thread.id),
 		)
-		const reasons = new Map(statusRows().map((row) => [row.id, row.reason]))
-		const questions = new Map(
-			inboxQuestions.toReversed().map((item) => [item.thread, item.question]),
-		)
 		const under = (thread, level) => {
-			const reason = reasons.get(thread.id)
-			const state = stateOf(thread)
-			const note =
-				reason && reason.kind !== 'idle'
-					? withoutStatus(
-							reason,
-							statusReason(
-								reason,
-								reason.since && (lasted(reason.since) || '<1m'),
-								reason.kind === 'thread' ? threadOf(reason.thread)?.title : undefined,
-							),
-						)
-					: state === 'waiting'
-						? questions.get(thread.id)?.data?.body?.trim().split('\n')[0]
-						: undefined
-			const label = reason
-				? undefined
-				: state === 'waiting' && thread.agents.some((agent) => agent.status === 'working')
-					? 'Still working'
-					: level && state === 'working'
-						? 'Working'
-						: undefined
+			const member = memberOf(thread, level)
 			const childrenBelow = (children.get(thread.id) ?? []).flatMap((child) =>
 				under(child, level + 1),
 			)
 			const visible =
-				reason?.kind === 'thread' ||
-				['working', 'waiting', 'offline', 'error'].includes(state) ||
-				childrenBelow.some((member) => member.visible)
-			return [
-				{
-					thread,
-					level,
-					state,
-					note,
-					label,
-					visible,
-					address: reason?.address,
-					hasReason: Boolean(reason),
-				},
-				...childrenBelow,
-			]
+				member.waitingForThread ||
+				['working', 'waiting', 'offline', 'error'].includes(member.state) ||
+				childrenBelow.some((child) => child.visible)
+			return [{ ...member, visible }, ...childrenBelow]
 		}
 		return list
 			.filter((thread) => !ids.has(parentOf(thread.id)))
@@ -222,7 +211,7 @@ export function DetailsPage(props) {
 				const [root, ...threads] = under(thread, 0)
 				const lead = threads.reduce(
 					(best, member) =>
-						URGENCY(member.state) < URGENCY(best.state) ||
+						urgency(member.state) < urgency(best.state) ||
 						(member.state === best.state && member.thread.latest > best.thread.latest)
 							? member
 							: best,
@@ -236,14 +225,8 @@ export function DetailsPage(props) {
 					latest: Math.max(root.thread.latest, ...threads.map((member) => member.thread.latest)),
 				}
 			})
-			.sort((a, b) => URGENCY(a.lead.state) - URGENCY(b.lead.state) || b.latest - a.latest)
-	})
-	/** The threads around this one that need you: one waiting on your answer, or one that failed */
-	const urgent = () =>
-		pieces()
-			.flatMap((piece) => [piece.root, ...piece.threads])
-			.filter((member) => ['waiting', 'error'].includes(member.state))
-			.sort((a, b) => URGENCY(a.state) - URGENCY(b.state) || b.thread.latest - a.thread.latest)
+			.sort((a, b) => urgency(a.lead.state) - urgency(b.lead.state) || b.latest - a.latest)
+	}
 	/** Pieces opened to show their quiet branches too */
 	const [unfolded, setUnfolded] = createSignal(new Set())
 	const fold = (id) =>
@@ -393,17 +376,19 @@ export function DetailsPage(props) {
 					head=${html`<${PageTabs} id=${id()} />`}
 					closer=${(_) => html`<${SideToggle} id=${id()} />`}
 					onClose=${(_event) => openSide(id(), null)}
-					above=${html`<${Show} when=${() => urgent().length}>
-						<ul class="thread-family urgent">
-							<${For} each=${urgent}
-								>${(member) =>
-									html`<${ThreadItem}
-										thread=${() => member.thread}
-										state=${() => member.state}
-										statusLabel=${() => member.label}
-										note=${() => member.note}
-										address=${() => member.address}
-									/>`}<//
+					above=${html`<${Show} when=${() => preview().length}>
+						<ul class="thread-family">
+							<${For} each=${preview}
+								>${(thread) => {
+									const member = createMemo(() => memberOf(thread, 0))
+									return html`<${ThreadItem}
+										thread=${() => thread}
+										state=${() => member().state}
+										statusLabel=${() => member().label}
+										note=${() => member().note}
+										address=${() => member().address}
+									/>`
+								}}<//
 							>
 						</ul>
 					<//>`}

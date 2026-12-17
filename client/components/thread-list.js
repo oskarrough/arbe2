@@ -4,7 +4,7 @@ import { homeShort } from '../folder.js'
 import { Icon } from './icons.js'
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
 import { api, feedView } from '../feed.js'
-import { colorOf } from '../hues.js'
+import { colorOf, tintOf } from '../hues.js'
 import {
 	archivedArrived,
 	archivedThreads,
@@ -416,6 +416,27 @@ function focusRenameField(id) {
 	})
 }
 
+/** An answer or failure only needs a look while it's unread. */
+export const stateOf = (thread) =>
+	['waiting', 'working', 'offline'].includes(thread.status) || thread.unread
+		? thread.status
+		: 'idle'
+
+const live = ['waiting', 'error', 'working', 'offline', 'done']
+export const urgency = (state) => {
+	const rank = live.indexOf(state)
+	return rank < 0 ? live.length : rank
+}
+
+/** Details and the bot card show the same five, most urgent first, newest within a state. */
+export const previewThreads = (threads) =>
+	threads
+		.filter((thread) => live.includes(stateOf(thread)))
+		.sort(
+			(left, right) => urgency(left.status) - urgency(right.status) || right.latest - left.latest,
+		)
+		.slice(0, 5)
+
 export function ThreadItem(props) {
 	const [editing, setEditing] = createSignal(false)
 	const address = () => props.address && addressOf(props.address)
@@ -445,7 +466,7 @@ export function ThreadItem(props) {
 				<${Dot} state=${() => props.state ?? props.thread.status} />
 				<${Show}
 					when=${editing}
-					fallback=${html`<span>${() => shownTitle(props.thread.id, props.thread.title)}</span>`}
+					fallback=${html`<span style=${() => tintOf(props.thread.id)}>${() => shownTitle(props.thread.id, props.thread.title)}</span>`}
 				>
 					<${EditInPlace}
 						class="bare"

@@ -24,7 +24,7 @@ import { report } from './notice.js'
 import { EditInPlace } from './edit-in-place.js'
 import { Sure } from './sure.js'
 import { Busy, busy } from '../busy.js'
-import { ThreadItem, threadMenu } from './thread-list.js'
+import { previewThreads, ThreadItem, threadMenu } from './thread-list.js'
 import { cards, HoverCard } from './hover-card.js'
 import { agoNow } from '../time.js'
 import { openSettings } from './settings.js'
@@ -45,7 +45,7 @@ export function botThreads(bot) {
 				row.agents.some((agent) => agent.name === bot.name && !agent.visiting),
 		)
 		.map((row) => row.id)
-	return { own: own.map(threadOf).filter(Boolean), elsewhere: elsewhere.map(threadOf) }
+	return [...own, ...elsewhere].map(threadOf).filter(Boolean)
 }
 
 export function BotItem(props) {
@@ -545,37 +545,19 @@ export function NewBot(props) {
 	`
 }
 
-/** A thread that needs a look: running, waiting on you or its runner, failed, or answered and unread by you */
-const LIVE = ['working', 'waiting', 'offline', 'error', 'done']
-const SHOWN = 5
-
-/** A bot's open threads, and the live ones among them, working first */
-const botCardThreads = (bot) => {
-	const { own, elsewhere } = botThreads(bot)
-	const open = [...own, ...elsewhere].filter((thread) => thread && !thread.archived)
-	const live = open.filter((thread) => LIVE.includes(thread.status))
-	return {
-		count: open.length,
-		live: [
-			...live.filter((thread) => thread.status === 'working'),
-			...live.filter((thread) => thread.status !== 'working'),
-		].slice(0, SHOWN),
-	}
-}
-
 /** What a working thread is doing right now; its bare status is the dot's to show */
 const doing = (thread) =>
 	thread.status === 'working' && liveOf(thread) !== 'working' ? liveOf(thread) : ''
 
 /** The bot's instructions, its live threads, and a line to all of them in its home */
 function BotCard(props) {
-	const threads = () => botCardThreads(props.bot)
+	const threads = createMemo(() => botThreads(props.bot))
 	return html`
 		<${Show} when=${() => props.bot.instructions}>
 			<small>${() => props.bot.instructions.split('\n')[0]}</small>
 		<//>
 		<ul class="rows">
-			<${For} each=${() => threads().live}>
+			<${For} each=${() => previewThreads(threads())}>
 				${(thread) =>
 					html`<li>
 						<a
@@ -599,7 +581,7 @@ function BotCard(props) {
 				>
 					<${Dot} />
 					<span>All threads</span>
-					<small>${() => threads().count}</small>
+					<small>${() => threads().length}</small>
 				</a>
 			</li>
 		</ul>
