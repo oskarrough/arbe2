@@ -275,6 +275,7 @@ export function Composer(props) {
 				(draft) => {
 					draft.sending = true
 					draft.key = sent
+					delete draft.failed
 				},
 				key,
 				[],
@@ -293,8 +294,12 @@ export function Composer(props) {
 		} catch (error) {
 			spent.delete(sent)
 			// Back in the box under its own key: if it landed after all, saving it says so and Send finds the first
-			changeDraft((draft) => void (draft.restored = body), key, waiting)
-			report(error)
+			changeDraft(
+				(draft) =>
+					Object.assign(draft, { restored: body, failed: error?.message ?? String(error) }),
+				key,
+				waiting,
+			)
 		} finally {
 			sendingNow.delete(going)
 			changeDraft((draft) => void (draft.sending = false), key, [])
@@ -310,6 +315,7 @@ export function Composer(props) {
 			setCompose((store) => {
 				Object.assign(store.drafts[id], { text: '', images: [], key: requestKey() })
 				delete store.drafts[id].restored
+				delete store.drafts[id].failed
 				// A choice holds for one message, including the invitation that turns a solo thread into a group
 				delete store.picks[id]
 			})
@@ -329,12 +335,15 @@ export function Composer(props) {
 						images: message.images ?? [],
 						key: message.key,
 						restored: message.body,
+						failed: error?.message ?? String(error),
 					})
 					if (chosen) store.picks[id] = chosen
 				})
 				saveLater(id, [...new Set([...waiting, 'text', 'images', 'pick'])])
-			} else keepFailed(id, message, outgoing)
-			report(error)
+			} else {
+				keepFailed(id, message, outgoing, error)
+				report(error)
+			}
 		} finally {
 			sendingNow.delete(going)
 		}
@@ -394,7 +403,12 @@ export function Composer(props) {
 				${(thread) => html`<${Stranded} thread=${thread} />`}
 			<//>
 			${() => props.children}
-			<${Show} when=${active}><${Notice} /><//>
+			<${Show} when=${active}>
+				<${Notice}
+					held=${() => draft().failed}
+					onDismiss=${(_e) => changeDraft((draft) => void delete draft.failed, undefined, [])}
+				/>
+			<//>
 			<${Show} when=${() => draft().images.length}>
 				<ul class="images" aria-label="Images to send">
 					<${For} each=${() => draft().images}
@@ -786,7 +800,10 @@ const [compose, setCompose] = createStore({
 	picks: {},
 	settings: {},
 })
-/** A draft as this page holds it: `key` is what its message posts under; `restored`, a failed send's text left in the box */
+/**
+ * A draft as this page holds it: `key` is what its message posts under; `restored`, a failed send's text left in the
+ * box, and `failed`, why, shown until you edit, send or dismiss it
+ */
 const emptyDraft = { text: '', images: [], key: '', sending: false }
 /**
  * A typing beat every 2 s delays the director's pick. Sending ends the beat on the server.
@@ -809,6 +826,9 @@ const textareas = new Map()
 const changeDraftFor = (key, change, fields = ['text']) => {
 	setCompose((store) => {
 		store.drafts[key] ??= { ...emptyDraft, images: [] }
+		// An edit answers a failed send's error
+		if (fields.some((field) => field === 'text' || field === 'images'))
+			delete store.drafts[key].failed
 		change(store.drafts[key])
 		store.drafts[key].key ||= requestKey()
 	})
@@ -902,6 +922,7 @@ function wasSent(thread, key, typedHere = false) {
 		if (!kept) Object.assign(draft, { text: '', images: [] })
 		draft.key = requestKey()
 		delete draft.restored
+		delete draft.failed
 		// A new thread's model stays for the next one; Send has already taken its bots off
 		if (!kept && thread !== 'new' && store.picks[thread] && !store.picks[thread].held)
 			delete store.picks[thread]
@@ -921,6 +942,8 @@ function tookDraft(thread, saved) {
 	setCompose((store) => {
 		const draft = (store.drafts[thread] ??= { ...emptyDraft, images: [] })
 		if (draft.sending) return
+		// A failed send's error stays while the box still holds that send as it failed
+		if (saved?.key !== draft.key || saved?.text !== draft.text) delete draft.failed
 		Object.assign(draft, {
 			text: saved?.text ?? '',
 			images: saved?.images ?? [],

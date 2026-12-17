@@ -1135,6 +1135,7 @@ function Message(props) {
 			<//>
 			<${Show} when=${() => row().failed}>
 				<div class="links">
+					<span class="bad">${() => entry().error}</span>
 					<button
 						class="ghost small"
 						title="Send it again"
@@ -1349,7 +1350,7 @@ export function QuestionCard(props) {
 				await sendMessage(thread, last, { ...last, to: [to], re: [question.id], steer: true })
 			} catch (error) {
 				if (!text().trim()) setText(body)
-				else keepFailed(thread, last, { ...last, to: [to], re: [question.id], steer: true })
+				else keepFailed(thread, last, { ...last, to: [to], re: [question.id], steer: true }, error)
 				throw error
 			}
 		},

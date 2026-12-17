@@ -1336,6 +1336,11 @@ button.note-toggle {
 		font-size: var(--text-small);
 		line-height: var(--baseline);
 		padding: 0 0 var(--space-3);
+
+		/* Why a send failed, beside its retry */
+		.bad {
+			color: var(--wait);
+		}
 	}
 
 	> ul > li > .links:not(:first-child) {

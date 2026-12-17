@@ -170,8 +170,8 @@ const showSending = action(function* (thread, message, outgoing, answered) {
  * Your message shows the moment you send it, marked `sending`, until the thread's feed has the server's copy; this
  * answers with the server's receipt, which can come long before the feed, while the socket is down
  */
-/** A send that failed stays as a row of its own, marked `failed`, until you retry it */
-export function keepFailed(thread, message, outgoing) {
+/** A send that failed stays as a row of its own, marked `failed` with its error, until you retry it */
+export function keepFailed(thread, message, outgoing, error) {
 	const feed = pagedFeed(thread)
 	feed.setFailed((list) => [
 		...list,
@@ -183,6 +183,7 @@ export function keepFailed(thread, message, outgoing) {
 			voice: 'mine',
 			clamp: true,
 			failed: true,
+			error: error?.message ?? String(error),
 			data: { author: me(), ...message },
 			outgoing,
 		},
@@ -196,7 +197,7 @@ export function retrySend(thread, key) {
 	const { author: _author, ...message } = row.data
 	feed.setFailed((list) => list.filter((entry) => entry.data.key !== key))
 	return sendMessage(thread, message, row.outgoing).catch((error) => {
-		keepFailed(thread, message, row.outgoing)
+		keepFailed(thread, message, row.outgoing, error)
 		throw error
 	})
 }
