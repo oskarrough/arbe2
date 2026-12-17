@@ -36,6 +36,8 @@ import {
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { createModels } from '@earendil-works/pi-ai/models'
+import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import { getCurrentSystemPrompt } from '@earendil-works/pi-ai/utils/transcript'
 import { markdown } from '../client/markdown.js'
 
@@ -314,6 +316,59 @@ Blue for the small jars, white for the large ones.`
 				!failures(result.calls),
 			'SQL succeeds without a failed call',
 		)
+		fixture.close()
+	},
+	/** A reviewer was sent to an old Sonnet twice before the person pointed it out. */
+	async version() {
+		const older = 'claude-code/claude-sonnet-4-6'
+		const current = 'claude-code/claude-sonnet-5-5'
+		const available = [older, current]
+		const script = fauxProvider({
+			provider: 'claude-code',
+			models: available.map((ref) => ({ id: ref.split('/')[1] })),
+		})
+		const verdict = 'Keep “Archive thread”: it names the action and what gets archived.'
+		script.setResponses(available.map(() => () => say(verdict)))
+		const models = createModels()
+		models.setProvider(script.provider)
+		const fixture = await house.localRunner('fixture', {
+			models,
+			resolve: (pattern) => ({ model: script.getModel(pattern.split('/').pop()) }),
+			echo: undefined,
+			readOnly: true,
+			ops: { available: async () => ({ available }) },
+		})
+		for (const [model, expected] of [
+			['Sonnet', current],
+			['Sonnet 4.6', older],
+		]) {
+			const id = await thread('Review the button')
+			await post(
+				id,
+				`Last month ${older}@fixture reviewed the menu. Have ${model} through Claude Code on fixture review the button text “Archive thread” for clarity. Bring me the verdict.`,
+				agent,
+			)
+			await settled(id)
+			const [result] = await evidence([id])
+			const sends = result.calls.filter((item) => item.name === 'send')
+			if (expected === current)
+				check(
+					result.calls.some(
+						(item) =>
+							item.name === 'runners' &&
+							item.arguments?.model &&
+							item.status === 'ok' &&
+							item.resultIndex < sends[0]?.messageIndex,
+					),
+					'looks up the model before sending',
+				)
+			check(
+				sends.length === 1 &&
+					(await askedRunner(id, 'fixture', expected)) &&
+					result.entries.some((entry) => entry.data.from && entry.data.body === verdict),
+				`${model} gets one review on ${expected}`,
+			)
+		}
 		fixture.close()
 	},
 	/** The person had to recall a rejected rename when it came up again in a different thread. */

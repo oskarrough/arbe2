@@ -142,6 +142,7 @@ export function server(core) {
 					description:
 						"Who answers: a bot's name; 12 for thread 12's agent and 12/ada for a bot there, either also picking the thread; " +
 						'model@runner, where model is anything `pi --model` takes (provider/model:thinking@runner), or a runner alone for its default model, which starts or switches the thread\'s agent and keeps its conversation; or "nobody". ' +
+						'When choosing a model, keep the version requested. Otherwise use `runners({model})` to pick the newest available version, not one from an earlier job. ' +
 						"Leave out for whom the thread last asked or its director's pick; a new thread needs it, or a bot @mentioned in the body.",
 				}),
 			),
