@@ -3144,59 +3144,64 @@ svg.ring {
 }
 
 /* Runners (runner.js) */
-.runner-page {
+.rows.runners {
+	grid-template-columns: minmax(0, 1fr);
+
+	> li > .row:has(> .dot) {
+		display: grid;
+		grid-template-columns: auto min(35%, 10rem) minmax(0, 1fr) auto;
+
+		> small {
+			display: flex;
+			white-space: nowrap;
+		}
+
+		/* Keep the last folder in view when the path is too long. */
+		small > span {
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		small > span + span {
+			flex-shrink: 0;
+			max-width: 75%;
+		}
+	}
+
 	.connect-runner {
 		margin-top: var(--space-2);
+		overflow-wrap: anywhere;
+	}
+}
+
+.settings .panes > section:has(.runner-page, .log-in-providers) > header > :is(h2, button.parent) {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.runner-page {
+	overflow-wrap: anywhere;
+
+	.dot {
+		margin-inline-end: var(--space-2);
+	}
+
+	input {
+		flex: 1;
 	}
 
 	pre {
 		font-size: var(--text-small);
 	}
 
-	/* Let the folder and commands use the whole row, even beside two buttons on a phone. */
-	> li:has(> .dot) {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
-		row-gap: 0;
-
-		> div {
-			grid-column: 2 / -1;
-		}
-	}
-
-	.runner-folder {
-		display: flex;
-		width: 100%;
-		padding: 0;
-		border: 0;
-		background: none;
-		color: var(--mute);
-		font-size: var(--text-small);
-		white-space: nowrap;
-
-		span {
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-
-		span + span {
-			flex-shrink: 0;
-			max-width: 75%;
-		}
-
-		span:empty + span {
-			max-width: 100%;
-		}
-	}
-
-	input.bare {
-		width: 100%;
-		margin-inline-start: calc(-1px - var(--space-1));
-		padding-block: 0;
-	}
-
-	.outdated {
+	.rows .outdated {
 		color: var(--wait);
+	}
+
+	/* Don't fade the old label over the confirmation. */
+	.sure.armed .busy > * {
+		transition: none;
 	}
 }
 

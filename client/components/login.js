@@ -60,6 +60,8 @@ export function LogIn(props) {
 	<//>`
 }
 
+export const loginProviders = (runner) => api(`/api/runners/${encodeURIComponent(runner)}/logins`)
+
 /** Subscriptions first, then every provider that takes a key, with a search over them */
 export function Providers(props) {
 	const [providers, setProviders] = createSignal(null)
@@ -68,7 +70,7 @@ export function Providers(props) {
 	onSettled(() =>
 		untrack(
 			() =>
-				void api(`/api/runners/${encodeURIComponent(props.runner)}/logins`).then(
+				void loginProviders(props.runner).then(
 					(list) =>
 						setProviders(
 							list.toSorted(

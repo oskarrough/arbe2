@@ -16,7 +16,7 @@ import { Dot, Switch } from './dot.js'
 import { Icon } from './icons.js'
 import { checkCheckout, HouseVersion, houseRestartShown, WhatChanged } from './version.js'
 import { Feedback } from './feedback.js'
-import { Runners } from './runner.js'
+import { RunnerPage, Runners } from './runner.js'
 import { Flow, Providers } from './login.js'
 import { NewTaskButton, ScheduledTasks, setTaskForm, TaskForm, taskForm } from './schedule.js'
 import { ThreadView, viewFinds } from './thread-view.js'
@@ -94,8 +94,12 @@ export function Settings() {
 		setTaskForm(form)
 		setOpen('task')
 	}
-	/** The runner logging in from Runners, and the provider picked */
-	const [logIn, setLogIn] = createSignal({ runner: '', chosen: null })
+	const [runnerName, setRunnerName] = createSignal('')
+	const [provider, setProvider] = createSignal(null)
+	const showRunner = (name) => {
+		setRunnerName(name)
+		setOpen('runner')
+	}
 	/** A module's name in words: its settings page's label where it has one, else its own name in sentence case */
 	const moduleLabel = (name) =>
 		sections.find((section) => section.id === name && section.module === name)?.label ??
@@ -563,16 +567,28 @@ export function Settings() {
 				...runners.map((runner) => ({
 					id: `runner-${runner.name}`,
 					label: runner.name,
-					text: 'runner revoke version outdated',
+					text: 'runner rename revoke access version outdated login log in model providers folder',
 				})),
 			],
+			page: () => html`<${Runners} onOpen=${showRunner} />`,
+		},
+		{
+			id: 'runner',
+			parent: 'runners',
+			inner: true,
+			get label() {
+				return runnerName()
+			},
 			page: () =>
-				html`<${Runners}
-					onPeople=${(_event) => setOpen('people')}
-					onLogIn=${(name) => {
-						setLogIn({ runner: name, chosen: null })
-						setOpen('log-in')
+				html`<${RunnerPage}
+					name=${runnerName}
+					onRename=${(from, name) => {
+						if (runnerName() === from) setRunnerName(name)
 					}}
+					onRevoke=${(name) => {
+						if (open() === 'runner' && runnerName() === name) setOpen('runners')
+					}}
+					onLogIn=${(_event) => setOpen('log-in')}
 				/>`,
 		},
 		{
@@ -605,19 +621,16 @@ export function Settings() {
 						/>`}<//
 				>`,
 		},
-		// A runner's login, a page deeper than Runners: its providers, then the one picked
 		{
 			id: 'log-in',
-			parent: 'runners',
+			parent: 'runner',
 			inner: true,
-			get label() {
-				return `Log ${logIn().runner} in`
-			},
+			label: 'Log in to a provider',
 			page: () =>
 				html`<${Providers}
-					runner=${logIn().runner}
+					runner=${runnerName}
 					onChoose=${(chosen) => {
-						setLogIn((was) => ({ ...was, chosen }))
+						setProvider(chosen)
 						setOpen('log-in-flow')
 					}}
 				/>`,
@@ -627,13 +640,13 @@ export function Settings() {
 			parent: 'log-in',
 			inner: true,
 			get label() {
-				return logIn().chosen?.name ?? ''
+				return provider()?.name ?? ''
 			},
 			page: () =>
 				html`<${Flow}
-					runner=${logIn().runner}
-					chosen=${logIn().chosen}
-					onDone=${(_e) => setOpen('runners')}
+					runner=${runnerName()}
+					chosen=${provider()}
+					onDone=${(_e) => setOpen('runner')}
 				/>`,
 		},
 		{

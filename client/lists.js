@@ -65,6 +65,13 @@ export const {
 		/** @returns {any} */ () => ({ open: openSub.rows(), archived: archivedSub.rows() }),
 	)
 	const [runners, setOptimisticRunners] = viewStore(subscribeView('runners'), 'name')
+	// Once connected, its key should never show up again, even if the runner goes offline.
+	createEffect(
+		() => minted() && runners.some((runner) => runner.name === minted().name && runner.online),
+		(connected) => {
+			if (connected) setMinted(null)
+		},
+	)
 	/** Whether the sidebar shows its lists: once the server's modules, the threads, and the bots when they're on have
 	 * come, so it appears whole rather than shifting as each arrives. A view whose module is off never answers, nor does
 	 * one that failed, so after a deadline it shows what's there and asks again for the rest. Once shown it stays for

@@ -1,9 +1,9 @@
-/** Runners in Settings: each one's state, models and logins, and the command that connects a new one. */
+/** Runners in Settings: each one's state, logins and connection, and the command that connects a new one. */
 import { homeShort } from '../folder.js'
 import { copyText } from '../copy-text.js'
 import html from '@solidjs/html'
-import { createMemo, createSignal, For, Show } from 'solid-js'
-import { api, write } from '../feed.js'
+import { createMemo, createSignal, For, onSettled, Show } from 'solid-js'
+import { api, caughtUp, write } from '../feed.js'
 import { minted, revokeRunner, runners, setMinted, threadOf, threadRows } from '../lists.js'
 import { unmarked } from '../agent.js'
 import { report } from './notice.js'
@@ -11,68 +11,169 @@ import { Sure } from './sure.js'
 import { busy, Busy } from '../busy.js'
 import { Dot } from './dot.js'
 import { EditInPlace } from './edit-in-place.js'
+import { Icon } from './icons.js'
+import { loginProviders } from './login.js'
 
-const dotOf = (runner) =>
-	runner.status && runner.status !== 'idle' ? runner.status : runner.online ? 'on' : ''
+const waiting = (runner) => !runner.online && minted()?.name === runner.name
+const status = (runner) =>
+	runner.online
+		? 'Online'
+		: waiting(runner)
+			? 'Waiting for connection…'
+			: runner.dir
+				? 'Offline'
+				: 'Not connected yet'
+
+function RunnerDot(props) {
+	return html`<${Dot}
+		state=${() => {
+			const runner = props.runner
+			if (!runner.online) return waiting(runner) ? 'working' : 'offline'
+			return runner.status && runner.status !== 'idle' ? runner.status : 'on'
+		}}
+		title=${() => status(props.runner)}
+	/>`
+}
+
+function folderNote(runner) {
+	if (!runner.dir || waiting(runner)) return html`<span>${status(runner)}</span>`
+	const path = homeShort(runner.dir, runner.home)
+	const tail = path.match(/[\\/][^\\/]+[\\/]?$/)?.[0]
+	return tail && tail !== path
+		? html`<span>${path.slice(0, -tail.length)}</span><span>${tail}</span>`
+		: html`<span>${path}</span>`
+}
 
 export function Runners(props) {
-	/** Agents working or waiting, read once for every row: a thread's status turns with its agents', so idle threads are skipped whole */
-	const active = createMemo(() =>
-		threadRows()
-			.open.filter((thread) => ['working', 'waiting', 'offline'].includes(thread.status))
-			.flatMap((thread) =>
-				thread.agents
-					.filter((agent) => agent.status !== 'idle')
-					.map((agent) => ({
-						thread: thread.id,
-						runner: agent.to?.runner,
-						status: agent.status,
-					})),
-			),
-	)
+	const [adding, setAdding] = createSignal(false)
 	return html`
-		<ul class="rows runner-page">
-			<${For} each=${() => runners}
-				>${(runner) =>
-					html`<${RunnerItem}
-						runner=${() => runner}
-						active=${() => active()}
-						onLogIn=${(name) => props.onLogIn(name)}
-					/>`}<//
-			>
+		<ul class="rows runners">
+			<${For} each=${() => runners}>
+				${(runner) =>
+					html`<li data-find=${() => `runner-${runner.name}`}>
+						<button
+							type="button"
+							class="row"
+							aria-label=${() => `${runner.name}, ${status(runner)}${runner.dir ? `, ${runner.dir}` : ''}`}
+							onClick=${(_event) => props.onOpen(runner.name)}
+						>
+							<${RunnerDot} runner=${() => runner} />
+							<span title=${() => runner.name}>${() => runner.name}</span>
+							<small title=${() => runner.dir}>${() => folderNote(runner)}</small>
+							<${Icon} name="next" />
+						</button>
+					</li>`}
+			<//>
 			<li data-find="add-runner">
-				<div>
-					<span>Add a runner</span>
-					<small>
-						Everyone here can use this machine as the person running it. Invite people from
-						<a
-							href="#people"
-							onClick=${(event) => {
-								event.preventDefault()
-								props.onPeople(event)
-							}}
-							>People</a
-						>.
-					</small>
-					<${ConnectRunner} inRows />
-				</div>
+				<button
+					type="button"
+					class="row"
+					aria-expanded=${() => String(adding())}
+					onClick=${(_event) => setAdding(!adding())}
+				>
+					<${Icon} name="plus" /><span>Add a runner</span>
+				</button>
 			</li>
+			<${Show} when=${adding}>
+				<li>
+					<div>
+						<small>Everyone here can use this machine as the person running it.</small>
+						<${ConnectRunner} onAdded=${(name) => props.onOpen(name)} />
+					</div>
+				</li>
+			<//>
 		</ul>
 	`
 }
 
-function RunnerItem(props) {
-	const folder = () => homeShort(props.runner.dir, props.runner.home)
-	const tail = () => folder().match(/[\\/][^\\/]+[\\/]?$/)?.[0] ?? folder()
-	const countThreads = (status) =>
-		new Set(
-			props.active
-				.filter((agent) => agent.runner === props.runner.name && agent.status === status)
-				.map((agent) => agent.thread),
-		).size
+/** Only providers with a login belong here. The picker offers all the others, too. */
+function RunnerProviders(props) {
+	const [configured, setConfigured] = createSignal([])
+	const [note, setNote] = createSignal('Checking logins…')
+	onSettled(() => {
+		loginProviders(props.runner.name).then(
+			(providers) => {
+				const loggedIn = providers.filter((provider) => provider.configured)
+				setConfigured(loggedIn)
+				setNote(
+					loggedIn.length
+						? ''
+						: props.runner.hasModelLogin
+							? 'No logins in the provider picker'
+							: 'No logins yet',
+				)
+			},
+			(error) => setNote(error.message),
+		)
+	})
+	return html`<ul class="rows">
+		<${Show} when=${note}
+			><li><small>${note}</small></li><//
+		>
+		<${For} each=${configured}
+			>${(provider) => html`
+				<li>
+					<div>${provider.name}</div>
+					<small>Logged in</small>
+				</li>
+			`}<//
+		>
+		<${Show} when=${() => !props.runner.readOnly}>
+			<li>
+				<button type="button" class="row" onClick=${(event) => props.onLogIn(event)}>
+					<span>Log in to a provider</span><${Icon} name="next" />
+				</button>
+			</li>
+		<//>
+	</ul>`
+}
+
+export function RunnerPage(props) {
+	const selected = createMemo(() => runners.find((runner) => runner.name === props.name))
+	return html`<${Show}
+		when=${selected}
+		keyed
+		fallback=${html`<p class="mute">This runner is no longer listed.</p>`}
+	>
+		${(runner) =>
+			html`<div class="runner-page">
+				<${Show} when=${() => !waiting(runner)}>
+					<h2>Model providers</h2>
+					<${Show}
+						when=${() => runner.online}
+						fallback=${html`<ul class="rows">
+							<li><small>Logins unavailable offline</small></li>
+						</ul>`}
+					>
+						<${RunnerProviders} runner=${() => runner} onLogIn=${(event) => props.onLogIn(event)} />
+					<//>
+				<//>
+				<h2>Connection</h2>
+				<${Connection}
+					runner=${() => runner}
+					onRename=${(name) => props.onRename(runner.name, name)}
+					onRevoke=${(name) => props.onRevoke(name)}
+				/>
+			</div>`}
+	<//>`
+}
+
+async function mintRunner(name, docker = false) {
+	const command = await write('/api/runners', { name })
+	await caughtUp('runners', command.seq, command.boot)
+	setMinted({ ...command, docker })
+}
+
+function Connection(props) {
+	const [editing, setEditing] = createSignal(false)
 	const summary = createMemo(() => {
-		const online = props.runner.online
-		const count = countThreads(online ? 'working' : 'offline')
+		const { name, online } = props.runner
+		const status = online ? 'working' : 'offline'
+		const count = threadRows().open.filter(
+			(thread) =>
+				['working', 'waiting', 'offline'].includes(thread.status) &&
+				thread.agents.some((agent) => agent.to?.runner === name && agent.status === status),
+		).length
 		const threads = count === 1 ? 'thread' : 'threads'
 		if (online) return count ? `${count} active ${threads}` : ''
 		return count ? `${count} ${threads} waiting` : ''
@@ -84,92 +185,40 @@ function RunnerItem(props) {
 				: props.runner.by && `${unmarked(props.runner.by)}’s machine`,
 			summary(),
 			props.runner.host && props.runner.host !== props.runner.name && props.runner.host,
+			props.runner.box && 'Docker box',
+			props.runner.readOnly && 'Read-only',
 			props.runner.version && `runner ${props.runner.version}`,
 		]
 			.filter(Boolean)
 			.join(' · ')
+	const rename = async (name) => {
+		const from = props.runner.name
+		await api(`/api/runners/${encodeURIComponent(from)}/rename`, { name })
+		const command = minted()
+		if (command?.name === from) {
+			const renamed = (line) => line.replace(`--name ${from}`, `--name ${name}`)
+			setMinted({
+				...command,
+				name,
+				connect: renamed(command.connect),
+				arbe: renamed(command.arbe),
+			})
+		}
+		props.onRename(name)
+	}
+	const copy = busy(() => copyText(props.runner.dir), { instant: true })
 	const revoke = busy(async () => {
 		const { name } = props.runner
 		await revokeRunner(name)
 		if (minted()?.name === name) setMinted(null)
+		props.onRevoke(name)
 	})
-	// An offline runner's machine may be gone, its key with it: a new command brings it back under its name
-	const renew = busy(async () =>
-		setMinted(await write('/api/runners', { name: props.runner.name })),
-	)
-	/** Its command is showing and it hasn't dialled in yet */
-	const waiting = () => minted()?.name === props.runner.name && !props.runner.online
-	return html`
-		<li data-find=${() => `runner-${props.runner.name}`}>
-			<${Dot}
-				state=${() => (waiting() ? 'working' : dotOf(props.runner))}
-				title=${() => (props.runner.online ? 'Online' : waiting() ? 'Waiting for it to connect' : 'Offline')}
-			/>
-			<${EditInPlace}
-				class="bare"
-				aria-label="Runner name"
-				title="Rename this runner: threads, bots and tasks that use it follow"
-				autocomplete="off"
-				autocapitalize="none"
-				spellcheck="false"
-				value=${() => props.runner.name}
-				onSave=${(next) =>
-					api(`/api/runners/${encodeURIComponent(props.runner.name)}/rename`, { name: next })}
-			/>
-			<span class="actions">
-				<${Show} when=${() => props.runner.online && !props.runner.readOnly}
-					><button
-						type="button"
-						class="small"
-						title=${() =>
-							`Log ${props.runner.name} in to a model provider, with a subscription or an API key`}
-						onClick=${(_event) => props.onLogIn(props.runner.name)}
-					>
-						Log in to a model
-					</button><//
-				>
-				<${Sure}
-					class="ghost small quiet-action"
-					title=${() =>
-						"Take its key away. It goes offline and can't dial back; threads that asked it wait for the name." +
-						(props.runner.own
-							? " It's the server's own runner, so it's back when the server restarts, unless it starts with --no-runner."
-							: '')}
-					ask="Revoke?"
-					disabled=${() => revoke.state() === 'busy'}
-					onConfirm=${(_event) => revoke()}
-					><${Busy} state=${revoke.state}>Revoke<//><//
-				>
-				<${Show} when=${() => !props.runner.online && !props.runner.own && !waiting()}>
-					<${Sure}
-						class="small"
-						title="A new key and command, for a machine that lost its key. The old key stops working."
-						ask="replace its key?"
-						disabled=${() => renew.state() === 'busy'}
-						onConfirm=${(_event) => renew()}
-						><${Busy} state=${renew.state}>New command<//><//
-					>
-				<//>
-			</span>
+	const renew = busy(() => mintRunner(props.runner.name))
+	return html`<ul class="rows">
+		<li>
 			<div>
-				<${Show}
-					when=${() => props.runner.dir && !waiting()}
-					fallback=${html`<small>${() => (waiting() ? 'Waiting for it to connect…' : 'Not connected yet')}</small>`}
-				>
-					<button
-						type="button"
-						class="runner-folder"
-						title=${() => props.runner.dir}
-						aria-label=${() => `Copy folder path: ${props.runner.dir}`}
-						onClick=${(_event) => copyText(props.runner.dir).catch(report)}
-					>
-						<span>${() => folder().slice(0, -tail().length)}</span><span>${tail}</span>
-					</button>
-				<//>
-				<${Show} when=${() => details() && !waiting()}><small>${details}</small><//>
-				<${Show} when=${() => props.runner.online && props.runner.hasModelLogin === false}>
-					<small>No model login yet.</small>
-				<//>
+				<${RunnerDot} runner=${() => props.runner} /> ${() => status(props.runner)}
+				<${Show} when=${details}><small>${details}</small><//>
 				<${Show}
 					when=${() => props.runner.online && (props.runner.updating || props.runner.outdated)}
 				>
@@ -179,10 +228,75 @@ function RunnerItem(props) {
 						>${() => (props.runner.updating ? 'Updating' : 'Outdated')}</small
 					>
 				<//>
-				<${Show} when=${waiting}><${Commands} /><//>
 			</div>
+			<button type="button" class="small" onClick=${(_event) => setEditing(true)}>Rename</button>
 		</li>
-	`
+		<${Show} when=${editing}>
+			<li>
+				<${EditInPlace}
+					focused
+					aria-label="Runner name"
+					title="Rename this runner: threads, bots and tasks that use it follow"
+					autocomplete="off"
+					autocapitalize="none"
+					spellcheck="false"
+					value=${() => props.runner.name}
+					onSave=${rename}
+					onDone=${(_event) => setEditing(false)}
+				/>
+			</li>
+		<//>
+		<${Show} when=${() => waiting(props.runner)}
+			><li><${Commands} /></li
+		><//>
+		<${Show} when=${() => props.runner.dir && !waiting(props.runner)}>
+			<li>
+				<div>
+					Folder<small class="selectable" title=${() => props.runner.dir}
+						>${() => homeShort(props.runner.dir, props.runner.home)}</small
+					>
+				</div>
+				<button
+					type="button"
+					class="small"
+					aria-label="Copy folder path"
+					onClick=${(_event) => copy()}
+				>
+					<${Busy} state=${copy.state}>Copy<//>
+				</button>
+			</li>
+		<//>
+		<${Show} when=${() => !props.runner.online && !props.runner.own && !waiting(props.runner)}>
+			<li>
+				<div>
+					Reconnect<small>A new command replaces the key. The old key stops working.</small>
+				</div>
+				<${Sure}
+					class="small"
+					ask="Replace key?"
+					disabled=${() => renew.state() === 'busy'}
+					onConfirm=${(_event) => renew()}
+				>
+					<${Busy} state=${renew.state}>New command<//>
+				<//>
+			</li>
+		<//>
+		<li>
+			<div>Shared with everyone here</div>
+			<${Sure}
+				class="small"
+				why=${() =>
+					'The runner loses its key. Threads that use it wait until it reconnects.' +
+					(props.runner.own
+						? ' The house starts it again on restart unless you use --no-runner.'
+						: '')}
+				ask="Revoke access?"
+				disabled=${() => revoke.state() === 'busy'}
+				onConfirm=${(_event) => revoke()}
+				><${Busy} state=${revoke.state}>Revoke access<//><//
+			>
+		</li>
+	</ul>`
 }
 
 /** A name is letters, digits, dot, dash or underscore: a space becomes a dash as you type, the caret staying put */
@@ -198,11 +312,9 @@ export function tidyName(input) {
 	return input.value
 }
 
-/** Whether the next runner's commands put it in a Docker box */
-const [boxed, setBoxed] = createSignal(false)
-
 /** The commands that connect the runner just added, as shown and copied: in a Docker box, they say so */
-function Commands() {
+function Commands(props) {
+	const boxed = () => props.boxed ?? minted().docker
 	const [copied, setCopied] = createSignal('')
 	// The connect command works with or without arbe there; the shorter one is for a machine that has it
 	const [short, setShort] = createSignal(false)
@@ -245,17 +357,20 @@ function Commands() {
 	`
 }
 
-/** A name and Get command; the commands show under it, or, with `inRows`, under the new runner's own row */
+/** Show the command here, or open the new runner's page in Settings. */
 export function ConnectRunner(props) {
+	const [boxed, setBoxed] = createSignal(false)
 	const [name, setName] = createSignal(props.name ?? '')
 	const [error, setError] = createSignal('')
 	// A new key for a runner that has one replaces it, online or not, so the button asks first, in its own words.
 	const [cutting, setCutting] = createSignal(false)
 	const existing = () => runners.find((runner) => runner.name === name().trim())
 	const add = busy(
-		async () => {
+		async (form) => {
 			setError('')
-			setMinted(await write('/api/runners', { name: name().trim() }))
+			const runner = name().trim()
+			await mintRunner(runner, boxed())
+			if (form.isConnected) props.onAdded?.(runner)
 			setName('')
 		},
 		{ onError: (failure) => setError(failure.message) },
@@ -264,7 +379,7 @@ export function ConnectRunner(props) {
 		event.preventDefault()
 		if (existing() && !cutting()) return setCutting(true)
 		setCutting(false)
-		add()
+		add(event.currentTarget)
 	}
 	return html`
 		<div class="connect-runner">
@@ -288,12 +403,7 @@ export function ConnectRunner(props) {
 					onBlur=${(_e) => setCutting(false)}
 				>
 					<${Busy} state=${add.state}
-						>${() =>
-							cutting()
-								? `Replace ${existing()?.name}'s key?`
-								: existing()
-									? 'New command'
-									: 'Get command'}<//
+						>${() => (cutting() ? 'Replace key?' : existing() ? 'New command' : 'Get command')}<//
 					>
 				</button>
 			</form>
@@ -314,7 +424,7 @@ export function ConnectRunner(props) {
 				</p>
 			<//>
 			<${Show} when=${() => error()}><p class="bad">${() => error()}</p><//>
-			<${Show} when=${() => minted() && !props.inRows}><${Commands} /><//>
+			<${Show} when=${() => minted() && !props.onAdded}><${Commands} boxed=${boxed} /><//>
 		</div>
 	`
 }
