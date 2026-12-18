@@ -983,16 +983,36 @@ body.welcome {
 			}
 		}
 
-		.mute {
-			color: var(--mute);
-			font-size: var(--text-ui);
-			margin-bottom: var(--space-6);
-		}
-
 		.install {
 			max-inline-size: 100%;
 			justify-content: center;
 			margin: 0;
+		}
+	}
+
+	/* In the hero the downloads are three quiet buttons under the pitch, not the page's loudest thing. */
+	.hero .start {
+		inline-size: auto;
+		padding-block: var(--space-4) 0;
+
+		.downloads {
+			justify-content: center;
+			gap: var(--space-2);
+			margin-block: 0 var(--space-3);
+
+			a {
+				flex: none;
+				display: flex;
+				align-items: center;
+				gap: var(--space-1);
+				padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2);
+				font-size: var(--text-ui);
+			}
+
+			svg {
+				inline-size: 28px;
+				block-size: 28px;
+			}
 		}
 	}
 
@@ -1232,32 +1252,64 @@ body.welcome .marbles {
 }
 
 body.welcome .schedules {
-	display: flex;
-	align-items: start;
-	justify-content: space-between;
-	gap: var(--space-3);
+	position: relative;
 	font-size: var(--text);
 	line-height: 1.5;
 
+	/* Each example is a small pixel picture of when it runs, then the words. */
+	span:not([hidden]) {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		grid-template-rows: auto 1fr;
+		column-gap: var(--space-3);
+		min-block-size: 96px;
+	}
+	span svg {
+		grid-row: 1 / span 2;
+		inline-size: 96px;
+		block-size: 96px;
+		border-radius: var(--radius-small);
+
+		@media (prefers-reduced-motion: no-preference) {
+			animation: arrive 300ms var(--ease-out) both;
+		}
+	}
 	b {
 		display: block;
 		margin-bottom: var(--space-1);
 		font-weight: 500;
 		color: var(--lavender-ink);
 	}
+	/* The shuffle button lies over the picture, its mark on the middle of the bottom edge: tap the picture for another. */
 	button {
 		all: unset;
-		flex: none;
-		width: 40px;
-		height: 40px;
-		text-align: center;
-		border-radius: 50%;
+		position: absolute;
+		inset: 0 auto auto 0;
+		inline-size: 96px;
+		block-size: 96px;
+		border-radius: var(--radius-small);
 		cursor: pointer;
-		color: var(--quiet);
-		font-size: 24px;
-		&:hover,
-		&:focus-visible {
+
+		svg {
+			position: absolute;
+			inset: auto auto 0 50%;
+			translate: -50% 50%;
+			box-sizing: border-box;
+			inline-size: 30px;
+			block-size: 30px;
+			padding: 5px;
+			border-radius: 50%;
+			color: var(--quiet);
+			background: var(--paper);
+			box-shadow: 0 0 0 1px var(--rule);
+		}
+		&:hover svg,
+		&:focus-visible svg {
 			background: var(--lavender);
+		}
+		&:focus-visible {
+			outline: 2px solid var(--lavender-ink);
+			outline-offset: 2px;
 		}
 	}
 }

@@ -173,7 +173,7 @@ desktop/                 the Arbe app, a Go app on mygo (main.go, tray.go, prelo
   install-command.go     adds the terminal command at app start on Linux and macOS; install-command.sh calls the same installer from the Linux one-liner, and arbe-command.sh runs the house’s active release
 site/                    the public website at arbe.house (`pnpm build` outputs `site/dist/` for `pnpm deploy`; cloudflare.config.ts, wrangler.config.ts); 404.html is what worker.js sends a browser for an unknown address
   build.js               assembles static files, shared client/ assets (base.css, fonts, icons) and all docs/*.md into site/dist/ (with .md twins, llms.txt and llms-full.txt)
-  index.html, welcome.css, welcome/   the homepage and its interactive examples
+  index.html, welcome.css, welcome/   the homepage and its interactive examples; og.png is the picture a shared link shows
   docs.css               layout and typography for arbe.house/docs
   changelog.html         arbe.house/changelog, one hand-edited entry per day with releases
   install                arbe.house/install installs a signed house release (with standalone Node 26 if needed), the `arbe` command and, with a screen, the app (--cli, --dry-run, --uninstall). worker.js redirects /arbe.tgz to GitHub for npm installs (lib/releases.js githubRefs and latestTag, shared with server/install.js) and negotiates Accept: text/markdown on /docs/*
