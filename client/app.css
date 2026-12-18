@@ -2506,6 +2506,33 @@ svg.ring {
 	max-height: inherit;
 	min-height: 0;
 
+	> search h2 {
+		flex: 1;
+		margin: var(--space-2);
+		font-size: var(--text);
+		font-weight: 600;
+	}
+
+	.first-login {
+		display: grid;
+		gap: var(--space-2);
+
+		> button {
+			min-height: 2.75rem;
+
+			&:has(svg) {
+				display: grid;
+				grid-template-columns: 20px 1fr 20px;
+				align-items: center;
+				padding-inline: var(--space-4);
+			}
+
+			[role='listbox']:focus-visible &[aria-selected='true'] {
+				background: var(--pressed-fill);
+			}
+		}
+	}
+
 	> search {
 		display: flex;
 		align-items: center;

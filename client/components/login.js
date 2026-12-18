@@ -8,6 +8,7 @@ import { api } from '../feed.js'
 import { copyText } from '../copy-text.js'
 import { report } from './notice.js'
 import { Sheet } from './popover.js'
+import { providerLogos } from './icons.js'
 import { Panes } from './panes.js'
 
 /** Counts finished logins, so pickers ask runners for their models again */
@@ -16,48 +17,99 @@ export { logins }
 
 const path = (runner) => `/api/runners/${encodeURIComponent(runner)}/login`
 
+/** Only offer shortcuts to subscriptions this runner actually has a sign-in for. */
+export function FirstLogin(props) {
+	const [providers, setProviders] = createSignal(null)
+	onSettled(() => {
+		loginProviders(props.runner).then(setProviders, () => setProviders([]))
+	})
+	const options = createMemo(() => {
+		const choices = []
+		for (const id of Object.keys(providerLogos)) {
+			const provider = providers()?.find((each) => each.id === id)
+			if (!provider?.subscription || !provider.oauth) continue
+			const label =
+				id === 'anthropic' ? 'Claude Pro or Max' : provider.oauth.replace(/^Sign in with /, '')
+			choices.push({ id, type: 'oauth', name: `Sign in with ${label}` })
+		}
+		return choices
+	})
+	return html`<${Show} when=${providers}>
+		<li class="first-login">
+			<${LogIn}
+				runner=${() => props.runner}
+				options=${options}
+				testModel=${(text) => props.testModel(text)}
+			/>
+		</li>
+	<//>`
+}
+
 /** A button that opens the providers `runner`'s pi can log in to, and the login you pick */
 export function LogIn(props) {
 	let panel
 	const [opened, setOpened] = createSignal(false)
 	const [chosen, setChosen] = createSignal(null)
-	return html`<${Sheet}
-		class="log-in"
-		button=${html`<button
-			type="button"
-			class="small"
-			title=${() => `Log ${props.runner} in to a model provider, with a subscription or an API key`}
-			onClick=${(event) => event.stopPropagation()}
-		>
-			Log in to a model
-		</button>`}
-		ref=${(el) => (panel = el)}
-		onClick=${(event) => event.stopPropagation()}
-		onToggle=${(event) => {
-			setOpened(event.newState === 'open')
-			if (event.newState === 'closed') setChosen(null)
-		}}
-	>
-		<${Panes}
-			title=${() => `Log ${props.runner} in`}
-			open=${chosen}
-			detailTitle=${() => chosen()?.name}
-			detail=${() =>
-				chosen() &&
-				html`<${Flow}
-					runner=${props.runner}
-					chosen=${chosen()}
-					onDone=${(_e) => panel.hidePopover()}
-				/>`}
-			onBack=${(_e) => setChosen(null)}
-			onClose=${(_e) => panel.hidePopover()}
-			sheet=${true}
-		>
-			<${Show} when=${opened}
-				><${Providers} runner=${() => props.runner} onChoose=${(choice) => setChosen(choice)}
-			/><//>
+	const direct = () => chosen()?.direct
+	return html`<${For} each=${() => props.options}>
+			${(choice) =>
+				html`<button
+					type="button"
+					role="option"
+					onClick=${() => {
+						setChosen({ ...choice, direct: true })
+						panel.showPopover()
+					}}
+				>
+					<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+						<path fill=${providerLogos[choice.id].fill} d=${providerLogos[choice.id].path} />
+					</svg>
+					${choice.name}
+				</button>`}
 		<//>
-	<//>`
+		<${Sheet}
+			class="log-in"
+			button=${html`<button
+				type="button"
+				class=${() => (props.options ? 'ghost' : 'small')}
+				role=${() => (props.options ? 'option' : undefined)}
+				title=${() => (props.options ? undefined : `Log ${props.runner} in to a model provider, with a subscription or an API key`)}
+				onClick=${(event) => event.stopPropagation()}
+			>
+				${() => (props.options ? 'Other providers and API keys' : 'Log in to a model')}
+			</button>`}
+			ref=${(el) => (panel = el)}
+			onClick=${(event) => event.stopPropagation()}
+			onToggle=${(event) => {
+				setOpened(event.newState === 'open')
+				if (event.newState === 'closed') setChosen(null)
+				else if (props.options && !direct() && !matchMedia('(pointer: coarse)').matches)
+					onSettled(() => panel.querySelector('input[type="search"]')?.focus())
+			}}
+		>
+			<${Panes}
+				title=${() => (props.options ? 'Connect your AI account' : `Log ${props.runner} in`)}
+				open=${chosen}
+				detailTitle=${() => chosen()?.name}
+				detail=${() =>
+					chosen() &&
+					html`<${Flow}
+						runner=${props.runner}
+						chosen=${chosen()}
+						onDone=${(_e) => panel.hidePopover()}
+					/>`}
+				onBack=${(_e) => (direct() ? panel.hidePopover() : setChosen(null))}
+				onClose=${(_e) => panel.hidePopover()}
+				sheet=${true}
+			>
+				<${Show} when=${() => opened() && !direct()}
+					><${Providers}
+						runner=${() => props.runner}
+						onChoose=${(choice) => setChosen(choice)}
+						testModel=${(text) => props.testModel?.(text)}
+				/><//>
+			<//>
+		<//>`
 }
 
 export const loginProviders = (runner) => api(`/api/runners/${encodeURIComponent(runner)}/logins`)
@@ -85,11 +137,12 @@ export function Providers(props) {
 	)
 	const shown = createMemo(() =>
 		(providers() ?? []).filter((provider) =>
-			`${provider.name} ${provider.id} ${provider.oauth ?? ''}`
+			`${provider.name} ${provider.id} ${provider.oauth ?? ''} ${provider.key ?? ''}`
 				.toLowerCase()
 				.includes(typed().trim().toLowerCase()),
 		),
 	)
+	const test = createMemo(() => props.testModel?.(typed()))
 	const choose = (provider, type) =>
 		props.onChoose({
 			id: provider.id,
@@ -107,12 +160,24 @@ export function Providers(props) {
 			autocomplete="off"
 			spellcheck="false"
 			onInput=${(event) => setTyped(event.currentTarget.value)}
+			onKeyDown=${(event) => {
+				if (event.key !== 'Enter' || event.isComposing || !test()) return
+				event.preventDefault()
+				test().choose()
+			}}
 		/>
 		<${Show} when=${error}><p class="bad">${error}</p><//>
 		<${Show} when=${() => !providers() && !error()}
 			><p class="mute">Asking ${() => props.runner}…</p><//
 		>
 		<ul class="rows">
+			<${Show} when=${test}>
+				<li>
+					<button type="button" class="row" onClick=${() => test().choose()}>
+						${() => test().model}
+					</button>
+				</li>
+			<//>
 			<${For} each=${shown}
 				>${(provider) =>
 					html`<li>

@@ -10,7 +10,7 @@ import { Popover } from './popover.js'
 import { Dot } from './dot.js'
 import { Icon } from './icons.js'
 import { ConnectRunner } from './runner.js'
-import { LogIn, logins } from './login.js'
+import { FirstLogin, LogIn, logins } from './login.js'
 import { CheckoutChoice } from './checkouts.js'
 
 /** Only API-key providers charge per token, and not for their free models. */
@@ -69,6 +69,18 @@ export function ModelPicker(props) {
 	const online = () => runners.filter((runner) => runner.online)
 	/** Online runners first; an offline one shows only its name, greyed, so you see where a thread waits */
 	const listed = () => [...online(), ...runners.filter((runner) => !runner.online && runner.dir)]
+	const first = createMemo(() => {
+		if (props.selectedRunner || !props.onRecipients) return
+		const [runner, other] = listed()
+		if (
+			!other &&
+			runner?.own &&
+			runner.online &&
+			!runner.readOnly &&
+			runner.hasModelLogin === false
+		)
+			return runner
+	})
 	const askedRunner = () =>
 		runners.find((runner) => runner.name === props.selectedRunner && runner.dir) ?? online()[0]
 	const footRunner = () => (props.foot === false ? undefined : askedRunner())
@@ -76,8 +88,16 @@ export function ModelPicker(props) {
 		input.value = ''
 		setTyped('')
 	}
+	// The first sign-in has buttons instead of a field. Give the keys back to search after login.
+	createEffect(
+		() => visible() && first(),
+		(runner, previous) => {
+			if (runner) list.focus({ preventScroll: true })
+			else if (previous && input.autofocus && input.getClientRects().length) input.focus()
+		},
+	)
 	const keys = listKeys({
-		field: () => input,
+		field: () => (input.hidden ? list : input),
 		list: () => list,
 		fresh: typed,
 		escape: () => input.closest('[popover]')?.hidePopover(),
@@ -102,10 +122,12 @@ export function ModelPicker(props) {
 	return html`
 		<div class="model-controls">
 			<search>
+				<${Show} when=${first}><h2>Connect your AI account</h2><//>
 				<input
 					type="search"
 					role="combobox"
 					aria-expanded="true"
+					hidden=${() => Boolean(first())}
 					aria-label="Search models"
 					placeholder=${() =>
 						props.onRecipients ? 'Search, or type model:thinking@runner/folder' : 'Search models'}
@@ -126,7 +148,7 @@ export function ModelPicker(props) {
 				<${Show} when=${() => props.onClose}>
 					<button
 						type="button"
-						class="ghost small close"
+						class=${() => ['ghost close', first() ? 'round' : 'small']}
 						aria-label="Close"
 						onClick=${(event) => props.onClose(event)}
 					>
@@ -134,7 +156,15 @@ export function ModelPicker(props) {
 					</button>
 				<//>
 			</search>
-			<ul role="listbox" aria-label="Models" ref=${(el) => (list = el)}>
+			<ul
+				role="listbox"
+				aria-label=${() => (first() ? 'Providers' : 'Models')}
+				tabindex=${() => (first() ? -1 : undefined)}
+				onKeyDown=${(event) => {
+					if (event.target === list) keys.keydown(event)
+				}}
+				ref=${(el) => (list = el)}
+			>
 				<${Show} when=${() => !search()}>${() => props.before}<//>
 				<${For}
 					each=${listed}
@@ -145,7 +175,7 @@ export function ModelPicker(props) {
 						</li>
 					`}
 				>
-					${(runner) => PickerRunner(runner, props, search, visible, () => askedRunner()?.name)}
+					${(runner) => PickerRunner(runner, props, search, visible, () => askedRunner()?.name, first)}
 				<//>
 				${() => props.after?.(search())}
 			</ul>
@@ -158,12 +188,15 @@ export function ModelPicker(props) {
  * Keep other runners and bots in view until someone searches or expands a runner.
  * A fresh runner with no scoped models starts with its full catalog.
  */
-function PickerRunner(runner, props, search, visible, askedRunner) {
+function PickerRunner(runner, props, search, visible, askedRunner, first) {
 	const to = () => props.getTo(runner)
 	const selected = () => props.selectedRunner === runner.name
 	const [showAll, setAll] = createSignal(false)
 	const [unfolded, setUnfolded] = createSignal(false)
-	const scoped = createMemo(() => modelsOf(runner, to()))
+	// Both the shortlist and the full catalog can contain test models. Only an exact search asks for one.
+	const exact = (model, text) => [model, model.split('/')[1]].includes(text.trim().toLowerCase())
+	const included = (model) => !model.startsWith('echo/') || exact(model, search())
+	const scoped = createMemo(() => modelsOf(runner, to()).filter(included))
 	const all = () => showAll() || !scoped().length
 	const isAsked = () => askedRunner() === runner.name
 	const folded = () => !search() && !unfolded() && !(isAsked() && all())
@@ -191,7 +224,9 @@ function PickerRunner(runner, props, search, visible, askedRunner) {
 	const rest = createMemo(() => {
 		if (folded() || !(search() || all())) return []
 		const alreadyListed = new Set(scoped())
-		return available().filter((model) => !alreadyListed.has(model) && found(model))
+		return available().filter(
+			(model) => !alreadyListed.has(model) && included(model) && found(model),
+		)
 	})
 	const chosen = (model) => selected() && to().model === model
 	const choice = (model) => html`
@@ -209,9 +244,16 @@ function PickerRunner(runner, props, search, visible, askedRunner) {
 			><${Show} when=${() => chosen(model)}><${Icon} name="check" /><//>
 		</button>
 	`
+	const testModel = (text) => {
+		const model = available().find((name) => name.startsWith('echo/') && exact(name, text))
+		if (model) return { model, choose: () => props.onChoose({ ...to(), model }) }
+	}
 	return html`
+		<${Show} when=${() => visible() && first()?.name} keyed>
+			${(name) => html`<${FirstLogin} runner=${name} testModel=${testModel} />`}
+		<//>
 		<${Show}
-			when=${() => (runner.online ? folded() || scopedFound().length || rest().length : !search())}
+			when=${() => !first() && (!search() || (runner.online && (scopedFound().length || rest().length)))}
 		>
 			<li class=${() => ({ on: selected(), mute: !runner.online })}>
 				<div class="who">
@@ -223,7 +265,7 @@ function PickerRunner(runner, props, search, visible, askedRunner) {
 				<${Show} when=${() => runner.online}>
 					<div class="models">
 						<${For} each=${shown}>${choice}<//>
-						<${Show} when=${() => folded() && (hidden() || runner.online)}>
+						<${Show} when=${() => folded() && (hidden() || runner.hasModelLogin !== false)}>
 							<button
 								type="button"
 								role="option"
@@ -242,13 +284,15 @@ function PickerRunner(runner, props, search, visible, askedRunner) {
 							</button>
 						<//>
 						<${Show} when=${() => rest().length}>
-							<h3>All models</h3>
+							<${Show} when=${() => !search()}><h3>All models</h3><//>
 							<${For} each=${rest}>${choice}<//>
 						<//>
-						<${Show}
-							when=${() => !search() && runner.online && !runner.readOnly && runner.hasModelLogin === false}
-						>
-							<p>Only echo answers here. <${LogIn} runner=${() => runner.name} /></p>
+						<${Show} when=${() => !search() && runner.hasModelLogin === false}>
+							<p>
+								<${Show} when=${() => !runner.readOnly} fallback="No models available."
+									><${LogIn} runner=${() => runner.name}
+								/><//>
+							</p>
 						<//>
 					</div>
 				<//>
