@@ -559,6 +559,7 @@ export function serveRunner(config) {
 	const running = new Map()
 	const handles = new Map()
 	const kept = new Map()
+	const antigravityTurns = new Map()
 	const connection = randomUUID()
 	let nextHandle = 0
 	let stopped = false
@@ -637,6 +638,27 @@ export function serveRunner(config) {
 		// Without a session id pi-claude-code starts a fresh Claude Code process instead of the warm one.
 		if (model.provider === 'claude-code' && said && quiet(said))
 			options = { ...options, sessionId: undefined }
+		if (model.provider === 'antigravity' && options.sessionId) {
+			const key = options.sessionId
+			if (options.cacheRetention === 'none') {
+				// The bridge starts each summary fresh but resets the session's steering cursor.
+				// One throwaway key keeps it off live turns without retaining a cursor per summary.
+				options = { ...options, sessionId: 'arbe:summary' }
+			} else {
+				// Pi Durable puts the summary first but doesn't fire the bridge's session_compact.
+				// Finish a tool turn where it started, then open a fresh conversation on the new history.
+				const head = messages.find((message) => message.role !== 'system')
+				const compacted =
+					head?.role === 'user' &&
+					messageText(head).startsWith(
+						'The conversation history before this point was compacted into the following summary:',
+					)
+				const continuation = said?.stopReason === 'toolUse' ? antigravityTurns.get(key) : undefined
+				const sessionId = continuation ?? (compacted ? `${key}:${head.timestamp}` : key)
+				keepSession(antigravityTurns, key, sessionId)
+				options = { ...options, sessionId }
+			}
+		}
 		let sentAt = 0
 		for await (const event of config.models.streamSimple(model, context, { ...options, signal })) {
 			const due =
