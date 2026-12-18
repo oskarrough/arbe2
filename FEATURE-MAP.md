@@ -245,7 +245,7 @@ client/                  the web client, Solid 2, no build (README.md there)
       appendQuote, textareas   quotes from the quote button
       choose, configure, toFor   model picker and runner controls
       changeDraftFor, saveLater, save, flying, wasSent, tookDraft, heardDraft, sendingNow   drafts, heard on `draft/<id>`
-      Composer             submit, saveNote (Alt+Enter), addImages (paste, drop or file picker), pickRecipients, folderOf
+      Composer             showAround (Try the welcome prompt drops an editable first draft into the composer), submit, saveNote (Alt+Enter), addImages (paste, drop or file picker), pickRecipients, folderOf
       ContextSheet         contextUsage (the Context button), compactNow, Memory and Compaction from agent-memory.js
       piKey                pi's keys: Shift+Tab cycleThinking, Ctrl/Cmd+P cycleModel (shortList), Ctrl/Cmd+L opens the picker
       PickerBot            bots in the picker

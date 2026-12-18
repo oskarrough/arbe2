@@ -24,10 +24,20 @@ import {
 } from 'solid-js'
 import { api, subscribeView, url } from '../feed.js'
 import { colorOf } from '../hues.js'
-import { botAgent, bots, homeBot, runners, saveBot, threadOf, threadRows } from '../lists.js'
+import {
+	archivedArrived,
+	botAgent,
+	bots,
+	homeBot,
+	runners,
+	saveBot,
+	sidebarReady,
+	threadOf,
+	threadRows,
+} from '../lists.js'
 import { entries, keepFailed, loadEarlier, people, sendMessage } from '../messages.js'
-import { createThread, current, openThread } from '../router.js'
-import { me, server } from '../server.js'
+import { createThread, current, drawer, openThread } from '../router.js'
+import { isOwner, me, server } from '../server.js'
 import { agentTo, THINKING_LEVELS } from '../to.js'
 import { clampLevel, formatAgent, levelsOf, modelWord, shortLabel } from '../agent.js'
 import { placePopover, Popover } from './popover.js'
@@ -124,6 +134,55 @@ export function Composer(props) {
 	const active = () => current() === props.thread
 	const enter = () => openThread(props.thread)
 	const whom = () => recipients(props.thread)
+	const firstThread = createMemo(
+		() =>
+			!props.thread &&
+			isOwner() &&
+			sidebarReady() &&
+			archivedArrived() &&
+			!threadRows().open.length &&
+			!threadRows().archived.length &&
+			runners.length === 1 &&
+			runners[0].own &&
+			runners[0].online &&
+			!runners[0].readOnly,
+	)
+	// On a phone the empty list would cover the first thread and its draft.
+	createEffect(firstThread, (empty) => {
+		if (empty) drawer(null)
+	})
+	const pickLabel = () =>
+		firstThread() &&
+		!whom().length &&
+		(runners[0].hasModelLogin === false ? 'Connect your AI account' : 'Pick a model')
+	const submitLabel = () => (pickLabel() ? `${pickLabel()} to send` : 'Send')
+	const canTour = () =>
+		firstThread() && draft().key && !draft().sending && !draft().text && !draft().images.length
+	const [dropping, setDropping] = createSignal(false)
+	const showAround = () => {
+		if (!canTour() || input.value || dropping()) return
+		const height = box.offsetHeight
+		changeDraft((draft) => {
+			draft.text =
+				'Welcome me to arbe. Give me a quick, playful tour by doing something together. Surprise me.'
+		})
+		input.focus()
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+		// The draft is already editable. Let the arrow reach the field before it springs to its new height.
+		setDropping(true)
+		requestAnimationFrame(() => {
+			const filled = box.offsetHeight
+			const drop = box.animate(
+				[
+					{ height: `${height}px` },
+					{ height: `${filled + 4}px`, borderColor: 'var(--lavender-ink)', offset: 0.55 },
+					{ height: `${filled}px` },
+				],
+				{ delay: 200, duration: 260, fill: 'backwards', easing: 'ease-out' },
+			)
+			drop.onfinish = drop.oncancel = () => setDropping(false)
+		})
+	}
 	/**
 	 * Who's in the thread, as the placeholder names them: its agents and bots, or whom it asks before any is here, then the
 	 * other people who wrote or read. A group is more than one agent, or anyone besides you.
@@ -157,7 +216,9 @@ export function Composer(props) {
 			? `Write to ${homeBot(props.thread).name}`
 			: members().names.length
 				? `Write to ${listed(members().names)}${inTitle()}`
-				: 'Pick a model below, then write',
+				: firstThread()
+					? 'Write a message'
+					: 'Pick a model below, then write',
 	)
 	const free = () => directing(props.thread) && !pick(props.thread) && !named().length
 	// Coming to a thread takes up its draft as saved, which another device may have changed meanwhile, then each change
@@ -230,6 +291,8 @@ export function Composer(props) {
 	}
 	const submit = async (event) => {
 		event.preventDefault()
+		if (draft().sending) return
+		if (pickLabel()) return picker.showPopover()
 		// A thread you didn't choose for asks whom the server decides, so its rules (one agent, Answer only when mentioned) hold
 		const toDirector = Boolean(
 			props.thread &&
@@ -238,7 +301,7 @@ export function Composer(props) {
 			(!pick(props.thread) || pick(props.thread).held) &&
 			here(props.thread).length,
 		)
-		if (draft().sending || (!toDirector && !whom().length)) return
+		if (!toDirector && !whom().length) return
 		if (!draft().text.trim() && !draft().images.length) return
 		const body = draft().text,
 			images = snapshot(draft().images),
@@ -443,6 +506,31 @@ export function Composer(props) {
 					>
 				</ul>
 			<//>
+			<${Show} when=${() => canTour() || dropping()}>
+				<button
+					type="button"
+					class=${() => ['tour', { dropping: dropping() }]}
+					onClick=${showAround}
+					disabled=${dropping}
+				>
+					<img src="/icons/hane.jpg" width="52" height="52" alt="" />
+					<span>Try the <strong>welcome prompt</strong></span>
+					<svg
+						width="40"
+						height="48"
+						viewBox="0 0 40 48"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M2 5H14Q32 5 32 23V42M26 36L32 42L38 36" />
+						<path d="M2 5H14Q32 5 32 23V42" pathLength="100" />
+					</svg>
+				</button>
+			<//>
 			<div
 				class="box"
 				data-draft=${() => (growsWithText ? undefined : draft().text || placeholder())}
@@ -510,11 +598,11 @@ export function Composer(props) {
 				<${Show} when=${() => active()}>
 					<button
 						class="primary send"
-						title="Send"
-						aria-label="Send"
+						title=${submitLabel}
+						aria-label=${submitLabel}
 						// The draft keeps focus, so the keyboard stays and the composer doesn't drop from under the finger before the click
 						onMouseDown=${(event) => event.preventDefault()}
-						disabled=${() => draft().sending || (!free() && !whom().length)}
+						disabled=${() => draft().sending || (!free() && !whom().length && !pickLabel())}
 					>
 						<${Icon} name="up" />
 					</button>
@@ -568,8 +656,10 @@ export function Composer(props) {
 							type="button"
 							class="ghost small pick"
 							aria-label=${() =>
+								pickLabel() ||
 								`${asking() ? `Asks ${asking()}` : members().group ? 'Pick someone for one message' : 'Asks no one yet; pick a model'}${folderOf(props.thread) ? ` in ${folderOf(props.thread)}` : ''}`}
 							title=${() =>
+								pickLabel() ||
 								(overruled(props.thread)
 									? `Your @mention asks ${listed(named().map((to) => to.name))}; take it out to ask whom you picked`
 									: homeBot(props.thread)
@@ -577,8 +667,8 @@ export function Composer(props) {
 										: free()
 											? 'The director picks the agent, bots, or nobody; pick one here to choose'
 											: whom().map(formatAgent).join(', ')) +
-								(folderOf(props.thread) ? `, in ${folderOf(props.thread)}` : '') +
-								`. In the box, Shift+Tab cycles thinking, ${mod}+P and Shift+${mod}+P cycle models, ${mod}+L opens this`}
+									(folderOf(props.thread) ? `, in ${folderOf(props.thread)}` : '') +
+									`. In the box, Shift+Tab cycles thinking, ${mod}+P and Shift+${mod}+P cycle models, ${mod}+L opens this`}
 							onClick=${(_event) => enter()}
 						>
 							<span
@@ -587,7 +677,7 @@ export function Composer(props) {
 									fallback=${() =>
 										members().group
 											? `pick someone ${placeLabel(props.thread)}`
-											: asking() || 'Pick a model'}
+											: pickLabel() || asking() || 'Pick a model'}
 									><${For} each=${() => whom()}
 										>${(to, index) => [
 											() => (index() ? ' + ' : ''),

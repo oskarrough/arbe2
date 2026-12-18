@@ -151,8 +151,8 @@
 	scrollbar-color: var(--edge) transparent;
 }
 
-/* The welcome page's paper, ink and accent, which the docs and the page a guest sees before they're in share */
-:is(body.welcome, body.docs, .shut-out) {
+/* The welcome page's palette, shared with the docs, sign-in and the welcome prompt */
+:is(body.welcome, body.docs, .shut-out, .compose) {
 	--paper: light-dark(hsl(40 14% 99%), hsl(30 4% 6%));
 	--forest: light-dark(hsl(120 25% 14%), hsl(120 30% 92%));
 	--lavender-mark: light-dark(lch(76 19 286), lch(34 18 286));
