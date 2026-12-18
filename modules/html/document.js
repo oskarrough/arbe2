@@ -110,10 +110,97 @@ const baseCss = (appearance, fullscreen) =>
 const CONTAINED_SCROLL_INTO_VIEW =
 	'Element.prototype.scrollIntoView=function(v){var o=v!==null&&(typeof v==="object"||typeof v==="function")?v:{block:v===undefined||v===null||v?"start":"end"},B=o.block||"start",I=o.inline||"nearest",H=o.behavior||"auto",m=function(z){return parseFloat(z)||0;},g=getComputedStyle(this),r=this.getBoundingClientRect(),t=r.top-m(g.scrollMarginTop),b=r.bottom+m(g.scrollMarginBottom),l=r.left-m(g.scrollMarginLeft),R=r.right+m(g.scrollMarginRight),x=0,y=0,e=this,f=g.position==="fixed",d=function(a,z,lo,hi,k){var L=z-a>hi-lo;return k==="start"?a-lo:k==="end"?z-hi:k==="center"?(a+z-lo-hi)/2:a<lo&&z>hi?0:a<lo?L?z-hi:a-lo:z>hi?L?a-lo:z-hi:0;},w=function(top,left,c,s,go){var p=function(n){return m(s["scrollPadding"+n]);},n=s.direction==="rtl"?c.clientWidth-c.scrollWidth:0,dy=d(t-y,b-y,top+p("Top"),top+c.clientHeight-p("Bottom"),B),dx=d(l-x,R-x,left+p("Left"),left+c.clientWidth-p("Right"),I);dy=Math.max(-c.scrollTop,Math.min(c.scrollHeight-c.clientHeight-c.scrollTop,dy));dx=Math.max(n-c.scrollLeft,Math.min(n+c.scrollWidth-c.clientWidth-c.scrollLeft,dx));if(dx||dy)go({left:dx,top:dy,behavior:H});x+=dx;y+=dy;},u=document.scrollingElement||document.documentElement;while(!f){e=e.parentElement||(e.getRootNode&&e.getRootNode().host);if(!e)break;if(e===u||e===document.documentElement)continue;var h=getComputedStyle(document.documentElement),s=getComputedStyle(e),c=e.getBoundingClientRect();if(e===document.body&&h.overflowX+h.overflowY==="visiblevisible")continue;if(/auto|scroll|hidden/.test(s.overflowX+s.overflowY))w(c.top+e.clientTop,c.left+e.clientLeft,e,s,e.scrollBy.bind(e));f=s.position==="fixed";}if(!f)w(0,0,u,getComputedStyle(u),window.scrollBy.bind(window));};'
 
+// Runs inside the sandbox. Copy the drawing, not the controls around it.
+/** @param {Window & typeof globalThis} window */
+function imageBridge(window, post) {
+	const { document, getComputedStyle, HTMLCanvasElement, Image, SVGElement, XMLSerializer } = window
+	function drawing() {
+		const candidates = [...document.querySelectorAll('svg,canvas')].filter((element) => {
+			if (element.parentElement?.closest('svg')) return false
+			const { width, height } = element.getBoundingClientRect()
+			return width >= 64 && height >= 64
+		})
+		return candidates.length === 1 ? candidates[0] : null
+	}
+
+	// An SVG loaded as an image loses the page's styles, theme and current animation frame.
+	async function rasterize(source) {
+		const copy = /** @type {SVGSVGElement} */ (source.cloneNode(true))
+		const originals = [source, ...source.querySelectorAll('*')]
+		const properties =
+			`color color-scheme fill fill-opacity stroke stroke-width stroke-opacity stroke-dasharray
+			stroke-linejoin stroke-linecap stop-color stop-opacity opacity visibility display filter
+			marker-start marker-mid marker-end clip-path mask paint-order transform transform-origin
+			transform-box font-family font-size font-weight font-style letter-spacing text-anchor
+			dominant-baseline`.split(/\s+/)
+		for (const [index, node] of [copy, ...copy.querySelectorAll('*')].entries()) {
+			if (!(node instanceof SVGElement)) continue
+			const style = getComputedStyle(originals[index])
+			for (const property of properties)
+				node.style.setProperty(property, style.getPropertyValue(property))
+			node.style.animation = 'none'
+		}
+		// Keep light lettering legible when a dark drawing is pasted onto white.
+		let backdrop = source
+		while (backdrop && getComputedStyle(backdrop).backgroundColor === 'rgba(0, 0, 0, 0)')
+			backdrop = backdrop.parentElement
+		copy.style.backgroundColor = backdrop ? getComputedStyle(backdrop).backgroundColor : 'Canvas'
+		const { width, height } = source.getBoundingClientRect()
+		copy.style.width = `${width}px`
+		copy.style.height = `${height}px`
+		const image = new Image()
+		image.src =
+			'data:image/svg+xml;charset=utf-8,' +
+			encodeURIComponent(new XMLSerializer().serializeToString(copy))
+		await image.decode()
+		const scale = Math.min(2, 4096 / Math.max(width, height))
+		const canvas = document.createElement('canvas')
+		canvas.width = Math.round(width * scale)
+		canvas.height = Math.round(height * scale)
+		const context = canvas.getContext('2d')
+		context.drawImage(image, 0, 0, canvas.width, canvas.height)
+		return canvas
+	}
+
+	async function png() {
+		const source = drawing()
+		if (!source) return null
+		const canvas = source instanceof HTMLCanvasElement ? source : await rasterize(source)
+		// Chromium can defer toBlob for several seconds while a clipboard write is pending.
+		return new Blob([Uint8Array.fromBase64(canvas.toDataURL().split(',')[1])], {
+			type: 'image/png',
+		})
+	}
+
+	window.addEventListener('load', () => {
+		let available
+		new window.ResizeObserver(() => {
+			const found = !!drawing()
+			if (found !== available) post({ type: 'drawing', available: found })
+			available = found
+		}).observe(document.body)
+	})
+	window.addEventListener('message', (event) => {
+		const [port] = event.ports
+		if (
+			event.source !== window.parent ||
+			!port ||
+			event.data?.type !== 'png' ||
+			event.data.arbeHtml !== 1
+		)
+			return
+		png().then(
+			(blob) => port.postMessage(blob),
+			() => port.postMessage(null),
+		)
+	})
+}
+
 function preludeScript(fullscreen) {
 	return `(function(){
 var P=window.parent;
 var post=function(msg){if(P&&P!==window)P.postMessage(Object.assign({arbeHtml:1},msg),"*");};
+(${imageBridge})(window,post);
 var gestureAt=0;
 var markGesture=function(e){if(e.isTrusted)gestureAt=Date.now();};
 window.addEventListener("pointerdown",markGesture,true);

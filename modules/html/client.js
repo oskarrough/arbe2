@@ -7,6 +7,7 @@
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from 'solid-js'
 import { api } from '#client/feed.js'
+import { Busy, busy } from '#client/busy.js'
 import { draftText } from '#client/components/composer.js'
 import { theme } from '#client/theme.js'
 import { handleKey } from '#client/keys.js'
@@ -34,6 +35,33 @@ const cachePage = (key, page) => {
 
 const appearanceOf = (value) => (value === 'light' || value === 'dark' ? value : 'light dark')
 
+// Only a click in arbe starts a write. The sandbox gets a one-use reply port, never clipboard access.
+function CopyImage(props) {
+	const copy = busy(() => {
+		const { port1, port2 } = new MessageChannel()
+		const png = new Promise((resolve, reject) => {
+			const fail = () => reject(new Error('Couldn’t copy the image.'))
+			const timer = setTimeout(() => reject(new Error('Copying the image timed out.')), 12000)
+			port1.onmessage = ({ data }) => {
+				clearTimeout(timer)
+				if (data instanceof Blob && data.type === 'image/png') resolve(data)
+				else fail()
+			}
+			props.frame.contentWindow.postMessage({ arbeHtml: 1, type: 'png' }, '*', [port2])
+		}).finally(() => port1.close())
+		return navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+	})
+	return html`<button
+		type="button"
+		class="ghost small"
+		title="Copy as image"
+		aria-label="Copy as image"
+		onClick=${(_event) => copy()}
+	>
+		<${Busy} state=${copy.state}><${Icon} name="copy" /><//>
+	</button>`
+}
+
 /** One rendered HTML page inline in the thread. */
 export function HtmlRow(props) {
 	const details = createMemo(() => props.step?.result?.details ?? {})
@@ -55,6 +83,8 @@ export function HtmlRow(props) {
 	const [runtimeError, setRuntimeError] = createSignal('')
 	const [height, setHeight] = createSignal(() => initialHeight())
 	const [expanded, setExpanded] = createSignal(false)
+	const [canCopy, setCanCopy] = createSignal(false)
+	const [canCopyFull, setCanCopyFull] = createSignal(false)
 
 	let frame
 	let dialog
@@ -131,6 +161,12 @@ export function HtmlRow(props) {
 			const fromInline = frame && event.source === frame.contentWindow
 			const fromFull = fullFrame && event.source === fullFrame.contentWindow
 			if (!fromInline && !fromFull) return
+
+			if (data.type === 'drawing' && navigator.clipboard?.write && window.ClipboardItem) {
+				if (fromInline) setCanCopy(data.available === true)
+				else setCanCopyFull(data.available === true)
+				return
+			}
 
 			if (data.type === 'height' && fromInline) {
 				const next = Number(data.height)
@@ -228,6 +264,7 @@ export function HtmlRow(props) {
 						onLoad=${(event) => syncTheme(event.currentTarget)}
 					></iframe>
 					<div class="html-actions">
+						<${Show} when=${canCopy}><${CopyImage} frame=${() => frame} /><//>
 						<button
 							type="button"
 							class="ghost small"
@@ -259,6 +296,7 @@ export function HtmlRow(props) {
 				<${Show} when=${expanded}>
 					<header>
 						<h2>${title}</h2>
+						<${Show} when=${canCopyFull}><${CopyImage} frame=${() => fullFrame} /><//>
 						<button
 							type="button"
 							class="ghost close"

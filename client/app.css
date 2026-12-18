@@ -3705,6 +3705,7 @@ svg.ring {
 		border-bottom: 1px solid var(--line);
 
 		h2 {
+			flex: 1;
 			margin: 0;
 			min-width: 0;
 			font-size: var(--text-body);
