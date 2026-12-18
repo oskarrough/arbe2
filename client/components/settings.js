@@ -17,7 +17,7 @@ import { Icon } from './icons.js'
 import { checkCheckout, HouseVersion, houseRestartShown, WhatChanged } from './version.js'
 import { Feedback } from './feedback.js'
 import { RunnerPage, Runners } from './runner.js'
-import { Flow, Providers } from './login.js'
+import { Flow, providerLogo, Providers } from './login.js'
 import { NewTaskButton, ScheduledTasks, setTaskForm, TaskForm, taskForm } from './schedule.js'
 import { ThreadView, viewFinds } from './thread-view.js'
 import { keyFinds, Keybindings } from '../keys.js'
@@ -640,8 +640,9 @@ export function Settings() {
 			parent: 'log-in',
 			inner: true,
 			get label() {
-				return provider()?.name ?? ''
+				return `Connect ${provider()?.name}`
 			},
+			actions: () => providerLogo(provider()?.id),
 			page: () =>
 				html`<${Flow}
 					runner=${runnerName()}

@@ -8,7 +8,8 @@ import { api } from '../feed.js'
 import { copyText } from '../copy-text.js'
 import { report } from './notice.js'
 import { Sheet } from './popover.js'
-import { providerLogos } from './icons.js'
+import { busy, Busy } from '../busy.js'
+import { Icon, providerLogos } from './icons.js'
 import { Panes } from './panes.js'
 
 /** Counts finished logins, so pickers ask runners for their models again */
@@ -16,6 +17,19 @@ const [logins, setLogins] = createSignal(0)
 export { logins }
 
 const path = (runner) => `/api/runners/${encodeURIComponent(runner)}/login`
+
+export function providerLogo(id) {
+	const logo = providerLogos[id]
+	return (
+		logo &&
+		html`<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+			<path fill=${logo.fill} d=${logo.path} />
+		</svg>`
+	)
+}
+
+const oauthName = (provider) =>
+	provider.id === 'anthropic' ? 'Claude Pro or Max' : provider.oauth.replace(/^Sign in with /, '')
 
 /** Only offer shortcuts to subscriptions this runner actually has a sign-in for. */
 export function FirstLogin(props) {
@@ -28,9 +42,7 @@ export function FirstLogin(props) {
 		for (const id of Object.keys(providerLogos)) {
 			const provider = providers()?.find((each) => each.id === id)
 			if (!provider?.subscription || !provider.oauth) continue
-			const label =
-				id === 'anthropic' ? 'Claude Pro or Max' : provider.oauth.replace(/^Sign in with /, '')
-			choices.push({ id, type: 'oauth', name: `Sign in with ${label}` })
+			choices.push({ id, type: 'oauth', name: oauthName(provider) })
 		}
 		return choices
 	})
@@ -61,10 +73,7 @@ export function LogIn(props) {
 						panel.showPopover()
 					}}
 				>
-					<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-						<path fill=${providerLogos[choice.id].fill} d=${providerLogos[choice.id].path} />
-					</svg>
-					${choice.name}
+					${providerLogo(choice.id)} Sign in with ${choice.name}
 				</button>`}
 		<//>
 		<${Sheet}
@@ -90,7 +99,8 @@ export function LogIn(props) {
 			<${Panes}
 				title=${() => (props.options ? 'Connect your AI account' : `Log ${props.runner} in`)}
 				open=${chosen}
-				detailTitle=${() => chosen()?.name}
+				detailTitle=${() => `Connect ${chosen()?.name}`}
+				detailActions=${() => providerLogo(chosen()?.id)}
 				detail=${() =>
 					chosen() &&
 					html`<${Flow}
@@ -147,7 +157,7 @@ export function Providers(props) {
 		props.onChoose({
 			id: provider.id,
 			type,
-			name: type === 'oauth' ? provider.oauth : provider.key,
+			name: type === 'oauth' ? oauthName(provider) : provider.name,
 		})
 	return html`<div class="log-in-providers">
 		<p class="mute">
@@ -218,16 +228,30 @@ export function Providers(props) {
 	</div>`
 }
 
+function Copy(props) {
+	const copy = busy(() => copyText(props.text), { instant: true })
+	return html`<button
+		type="button"
+		class=${props.code ? 'ghost' : ''}
+		aria-label=${props.code ? 'Copy code' : 'Copy link'}
+		onClick=${(_e) => copy()}
+	>
+		<${Busy} state=${copy.state}>${props.code ? html`<${Icon} name="copy" />` : 'Copy link'}<//>
+	</button>`
+}
+
 /** One login under way: pi's latest word, a sign-in link or device code to open, and the field it waits on */
 export function Flow(props) {
 	const [step, setStep] = createSignal(null)
 	const [failed, setFailed] = createSignal('')
 	const [sending, setSending] = createSignal(false)
 	let alive = true
+	let copyCode = false
+	const { id, name } = props.chosen
 	const at = path(props.runner)
 	const go = async () => {
 		try {
-			let next = await api(at, { provider: props.chosen.id, type: props.chosen.type })
+			let next = await api(at, { provider: id, type: props.chosen.type })
 			if (!alive && next && !next.done && !next.error)
 				api(at, { login: next.login, cancel: true }).catch(() => {})
 			while (alive) {
@@ -252,6 +276,7 @@ export function Flow(props) {
 			api(at, { login: current.login, cancel: true }).catch(() => {})
 	})
 	const answer = async (value) => {
+		if (prompt().type === 'select') copyCode = id === 'anthropic' && value === 'copy_code'
 		setSending(true)
 		try {
 			// The step waiting wakes with what comes next; this answer's own reply could be older than it
@@ -262,106 +287,150 @@ export function Flow(props) {
 			setSending(false)
 		}
 	}
-	const last = (type) => step()?.events.findLast((event) => event.type === type)
-	/** What pi said last, unless it's a link or code shown on its own */
-	const said = () =>
-		step()?.events.findLast((event) => event.type === 'progress' || event.type === 'info')
-	const opening = () => last('auth_url')
-	const device = () => last('device_code')
+	const error = () => failed() || step()?.error
+	const retry = () => {
+		copyCode = false
+		setFailed('')
+		setStep(null)
+		void go()
+	}
 	/** The same prompt stays the same object across steps, so what you typed in it stays */
-	const prompt = createMemo(() => step()?.prompt, {
+	const prompt = createMemo(() => !error() && step()?.prompt, {
 		equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
 	})
+	// Pi keeps all events. Once it moves on, don't offer a spent link or expired code.
+	const current = () =>
+		!error() && !step()?.done && step()?.events.findLast((event) => event.type !== 'info')
+	const link = () => current()?.type === 'auth_url' && current().url
+	const code = () => current()?.type === 'device_code' && current().userCode
+	const url = () => link() || current()?.verificationUri
+	const wait = () =>
+		current()?.type === 'progress'
+			? current().message
+			: code() || (link() && !copyCode)
+				? `Waiting for ${name}…`
+				: ''
+	const label = (asked) => {
+		if (asked.type === 'secret') return asked.message.replace(/^Enter /, '')
+		if (asked.type !== 'manual_code') return asked.message
+		if (id === 'openai') return 'If you’re still waiting, paste the URL you land on after sign-in.'
+		if (copyCode) return 'Paste the code Claude gives you'
+		if (id === 'anthropic')
+			return 'If you’re still waiting, paste the code or final URL from your browser.'
+		return asked.message
+	}
+	const method = (option) => {
+		if (id === 'anthropic' && option.id === 'browser') return 'Sign in with your browser'
+		if (id === 'anthropic' && option.id === 'copy_code') return 'Copy a code from Claude'
+		return option.label
+	}
+	const choice = (title, choose, description = '', expanded = undefined) =>
+		html`<li>
+			<button
+				type="button"
+				class="row"
+				aria-expanded=${expanded}
+				disabled=${sending}
+				onClick=${choose}
+			>
+				<div>
+					${title}<${Show} when=${description}><small>${description}</small><//>
+				</div>
+				<${Icon} name="next" />
+			</button>
+		</li>`
+	const field = (asked) => {
+		const enterprise = id === 'github-copilot' && asked.type === 'text'
+		const form = html`<form
+			onSubmit=${(event) => {
+				event.preventDefault()
+				event.stopPropagation()
+				answer(event.currentTarget.elements.namedItem('answer').value)
+			}}
+		>
+			<label
+				>${enterprise ? 'GitHub Enterprise domain' : label(asked)}<input
+					name="answer"
+					type=${asked.type === 'text' ? 'text' : 'password'}
+					placeholder=${asked.type === 'text' ? asked.placeholder : ''}
+					autocomplete="off"
+					autocapitalize="none"
+					spellcheck="false"
+					autofocus=${asked.type === 'secret'}
+					required=${enterprise || asked.type !== 'text'}
+			/></label>
+			<button type="submit" disabled=${sending}>
+				${asked.type === 'text' ? 'Continue' : 'Connect'}
+			</button>
+		</form>`
+		if (!enterprise) return form
+		const [open, setOpen] = createSignal(false)
+		return html`<ul class="rows">
+				${choice('GitHub.com', () => answer(''))}
+				${choice(
+					'GitHub Enterprise',
+					() => setOpen(!open()),
+					'',
+					() => String(open()),
+				)}
+			</ul>
+			<${Show} when=${open}>${form}<//>`
+	}
 	return html`<div class="log-in-flow">
-		<${Show} when=${() => !step() && !failed()}><p class="mute">Starting…</p><//>
-		<${Show} when=${opening}>
-			<p>
-				<button type="button" onClick=${(_e) => window.open(opening().url, '_blank', 'noopener')}>
-					Open the sign-in page
+		<${Show} when=${() => !current() && !prompt() && !step()?.done && !error()}
+			><p class="mute">Starting…</p><//
+		>
+		<${Show} when=${code}>
+			<div>
+				Copy this code
+				<div class="command">
+					<pre>${code}</pre>
+					<span class="actions"><${Copy} code=${true} text=${code} /></span>
+				</div>
+			</div>
+		<//>
+		<${Show} when=${url}>
+			<div class="log-in-actions">
+				<button type="button" onClick=${(_e) => window.open(url(), '_blank', 'noopener')}>
+					${() => (code() ? `Enter code on ${name}` : `Sign in with ${name}`)} ↗
 				</button>
-			</p>
-			<${Show} when=${() => opening().instructions && !prompt()}
-				><p>${() => opening().instructions}</p><//
-			>
+				<${Copy} text=${url} />
+			</div>
+			<${Show} when=${() => link() && !prompt()}><p>${() => current()?.instructions}</p><//>
 		<//>
-		<${Show} when=${device}>
-			<p>
-				Enter this code at
-				<a href=${() => device().verificationUri} target="_blank" rel="noopener"
-					>${() => device().verificationUri.replace(/^https?:\/\//, '')}</a
-				>:
-			</p>
-			<p class="log-in-code">
-				<code>${() => device().userCode}</code>
-				<button
-					type="button"
-					class="small"
-					onClick=${(_e) => copyText(device().userCode).catch(report)}
-				>
-					Copy
-				</button>
-			</p>
-			<${Show} when=${() => !step()?.done && !step()?.error}
-				><p class="mute">Waiting for you to finish there…</p><//
-			>
-		<//>
-		<${Show} when=${said}>
-			<p class="mute">${() => said().message}</p>
-			<${For} each=${() => said().links ?? []}
-				>${(link) =>
-					html`<p>
-						<a href=${() => link.url} target="_blank" rel="noopener"
-							>${() => link.label ?? link.url}</a
-						>
-					</p>`}<//
-			>
-		<//>
+		<${For} each=${() => step()?.events.filter((event) => event.type === 'info') ?? []}>
+			${(info) =>
+				html`<p class="mute">
+					${info.message}
+					<${For} each=${info.links ?? []}>
+						${(link) => html`<a href=${link.url} target="_blank" rel="noopener">${link.label ?? link.url}</a>`}<//
+					>
+				</p>`}<//
+		>
+		<${Show} when=${wait}
+			><p class="mute" role="status"><${Icon} name="again" /> ${wait}</p><//
+		>
+		<${Show} when=${code}
+			><small class="mute">Only enter this code if you started this sign-in.</small><//
+		>
 		<${Show} when=${prompt} keyed=${true}>
 			${(asked) =>
 				asked.type === 'select'
-					? html`<p>${asked.message}</p>
-							<div class="log-in-options">
+					? html`<${Show} when=${id !== 'anthropic'}><p>${asked.message}</p><//>
+							<ul class="rows">
 								<${For} each=${asked.options}
-									>${(option) =>
-										html`<button
-											type="button"
-											class="small"
-											title=${() => option.description ?? ''}
-											disabled=${sending}
-											onClick=${(_e) => answer(option.id)}
-										>
-											${() => option.label}
-										</button>`}<//
+									>${(option) => choice(method(option), () => answer(option.id), option.description)}<//
 								>
-							</div>`
-					: html`<form
-							onSubmit=${(event) => {
-								event.preventDefault()
-								const field = event.currentTarget.elements.namedItem('answer')
-								answer(field.value)
-							}}
-						>
-							<label
-								>${asked.message}
-								<input
-									name="answer"
-									type=${asked.type === 'secret' ? 'password' : 'text'}
-									placeholder=${asked.placeholder ?? ''}
-									autocomplete="off"
-									autocapitalize="none"
-									spellcheck="false"
-									required=${asked.type === 'secret'}
-									autofocus
-							/></label>
-							<button type="submit" class="small" disabled=${sending}>Continue</button>
-						</form>`}
-		<//>
+							</ul>`
+					: field(asked)}<//
+		>
 		<${Show} when=${() => step()?.done}>
-			<p>Logged in. Its models are in the picker now.</p>
-			<button type="button" class="small" onClick=${(event) => props.onDone(event)}>Done</button>
+			<p>Connected to ${name}.</p>
+			<button type="button" onClick=${(event) => props.onDone(event)}>Done</button>
 		<//>
-		<${Show} when=${() => failed() || step()?.error}>
-			<p class="bad">${() => failed() || step().error}</p>
+		<${Show} when=${error}>
+			<p role="alert" class="bad">${error}</p>
+			<button type="button" onClick=${retry}>Try again</button>
 		<//>
 	</div>`
 }
