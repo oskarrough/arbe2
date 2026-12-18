@@ -57,12 +57,12 @@ update_key=0IOUbgQBfrOBWn+70aFQIM2KcbLbWm/nZBzKTYg8vVg=
 
 sha256() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1; }
 
-# Node 24 or newer on PATH: the shell's own, else ours, fetched the first time from nodejs.org's newest LTS
+# Node 24 or newer on PATH: the shell's own, else ours, fetched the first time from nodejs.org
 node_on_path() {
 	command -v node > /dev/null && [ "$(node -p 'process.versions.node.split(".")[0] >= 24' 2> /dev/null)" = true ] && return 0
 	PATH="$own/node/bin:$PATH"
 	export PATH
-	[ -x "$own/node/bin/node" ] && return 0
+	[ -x "$own/node/bin/node" ] && "$own/node/bin/node" --version > /dev/null 2>&1 && return 0
 	case "$(uname -s)-$(uname -m)" in
 	Darwin-arm64) platform=darwin-arm64 ;;
 	Darwin-x86_64) platform=darwin-x64 ;;
@@ -73,7 +73,9 @@ node_on_path() {
 		return 1
 		;;
 	esac
-	dist=https://nodejs.org/dist/latest-v26.x
+	# Node 26 links libatomic.so.1, missing on a fresh Ubuntu (including WSL).
+	case "$platform" in linux-*) major=24 ;; *) major=26 ;; esac
+	dist=https://nodejs.org/dist/latest-v$major.x
 	line="$(curl -fsSL "$dist/SHASUMS256.txt" | grep " node-v[0-9.]*-$platform.tar.gz$")" || {
 		echo "Couldn't reach nodejs.org" >&2
 		return 1
@@ -87,7 +89,8 @@ node_on_path() {
 		echo "$file doesn't match its checksum" >&2
 		return 1
 	}
-	tar -xzf "$next/$file" -C "$next" --strip-components=1 && rm "$next/$file" && rm -rf "$own/node" && mv "$next" "$own/node"
+	tar -xzf "$next/$file" -C "$next" --strip-components=1 && rm "$next/$file" &&
+		"$next/bin/node" --version > /dev/null && rm -rf "$own/node" && mv "$next" "$own/node"
 }
 
 # The newest release on GitHub, a tag v<major>.<minor>.<patch>: prints its tag and commit, and writes it as JSON to $1

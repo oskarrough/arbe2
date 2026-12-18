@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs arbe without root: a signed house release, Node.js 26 if Node 24+
+# Installs arbe without root: a signed house release, Node.js if Node 24+
 # with npm is missing, the `arbe` command, and (with a screen) the Arbe app.
 set -eu
 
@@ -75,11 +75,13 @@ ensure_node() {
 	if [ "$OS" = Linux ] && { [ -f /etc/alpine-release ] || ldd --version 2>&1 | grep -qi musl; }; then
 		fail 'Install Node.js 24 or newer with npm (for example: apk add nodejs npm), then run this command again.'
 	fi
-	if [ "$DRY_RUN" = 1 ]; then printf 'Would download Node.js 26 (%s) into %s/node\n' "$NODE_PLATFORM" "$OWN"; return 0; fi
-	dist='https://nodejs.org/dist/latest-v26.x'
+	# Node 26 links libatomic.so.1, missing on a fresh Ubuntu (including WSL).
+	if [ "$OS" = Linux ]; then major=24; else major=26; fi
+	if [ "$DRY_RUN" = 1 ]; then printf 'Would download Node.js %s (%s) into %s/node\n' "$major" "$NODE_PLATFORM" "$OWN"; return 0; fi
+	dist="https://nodejs.org/dist/latest-v$major.x"
 	fetch "$dist/SHASUMS256.txt" >"$WORK/shasums" || fail 'Could not reach nodejs.org to download Node.js.'
 	line="$(grep " node-v[0-9.]*-$NODE_PLATFORM.tar.gz$" "$WORK/shasums" | head -n 1 || true)"
-	[ -n "$line" ] || fail "No Node.js 26 archive found for $NODE_PLATFORM."
+	[ -n "$line" ] || fail "No Node.js $major archive found for $NODE_PLATFORM."
 	file="${line##* }"
 	printf 'Downloading %s...\n' "${file%.tar.gz}"
 	fetch "$dist/$file" >"$WORK/$file" || fail "Could not download $dist/$file."
@@ -88,9 +90,9 @@ ensure_node() {
 	STAGING="$(mktemp -d "$OWN/.node.install.XXXXXX")"
 	tar -xzf "$WORK/$file" -C "$STAGING" --strip-components=1 || fail "Could not extract $file."
 	[ -x "$STAGING/bin/node" ] && [ -x "$STAGING/bin/npm" ] || fail "$file is missing node or npm."
+	"$STAGING/bin/node" --version >/dev/null || fail "Downloaded Node.js could not run."
 	swap_dir "$STAGING" "$OWN/node"; STAGING=''
 	PATH="$OWN/node/bin:$PATH"; export PATH
-	has_node || fail "Installed Node.js at $OWN/node/bin/node could not run."
 }
 
 acquire_lock() {

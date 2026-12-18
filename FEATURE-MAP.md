@@ -176,7 +176,7 @@ site/                    the public website at arbe.house (`pnpm build` outputs 
   index.html, welcome.css, welcome/   the homepage and its interactive examples; og.png is the picture a shared link shows
   docs.css               layout and typography for arbe.house/docs
   changelog.html         arbe.house/changelog, one hand-edited entry per day with releases
-  install                arbe.house/install installs a signed house release (with standalone Node 26 if needed), the `arbe` command and, with a screen, the app (--cli, --dry-run, --uninstall). worker.js redirects /arbe.tgz to GitHub for npm installs (lib/releases.js githubRefs and latestTag, shared with server/install.js) and negotiates Accept: text/markdown on /docs/*
+  install                arbe.house/install installs a signed house release (with standalone Node 24 on Linux or 26 on macOS if needed), the `arbe` command and, with a screen, the app (--cli, --dry-run, --uninstall). worker.js redirects /arbe.tgz to GitHub for npm installs (lib/releases.js githubRefs and latestTag, shared with server/install.js) and negotiates Accept: text/markdown on /docs/*
 client/                  the web client, Solid 2, no build (README.md there)
   browser-modules.d.ts   type declarations for CDN imports (tldraw, diff)
   client.html            the app's page; starts the client and offers Reload if its modules fail to load
