@@ -302,7 +302,7 @@ export function server(core) {
 					key: 'inbox',
 					tag: false,
 					render: () =>
-						"Before asking, decide what you’d do. If the choice is obvious, low-risk and yours to make, do it. Use ask_person for any decision only the person can make, not only when you're stuck, never for what the code or thread already answers. If a lead asks you to post a question only the person can answer, use ask_person, not a chat message. The question shows in this thread as you wrote it, and the answer comes here; your answer doesn't restate, summarise or announce it.",
+						"Before asking, decide what you’d do. If the choice is obvious, low-risk and yours to make, do it. Use ask_person for any decision only the person can make, not only when you're stuck, never for what the code or thread already answers. If you need a step only the person can take, use ask_person, not chat. Optional advice stays in chat. If a lead asks you to post a question only the person can answer, use ask_person, not a chat message. The question shows in this thread as you wrote it, and the answer comes here; your answer doesn't restate, summarise or announce it.",
 				},
 			],
 		}),

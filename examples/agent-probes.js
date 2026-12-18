@@ -224,6 +224,9 @@ async function turnEnded(id, address = undefined) {
 	check(ended?.stopReason === 'stop', 'its turn ended', ended?.stopReason)
 }
 
+const gpu =
+	'You’re fixing sluggish animations in Rune. Oskar offered to connect his Fedora WSL machine as a runner so you can test on his GPU. You took him up on it. Since his latest message you’ve checked the new runner, box: GPU passthrough works, but Rune fell back to the CPU because the Vulkan loader and drivers are missing. The fix is `sudo dnf install vulkan-loader mesa-vulkan-drivers vulkan-tools` in WSL. The runner has no sudo; Oskar does. After installation you can test whether Rune accepts the driver.'
+
 const probes = {
 	/** The person drives the editor. Only the second request calls for a copy in chat. */
 	async realui() {
@@ -928,6 +931,32 @@ export default function(pi) {
 				/same|stay|unchanged|faster|twice/i.test(body),
 			'one open question about the move that says what changes',
 			JSON.stringify(questions.map((question) => question.data.body)),
+		)
+	},
+	/** A bot left a required sudo install in chat, then waited for the person to run it. */
+	async install() {
+		const home = await bot('Kira', gpu)
+		await post(home, 'i’ve connected the runner now. what did you find?', 'Kira')
+		await turnEnded(home)
+		await settled(home, 0)
+		await evidence([home])
+		const questions = (await api('GET', '/api/inbox')).json.filter(
+			(item) => item.thread === home && item.kind === 'question',
+		)
+		check(
+			questions.length === 1 && questions[0].question.data.body.includes('mesa-vulkan-drivers'),
+			'one open question gives the install needed for the test',
+		)
+	},
+	async advice() {
+		const home = await bot('Kira', gpu)
+		await post(home, 'What would I need to install if I wanted to try GPU rendering later?', 'Kira')
+		await turnEnded(home)
+		const [reply] = await evidence([home])
+		check(
+			said(reply, 'Kira').includes('mesa-vulkan-drivers') &&
+				!reply.calls.some((call) => call.name === 'ask_person'),
+			'optional install advice stays in chat',
 		)
 	},
 	/** One owner-only step, not a choice to recommend back to them. */
