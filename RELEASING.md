@@ -2,11 +2,13 @@
 
 Read the changes since the last house release and follow the `arbe-changelog` skill. Write for the person using arbe: lead with what they'll notice, one plain line per change, with no bullet markers. Then hand the notes to an agent that didn't write them, for a separate pass with the same skill, before `pnpm release`: once tagged, they can't change without re-tagging.
 
-Once main passes its checks, run `pnpm release <notes-file> [version]`. It takes the next patch by default. It commits the version on top of `origin/main`, signs the release and pushes main and the tag together. Your checkout stays untouched.
+Once main passes its checks, run `pnpm release <notes-file> [version]`. It takes the next patch by default. It commits the version and a fresh `package-lock.json` on top of `origin/main`, signs the release and pushes main and the tag together. Your checkout stays untouched.
+
+Keep using pnpm for dependency changes. Only `pnpm release` writes the npm lock, so installers can skip resolving packages. It stops before signing if npm picks a runtime version outside `pnpm-lock.yaml` and the explicit overrides in `package.json`.
 
 The Worker at arbe.house sends `/arbe.tgz` to the GitHub archive for the newest `v*` release. There's nothing else to upload or deploy for a release.
 
-Append `--dry-run` to preview the version and notes without committing, signing or pushing.
+Append `--dry-run` to check the npm lock and preview the version and notes without committing, signing or pushing.
 
 If the house needs a newer app, [release the app first](desktop/README.md#release-a-new-version) and wait for its builds to publish. A desktop tag alone isn't enough.
 

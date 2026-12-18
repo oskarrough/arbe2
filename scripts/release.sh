@@ -43,6 +43,13 @@ if [[ -n $previous && -z $(git rev-list -1 "$previous..$commit") ]]; then
 	stop "main hasn't changed since $previous"
 fi
 if [[ -n $need ]]; then HOUSE_SCRIPT= sh desktop/house.sh check-app "$need"; fi
+
+mkdir -p .work
+files=$(mktemp -d "$PWD/.work/release.XXXXXXXX")
+trap 'rm -rf "$files"' EXIT
+mkdir "$files/lock"
+git archive "$commit" package.json pnpm-lock.yaml | tar -x -C "$files/lock"
+node scripts/release-lock.js "$files/lock" "${tag#v}"
 if $dry_run; then
 	echo "Would sign and tag $commit as $tag with these notes:"
 	printf '%s\n' "$notes"
@@ -54,22 +61,21 @@ key="${MYGO_UPDATER_PRIVATE_KEY:-}"
 [[ -n $key ]] || { [[ -f $key_file ]] && key=$(<"$key_file"); } ||
 	stop "There's no update key to sign $tag with. See desktop/README.md."
 
-mkdir -p .work
-files=$(mktemp -d "$PWD/.work/release.XXXXXXXX")
-trap 'rm -rf "$files"' EXIT
 # Build from origin/main in a private index so the archive's .commit names the release commit too.
 commit=$(
 	set -e
 	export GIT_INDEX_FILE="$files/index"
 	git read-tree "$commit"
-	manifest=$(node -e 'const p = JSON.parse(process.argv[1]); p.version = process.argv[2]; console.log(JSON.stringify(p, null, "\t"))' "$pkg_json" "${tag#v}" | git hash-object -w --stdin)
-	git update-index --cacheinfo "100644,$manifest,package.json"
+	for file in package.json package-lock.json; do
+		blob=$(git hash-object -w "$files/lock/$file")
+		git update-index --add --cacheinfo "100644,$blob,$file"
+	done
 	git commit-tree "$(git write-tree)" -p "$commit" -m "Release $tag"
 )
-rm "$files/index"
-git archive "$commit" | tar -x -C "$files"
+mkdir "$files/archive"
+git archive "$commit" | tar -x -C "$files/archive"
 
-digest=$(HOUSE_DIR= HOUSE_COMMAND= HOUSE_SCRIPT= sh desktop/house.sh digest "$files" "$tag")
+digest=$(HOUSE_DIR= HOUSE_COMMAND= HOUSE_SCRIPT= sh desktop/house.sh digest "$files/archive" "$tag")
 signature=$(KEY="$key" node -e '
 	const crypto = require("node:crypto")
 	const key = Buffer.from(process.env.KEY.trim(), "base64")
@@ -78,7 +84,7 @@ signature=$(KEY="$key" node -e '
 		throw new Error("This update key isn'\''t the one the Arbe app checks with, mygo.config.ts'\''s publicKey")
 	console.log(crypto.sign(null, Buffer.from(process.argv[1], "hex"), crypto.createPrivateKey({ key: jwk, format: "jwk" })).toString("base64"))
 ' "$digest" "$(sed -n 's/^update_key=//p' desktop/house.sh)")
-HOUSE_DIR= HOUSE_COMMAND= HOUSE_SCRIPT= sh desktop/house.sh verify "$files" "$tag" "$signature" ||
+HOUSE_DIR= HOUSE_COMMAND= HOUSE_SCRIPT= sh desktop/house.sh verify "$files/archive" "$tag" "$signature" ||
 	stop "The signature for $tag didn't verify."
 
 git tag --annotate --cleanup=verbatim --message "$notes
