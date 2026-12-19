@@ -603,10 +603,11 @@ export function serveRunner(config) {
 	async function stream({ id, model: ref, context, options }, signal) {
 		const messages = [...(context.since ? kept.get(options.sessionId) : []), ...context.messages]
 		if (options.sessionId) keepSession(kept, options.sessionId, messages)
-		context = {
-			messages: messages.filter((message) => !saidNothing(message)).map(withoutEmptyText),
-		}
 		let { model } = await resolve(ref)
+		const ordered = model.provider === 'antigravity' ? antigravityMessages(messages) : messages
+		context = {
+			messages: ordered.filter((message) => !saidNothing(message)).map(withoutEmptyText),
+		}
 		// Claude Code folds the entire system prompt to the head if it sees a redefined tool.
 		// Fold just the tools so later section updates can still stay where they happened.
 		if (
@@ -648,13 +649,9 @@ export function serveRunner(config) {
 				// Pi Durable puts the summary first but doesn't fire the bridge's session_compact.
 				// Finish a tool turn where it started, then open a fresh conversation on the new history.
 				const head = messages.find((message) => message.role !== 'system')
-				const compacted =
-					head?.role === 'user' &&
-					messageText(head).startsWith(
-						'The conversation history before this point was compacted into the following summary:',
-					)
 				const continuation = said?.stopReason === 'toolUse' ? antigravityTurns.get(key) : undefined
-				const sessionId = continuation ?? (compacted ? `${key}:${head.timestamp}` : key)
+				const sessionId =
+					continuation ?? (compactionSummary(head) ? `${key}:${head.timestamp}` : key)
 				keepSession(antigravityTurns, key, sessionId)
 				options = { ...options, sessionId }
 			}
@@ -762,6 +759,43 @@ export function serveRunner(config) {
 			await Promise.all(readers.map((reader) => reader.close(BACKGROUND_CONTEXT)))
 		},
 	}
+}
+
+const compactionSummary = (message) =>
+	message?.role === 'user' &&
+	messageText(message).startsWith(
+		'The conversation history before this point was compacted into the following summary:',
+	)
+
+/**
+ * The bridge takes only trailing users as the prompt, then checks the last one's position on the next call.
+ * Move each turn's updates before its input, including in history. Pi stamps queued inputs together;
+ * an earlier user with a different stamp can be a failed command whose answer Pi left out.
+ */
+function antigravityMessages(history) {
+	const messages = history.slice()
+	for (let end = messages.length; end > 0; end--) {
+		if (end < messages.length && messages[end].role !== 'assistant') continue
+		let updates = end
+		while (messages[updates - 1]?.role === 'system') updates--
+		if (updates === end) continue
+		const user = messages[updates - 1]
+		if (user?.role !== 'user' || compactionSummary(user)) continue
+		let start = updates - 1
+		while (
+			messages[start - 1]?.role === 'user' &&
+			messages[start - 1].timestamp === user.timestamp &&
+			!compactionSummary(messages[start - 1])
+		)
+			start--
+		messages.splice(
+			start,
+			end - start,
+			...messages.slice(updates, end),
+			...messages.slice(start, updates),
+		)
+	}
+	return messages
 }
 
 /**
