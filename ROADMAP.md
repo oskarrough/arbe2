@@ -22,16 +22,23 @@ Would a typed record in a thread fill itself from plain chat, well enough that y
 
 Open: a yes or no from Jev can't turn a message into free-text fields, and LLM extraction could eat the week or erode trust. One way around it is filling rows from what the message already has (author, link, excerpt) plus closed-set `jev-choice` fields like status, kind or owner from thread participants, and backfilling a new rule over the last 30 messages so you test trust in ten seconds instead of waiting days for traffic.
 
-## Three speeds and scoped views
+## Three kinds of function
 
-Once agents drop the authoring tax of a malleable system to one sentence, three speeds can share one grammar: exact rules and views for state and layout, Jev for millisecond fuzzy judgment, and a full agent only when real thought or authoring a new lens is needed.
+The three speeds aren't about Lisp. They are three kinds of function: code that gives the same answer every time, a decision model like Jev that answers a closed question with a score, and an agent's turn on a chat model. The dreams module already chains all three in JS: SQL picks the messages, Jev screens them, and a bot's turn keeps what should last.
 
-The hard problem then flips from friction to entropy: how do you keep a house from turning into an attic when tweaks take three seconds? Defaulting every custom type, rule and view to its thread (carried on fork, rolled back by replay) and promoting to house scope only on purpose is one answer.
+What's missing is the way down. Today anything new starts as an agent's turn and stays one, however often it repeats. Work an agent does the same way every night could become a Jev question, and a Jev question that never surprises could become a line of code. Each step down is cheaper, faster and easier to check. The house would then hold a function it can call without waking a model, which a later request can find and build on, so it grows a vocabulary by being used, while it runs, with no commit to a repo.
+
+Using a function and changing one are two acts. An agent calling what exists is cheap and safe; an agent defining or redefining something changes the house for everyone, and wants a record you can roll back.
+
+The hard problem then flips from friction to entropy: how do you keep a house from turning into an attic when a change takes three seconds? Defaulting every new function, type and view to its thread (carried on fork, rolled back by replay) and promoting to house scope only on purpose is one answer.
 
 Open questions:
 
+- Who notices that work repeats: the person, the agent doing it, or a bot's dream?
+- Where do these functions live so people and agents can read, run and remove them? A scheduled task's script is the nearest thing arbe has, and it belongs to one task.
+- How do you know the cheaper version is still right? Replaying it against recent history is one check; sending it back up to an agent when it starts missing is another.
+- Should defining one need a person's yes, as in "Quote is approval" below?
 - Should live views stay inside one thread or sidebar slot while Solid owns the core shell, rather than rebuilding the UI?
-- Could agents discover a house's live definitions (`apropos`, `source`) and `dry-run` changes against recent history instead of carrying large prompt docs?
 
 ## Soft grants without shell access
 
