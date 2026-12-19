@@ -70,8 +70,8 @@ export function Popover(props) {
 }
 
 /**
- * A sheet: Settings, Scheduled tasks, a runner's login, a pi session's import. One frame for all of them, centred over a
- * dimmed page at Settings' size, the whole screen on a phone. Its Panes (or Sections) take `sheet`: × closes
+ * A sheet: Settings, Scheduled tasks, a runner's login, a pi session's import. Over a dimmed page on desktop,
+ * the whole screen on a phone. Its Panes (or Sections) take `sheet`: × closes
  * the sheet, and ‹ leads back from a page opened within it.
  * Anything else that opens from a button is a plain Popover.
  */

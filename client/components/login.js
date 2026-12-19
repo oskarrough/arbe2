@@ -28,8 +28,11 @@ export function providerLogo(id) {
 	)
 }
 
-const oauthName = (provider) =>
-	provider.id === 'anthropic' ? 'Claude Pro or Max' : provider.oauth.replace(/^Sign in with /, '')
+const oauthName = (provider) => {
+	if (provider.id === 'anthropic') return 'Claude Pro or Max'
+	if (provider.id === 'openai-codex') return provider.name
+	return provider.oauth.replace(/^Sign in with /, '')
+}
 
 /** Only offer shortcuts to subscriptions this runner actually has a sign-in for. */
 export function FirstLogin(props) {
@@ -145,9 +148,11 @@ export function Providers(props) {
 				),
 		),
 	)
+	const signIn = (provider) =>
+		provider.id === 'openai-codex' ? 'ChatGPT with Codex models and limits' : provider.oauth
 	const shown = createMemo(() =>
 		(providers() ?? []).filter((provider) =>
-			`${provider.name} ${provider.id} ${provider.oauth ?? ''} ${provider.key ?? ''}`
+			`${provider.name} ${provider.id} ${signIn(provider) ?? ''} ${provider.key ?? ''}`
 				.toLowerCase()
 				.includes(typed().trim().toLowerCase()),
 		),
@@ -160,9 +165,6 @@ export function Providers(props) {
 			name: type === 'oauth' ? oauthName(provider) : provider.name,
 		})
 	return html`<div class="log-in-providers">
-		<p class="mute">
-			The house passes what you type to pi on ${() => props.runner}; only pi saves it.
-		</p>
 		<input
 			type="search"
 			aria-label="Search providers"
@@ -195,7 +197,7 @@ export function Providers(props) {
 							<span>${() => provider.name}</span>
 							<small
 								>${() =>
-									[provider.oauth, provider.configured && 'logged in']
+									[signIn(provider), provider.configured && 'logged in']
 										.filter(Boolean)
 										.join(' · ')}</small
 							>
@@ -205,7 +207,7 @@ export function Providers(props) {
 								<button
 									type="button"
 									class="small"
-									title=${() => provider.oauth}
+									title=${() => signIn(provider)}
 									onClick=${(_e) => choose(provider, 'oauth')}
 								>
 									Sign in

@@ -867,9 +867,8 @@ button[data-danger]:focus-visible:not(:disabled) {
 	}
 }
 
-/* A sheet (popover.js Sheet: Settings, Scheduled tasks, a login, a pi session's import): one frame for all. Centred
-   over a dimmed page at Settings' width and height whatever it holds, so moving between sheets or a page deeper never
-   changes the box, short content at its top; the whole screen on a phone. Escape or a click outside closes it. */
+/* Sheets keep Settings' size between pages, except sign-in, which fits its contents on desktop.
+   All take the whole screen on a phone. Escape or a click outside closes them. */
 .popover.modal {
 	--popover-width: 52rem;
 	--popover-close: block;

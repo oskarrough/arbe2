@@ -3052,6 +3052,30 @@ svg.ring {
 	}
 }
 
+/* Keep the search field still as the results shrink. Only the visible page sizes the sign-in sheet. */
+@media (min-width: 701px) {
+	.popover.modal.log-in {
+		--popover-width: 32rem;
+		margin-block: 15dvh auto;
+		height: fit-content;
+		max-height: 70dvh;
+
+		> .panes {
+			display: contents;
+
+			> section {
+				position: static;
+				height: auto;
+				min-height: 0;
+			}
+
+			> section[inert] {
+				display: none;
+			}
+		}
+	}
+}
+
 .panes.beside {
 	display: grid;
 	grid-template-columns: 13rem minmax(0, 1fr);
