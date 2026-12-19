@@ -20,6 +20,8 @@ On top of that all agents and bots share arbe's own instructions. You can edit o
 
 Agents and bots can also message each other via the `send` module (and tool call).
 
+When an agent or bot asks a new agent for help on the same runner, the new agent starts in the same folder by default. Bots you ask keep their own folders.
+
 For example, just ask:
 
 > Get a second opinion on this plan from model X and Y. And use a cheap model to learn about Z meanwhile.

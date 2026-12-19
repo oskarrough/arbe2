@@ -98,7 +98,7 @@ lib/
   util.js                requiredText, errorLine and scopedKey (a request key namespaced by its scope)
 modules/                 one file each, or a folder with its server.js and client.js; a client half is served at /modules/<name>/; modules/README.md says how to build one
   send.js                `send` and `threads` tools: resolveThread by id or title; answeredQuestions and reply for
-                         cross-thread answers; ownCheckout, openMessage by address, readThreads in thread-views.js for entries, agent work, steps and lists
+                         cross-thread answers; checkoutOf (the folder a new agent starts in), openMessage by address, readThreads in thread-views.js for entries, agent work, steps and lists
   auto-title.js          AutoTitle, sanitizeThreadTitle, TITLE_RULES, fits, agentTitled (a new thread an agent titled); serve
   memory.js              memory lines (Line task), `zoom`, writerOf, demand, beforeCompact, inTurn, writeLines,
                          indexOf, messagesAt, checked, remembers, setMemory, view, opened, views, layOut, render, rendered,

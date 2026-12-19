@@ -186,7 +186,8 @@ export function server(core) {
 					'Say who should answer: a bot by name, or model@runner (e.g. provider/model:level@runner).',
 				)
 			// A model id several providers offer is asked of this agent's own provider, so the bill stays where it is
-			const prefer = (await agentOf(api.conversationId, key))?.model?.split('/')[0]
+			const mine = await agentOf(api.conversationId, key)
+			const prefer = mine?.model?.split('/')[0]
 			const askBots = (bots) =>
 				Promise.all(Array.from(bots, (bot) => core.resolveIn(undefined, bot, signal)))
 			const memberAgent = key !== AGENT && row?.agents[key]
@@ -244,7 +245,7 @@ export function server(core) {
 						},
 					)
 			const child = fresh || row.parent === from
-			const placing = await ownCheckout(args.checkout, fresh, to, api.conversationId, key, signal)
+			const placing = await checkoutOf(args.checkout, fresh, to, mine, signal)
 			const content = { body: words, ...(images ? { images } : {}) }
 			const givenTitle = fresh ? args.title?.trim() || undefined : undefined
 			const title = fresh ? givenTitle || defaultTitle(words) : ''
@@ -304,22 +305,18 @@ export function server(core) {
 		},
 	})
 
-	/** A new thread's agent in a checkout of its own: on the asker's runner, of the folder the asker works in unless `to` names one */
-	async function ownCheckout(checkout, fresh, to, asker, key, signal) {
+	/** A new agent on the asker's runner starts in the same folder unless `to` names one. */
+	async function checkoutOf(checkout, fresh, to, mine, signal) {
+		const at = fresh ? to.findIndex((one) => !one.name) : -1
+		const target = to[at]
+		if (target && !target.dir && mine?.dir && mine.runner === target.runner) target.dir = mine.dir
 		if (checkout === undefined || checkout === 'main') return undefined
 		if (checkout !== 'own') throw new Error('checkout is "own" or "main"')
-		const at = to.findIndex((one) => !one.name)
-		if (!fresh || at < 0)
+		if (!target)
 			throw new Error(
 				"A checkout of its own is for a new thread's agent: send with to model@runner",
 			)
-		const mine = await agentOf(asker, key)
-		const target = to[at]
-		const agent =
-			!target.dir && mine?.runner === target.runner && mine.dir
-				? { ...target, dir: mine.dir }
-				: target
-		return { at, place: await core.ownCheckout(agent, signal) }
+		return { at, place: await core.ownCheckout(target, signal) }
 	}
 
 	const threadStatus = core.modulesOn.includes('thread-status')
