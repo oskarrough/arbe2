@@ -8,7 +8,7 @@ You start with one, on the same machine as your house. Add more when you want ag
 
 The other machine has to reach your house, so [set up Tailscale](friends.md) first.
 
-Then open Settings → House → Runners, name the runner, press Get command and run the line it gives you on the other machine. The line carries a key, so treat it like a password.
+Then open Settings → Runners, name the runner, press Get command and run the line it gives you on the other machine. The line carries a key, so treat it like a password.
 
 The runner now shows up in the model picker: `sonnet@laptop` is Sonnet working on the laptop. It needs [a model login of its own](models.md#logins-stay-on-the-runner).
 

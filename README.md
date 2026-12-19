@@ -38,7 +38,7 @@ Follow along in both threads, or wander off: if an agent needs you, it leaves a 
 
 There's no hosted version and no arbe account. The computer where you start arbe hosts your house. One SQLite file and one config file per house: `~/.local/share/arbe/arbe.sqlite` and `~/.config/arbe/arbe.json`. A second house keeps both in `~/.local/share/arbe/houses/<name>`.
 
-Settings → House shows [when your house last checked for updates](docs/server.md#updates). The sidebar tells you when an update is ready or the check failed.
+Settings → General shows [when your house last checked for updates](docs/server.md#updates). The sidebar tells you when an update is ready or the check failed.
 
 The machines your agents work on are called runners. To begin with, it's all on the same machine.
 

@@ -1,6 +1,6 @@
 # Writing a module
 
-A module is one JavaScript file in [modules/](../modules). There's no build step: add the file, restart, and it's in Settings → Modules.
+A module is one JavaScript file in [modules/](../modules). There's no build step: add the file, restart, and it's in Settings → Manage modules.
 
 The easy way is to not write it yourself. Point your agent at arbe's code and say what you want:
 

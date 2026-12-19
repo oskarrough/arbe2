@@ -34,7 +34,7 @@ To restore, stop the server first. Then delete any `arbe.sqlite-wal`, `-shm` or 
 
 When there's a newer arbe, Update shows up at the foot of the thread list. Press it, or run `arbe update`. Runners follow on their own.
 
-Settings → House says when your house last checked.
+Settings → General says when your house last checked.
 
 ## Settings
 

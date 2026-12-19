@@ -3054,6 +3054,10 @@ svg.ring {
 
 /* Keep the search field still as the results shrink. Only the visible page sizes the sign-in sheet. */
 @media (min-width: 701px) {
+	.popover.modal.settings {
+		height: min(46rem, calc(100dvh - 3rem));
+	}
+
 	.popover.modal.log-in {
 		--popover-width: 32rem;
 		margin-block: 15dvh auto;
@@ -3085,13 +3089,29 @@ svg.ring {
 		border-right: 1px solid var(--line);
 
 		> header > button.close,
-		.row > svg.icon {
+		.row > svg.icon:last-child {
 			display: none;
 		}
 	}
 
 	> section + section {
 		position: static;
+	}
+}
+
+.settings .panes.beside > section:first-child > header {
+	padding: 0;
+
+	> .section-search {
+		--search-inset: var(--space-4);
+		align-self: stretch;
+	}
+
+	input[type='search'] {
+		padding-inline-end: var(--space-5);
+		border-color: transparent;
+		border-radius: calc(var(--radius-large) - 1px) 0 0 0;
+		outline-offset: -2px;
 	}
 }
 
@@ -3115,9 +3135,26 @@ svg.ring {
 			color: inherit;
 		}
 
-		> input[type='search'] {
+		> .section-search {
+			position: relative;
 			flex: 1;
-			width: 100%;
+			min-width: 0;
+			display: flex;
+
+			> svg.icon {
+				position: absolute;
+				align-self: center;
+				inset-inline-start: var(--search-inset, var(--space-2));
+				color: var(--mute);
+				pointer-events: none;
+			}
+
+			> input {
+				width: 100%;
+				padding-inline-start: calc(
+					var(--search-inset, var(--space-2)) + var(--icon) + var(--space-2) - 1px
+				);
+			}
 		}
 	}
 
@@ -3159,6 +3196,7 @@ svg.ring {
 
 			.row {
 				border: 1px solid var(--line);
+				padding-inline-start: calc(var(--space-2) - 1px);
 			}
 		}
 	}
@@ -3280,16 +3318,11 @@ svg.ring {
 		overflow-wrap: anywhere;
 	}
 
-	.house-modules,
 	> footer > div {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-2);
-	}
-
-	.house-modules {
-		margin: var(--space-1) var(--space-2) var(--space-4);
 	}
 
 	> footer {
@@ -3298,21 +3331,6 @@ svg.ring {
 		color: var(--mute);
 		font-size: var(--text-small);
 		overflow-wrap: anywhere;
-	}
-
-	> .rows .row {
-		display: grid;
-		grid-template-columns: minmax(max-content, 4rem) minmax(0, 1fr) auto;
-
-		> small {
-			display: flex;
-			flex-wrap: wrap;
-			gap: 0 var(--space-3);
-		}
-
-		.dot {
-			margin-inline-end: var(--space-1);
-		}
 	}
 
 	[data-found] {

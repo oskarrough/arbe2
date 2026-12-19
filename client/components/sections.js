@@ -4,10 +4,11 @@
  * section's `find`, the rows its page holds, and a hit opens that section with the row marked: a row says which it is
  * with `data-find`.
  *
- * `sections` is a list of `{id, label, page, find?, parent?, foot?, actions?, note?}`, `actions` ending its page's header and `note` (a count, a total)
+ * `sections` is a list of `{id, label, page, find?, parent?, foot?, icon?, actions?, note?}`, `actions` ending its page's header and `note` (a count, a total)
  * standing before its row's arrow: one with a `parent` is a page opened from that
  * section, not listed; a `group` one is listed under that heading, and a `foot` one sits at the list's end. `open` is the one open, '' for the list, and `onOpen`
- * picks another, told when it's the back arrow; on a wide screen nothing open shows `start`. `wide` overrides the screen's width, `search` false drops
+ * picks another, told when it's the back arrow; `backTo` lets a phone go back to the page that linked here instead
+ * of the usual parent. On a wide screen nothing open shows `start`. `wide` overrides the screen's width, `search` false drops
  * the search, and `head`, `closer` and `sheet` are Panes'; `above` sits over the list.
  */
 import html from '@solidjs/html'
@@ -32,6 +33,7 @@ export function Sections(props) {
 	const shown = () => props.open || (beside() ? props.start : '')
 	const sectionOf = (id) => props.sections.find((section) => section.id === id)
 	const section = createMemo(() => sectionOf(shown()))
+	const parent = () => (!beside() && props.backTo) || section()?.parent
 	const listed = () => props.sections.filter((section) => !section.parent && !section.foot)
 	/** The listed sections under their `group` headings, in the order the groups first come */
 	const groups = () => {
@@ -82,6 +84,7 @@ export function Sections(props) {
 				aria-current=${() => (home() === section.id ? 'page' : undefined)}
 				onClick=${(_event) => go(section.id)}
 			>
+				${section.icon && html`<${Icon} name=${section.icon} />`}
 				<span>${() => section.label}</span>
 				<${Show} when=${() => section.note?.()}><small>${() => section.note()}</small><//>
 				<${Icon} name="next" />
@@ -89,7 +92,7 @@ export function Sections(props) {
 		</li>`
 	return html`<div class="sections" ref=${(element) => (frame = element)}>
 		<${Panes}
-			title=${() => sectionOf(section()?.parent)?.label ?? props.title}
+			title=${() => sectionOf(parent())?.label ?? props.title}
 			beside=${beside}
 			back=${() => Boolean(section()?.parent)}
 			onParent=${(_event) => go(section().parent)}
@@ -98,26 +101,27 @@ export function Sections(props) {
 			head=${() =>
 				props.search === false
 					? props.head
-					: html`<input
-							type="search"
-							placeholder=${() => `Search ${props.title.toLowerCase()}`}
-							aria-label=${() => `Search ${props.title.toLowerCase()}`}
-							spellcheck="false"
-							autocomplete="off"
-							value=${query}
-							onInput=${(event) => setQuery(event.currentTarget.value)}
-							onKeyDown=${(event) => {
-								if (event.key !== 'Enter' || !hits().length) return
-								event.preventDefault()
-								go(hits()[0].section.id, hits()[0].id, true)
-							}}
-						/>`}
+					: html`<label class="section-search">
+							<${Icon} name="search" />
+							<input
+								type="search"
+								placeholder=${() => `Search ${props.title.toLowerCase()}`}
+								aria-label=${() => `Search ${props.title.toLowerCase()}`}
+								spellcheck="false"
+								autocomplete="off"
+								value=${query}
+								onInput=${(event) => setQuery(event.currentTarget.value)}
+								onKeyDown=${(event) => {
+									if (event.key !== 'Enter' || !hits().length) return
+									event.preventDefault()
+									go(hits()[0].section.id, hits()[0].id, true)
+								}}
+						/></label>`}
 			open=${shown}
 			detailTitle=${() => section()?.label}
 			detailActions=${() => section()?.actions?.()}
 			onClose=${(event) => props.onClose(event)}
-			onBack=${(_event) =>
-				props.onOpen(found && found === shown() ? '' : (section()?.parent ?? ''), true)}
+			onBack=${(_event) => props.onOpen(found && found === shown() ? '' : (parent() ?? ''), true)}
 			detail=${() => {
 				const open = section()
 				return open && untrack(open.page)

@@ -4,7 +4,7 @@ With a dozen agents working at once it gets hard to say what took so long, what 
 
 ## Ask an agent
 
-Turn on the `house` module in Settings → Modules. Then any agent can look things up:
+Turn on the `house` module in Settings → Manage modules. Then any agent can look things up:
 
 > Which runs failed this week, and what do they have in common?
 

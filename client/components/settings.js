@@ -3,11 +3,11 @@ import { createEffect, createMemo, createSignal, createStore, For, onSettled, Sh
 import { api, restarting, saveSettings } from '../feed.js'
 import { bots, runners, threadOf } from '../lists.js'
 import { followThread, hrefOf, openUsage } from '../router.js'
-import { isOwner, me, server } from '../server.js'
+import { isOwner, server } from '../server.js'
 import { forgetLinks, houseAddress, loadInvites, otherInvites, People } from './people.js'
 import { ModelPicker } from './model-picker.js'
 import { Sections } from './sections.js'
-import { formatAgent, shownTo, unmarked } from '../agent.js'
+import { formatAgent, shownTo } from '../agent.js'
 import { agentTo } from '../to.js'
 import { busy, Busy } from '../busy.js'
 import { report } from './notice.js'
@@ -40,7 +40,6 @@ export const shownSettingsSections = () => {
 }
 
 const renameHouse = async (house) => (await api('/api/settings', { house })).house
-const housePreviewLimit = 3
 
 function HouseName() {
 	return html`<${EditInPlace}
@@ -69,6 +68,11 @@ const settingRow = (find, label, about, control) =>
 export function Settings() {
 	let panel
 	const [open, setOpen] = createSignal('')
+	const [fromModules, setFromModules] = createSignal('')
+	const openModule = (name) => {
+		setFromModules(name)
+		setOpen(name)
+	}
 	const [settingsOpen, setSettingsOpen] = createSignal(false)
 	const [openedOnce, setOpenedOnce] = createSignal(false)
 	createEffect(
@@ -81,13 +85,17 @@ export function Settings() {
 	let opened = ''
 	openPage = (page) => {
 		opened = page
+		setFromModules('')
 		setOpen(page)
 		if (!panel.matches(':popover-open')) panel.showPopover()
 	}
 	/** Back from that page closes; picking another listed page makes the list the way back again */
 	const openSection = (id, back = false) => {
 		if (opened && (!id || (back && open() === opened))) return panel.hidePopover()
-		if (id && id !== opened && !sections.find((section) => section.id === id)?.parent) opened = ''
+		if (!back) {
+			setFromModules('')
+			if (id && id !== opened && !sections.find((section) => section.id === id)?.parent) opened = ''
+		}
 		setOpen(id)
 	}
 	const showTaskForm = (form) => {
@@ -407,38 +415,18 @@ export function Settings() {
 			<//>`
 	}
 
-	const houseRow = (id, label, note) =>
-		html`<li>
-			<button type="button" class="row" onClick=${(_e) => openSection(id)}>
-				${label}
-				<small>${note}</small>
-				<${Icon} name="next" />
-			</button>
-		</li>`
-	const peoplePreview = () => {
-		const names = [server().settings?.owner]
-		if (!isOwner()) names.push(unmarked(me()))
-		const guests = otherInvites()
-		const room = housePreviewLimit - names.length
-		names.push(...guests.slice(0, room).map(({ name }) => name))
-		return names.join(', ') + (guests.length > room ? ` +${guests.length - room}` : '')
-	}
-	const runnerPreview = () =>
-		[...runners]
-			.sort((left, right) => Number(right.online) - Number(left.online))
-			.slice(0, housePreviewLimit)
-
 	const sections = [
 		{
 			id: 'house',
-			label: 'House',
-			also: 'name server address version',
+			group: 'This house',
+			label: 'General',
+			also: 'house name server address version',
 			find: () => [
-				{ id: 'identity', label: server().house, text: 'name rename server' },
-				{ id: 'address', label: 'Address', text: 'copy link url server' },
-				{ id: 'version', label: 'Version', text: 'update about arbe app desktop' },
-				{ id: 'changes', label: 'Changes', text: 'what changed changelog news' },
-				...(houseRestartShown() ? [{ id: 'restart', label: 'Restart', text: 'server' }] : []),
+				{ id: 'identity', label: server().house, text: 'house name rename server' },
+				{ id: 'address', label: 'Address', text: 'house copy link url server' },
+				{ id: 'version', label: 'Version', text: 'house update about arbe app desktop' },
+				{ id: 'changes', label: 'Changes', text: 'house what changed changelog news' },
+				...(houseRestartShown() ? [{ id: 'restart', label: 'Restart', text: 'house server' }] : []),
 				...(house() ? [{ id: 'log', label: 'Open house log', text: 'server crash startup' }] : []),
 				...(joinHouse
 					? [
@@ -449,7 +437,7 @@ export function Settings() {
 							},
 						]
 					: []),
-				{ id: 'welcome', label: 'Read more about arbe', text: 'welcome story walkthrough' },
+				{ id: 'welcome', label: 'Read more about arbe', text: 'house welcome story walkthrough' },
 			],
 			page: () =>
 				html`<div class="house-page">
@@ -474,41 +462,6 @@ export function Settings() {
 							</button>
 						</div>
 					</header>
-					<ul class="rows">
-						${houseRow('people', 'People', peoplePreview)}
-						${houseRow(
-							'runners',
-							'Runners',
-							html`
-								<${For} each=${runnerPreview} fallback="None">
-									${(runner) =>
-										html`<span
-											aria-label=${() => `${runner.name} ${runner.online ? 'online' : 'offline'}`}
-										>
-											<${Dot}
-												state=${() => (runner.online ? 'on' : 'offline')}
-												title=${() => (runner.online ? 'Online' : 'Offline')}
-											/>
-											${() => runner.name}
-										</span>`}
-								<//>
-								<${Show} when=${() => runners.length > housePreviewLimit}>
-									+${() => runners.length - housePreviewLimit}
-								<//>
-							`,
-						)}
-						${houseRow('modules', 'Modules', () => `${server().modules.length} on`)}
-					</ul>
-					<div class="house-modules">
-						<${For}
-							each=${() => shownSettingsSections().filter((section) => section.parent === 'modules')}
-						>
-							${(section) =>
-								html`<button type="button" class="small" onClick=${(_e) => setOpen(section.id)}>
-									${section.label}
-								</button>`}
-						<//>
-					</div>
 					<footer>
 						<${HouseVersion} onChanges=${(_e) => setOpen('changes')} />
 						<div>
@@ -538,7 +491,7 @@ export function Settings() {
 		},
 		{
 			id: 'people',
-			parent: 'house',
+			group: 'This house',
 			label: 'People',
 			also: 'share sharing invite guest device',
 			find: () => [
@@ -559,7 +512,7 @@ export function Settings() {
 		},
 		{
 			id: 'runners',
-			parent: 'house',
+			group: 'This house',
 			label: 'Runners',
 			also: 'machines connect runner key',
 			find: () => [
@@ -593,6 +546,7 @@ export function Settings() {
 		},
 		{
 			id: 'scheduled',
+			group: 'This house',
 			label: 'Scheduled tasks',
 			module: 'schedule',
 			also: 'tasks timers later every',
@@ -652,6 +606,7 @@ export function Settings() {
 		},
 		{
 			id: 'shared-instructions',
+			group: 'This house',
 			label: 'Agent instructions',
 			also: 'prompt agents shared instructions',
 			find: () => [
@@ -696,7 +651,7 @@ export function Settings() {
 		},
 		{
 			id: 'memory',
-			parent: 'modules',
+			group: 'Modules',
 			label: 'Memory',
 			module: 'memory',
 			also: 'compaction context',
@@ -740,7 +695,7 @@ export function Settings() {
 		},
 		{
 			id: 'director',
-			parent: 'modules',
+			group: 'Modules',
 			label: 'Director',
 			module: 'director',
 			also: 'group replies jev',
@@ -801,7 +756,7 @@ export function Settings() {
 		},
 		{
 			id: 'matrix',
-			parent: 'modules',
+			group: 'Modules',
 			label: 'Matrix',
 			module: 'matrix',
 			also: 'rooms bridge sign in',
@@ -818,7 +773,7 @@ export function Settings() {
 		},
 		{
 			id: 'sentry',
-			parent: 'modules',
+			group: 'Modules',
 			label: 'Sentry',
 			module: 'sentry',
 			also: 'errors crashes dsn',
@@ -828,77 +783,8 @@ export function Settings() {
 			page: sentryPage,
 		},
 		{
-			id: 'thread-view',
-			group: 'This browser',
-			label: 'Thread view',
-			also: 'transcript display',
-			find: viewFinds,
-			page: () => html`<${ThreadView} />`,
-		},
-		{
-			id: 'keys',
-			group: 'This browser',
-			label: 'Keybindings',
-			// A touch screen with no mouse or trackpad has no keyboard to bind, as a rule
-			hidden: !matchMedia('(any-pointer: fine)').matches,
-			also: 'keyboard shortcuts keys hotkeys',
-			find: keyFinds,
-			page: () => html`<${Keybindings} />`,
-		},
-		{
-			id: 'app',
-			group: 'This browser',
-			label: 'Download desktop app',
-			hidden: !appOffered,
-			also: 'desktop app install download',
-			page: () => html`<${AppOffer} />`,
-		},
-		{
-			id: 'home-screen',
-			group: 'This browser',
-			label: `Add to ${screenName}`,
-			hidden: !homeScreenOffered,
-			also: 'install phone tablet home screen app',
-			page: () => html`<${HomeScreenOffer} />`,
-		},
-		{
-			id: 'modules',
-			parent: 'house',
-			label: 'Modules',
-			also: 'enable disable extensions',
-			find: () => [
-				{ label: 'Modules', text: 'enable disable extensions' },
-				...listedModules().map((module) => ({
-					id: `module-${module}`,
-					label: moduleLabel(module),
-					text: server().about?.[module],
-				})),
-			],
-			page: () => html`
-				<${Show} when=${() => overridden('MODULES')}>
-					<p class="mute">${lockNote('MODULES')}</p>
-				<//>
-				<ul class="rows modules">
-					<${For} each=${listedModules}>
-						${(module) =>
-							html`<li data-find=${`module-${module}`}>
-								<${Show}
-									when=${() => ownPage(module)}
-									fallback=${html`<span class="row">${moduleLabel(module)}</span>`}
-								>
-									<button type="button" class="row" onClick=${(_e) => setOpen(module)}>
-										<span>${moduleLabel(module)}</span><${Icon} name="next" />
-									</button>
-								<//>
-								${moduleSwitch(module)}
-							</li>`}
-					<//>
-				</ul>
-			`,
-		},
-		{
 			id: 'usage',
-			parent: 'modules',
+			group: 'Modules',
 			label: 'Usage',
 			also: 'tokens cost spend limits',
 			module: 'usage',
@@ -937,6 +823,75 @@ export function Settings() {
 			),
 		},
 		{
+			id: 'modules',
+			group: 'Modules',
+			label: 'Manage modules',
+			also: 'enable disable extensions',
+			find: () => [
+				{ label: 'Manage modules', text: 'enable disable extensions' },
+				...listedModules().map((module) => ({
+					id: `module-${module}`,
+					label: moduleLabel(module),
+					text: server().about?.[module],
+				})),
+			],
+			page: () => html`
+				<${Show} when=${() => overridden('MODULES')}>
+					<p class="mute">${lockNote('MODULES')}</p>
+				<//>
+				<ul class="rows modules">
+					<${For} each=${listedModules}>
+						${(module) =>
+							html`<li data-find=${`module-${module}`}>
+								<${Show}
+									when=${() => ownPage(module)}
+									fallback=${html`<span class="row">${moduleLabel(module)}</span>`}
+								>
+									<button type="button" class="row" onClick=${(_e) => openModule(module)}>
+										<span>${moduleLabel(module)}</span><${Icon} name="next" />
+									</button>
+								<//>
+								${moduleSwitch(module)}
+							</li>`}
+					<//>
+				</ul>
+			`,
+		},
+		{
+			id: 'thread-view',
+			group: 'This browser',
+			label: 'Thread view',
+			also: 'transcript display',
+			find: viewFinds,
+			page: () => html`<${ThreadView} />`,
+		},
+		{
+			id: 'keys',
+			group: 'This browser',
+			label: 'Keybindings',
+			// A touch screen with no mouse or trackpad has no keyboard to bind, as a rule
+			hidden: !matchMedia('(any-pointer: fine)').matches,
+			also: 'keyboard shortcuts keys hotkeys',
+			find: keyFinds,
+			page: () => html`<${Keybindings} />`,
+		},
+		{
+			id: 'app',
+			group: 'This browser',
+			label: 'Download desktop app',
+			hidden: !appOffered,
+			also: 'desktop app install download',
+			page: () => html`<${AppOffer} />`,
+		},
+		{
+			id: 'home-screen',
+			group: 'This browser',
+			label: `Add to ${screenName}`,
+			hidden: !homeScreenOffered,
+			also: 'install phone tablet home screen app',
+			page: () => html`<${HomeScreenOffer} />`,
+		},
+		{
 			id: 'changes',
 			label: 'What changed',
 			also: 'changelog version update news',
@@ -947,6 +902,7 @@ export function Settings() {
 			id: 'feedback',
 			module: 'feedback',
 			label: 'Send feedback',
+			icon: 'feedback',
 			also: 'bug report idea',
 			foot: true,
 			find: () => [{ id: 'feedback', label: 'Send feedback', text: 'bug idea report' }],
@@ -954,7 +910,9 @@ export function Settings() {
 		},
 	]
 	const ownPage = (name) =>
-		shownSettingsSections().some((section) => section.parent === 'modules' && section.id === name)
+		shownSettingsSections().some(
+			(section) => section.group === 'Modules' && section.module === name,
+		)
 	onSettled(() => {
 		setSettingsSections(sections)
 		return () => void setSettingsSections([])
@@ -978,9 +936,13 @@ export function Settings() {
 			onToggle=${(event) => {
 				setSettingsOpen(event.newState === 'open')
 				if (event.newState === 'open') {
+					const list = panel.querySelector('.panes > section:first-child > div')
+					list?.scrollTo(0, 0)
+					list?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' })
 					loadInvites()
 				} else {
 					opened = ''
+					setFromModules('')
 					setOpen('')
 					forgetLinks()
 				}
@@ -991,6 +953,7 @@ export function Settings() {
 					title="Settings"
 					sections=${shownSettingsSections}
 					start="house"
+					backTo=${() => (fromModules() && fromModules() === open() ? 'modules' : undefined)}
 					open=${open}
 					onOpen=${(id, back) => openSection(id, back)}
 					onClose=${(_event) => panel.hidePopover()}
