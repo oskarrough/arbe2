@@ -226,37 +226,34 @@ export function Thread(props) {
 		thread()?.agents.length === 0 &&
 		!homeBot(props.id) &&
 		((runs[props.id]?.length ?? 0) > 0 || (tasksHere() ?? []).some((task) => task.to))
-	/** The threads under it that a read already found not to be runs, or past the newest 50 */
-	const notRuns = new Set()
+	/** Runs still waiting for their first answer; until the read lands, any child could be one */
+	let waiting = null
 	/** The latest read, so an older one that answers late can't put back what a newer one dropped */
 	let reading = 0
 	// Read once there's a thread under it, and again each time one comes or goes or a run not yet answered moves
-	createEffect(
-		() => {
-			const answered = new Set(
-				(runs[props.id] ?? []).filter((run) => run.answer).map((run) => run.thread),
+	createEffect(under, (children, previous) => {
+		if (!children.length) return
+		// Archiving a thread can make room for an older run among the newest 50.
+		if (
+			children.length === previous?.length &&
+			children.every(
+				(child, index) =>
+					child.id === previous[index].id &&
+					(child.status === previous[index].status || waiting?.has(child.id) === false),
 			)
-			// How many there are, too: one archived makes room for an older run among the newest 50
-			const moving = under()
-				.filter((other) => !answered.has(other.id) && !notRuns.has(other.id))
-				.map((other) => `${other.id} ${other.status}`)
-			return under().length ? `${under().length} ${moving.join()}` : ''
-		},
-		(seen) => {
-			if (!seen) return
-			const id = props.id
-			const asked = untrack(under).map((other) => other.id)
-			const read = ++reading
-			api(`/api/threads/${id}/schedule?ran`)
-				.then((found) => {
-					if (read !== reading) return
-					const ran = new Set(found.map((run) => run.thread))
-					for (const other of asked) notRuns[ran.has(other) ? 'delete' : 'add'](other)
-					setRuns((all) => void (all[id] = found))
-				})
-				.catch(report)
-		},
-	)
+		)
+			return
+		const id = props.id
+		const read = ++reading
+		waiting = null
+		api(`/api/threads/${id}/schedule?ran`)
+			.then((found) => {
+				if (read !== reading) return
+				waiting = new Set(found.filter((run) => !run.answer).map((run) => run.thread))
+				setRuns((all) => void (all[id] = found))
+			})
+			.catch(report)
+	})
 	const [unfolded, setUnfolded] = createSignal(false)
 	/** Whether this thread's feed has sent its first page since it opened, so the messages on hand aren't a stale page */
 	const [fed, setFed] = createSignal({ arrived: () => false })
