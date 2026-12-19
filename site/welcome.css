@@ -882,7 +882,7 @@ body.welcome {
 		font-size: clamp(1.25rem, 2.5vw, 1.5rem);
 		letter-spacing: -0.015em;
 		line-height: 1.35;
-		text-wrap: balance;
+		text-wrap: pretty;
 	}
 
 	.faq {
