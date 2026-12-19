@@ -13,7 +13,7 @@ export function statusReason(reason, duration, threadTitle = undefined) {
 		case 'failed':
 			return reason.text ? `Failed: ${reason.text}` : 'Failed'
 		case 'done':
-			return reason.text ? `Done: ${reason.text}` : 'Done'
+			return reason.text ? `Answered: ${reason.text}` : 'Answered'
 		default:
 			return 'Idle'
 	}

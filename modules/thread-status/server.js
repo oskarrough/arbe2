@@ -1,4 +1,4 @@
-/** See why threads are waiting, working, or done without opening each one. */
+/** See what each thread is doing or what it last answered without opening it. */
 import { firstLine } from '../../lib/messages.js'
 import { SCHEDULED_TASK } from '../schedule.js'
 

@@ -68,7 +68,7 @@ const commands = {
 			['--all', 'every thread, archived ones included'],
 			[
 				'--under THREAD',
-				'why each open thread below THREAD is waiting, working or done (thread-status module)',
+				'the status or latest answer of each open thread below THREAD (thread-status module)',
 			],
 			['--json', 'print each thread as a JSON line'],
 			quiet('thread numbers'),

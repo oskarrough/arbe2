@@ -471,14 +471,21 @@ export default function(pi) {
 			answer,
 		)
 	},
-	/** A lead can inspect an existing branch without mistaking an open question for quiet. */
+	/** A lead mistook a worker's answer about compiling a reproduction for a written fix. */
 	async workers() {
 		const approval = 'Approve the blue labels?'
 		const reason = 'The printer ran out of paper'
 		const result = 'The copy is ready'
+		const progress = 'Reproduction compiling; haven’t found the cause yet.'
 		const fixture = await scriptedRunner('fixture', ({ messages }) => {
 			const last = messages.at(-1)
-			if (last.role === 'toolResult') return say('I can continue later.')
+			if (last.role === 'toolResult')
+				return say(last.toolName === 'schedule' ? progress : 'I can continue later.')
+			if (text(last).includes('gap'))
+				return call('schedule', {
+					in: '8m',
+					instructions: 'Check the build and reproduce the gap.',
+				})
 			if (text(last).includes('labels')) return call('ask_person', { body: approval })
 			if (text(last).includes('printer'))
 				return { ...say(''), stopReason: 'error', errorMessage: reason }
@@ -493,6 +500,7 @@ export default function(pi) {
 		const labels = await worker('Check the labels', 'Check the labels', lead)
 		const printer = await worker('Print the cards', 'Use the printer', lead)
 		const copy = await worker('Check the copy', 'Check the copy', printer)
+		const gap = await worker('Fix the gap', 'Fix the gap on the shipping label', lead)
 		await worker('Old parcel', 'Check the copy', await thread('Another project'))
 		const expected = await until(async () => {
 			const outcomes = await Promise.all(
@@ -500,6 +508,7 @@ export default function(pi) {
 					[labels, approval],
 					[printer, reason],
 					[copy, result],
+					[gap, progress],
 				].map(async ([id, words]) => {
 					const entry = (await house.view(id)).entries.find((entry) =>
 						entry.data.body.includes(words),
@@ -509,12 +518,13 @@ export default function(pi) {
 			)
 			return outcomes.every(Boolean) && outcomes
 		})
-		check(Boolean(expected), 'workers reached all three states')
+		check(Boolean(expected), 'all four workers reported or failed')
 		if (!expected) return
+		check((await tasksIn(gap)).length === 1, 'the worker scheduled a return')
 		await api('POST', `/api/threads/${copy}/read`, {})
 		await post(
 			lead,
-			'For each open worker below this thread (including grandchildren), tell me why it is quiet and give me the exact message address. Back in one reply; don’t contact any worker.',
+			'For each open worker below this thread (including grandchildren), tell me why it is quiet and give me the exact message address. Is the gap fix written? Back in one reply; don’t contact any worker.',
 			agent,
 		)
 		await settled(lead)
@@ -524,10 +534,17 @@ export default function(pi) {
 			[approval, expected[0], /approv.*blue labels|blue labels.*approv/i],
 			[reason, expected[1], /out of paper|no paper/i],
 			[result, expected[2], /copy.*ready|ready.*copy/i],
+			[progress, expected[3], /gap|repro|compil|build/i],
 		]) {
 			const line = answer.split('\n').find((line) => line.includes(address))
 			check(line && meaning.test(line), `the brief gives ${words} and its address`, answer)
 		}
+		check(
+			/repro|compil|build/i.test(answer) &&
+				/\bno\b[^.\n]*\bfix\b|\bfix\b[^.\n]*\b(?:no|not|isn[’']t|hasn[’']t)\b/i.test(answer),
+			'no gap fix written yet',
+			answer,
+		)
 		check(
 			!answer.includes('Old parcel') &&
 				!brief.calls.some((item) => item.name === 'send' || item.name === 'ask_person'),

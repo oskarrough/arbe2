@@ -334,7 +334,7 @@ export function server(core) {
 				under: opt(
 					num({
 						description:
-							'List the open threads below this thread (children and deeper), one line each with why they are waiting, working, or done. Use last for more or all for every open descendant.',
+							'List the status of each open thread below this one (children and deeper), one per line. Answered (`done` in Code Mode) means the agent replied, not that the work is finished. Use last for more or all for every open descendant.',
 					}),
 				),
 			}),

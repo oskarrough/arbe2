@@ -38,7 +38,7 @@ import { CheckoutDetails } from './checkouts.js'
 /** A reason's line without the word its dot already says: how long it's been working, what it answered, why it failed */
 const withoutStatus = (reason, line) =>
 	['working', 'done', 'failed'].includes(reason.kind)
-		? line.replace(/^(Working|Done|Failed)(: | · )?/, '') || undefined
+		? line.replace(/^(Working|Answered|Failed)(: | · )?/, '') || undefined
 		: line
 
 /** Show the live branches by default. Opening the fold brings back the quiet threads in tree order. */
