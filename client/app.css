@@ -5310,6 +5310,11 @@ svg.ring {
 	.sections & {
 		margin-block: var(--space-2);
 	}
+
+	> a {
+		align-self: center;
+		font-size: var(--text-small);
+	}
 }
 
 /* The steps to a Home Screen (get-app.js), in the sidebar's popover and on their Settings page */

@@ -128,6 +128,9 @@ export function AppOffer(props) {
 				Download for ${app.os}
 			</button>
 		<//>
+		<${Show} when=${() => !props.onDismiss}>
+			<a href="https://arbe.house/#get" target="_blank" rel="noopener">Other platforms ↗</a>
+		<//>
 		<${Show} when=${() => props.onDismiss}>
 			<button type="button" class="ghost small" onClick=${(event) => props.onDismiss(event)}>
 				Don’t show again
