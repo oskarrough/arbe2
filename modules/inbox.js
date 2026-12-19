@@ -35,7 +35,7 @@ export function server(core) {
 			'Something that is their call but easy to undo, and not one they asked you to ask about first, is no question: go ahead, and say in your answer "doing X unless you say otherwise", with a screenshot when it is visual.\n\n' +
 			"If another thread already has this question open, a worker's say, don't ask again; point to that one.\n" +
 			"An approval that rests on a review waits for the reviewer's verdict on the version you're asking about.\n" +
-			'If their answer is a question, answer it, and if the decision still waits, ask again with that answer in the body.\n' +
+			'If their answer is a question, answer it. If they ask what you mean, explain what changes for them without introducing technical names. If the decision still waits, ask again with that answer in the body.\n' +
 			'If the person answers without replying to the question, even with a plain yes in this thread, use `withdraw` on that question before acting on the answer.',
 		parameters: obj({
 			body: opt(
