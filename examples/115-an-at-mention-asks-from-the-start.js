@@ -1,6 +1,6 @@
 /** An @mention asks only when the @s open the message: those bots answer once without joining, and a reply with no @
  * goes back to them. An @ further in only refers to a bot; the message goes where it would have without it. A bot's
- * answer follows the same rule: it hands over only to the bots its opening @s name. Opening @s are the whole list even
+ * answer follows the same rule: it hands over only to the bots its opening @s name, and one not in the thread visits. Opening @s are the whole list even
  * beside a `to`, as a pick sends; in a new thread the model picked for it becomes its agent without being asked. */
 import {
 	answered,
@@ -22,10 +22,16 @@ await scriptedRunner('laptop', async (request) => {
 	if (bot === 'Lens' && asked.includes('Lens, refer to Sal'))
 		return say("I'll ask @Sal about it later")
 	if (bot === 'Lens' && asked.includes('Lens, hand over')) return say('@Sal your turn')
+	const next = { Lens: 'Sal', Sal: 'Mo', Mo: 'Kit', Kit: 'Lens' }[bot]
+	if (next && asked.includes('ping')) return say(`@${next} ping`)
+	if (bot === 'Lens' && asked.includes('introduce Sal'))
+		return say('@Sal hello! What are you working on?')
 	return say(bot ?? 'agent')
 })
 await api('POST', '/api/bots', { name: 'Lens', to: 'echo/echo@laptop' })
 await api('POST', '/api/bots', { name: 'Sal', to: 'echo/echo@laptop' })
+await api('POST', '/api/bots', { name: 'Mo', to: 'echo/echo@laptop' })
+await api('POST', '/api/bots', { name: 'Kit', to: 'echo/echo@laptop' })
 const { id } = (await api('POST', '/api/threads', { title: 'a solo chat' })).json
 const post = (body, to) =>
 	api('POST', `/api/threads/${id}/entries`, { body, ...(to === undefined ? {} : { to }) })
@@ -153,5 +159,51 @@ check(
 	answers(thread).at(-1)?.data.author === 'echo@laptop' && own()?.conversation === seated,
 	'and asking it later asks that agent',
 	JSON.stringify([answers(thread), thread.agents]),
+)
+
+const meet = (
+	await api('POST', '/api/threads', {
+		title: 'meet Sal',
+		body: '@Lens introduce Sal',
+		to: 'echo/echo@laptop',
+	})
+).json.id
+thread = await answered(meet, 2)
+check(
+	answers(thread)
+		.map((entry) => entry.data.author)
+		.join() === 'Lens,Sal' &&
+		thread.agents.filter((agent) => agent.name && agent.visiting).length === 2,
+	"a visiting bot's answer that opens with the @ of a bot outside the thread asks it, and it visits too",
+	JSON.stringify([
+		answers(thread).map((entry) => [entry.data.author, entry.data.to]),
+		thread.agents,
+	]),
+)
+
+await api('POST', `/api/threads/${meet}/entries`, { body: 'join us, Mo', to: 'Mo' })
+thread = await answered(meet, 3)
+await api('POST', `/api/threads/${meet}/entries`, { body: '@Kit @Mo who first?' })
+thread = await answered(meet, 5)
+check(
+	answers(thread)
+		.slice(3)
+		.map((entry) => entry.data.author)
+		.join() === 'Kit,Mo',
+	'opening @s ask in the order they name, a visitor before a member',
+	JSON.stringify(answers(thread).map((entry) => entry.data.author)),
+)
+
+const ring = (
+	await api('POST', '/api/threads', { title: 'a ring', body: '@Lens ping', to: 'echo/echo@laptop' })
+).json.id
+thread = await answered(ring, 3)
+const pinged = answers(thread)
+check(
+	pinged.map((entry) => entry.data.author).join() === 'Lens,Sal,Mo' &&
+		!pinged.at(-1).data.to &&
+		!thread.agents.some((agent) => agent.name === 'Kit'),
+	'after three bot answers in a row, an opening @ asks no one, not even a bot outside the thread',
+	JSON.stringify([pinged.map((entry) => [entry.data.author, entry.data.to]), thread.agents]),
 )
 done()

@@ -115,6 +115,15 @@ export function createCommands({
 		return bots.filter((bot) => !agents[bot.home] || agents[bot.home].visiting)
 	}
 
+	/** Members and visitors a message's opening @s ask, one list in the order it names them */
+	const inMentionOrder = (body, to) => {
+		const order = summoned(
+			body,
+			to.flatMap((one) => (one.name ? [one.name] : [])),
+		)
+		return to.toSorted((one, other) => order.indexOf(one.name) - order.indexOf(other.name))
+	}
+
 	/**
 	 * Whom a message asks: the bots its opening @s name, the director's pick, then an explicit recipient. Only solo chats
 	 * reuse the last recipient. `direct` means the director picks once the message is saved: send it with `{direct}`.
@@ -127,10 +136,11 @@ export function createCommands({
 	) {
 		const joining = director ? await invited(id, message.body) : []
 		const chosen = (picked) => ({ ...picked, visitors: joining.map(agentKeyFor) })
-		const and = (to) => [
-			...to,
-			...joining.filter((bot) => !to.some((one) => one.home === bot.home)),
-		]
+		const and = (to) =>
+			inMentionOrder(message.body, [
+				...to,
+				...joining.filter((bot) => !to.some((one) => one.home === bot.home)),
+			])
 		const directed = director && (await hooks.direct?.(id, message, explicit === undefined))
 		if (directed?.mention) return chosen({ ...directed, to: and(directed.to) })
 		// Mentions-only: only @mentions and named recipients get an answer
@@ -153,6 +163,22 @@ export function createCommands({
 			}
 		}
 		return chosen({ to: await fallback(), solo: director && !explicit })
+	}
+
+	/**
+	 * Whom a bot's answer asks, `{to, visitors}`: the bots its opening @s name, as the director allows, and those that
+	 * aren't members answer as visitors, as they would for a person.
+	 */
+	async function handedOver(id, message) {
+		const directed = await hooks.direct?.(id, { ...message, answer: true }, false)
+		if (!directed) return { to: [], visitors: [] }
+		const joining = (await invited(id, message.body)).filter(
+			(bot) => bot.name !== message.author && !directed.to.some((one) => one.home === bot.home),
+		)
+		return {
+			to: inMentionOrder(message.body, [...directed.to, ...joining]),
+			visitors: joining.map(agentKeyFor),
+		}
 	}
 
 	/**
@@ -720,6 +746,7 @@ export function createCommands({
 		receipt,
 		once,
 		recipients,
+		handedOver,
 		seat,
 		sendEntry,
 		questionsAnswered,

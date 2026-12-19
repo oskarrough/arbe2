@@ -500,8 +500,8 @@ export function server(core) {
 	/**
 	 * Whom a message asks before it's saved: `{to, picked?}`, `{direct: true}` when the director picks once it's saved,
 	 * or undefined to leave it to its own `to` or whom the thread asked last. `free` is a message that names no one.
-	 * An `answer`, a bot's last words, asks only the bots its opening @s name, and no one once bots have answered `REST` times
-	 * in a row.
+	 * An `answer`, a bot's last words, asks only the members its opening @s name, `{to}` even when that's none, and is
+	 * undefined once bots have answered `REST` times in a row, so it asks no one, not even a bot outside the thread.
 	 */
 	async function direct(threadId, message, free) {
 		const { agents, here } = await agentsOf(threadId, message.author, {
@@ -511,8 +511,7 @@ export function server(core) {
 		const named = summoned(message.body, names).map((name) =>
 			here.find((agent) => agent.name === name),
 		)
-		if (message.answer)
-			return named.length && (await botTurns(threadId)) + 1 < REST ? { to: named } : undefined
+		if (message.answer) return (await botTurns(threadId)) + 1 < REST ? { to: named } : undefined
 		if (named.length) return { to: named, mention: true }
 		if (!free || !agents.length) return undefined
 		// One agent answers one person without a pick; with two or more people writing, it may be talk between them

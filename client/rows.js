@@ -399,9 +399,12 @@ const names = {
 	about:
 		'A message’s author shows only when it differs from the one above, or after a day break. With only you and one other, no names at all.',
 	on: true,
-	run(rows) {
-		// With one voice besides yours, every unnamed row is theirs, so no name is needed at all
-		const voices = new Set()
+	run(rows, ctx) {
+		// With one voice besides yours, every unnamed row is theirs, so no name is needed at all. The thread's agent counts
+		// before it speaks, so a bot that answers first still shows it isn't the agent
+		const voices = new Set(
+			ctx.agents.filter((agent) => !agent.to?.name && agent.name).map((agent) => agent.name),
+		)
 		for (const row of rows) {
 			if (row.voice === 'said' && row.author) voices.add(row.author)
 			if ((row.turn || row.live) && row.agent?.name) voices.add(row.agent.name)

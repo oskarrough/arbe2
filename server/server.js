@@ -1695,10 +1695,11 @@ async function outcome(threadId, agent, settled, mine) {
 	const result = done
 		? { answer: { conversation: agent, entry: settled.answer } }
 		: { error: true, conversation: agent }
-	/** A bot's answer that @mentions another bot here asks it, as the director allows */
-	const directed =
-		done && key !== AGENT && (await direct?.(threadId, { author: name, body, answer: true }, false))
-	const to = directed?.to ?? []
+	/** A bot's answer that opens with another bot's @name asks it, as the director allows; one not here visits */
+	const { to, visitors } =
+		done && key !== AGENT
+			? await handedOver(threadId, { author: name, body })
+			: { to: [], visitors: [] }
 	const told = [
 		{
 			thread: threadId,
@@ -1710,6 +1711,7 @@ async function outcome(threadId, agent, settled, mine) {
 				...(re.length ? { re } : {}),
 				...result,
 			},
+			...(visitors.length ? { visitors } : {}),
 		},
 	]
 	if (reply && (posts.length || carried.length)) {
@@ -1820,8 +1822,10 @@ async function tell(tx, task, settled, submitted, told) {
 		input: { agent, upTo },
 	} = task
 	let answer, reason
-	for (const { thread, data, steer, origin } of told) {
+	for (const { thread, data, steer, origin, visitors } of told) {
+		const before = visitors && new Set(Object.keys((await tx.doc(Thread, thread)).agents))
 		const { entry } = await append(tx, thread, data, { steer, origin })
+		if (visitors) await seat(tx, thread, before, visitors)
 		if (thread === threadId && answer === undefined) {
 			answer = entry
 			reason = data.body
@@ -1896,6 +1900,7 @@ const {
 	receipt,
 	once,
 	recipients,
+	handedOver,
 	seat,
 	sendEntry,
 	questionsAnswered,
