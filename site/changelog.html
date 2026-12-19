@@ -105,18 +105,28 @@
 				</nav>
 			</header>
 
-			<section id="unreleased">
+			<section id="2026-12-19">
 				<header>
-					<h2><a href="#unreleased">Unreleased</a></h2>
+					<h2><a href="#2026-12-19">19 December 2026</a></h2>
+					<small>0.5.43–0.6.0</small>
 				</header>
 				<div>
 					<p>
-						Breaking change for Code Mode scripts, including scripts in existing scheduled tasks:
-						instead of text, <code>tools.house</code> returns <code>{columns, rows, more}</code>,
-						<code>tools.threads</code> returns an object or a list of threads or steps, and
-						<code>tools.runners</code> returns a list of runner objects or, with <code>model</code>,
-						a list of <code>provider/model@runner</code> addresses. Remove calls to
-						<code>.trim()</code> and <code>.split()</code> on these results.
+						Code Mode's <code>house</code>, <code>threads</code> and <code>runners</code> return
+						data instead of text, and the trail API is now <code>/api/threads/:id/steps</code>.
+					</p>
+					<p>
+						Getting started is much nicer: sign in to any provider straight from the model picker,
+						and Try the welcome prompt gives you a first message.
+					</p>
+					<p>
+						The terminal can do much more: search, rename, fork and archive threads, see your open
+						questions, manage scheduled tasks and query your house.
+					</p>
+					<p>The Inbox bot lives in your Inbox and checks for news in batches.</p>
+					<p>
+						Fixes and polish: pinch to zoom in the gallery, Antigravity stops repeating itself after
+						compaction, and installs and updates are faster.
 					</p>
 				</div>
 			</section>
