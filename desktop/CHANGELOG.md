@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.28
+
+- Arbe sets up your house on a fresh Ubuntu, including WSL, without installing anything first.
+- New houses start on port 23000 instead of 3000; a house you already have keeps its address.
+- On Linux and macOS, programs started by a newly installed `arbe` command find the app's Node and npm without a separate install.
+
 ## 0.1.27
 
 - Opening Arbe while your house is already running opens that house instead of failing.
