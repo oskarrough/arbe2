@@ -202,7 +202,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   version-lines.js       sided, linesChanged: what changed between two versions of a bot's document, shared by modules/bots.js versionHistory and components/bot.js
   clock.js               when a scheduled task runs, shared with the server: nextRun, runsAfter, lastRun, wall, instant, dayNumbers, daysText, listed; duration for schedules and CLI wait deadlines
   events.js              house events (EVENTS) and outside events (OUTSIDE) with their words, and happening, shared with the server
-  theme.js               Auto/Light/Dark, chosen from Cmd-K's Choose theme: theme, chooseTheme, THEMES; Floating panels (`data-panes` on the root, Cmd-K): floating, toggleFloating
+  theme.js               Appearance and Cmd-K share Auto/Light/Dark (theme, chooseTheme, THEMES) and Floating panels (floating, toggleFloating, `data-panes` on the root)
   reply.js               byAgent: whether an agent wrote it; isReply: whether it's a person's own message, the only kind whose `re` answers a question
   side.js                the side column: pagesOf, sideOf, openSide, toggleSide, toggleShown (last page used), PageTabs (its tabs, scrolling sideways when cramped), SideToggle (opens it from the thread's header and shuts it from the column's, at the same spot)
   title.js               defaultTitle
@@ -271,7 +271,8 @@ client/                  the web client, Solid 2, no build (README.md there)
     agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)
     icons.js               Icon, the stroke icons; providerLogos for the first sign-in
     settings.js            Settings (the gear beside Search, its × over the gear while open): `shownSettingsSections` is the page list shared with Jump; section search entries (`moduleFinds` skips hidden module rows), grouped under This house (General first, with HouseName, renameHouse and HouseVersion in version.js for checkoutCheck), Modules (enabled modules with settings, then Manage modules) and This browser, Memory and Director model pages (modelPickerPage), Matrix (matrixPage: sign-in fields, what a mention asks, rooms and threads), and pendingSettings for the unsaved bar and Save or Save and restart
-    thread-view.js         ThreadView and viewFinds: Settings → Thread view and its search entries; stageOn and PIPELINE build a thread's rows from the stages enabled in this browser (localStorage)
+    appearance.js          Appearance and appearanceFinds: Settings → Appearance and its search entries; theme, Floating panels, and the message switches with Defaults and Raw
+    thread-view.js         stageOn and PIPELINE build a thread's rows from the stages enabled in this browser; setStages saves the switches in localStorage
     people.js              Settings → People: loadInvites on open, otherInvites for guest rows and Settings search, forgetLinks on close; houseAddress also supplies General
                            DeviceLink is Open on another device (POST /api/link); CopyWithQR shows that link or Copy message for a new invite; Unreachable shows invites.js's serveFix
     sections.js            Sections: a search over a list of sections and the open one's page, side by side with a link to the parent page when wide, list then page on a phone (Settings, and Details, drilling down in the column with `wide` false; `note` a row's count, `above` what sits over the list)

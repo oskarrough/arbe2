@@ -1,13 +1,11 @@
 /**
  * Theme: Auto follows the system (how the page always worked, in `light-dark()` and system colours like CanvasText);
- * Light and Dark pin it regardless. Chosen from Cmd-K's "Choose theme", a second step in the same list, applied at
- * once, kept per device in localStorage — nothing asks the server, so it's the same choice in the Arbe app's webview
- * as in a browser tab.
+ * Light and Dark pin it regardless. Appearance and Cmd-K share the choice, applied at once and kept per device in localStorage.
  */
 import { createEffect, createRoot, createSignal } from 'solid-js'
 
 const KEY = 'arbe.theme'
-/** The three choices Cmd-K's "Choose theme" step offers, and their labels */
+/** The three choices and their labels */
 export const THEMES = ['auto', 'light', 'dark']
 export const LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark' }
 const META_COLOR = { light: '#ffffff', dark: '#121212' }

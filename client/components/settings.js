@@ -19,7 +19,7 @@ import { Feedback } from './feedback.js'
 import { RunnerPage, Runners } from './runner.js'
 import { Flow, providerLogo, Providers } from './login.js'
 import { NewTaskButton, ScheduledTasks, setTaskForm, TaskForm, taskForm } from './schedule.js'
-import { ThreadView, viewFinds } from './thread-view.js'
+import { Appearance, appearanceFinds } from './appearance.js'
 import { keyFinds, Keybindings } from '../keys.js'
 import { house, houseControls, joinHouse } from '../desktop.js'
 import { EditInPlace } from './edit-in-place.js'
@@ -858,12 +858,12 @@ export function Settings() {
 			`,
 		},
 		{
-			id: 'thread-view',
+			id: 'appearance',
 			group: 'This browser',
-			label: 'Thread view',
-			also: 'transcript display',
-			find: viewFinds,
-			page: () => html`<${ThreadView} />`,
+			label: 'Appearance',
+			also: 'thread view transcript display theme light dark floating panels',
+			find: appearanceFinds,
+			page: () => html`<${Appearance} />`,
 		},
 		{
 			id: 'keys',
