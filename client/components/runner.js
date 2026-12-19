@@ -12,7 +12,7 @@ import { busy, Busy } from '../busy.js'
 import { Dot } from './dot.js'
 import { EditInPlace } from './edit-in-place.js'
 import { Icon } from './icons.js'
-import { loginProviders } from './login.js'
+import { loginProviders, providerName } from './login.js'
 
 const waiting = (runner) => !runner.online && minted()?.name === runner.name
 const status = (runner) =>
@@ -35,43 +35,48 @@ function RunnerDot(props) {
 	/>`
 }
 
-function folderNote(runner) {
-	if (!runner.dir || waiting(runner)) return html`<span>${status(runner)}</span>`
-	const path = homeShort(runner.dir, runner.home)
-	const tail = path.match(/[\\/][^\\/]+[\\/]?$/)?.[0]
-	return tail && tail !== path
-		? html`<span>${path.slice(0, -tail.length)}</span><span>${tail}</span>`
-		: html`<span>${path}</span>`
+/** Only providers the runner reported with available models; the full login list is on its page. */
+function offeredProviders(runner) {
+	const ids = new Set(runner.metered)
+	for (const ref of [...runner.offers, ...(runner.free ?? [])]) ids.add(ref.split('/')[0])
+	ids.delete('echo')
+	return [...ids].map((id) => providerName(runner.name, id)).join(' · ')
 }
 
 export function Runners(props) {
 	const [adding, setAdding] = createSignal(false)
 	return html`
-		<ul class="rows runners">
+		<div class="runner-cards">
 			<${For} each=${() => runners}>
 				${(runner) =>
-					html`<li data-find=${() => `runner-${runner.name}`}>
-						<button
-							type="button"
-							class="row"
-							aria-label=${() => `${runner.name}, ${status(runner)}${runner.dir ? `, ${runner.dir}` : ''}`}
-							onClick=${(_event) => props.onOpen(runner.name)}
-						>
+					html`<button
+						type="button"
+						data-find=${() => `runner-${runner.name}`}
+						onClick=${(_event) => props.onOpen(runner.name)}
+					>
+						<span>
 							<${RunnerDot} runner=${() => runner} />
-							<span title=${() => runner.name}>${() => runner.name}</span>
-							<small title=${() => runner.dir}>${() => folderNote(runner)}</small>
+							<strong>${() => runner.name}</strong>
+							<small>${() => status(runner)}</small>
 							<${Icon} name="next" />
-						</button>
-					</li>`}
+						</span>
+						<${Show} when=${() => runner.dir && !waiting(runner)}>
+							<small title=${() => runner.dir}>${() => homeShort(runner.dir, runner.home)}</small>
+							<${Show} when=${() => offeredProviders(runner)}>
+								${(names) => html`<small>${names}</small>`}
+							<//>
+						<//>
+					</button>`}
 			<//>
+		</div>
+		<ul class="rows runners">
 			<li data-find="add-runner">
 				<button
 					type="button"
-					class="row"
 					aria-expanded=${() => String(adding())}
 					onClick=${(_event) => setAdding(!adding())}
 				>
-					<${Icon} name="plus" /><span>Add a runner</span>
+					Add a runner
 				</button>
 			</li>
 			<${Show} when=${adding}>

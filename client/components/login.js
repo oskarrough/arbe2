@@ -125,7 +125,15 @@ export function LogIn(props) {
 		<//>`
 }
 
-export const loginProviders = (runner) => api(`/api/runners/${encodeURIComponent(runner)}/logins`)
+/** Reuse the names Pi sent for this runner, without querying every runner when Settings opens. */
+const [providerNames, setProviderNames] = createSignal(new Map())
+export const providerName = (runner, id) => providerNames().get(runner)?.get(id) ?? id
+export async function loginProviders(runner) {
+	const providers = await api(`/api/runners/${encodeURIComponent(runner)}/logins`)
+	const names = new Map(providers.map(({ id, name }) => [id, name]))
+	setProviderNames((known) => new Map(known).set(runner, names))
+	return providers
+}
 
 /** Subscriptions first, then every provider that takes a key, with a search over them */
 export function Providers(props) {

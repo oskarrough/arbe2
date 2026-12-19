@@ -3339,29 +3339,43 @@ svg.ring {
 }
 
 /* Runners (runner.js) */
-.rows.runners {
-	grid-template-columns: minmax(0, 1fr);
+.runner-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+	gap: var(--space-2);
+	margin-inline: var(--space-2);
 
-	> li > .row:has(> .dot) {
+	> button {
 		display: grid;
-		grid-template-columns: auto min(35%, 10rem) minmax(0, 1fr) auto;
+		align-content: start;
+		gap: var(--space-1);
+		padding: var(--space-3);
+		text-align: start;
+		overflow-wrap: anywhere;
 
-		> small {
+		&[data-found] {
+			background: var(--tint);
+		}
+
+		> span {
 			display: flex;
-			white-space: nowrap;
+			align-items: center;
+			gap: var(--space-2);
+
+			strong {
+				flex: 1;
+				font-weight: 500;
+			}
 		}
 
-		/* Keep the last folder in view when the path is too long. */
-		small > span {
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-
-		small > span + span {
-			flex-shrink: 0;
-			max-width: 75%;
+		small {
+			color: var(--mute);
 		}
 	}
+}
+
+.rows.runners {
+	grid-template-columns: minmax(0, 1fr);
 
 	.connect-runner {
 		margin-top: var(--space-2);
