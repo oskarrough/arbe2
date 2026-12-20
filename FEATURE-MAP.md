@@ -238,7 +238,7 @@ client/                  the web client, Solid 2, no build (README.md there)
       Turn, Call, StepDetails   a turn’s summary, each step’s disclosure, and its open input and result
       handedStep, light, litIn   the messages a turn was handed
     composer.js            the box you type in
-      pick, agent, askedBots, recipients   whom the next message asks
+      pick, explicitPick (chosen for this draft, not carried over), agent, askedBots, recipients   whom the next message asks
       mentionedBots, overruled   the bots the text @mentions, read from it as it stands, and when they beat the pick
       findMention, pickMention, mentionsFor, MentionRow   @ lists bots and threads
       skills, loadSkills, skillsFor   `/` lists skills

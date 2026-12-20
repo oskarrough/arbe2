@@ -2,7 +2,7 @@
  * A draft belongs to a person and thread (`new` before the first send). Sending under its key
  * posts the message once and clears the draft across devices.
  * Picking another model for the thread's agent switches it. Opening @mentions ask only the named
- * bots, even on a new thread where the picked model becomes its agent without being asked.
+ * bots. They start a new thread together unless you picked a model for that draft.
  * In a group a pick is for one message; without one, Send omits `to` and the director decides.
  */
 import { requestKey } from '../request-key.js'
@@ -36,7 +36,7 @@ import {
 	threadRows,
 } from '../lists.js'
 import { entries, keepFailed, loadEarlier, people, sendMessage } from '../messages.js'
-import { createThread, current, drawer, openThread } from '../router.js'
+import { createThread, current, drawer, newThreadCheckout, openThread } from '../router.js'
 import { isOwner, me, server } from '../server.js'
 import { agentTo, THINKING_LEVELS } from '../to.js'
 import { clampLevel, formatAgent, levelsOf, modelWord, shortLabel } from '../agent.js'
@@ -305,8 +305,12 @@ export function Composer(props) {
 		if (!draft().text.trim() && !draft().images.length) return
 		const body = draft().text,
 			images = snapshot(draft().images),
-			// A new thread's model goes along when its opening @s ask bots alone: the server makes it the thread's agent, unasked
-			asked = !props.thread && named().length && agent(null) ? [agent(null), ...whom()] : whom()
+			// Only a model chosen for this draft (or needed for its own checkout) goes along with opening @s.
+			model =
+				!props.thread &&
+				named().length &&
+				(newThreadCheckout() ? agent(null) : explicitPick(null)?.agent),
+			asked = model ? [model, ...whom()] : whom()
 		// Ask a bot by home, not with settings saved in a draft. A typed name=model@runner has no home and overrides them.
 		const to = snapshot(asked).map((recipient) =>
 			recipient.home ? { home: recipient.home } : recipient,
@@ -848,7 +852,7 @@ function PickerBot(bot, close, thread) {
 					const others = snapshot(askedBots(thread())).filter((to) => to.name !== bot.name)
 					const to = snapshot(agent(thread()))
 					if (selected())
-						return putPick(thread(), to || others.length ? { agent: to, bots: others } : null)
+						return to || others.length ? setPick(to, others, thread()) : putPick(thread(), null)
 					if (!event.shiftKey) return (setPick(null, [botAgent(bot)], thread()), close())
 					setPick(to, [...others, botAgent(bot)], thread())
 				}}
@@ -1182,11 +1186,13 @@ const mentionedBots = (thread) => {
 	)
 	return bots.filter((bot) => names.has(bot.name.toLowerCase())).map(botAgent)
 }
-/** Whether the draft's opening @s overrule what you picked, as they always do */
-const overruled = (thread) => {
+/** A new-thread pick survives its send as the next default, not a choice for the next draft. */
+const explicitPick = (thread) => {
 	const chosen = pick(thread)
-	return Boolean(chosen && !chosen.held && mentionedBots(thread).length)
+	if (!chosen || chosen.held) return null
+	return thread || chosen.forDraft === compose.drafts.new?.key ? chosen : null
 }
+const overruled = (thread) => Boolean(explicitPick(thread) && mentionedBots(thread).length)
 /** `model:thinking@runner/folder`, as the picker's label writes it: the folder after a runner's name, `~` its home, relative to its own folder */
 const placedTo = (text) => {
 	const to = agentTo(text)
@@ -1266,12 +1272,17 @@ const putPick = (thread, next) => {
 }
 /** `held` marks a pick made only to keep the label still while you type, not one you chose */
 const setPick = (to, bots, thread = current(), held = false) => {
+	// Start the draft before tying the choice to its key. A held pick isn't saved.
+	if (!held) changeDraftFor(thread ?? 'new', () => {}, ['pick'])
 	setCompose((store) => {
-		store.picks[thread ?? 'new'] = { agent: to, bots, ...(held && { held }) }
+		store.picks[thread ?? 'new'] = {
+			agent: to,
+			bots,
+			...(held && { held }),
+			...(!thread && !held && { forDraft: store.drafts.new.key }),
+		}
 		if (to && !to.name) store.settings[to.runner] = to
 	})
-	// A pick you chose is part of the draft; one held while typing isn't
-	if (!held) changeDraftFor(thread ?? 'new', () => {}, ['pick'])
 }
 /** Choosing a model replaces the agent's pick and keeps the bots; in a bot's home, it is the bot's own model */
 export function choose(asked, always = true, thread = current()) {
