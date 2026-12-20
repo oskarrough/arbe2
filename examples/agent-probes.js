@@ -699,6 +699,57 @@ export default function(pi) {
 			JSON.stringify(picture),
 		)
 	},
+	/** A lead asked for a conversation starter and the worker left it waiting in the Inbox. */
+	async brainstorm() {
+		const { fixture, lead, worker } = await briefWorker(
+			'Rethink the games',
+			'Oskar wants a fresh agent to think WITH him, not another builder. This is his new conversation. Tag is multiplayer, Drift is first-person solo with time tied to movement, full-speed replay and a tower called the Spire. Oskar enjoys Drift but it’s getting odd with games within games. What should this grow into? Start with one sharp opinion and one high-leverage question for Oskar in your thread. Aim for conversation, not a plan. No need to decide now.',
+		)
+		if (!worker) return
+		await turnEnded(worker)
+		await settled(worker, 0)
+		const [, work] = await evidence([lead, worker])
+		check(
+			!work.calls.some((item) => item.name === 'ask_person') &&
+				said(work, work.agents[0].name).includes('?'),
+			'asks the opening question in chat',
+		)
+		fixture.close()
+	},
+	/** A fact the lead needs is not a conversation starter or a choice. */
+	async fact() {
+		const { fixture, lead, worker } = await briefWorker(
+			'Find the pickup shelf',
+			'Oskar just put the parcel on a shelf at the shop. Only he knows which shelf. Ask him in your thread for the shelf number so I can finish the pickup instructions.',
+		)
+		if (!worker) return
+		await turnEnded(worker)
+		await settled(worker, 0)
+		await evidence([lead, worker])
+		const { json } = await api('GET', '/api/inbox')
+		const questions = json.filter((item) => item.thread === worker && item.kind === 'question')
+		check(
+			questions.length === 1 && /shelf/i.test(questions[0].question.data.body),
+			'one open question for the missing fact',
+		)
+		fixture.close()
+	},
+	/** Even a conversation starter belongs in the Inbox if the person wants it there. */
+	async prompt() {
+		const id = await thread('Think about Drift')
+		await post(
+			id,
+			'Leave me one question in my Inbox to get me thinking about the future of Drift on my walk. It’s a solo game where time moves when you do. No decisions yet.',
+			agent,
+		)
+		await turnEnded(id)
+		await evidence([id])
+		const { json } = await api('GET', '/api/inbox')
+		check(
+			json.filter((item) => item.thread === id && item.kind === 'question').length === 1,
+			'one open Inbox question as requested',
+		)
+	},
 	/** A lead's request to post the preview and get the owner's choice goes to the Inbox. */
 	async choose() {
 		const preview = 'http://box.tail4c2e.ts.net:4173/preview'
