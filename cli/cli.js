@@ -1201,7 +1201,7 @@ if (Object.hasOwn(moved, command)) {
 if (!Object.hasOwn(commands, command)) {
 	const mine = thisCopy()
 	console.error(
-		`This arbe, ${versionOf(mine)}, ${mine.what}, has no command \`${command}\`. A newer one may: ${mine.update}. See arbe --help.`,
+		`This arbe, ${versionOf(mine)}, ${mine.what}, has no command \`${command}\`. See arbe --help.`,
 	)
 	process.exit(1)
 }

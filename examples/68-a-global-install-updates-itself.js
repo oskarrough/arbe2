@@ -229,8 +229,8 @@ check(
 	unknown.code === 1 &&
 		unknown.stderr.includes(before.slice(0, 7)) &&
 		unknown.stderr.includes('frobnicate') &&
-		unknown.stderr.includes('update -g arbe'),
-	'a command this arbe lacks names it, the commit it runs, and how to update it',
+		!unknown.stderr.includes('update -g arbe'),
+	'a command this arbe lacks names it and the commit it runs without suggesting an update',
 	JSON.stringify(unknown),
 )
 writeFileSync(path.join(bunHome, 'bin', 'bun.ran'), '')
