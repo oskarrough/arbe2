@@ -223,6 +223,10 @@ func logPath(out string) string {
 // way before it stops what it started.
 var houseMu sync.Mutex
 
+// Under houseMu. Even a failed start may have launched setup, so a retry
+// that can't wake WSL must still check for it when switching houses.
+var triedHouseStart, wslFailed bool
+
 func startHouse(manual bool) {
 	houseMu.Lock()
 	defer houseMu.Unlock()
@@ -232,7 +236,9 @@ func startHouse(manual bool) {
 	}
 	if runtime.GOOS == "windows" {
 		boot.set("Waking WSL")
-		if err := wakeWSL(); err != nil {
+		err := wakeWSL()
+		wslFailed = err != nil
+		if err != nil {
 			note, detail, _ := strings.Cut(err.Error(), "\n\n")
 			boot.failDetails(strings.ReplaceAll(note, "\n", " "), true, detail)
 			return
@@ -246,6 +252,7 @@ func startHouse(manual bool) {
 	if h.command() == "arbe" && openRunningHouse(h, "") {
 		return
 	}
+	triedHouseStart = true
 	out, err := runHouse("start", h, 30*time.Second)
 	if err != nil {
 		startupFailed(h, err)
@@ -267,11 +274,18 @@ func startHouse(manual bool) {
 // server; a house that has arbe set up keeps running. Once it has, it holds
 // houseMu until the app relaunches, so no start slips in after it.
 func leaveHouse() error {
-	// A start still waking WSL stops there, before anything runs in it
-	woke := stopWaking()
+	stopWaking()
 	houseMu.Lock()
-	if woke || !local(origin) {
+	if !local(origin) {
 		return nil
+	}
+	if runtime.GOOS == "windows" && !triedHouseStart {
+		boot.Lock()
+		choosing := boot.choosing
+		boot.Unlock()
+		if choosing || wslFailed {
+			return nil
+		}
 	}
 	if _, err := runHouse("cancel-setup", loadHouse(), 20*time.Second); err != nil {
 		resumeWaking()

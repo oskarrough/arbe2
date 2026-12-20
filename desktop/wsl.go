@@ -39,9 +39,8 @@ var wake struct {
 	quit   bool
 }
 
-// stopWaking stops the wake in flight and any after it; true when there was
-// one.
-func stopWaking() bool {
+// stopWaking stops the wake in flight and any after it.
+func stopWaking() {
 	wake.Lock()
 	cancel, done := wake.cancel, wake.done
 	wake.quit = true
@@ -50,7 +49,6 @@ func stopWaking() bool {
 		cancel()
 		<-done
 	}
-	return cancel != nil
 }
 
 func resumeWaking() {
