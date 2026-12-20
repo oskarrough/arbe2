@@ -1397,6 +1397,11 @@ async function route(
 		// Went mentions-only while the chooser ran: it starts no reply
 		if (row.mentionsOnly && to.length) [to, picked] = [[], MENTIONS_ONLY]
 	}
+	// A bot forgotten during a pick stays gone, even if another bot now has its name.
+	if (to.some((one) => one.home)) {
+		const live = await homesOf?.(tx)
+		to = to.filter((one) => !one.home || (live?.[one.home] && row.agents[one.home]))
+	}
 	const behind = {}
 	for (const key of to.map(agentKeyFor))
 		if (row.agents[key]) behind[key] = await waits(tx, threadId, row.agents[key])

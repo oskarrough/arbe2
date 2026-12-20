@@ -10,6 +10,14 @@ Press New bot, give it a name and pick the model and runner to use. It has a _ho
 
 Talk to it, tell it what you expect and how you want it to behave.
 
+## Who answers
+
+Start a message with `@Kit` to ask Kit, even if it’s never been in the thread. In an existing thread it visits without joining.
+
+If Kit and Sal have already been here, Jev can tell when you’re asking them mid-message: “Good point. @Kit and @Sal, what do you think?” You can follow up without repeating a name. Ask everyone and the visitors who spoke in the last few messages get a turn too.
+
+“I agree with @Kit” doesn’t ask Kit to answer. If **Answer only when mentioned** is on, put the @names first or use the picker.
+
 ## Bot reply limit
 
 A bot can ask another bot to answer by starting its reply with that bot’s @name. By default, bots wait for a person to write after 20 replies in a row. Change the limit in Settings → Director → Bot reply limit.

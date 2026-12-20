@@ -9,8 +9,9 @@
  * route. Each person has their own pending pick: their next message takes it over and covers both, while someone
  * else's message gets a pick of its own. A pick waits `director.burst` seconds of quiet, then holds while anyone in the
  * thread is typing (a heartbeat lasts 6 s, a hold at most 20 s, sending or clearing ends it), then one model call
- * picks one candidate or nobody, with a confidence: TypeSafe's Jev when TYPESAFE_API_KEY is set and `director.jev` isn't
- * false, else the chooser model. How it chose (`chose`: model, choice, confidence, the wait, the call's time, the candidates and the ids of
+ * picks who answers: TypeSafe's Jev when TYPESAFE_API_KEY is set and `director.jev` isn't false, else the chooser
+ * model. Jev includes visitors people address or follow up with, without making them members.
+ * How it chose (`chose`: model, choice, confidence, the wait, the call's time, the candidates and the ids of
  * the messages it read) is a step in the thread's trail, written with the route.
  *
  * The chooser is `director.model` in arbe.json, `provider/model:thinking`, optionally @runner (else the thread's), with
@@ -25,8 +26,9 @@ import { defineExtension, defineSignal, defineTask } from '@earendil-works/pi-du
 import { obj } from '@earendil-works/pi-schema'
 import { messageText } from '../client/message-text.js'
 import { complete, smallModel, configuredModel, addressOnline } from '../lib/side-models.js'
-import { AGENT, writtenTo } from '../client/to.js'
-import { summoned, MENTIONS_ONLY } from '../lib/messages.js'
+import { AGENT, writtenTo, agentKeyFor } from '../client/to.js'
+import { isReply } from '../client/reply.js'
+import { mentioned, summoned, MENTIONS_ONLY } from '../lib/messages.js'
 import { directorTimes } from '../lib/director-times.js'
 import { finished } from '../lib/durable.js'
 import { errorLine } from '../lib/util.js'
@@ -39,8 +41,8 @@ const PERSONA = 300
 /** A typing heartbeat lasts this long; a pick holds for typing at most this long */
 const TYPING = 6000
 const HOLD = 20000
-const TYPESAFE = 'https://api.typesafe.ai/v1/systemone'
-const JEV = 'jev-1.13.0'
+const JEV = 'jev-latest'
+const YES = 0.7
 
 const RULES = `You choose who answers the new messages in a group chat: one candidate, or nobody.
 
@@ -98,12 +100,111 @@ export function server(core) {
 		}
 	}
 
-	/**
-	 * The one judgment: given the recent messages, the new ones and who could answer, `{choice, confidence, reason}`,
-	 * `choice` a candidate's name or undefined for nobody. TypeSafe's Jev chooses when the server has
-	 * TYPESAFE_API_KEY, else the chooser model fills the same choice. Throws when it can't choose.
-	 */
-	async function decide({ thread, said, fresh, candidates }, to, signal, jev) {
+	/** Jev judges each @ separately. Only an open question needs a single best fit. */
+	async function judge({ said, fresh, candidates, visitors, present, last }, signal) {
+		const names = candidates.map(({ name }) => name)
+		const named = mentioned(fresh.map(({ body }) => body).join('\n'), names)
+		const members = candidates.filter(({ name }) => !visitors.has(name))
+		const turn = ({ author, body }) => ({ from: author, text: body })
+		const questions = {
+			request: {
+				type: 'bool',
+				instructions: 'Is the author making a request of the candidates in `latest_turn`?',
+				criteria: {
+					true: 'The author asks for information or action, follows up, or challenges what a candidate said.',
+					false:
+						'The author quotes a request, makes an observation, agrees, gives thanks or talks to someone else.',
+				},
+			},
+			work: {
+				type: 'bool',
+				instructions: 'Does `latest_turn` give a candidate work to do?',
+				criteria: {
+					true: 'The author assigns a task, gives the go-ahead for a proposal, or reports an unresolved problem.',
+					false:
+						"The author makes a comment, reports someone else's request, or acknowledges a reply without asking for action.",
+				},
+			},
+			everyone: {
+				type: 'bool',
+				instructions: 'Does `latest_turn` ask the whole group to respond?',
+				criteria: {
+					true: 'Asks each of them, as in "you all", "everyone", "both of you".',
+					false: 'A question to the room for one answer or to specific individuals.',
+				},
+			},
+			...Object.fromEntries(
+				named.map((name) => [
+					`ask_${name}`,
+					{
+						type: 'bool',
+						instructions: `Is the author of \`latest_turn\` asking ${name} directly for a response?`,
+						criteria: {
+							true: `A request addressed to ${name}, even alongside other addressees.`,
+							false: `Talking about ${name}, quoting someone, asking another person to contact ${name}, or asking an open question.`,
+						},
+					},
+				]),
+			),
+			...(last && {
+				follow: {
+					type: 'bool',
+					instructions: `Is the author of \`latest_turn\` continuing their exchange with ${last}?`,
+					criteria: {
+						true: `A follow-up question, request or pushback to ${last} about ${last}'s last answer.`,
+						false:
+							'A question to the room, change of subject, or comment that closes the exchange.',
+					},
+				},
+			}),
+			...(members.length > 1 && {
+				fit: {
+					type: 'choice',
+					instructions: 'Whose expertise best fits the subject of `latest_turn`?',
+					criteria: Object.fromEntries(members.map(({ name, persona }) => [name, persona])),
+				},
+			}),
+		}
+		const model = core.models.getModelOfType('classifier', 'typesafe', JEV)
+		const result = await core.models.classify(
+			model,
+			{
+				state: { conversation: said.map(turn), latest_turn: fresh.map(turn), candidates },
+				questions,
+			},
+			{ signal },
+		)
+		// The trail is public; don't copy provider errors that might include the request or key.
+		if (result.stopReason !== 'stop') throw new Error('TypeSafe could not judge the message')
+		const { answers } = result
+		const picked = (names, confidence, reason, all = false) => ({ names, confidence, reason, all })
+		const request = Math.max(answers.request.probability, answers.work.probability)
+		if (request <= YES) return picked([], 1 - request, 'No clear request')
+		const addressed = named.filter((name) => answers[`ask_${name}`].probability > YES)
+		if (addressed.length)
+			return picked(
+				addressed,
+				Math.min(...addressed.map((name) => answers[`ask_${name}`].probability)),
+				'Asked by name',
+			)
+		if (answers.everyone.probability > YES)
+			return picked(
+				names.filter((name) => !visitors.has(name) || present.has(name)),
+				answers.everyone.probability,
+				'Asked everyone',
+				true,
+			)
+		if (last && answers.follow.probability > YES)
+			return picked([last], answers.follow.probability, 'Follow-up')
+		const best = answers.fit?.choice ?? members[0]?.name
+		if (!best) return picked([], undefined, 'No member to answer')
+		if (!members.some(({ name }) => name === best))
+			throw new Error('TypeSafe returned an unknown candidate')
+		return picked([best], answers.fit?.confidence ?? request, 'Best fit')
+	}
+
+	/** Without Jev, ask the chooser model for one name, all or nobody. */
+	async function decide({ thread, said, fresh, candidates }, to, signal) {
 		const choices = [...candidates.map((candidate) => candidate.name), 'all', 'nobody']
 		const typed = (choice, confidence, reason) => {
 			const name =
@@ -114,63 +215,17 @@ export function server(core) {
 					: undefined
 			if (!name || typeof confidence !== 'number' || !(confidence >= 0 && confidence <= 1))
 				throw new Error(`the chooser returned no valid choice (${choice})`)
-			return { choice: name === 'nobody' ? undefined : name, confidence, reason }
-		}
-		if (jev) {
-			// Its errors can echo the key or a raw body, and a failed pick's error shows in the trail: only the status leaves
-			const response = await fetch(TYPESAFE, {
-				method: 'POST',
-				headers: {
-					authorization: `Bearer ${process.env.TYPESAFE_API_KEY}`,
-					'content-type': 'application/json',
-				},
-				body: JSON.stringify({
-					model: JEV,
-					state: {
-						conversation: said.map(({ author, body }) => ({ from: author, text: body })),
-						latest_human_turn: fresh.map(({ author, body }) => ({ from: author, text: body })),
-						candidates: candidates.map(({ name, persona }) => ({ name, persona })),
-					},
-					questions: {
-						speaker: {
-							type: 'choice',
-							instructions: {
-								question:
-									'In this group chat, which candidate should answer `latest_human_turn`, or should nobody?',
-								rules: [
-									'Serve the need in `latest_human_turn`; the conversation is context only.',
-									'A plain name without @ is a topic hint, never a summons.',
-									'Pick a candidate only if they would give the person something they still lack.',
-								],
-							},
-							criteria: {
-								...Object.fromEntries(candidates.map(({ name, persona }) => [name, { persona }])),
-								all: {
-									what: 'Every candidate answers, in turn.',
-									covers: [
-										'the message asks everyone: "you all", "both of you", "everyone", "what do you each think"',
-									],
-								},
-								nobody: {
-									what: 'Nobody answers now. Silence is the default.',
-									covers: [
-										'thanks, an acknowledgment, agreement or a sign-off',
-										'the people are talking to each other and ask nothing of the candidates',
-									],
-								},
-							},
-						},
-					},
-				}),
-				signal,
-			}).catch((error) => {
-				if (signal.aborted) throw error
-				throw new Error('TypeSafe could not be reached')
-			})
-			if (!response.ok) throw new Error(`TypeSafe answered ${response.status}`)
-			const body = await response.json()
-			const { choice, confidence } = body.answers?.speaker ?? {}
-			return typed(choice, confidence, `Jev, ${Math.round(confidence * 100)}% sure`)
+			return {
+				all: name === 'all',
+				names:
+					name === 'nobody'
+						? []
+						: name === 'all'
+							? candidates.map((candidate) => candidate.name)
+							: [name],
+				confidence,
+				reason,
+			}
 		}
 		const ask = [
 			'Conversation (newest last):',
@@ -204,13 +259,28 @@ export function server(core) {
 		)
 	}
 
-	/** A thread's agents, and those it may ask for `author`: neither them nor a forgotten bot, whose name may be another's now */
-	async function agentsOf(threadId, author, options = {}) {
-		const agents = await core.agentsHere(threadId, options)
-		return {
-			agents,
-			here: agents.filter((agent) => agent.name !== author && !agent.forgotten),
-		}
+	/** Only a person's turn can call back a visitor. An old @ is eligible for a direct request, not "everyone". */
+	async function agentsOf(threadId, author, { answer = false, turn = '', read = undefined } = {}) {
+		const agents = await core.agentsHere(threadId, { includeVisitors: answer || Boolean(turn) })
+		const eligible = agents.filter((agent) => agent.name !== author && !agent.forgotten)
+		const visitors = new Set()
+		const present = new Set()
+		if (!turn) return { agents, here: eligible, visitors, present }
+		const row = await core.thread(threadId)
+		for (const agent of eligible)
+			if (row.agents[agentKeyFor(agent)]?.visiting) visitors.add(agent.name)
+		// Before saving a message, the window only matters if a visitor could turn a solo chat into a group.
+		if (!read && (!visitors.size || eligible.length - visitors.size >= 2))
+			return { agents, here: eligible, visitors, present }
+		read ??= await core.messages(threadId, { last: settings().context })
+		const speakers = read.map(({ data }) => core.writerKey(row, data))
+		const named = mentioned(turn, [...visitors])
+		const here = eligible.filter((agent) => {
+			if (speakers.includes(agentKeyFor(agent))) present.add(agent.name)
+			return !visitors.has(agent.name) || present.has(agent.name) || named.includes(agent.name)
+		})
+		const previous = here.find((agent) => agentKeyFor(agent) === speakers.at(-1))
+		return { agents, here, visitors, present, last: previous && (previous.name ?? AGENT) }
 	}
 
 	/**
@@ -223,11 +293,20 @@ export function server(core) {
 		const jev = typesafe && useJev
 		const first = Math.min(...ids)
 		const latest = await core.messages(threadId, { after: first - 1 })
-		const fresh = ids
-			.map((id) => latest.find((one) => one.id === id)?.data)
-			.filter(Boolean)
-			.map((data) => ({ author: data.author, body: (data.body ?? '').slice(0, SAID) }))
-		const { agents, here: everyone } = await agentsOf(threadId, author)
+		const messages = ids.map((id) => latest.find((one) => one.id === id)?.data).filter(Boolean)
+		const fresh = messages.map((data) => ({
+			author: data.author,
+			body: jev ? (data.body ?? '') : (data.body ?? '').slice(0, SAID),
+		}))
+		const read = await core.messages(threadId, { before: first, last: context })
+		const turn = jev && messages.every(isReply) ? fresh.map(({ body }) => body).join('\n') : ''
+		const {
+			agents,
+			here: everyone,
+			visitors,
+			present,
+			last,
+		} = await agentsOf(threadId, author, { turn, read })
 		// Agents whose runner is offline would only wait: it picks among the others, unless none is online
 		const online = everyone.filter((agent) => core.runners.isOnline(agent.runner))
 		const here = online.length ? online : everyone
@@ -249,7 +328,6 @@ export function server(core) {
 				}
 			}),
 		)
-		const read = await core.messages(threadId, { before: first, last: context })
 		const said = read.map(({ data }) => ({
 			author: data.author,
 			body: (data.body ?? '').slice(0, SAID),
@@ -283,12 +361,18 @@ export function server(core) {
 		})
 		let decided
 		try {
-			decided = await decide(
-				{ thread: threadId, said, fresh, candidates },
-				jev ? undefined : await addressOnline(core, chooser, signal),
-				signal,
-				jev,
-			)
+			const state = { thread: threadId, said, fresh, candidates }
+			decided = jev
+				? await judge(
+						{
+							...state,
+							visitors,
+							present,
+							last: candidates.some((candidate) => candidate.name === last) ? last : undefined,
+						},
+						signal,
+					)
+				: await decide(state, await addressOnline(core, chooser, signal), signal)
 		} catch (error) {
 			if (stopped.aborted) throw error
 			console.error(`director: thread ${threadId}:`, error)
@@ -306,22 +390,14 @@ export function server(core) {
 				}),
 			}
 		}
-		const to =
-			decided.choice === 'all'
-				? here
-				: decided.choice
-					? [
-							here.find((agent) =>
-								decided.choice === AGENT ? !agent.name : agent.name === decided.choice,
-							),
-						]
-					: []
+		const to = decided.names.map((name) => here.find((agent) => (agent.name ?? AGENT) === name))
+		const choice = decided.all ? 'all' : decided.names.join(', ')
 		return {
 			to,
-			picked: decided.reason || (decided.choice ? `${decided.choice} fits` : 'nothing for them'),
-			...(decided.choice ? {} : { pickedNobody: true }),
+			picked: decided.reason || (choice ? `${choice} fits` : 'nothing for them'),
+			...(to.length ? {} : { pickedNobody: true }),
 			chose: chose('ok', {
-				choice: decided.choice ?? 'nobody',
+				choice: choice || 'nobody',
 				confidence: decided.confidence,
 			}),
 		}
@@ -502,8 +578,10 @@ export function server(core) {
 	 * undefined once bots reach the reply limit, so it asks no one, not even a bot outside the thread.
 	 */
 	async function direct(threadId, message, free) {
-		const { agents, here } = await agentsOf(threadId, message.author, {
-			includeVisitors: message.answer,
+		const turn = free && message.person && picks && typesafe && settings().jev ? message.body : ''
+		const { agents, here, visitors } = await agentsOf(threadId, message.author, {
+			answer: message.answer,
+			turn,
 		})
 		const names = here.filter((agent) => agent.name).map((agent) => agent.name)
 		const named = summoned(message.body, names).map((name) =>
@@ -518,7 +596,8 @@ export function server(core) {
 		if (named.length) return { to: named, mention: true }
 		if (!free || !agents.length) return undefined
 		// One agent answers one person without a pick; with two or more people writing, it may be talk between them
-		if (agents.length < 2) {
+		if (turn && here.length === 1 && visitors.has(here[0].name)) return { direct: true }
+		if ((turn ? here : agents).length < 2) {
 			// Agents write as model@runner, bots by name; anyone else is a person
 			const bots = new Set(await core.botNames())
 			const people = new Set(
@@ -526,7 +605,7 @@ export function server(core) {
 					(author) => !author.includes('@') && !bots.has(author),
 				),
 			)
-			if (people.size < 2) return undefined
+			if (people.size < 2) return turn && here.length < agents.length ? { to: here } : undefined
 		}
 		if (!picks) {
 			const agent = here.find((agent) => !agent.name)

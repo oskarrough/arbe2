@@ -231,7 +231,7 @@ export function createCommands({
 		const { images, body } = written(input)
 		const { to, picked, direct, solo, visitors } = await recipients(
 			id,
-			{ author, body },
+			{ author, body, person: true },
 			{ explicit: 'to' in input ? () => resolveEach(input.to, id) : undefined },
 		)
 		mayAsk(to)

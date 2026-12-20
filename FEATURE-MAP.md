@@ -112,7 +112,7 @@ modules/                 one file each, or a folder with its server.js and clien
                          screenMessage classifies with questionsFor and SCREEN/REPEATS/KEEP, fitGatePost sizes the gate post); dreamPrompt tells the bot how to keep its diary and edit its learned
   context.js             AGENTS.md, skills and cwd from the runner; expand, skillCommand
   director.js            the `direct` hook and Pick task: directing, picks, typing, beatOf, typingIn, sent, Nudge,
-                         pick, decide, covers, turns, botTurns, section; off, settle: leftover picks once it's off
+                         agentsOf (members and visitors), pick, judge (Jev), decide (chooser model), covers, turns, botTurns, section; off, settle: leftover picks once it's off
   feedback.js            Send feedback in Settings and Cmd-K
   mermaid.js             nudges agents toward Mermaid diagrams
   html/                  interactive HTML pages rendered inline in threads

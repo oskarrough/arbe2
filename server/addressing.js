@@ -267,7 +267,7 @@ export function createAddressing({
 	const askable = async (key, conversation) =>
 		(key !== AGENT && (await hooks.botAt?.(key, conversation))) || agentOf(conversation, key)
 
-	/** A thread's members as asking them asks them: bots as they are now, by their homes. Only a handover includes visitors. */
+	/** A thread's members as asking them asks them: bots as they are now, by their homes. A handover and Jev can include visitors. */
 	const agentsHere = async (threadId, { includeVisitors = false } = {}) =>
 		(
 			await Promise.all(
