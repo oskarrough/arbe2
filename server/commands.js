@@ -431,14 +431,26 @@ export function createCommands({
 			if (saved) return saved.result
 		}
 		const message = posting && person && written(first)
-		const mentioned = message
-			? await Promise.all(
-					summoned(message.body, (await hooks.botNames?.()) ?? []).map((name) =>
-						resolveIn(undefined, name),
-					),
-				)
-			: []
-		const explicit = message ? await resolveEach(first.to ?? null, undefined) : []
+		const fallback = !('to' in first) && 'fallback' in first && first.checkout !== 'own'
+		let mentioned = []
+		if (message && message.body.includes('@')) {
+			// Resolve by home even if someone forgets a bot and reuses its name while Jev decides.
+			const homes = Object.entries((await hooks.homesOf?.()) ?? {})
+			const byName = new Map(homes.map(([home, name]) => [name, Number(home)]))
+			const names = [...byName.keys()]
+			const opening = summoned(message.body, names)
+			const extra =
+				fallback && hooks.firstBots ? await hooks.firstBots(message.body, names, opening) : []
+			mentioned = await Promise.all(
+				[...opening, ...extra].map((name) => resolveIn(undefined, { home: byName.get(name) })),
+			)
+		}
+		// With no deliberate pick the invited bots start the thread as members instead of the default agent.
+		const picked = 'to' in first ? first.to : first.fallback
+		const explicit =
+			fallback && mentioned.length
+				? mentioned
+				: await resolveEach(message ? (picked ?? null) : null, undefined)
 		const named = [...explicit, ...mentioned].filter(
 			(one, at, all) => !one.name || all.findIndex((other) => other.name === one.name) === at,
 		)

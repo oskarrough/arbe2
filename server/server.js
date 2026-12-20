@@ -2448,6 +2448,7 @@ Object.assign(hooks, {
 	botLabels,
 	botNames,
 	direct,
+	firstBots: hook('firstBots'),
 	questions: hook('questions'),
 	withdrawn,
 	ownCheckout,

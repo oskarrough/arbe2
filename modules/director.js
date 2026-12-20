@@ -24,6 +24,7 @@
  */
 import { defineExtension, defineSignal, defineTask } from '@earendil-works/pi-durable'
 import { obj } from '@earendil-works/pi-schema'
+import { marked } from 'marked'
 import { messageText } from '../client/message-text.js'
 import { complete, smallModel, configuredModel, addressOnline } from '../lib/side-models.js'
 import { AGENT, writtenTo, agentKeyFor } from '../client/to.js'
@@ -43,6 +44,20 @@ const TYPING = 6000
 const HOLD = 20000
 const JEV = 'jev-latest'
 const YES = 0.7
+/** A first invitation shares the message with another bot. Require a clearer signal than for a reply. */
+const INVITE = 0.8
+
+/** Only the author's own prose can invite a bot, not a quotation, link or pasted code. */
+function prose(tokens) {
+	return tokens
+		.map((token) => {
+			if (token.type === 'list') return prose(token.items)
+			if (['blockquote', 'link', 'image', 'del'].includes(token.type)) return ' '
+			if (token.tokens) return prose(token.tokens)
+			return token.type === 'text' ? token.raw : ' '
+		})
+		.join(' ')
+}
 
 const RULES = `You choose who answers the new messages in a group chat: one candidate, or nobody.
 
@@ -97,6 +112,64 @@ export function server(core) {
 			jev: own.jev !== false,
 			model: process.env.DIRECTOR_MODEL || own.model,
 			...directorTimes(own),
+		}
+	}
+
+	async function classify(state, questions, signal) {
+		const model = core.models.getModelOfType('classifier', 'typesafe', JEV)
+		const result = await core.models.classify(model, { state, questions }, { signal })
+		// The trail is public; don't copy provider errors that might include the request or key.
+		if (result.stopReason !== 'stop') throw new Error('TypeSafe could not judge the message')
+		return result.answers
+	}
+
+	/** Before a new thread exists: ask only about non-opening @s, never the whole house. */
+	async function firstBots(body, names, opening) {
+		const { jev, timeoutMs } = settings()
+		if (!picks || !typesafe || !jev) return []
+		try {
+			const text = prose(marked.lexer(body))
+				.replace(/"[^"]*"|„[^“”]*[“”]|“[^”]*”|«[^»]*»|»[^«]*«|(?<!\w)'[^']*'(?!\w)|‘[^’]*’/gu, ' ')
+				.replace(/[\w.@]@/g, ' ')
+				.trim()
+			const bots = mentioned(text, names)
+			const others = bots.filter((name) => !opening.includes(name))
+			if (!others.length) return []
+			const questions = {}
+			for (const name of others) {
+				questions[`address_${name}`] = {
+					type: 'bool',
+					instructions: `Is the author addressing ${name} directly in \`first_message\`?`,
+					criteria: {
+						true: `A greeting, request or question for ${name}, even alongside other addressees.`,
+						false: `Talking about ${name}, quoting someone, or asking another person to contact ${name}.`,
+					},
+				}
+				if (bots.length > 1)
+					questions[`intro_${name}`] = {
+						type: 'bool',
+						instructions: `Is the author introducing ${name} to someone else in this chat?`,
+						criteria: {
+							true: `${name} is a participant in an introduction taking place now.`,
+							false:
+								'Talking about someone, quoting an introduction, or asking for a message to be relayed.',
+						},
+					}
+			}
+			const answers = await classify(
+				{ first_message: text, mentioned: bots },
+				questions,
+				// The composer waits for creation, unlike a pick on a saved message.
+				AbortSignal.timeout(Math.min(timeoutMs, 5000)),
+			)
+			return others.filter(
+				(name) =>
+					answers[`address_${name}`].probability > INVITE ||
+					answers[`intro_${name}`]?.probability > INVITE,
+			)
+		} catch {
+			console.error('director: could not check the first message; keeping its original recipients')
+			return []
 		}
 	}
 
@@ -165,18 +238,11 @@ export function server(core) {
 				},
 			}),
 		}
-		const model = core.models.getModelOfType('classifier', 'typesafe', JEV)
-		const result = await core.models.classify(
-			model,
-			{
-				state: { conversation: said.map(turn), latest_turn: fresh.map(turn), candidates },
-				questions,
-			},
-			{ signal },
+		const answers = await classify(
+			{ conversation: said.map(turn), latest_turn: fresh.map(turn), candidates },
+			questions,
+			signal,
 		)
-		// The trail is public; don't copy provider errors that might include the request or key.
-		if (result.stopReason !== 'stop') throw new Error('TypeSafe could not judge the message')
-		const { answers } = result
 		const picked = (names, confidence, reason, all = false) => ({ names, confidence, reason, all })
 		const request = Math.max(answers.request.probability, answers.work.probability)
 		if (request <= YES) return picked([], 1 - request, 'No clear request')
@@ -632,6 +698,7 @@ export function server(core) {
 	}
 
 	return {
+		firstBots,
 		direct,
 		directing,
 		supersede,

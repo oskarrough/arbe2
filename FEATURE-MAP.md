@@ -112,7 +112,7 @@ modules/                 one file each, or a folder with its server.js and clien
                          screenMessage classifies with questionsFor and SCREEN/REPEATS/KEEP, fitGatePost sizes the gate post); dreamPrompt tells the bot how to keep its diary and edit its learned
   context.js             AGENTS.md, skills and cwd from the runner; expand, skillCommand
   director.js            the `direct` hook and Pick task: directing, picks, typing, beatOf, typingIn, sent, Nudge,
-                         agentsOf (members and visitors), pick, judge (Jev), decide (chooser model), covers, turns, botTurns, section; off, settle: leftover picks once it's off
+                         agentsOf (members and visitors), pick, classify (Jev), firstBots (new thread invitations from prose), judge (Jev picks), decide (chooser model), covers, turns, botTurns, section; off, settle: leftover picks once it's off
   feedback.js            Send feedback in Settings and Cmd-K
   mermaid.js             nudges agents toward Mermaid diagrams
   html/                  interactive HTML pages rendered inline in threads
@@ -239,7 +239,7 @@ client/                  the web client, Solid 2, no build (README.md there)
       handedStep, light, litIn   the messages a turn was handed
     composer.js            the box you type in
       pick, explicitPick (chosen for this draft, not carried over), agent, askedBots, recipients   whom the next message asks
-      mentionedBots, overruled   the bots the text @mentions, read from it as it stands, and when they beat the pick
+      mentionedBots, overruled   opening @s, when they beat the pick, and a new thread's fallback if no one was chosen
       findMention, pickMention, mentionsFor, MentionRow   @ lists bots and threads
       skills, loadSkills, skillsFor   `/` lists skills
       appendQuote, textareas   quotes from the quote button

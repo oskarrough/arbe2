@@ -15,6 +15,8 @@ api threads/3/stop '{}'
 
 To start a thread with just bots, use `POST /api/threads` with `to: ["Lens", "Sal"]`. Even if the message opens with `@Lens @Sal`, both are members. Opening `@`s ask only those bots. A bot mentioned but not in `to` visits, as do all the bots you mention if `to` includes a model.
 
+If the recipient is a default rather than a choice, send `fallback` instead of `to` when starting a thread. With Jev on, `{"title":"Introductions","body":"@Lens meet @Sal","fallback":"sonnet@laptop"}` starts a thread with Lens and Sal. Opening @names always get the message. Jev can add other bots you address or introduce by @name. If no bot is invited, the fallback answers. With `to` or `checkout: "own"`, Jev makes no invitations.
+
 ## Reading threads
 
 `GET /api/threads` lists open threads, newest activity first. `?all` adds archived threads after the open ones. `?under=3` lists the open threads below thread 3 with a reason for each status (requires `thread-status`).
@@ -61,7 +63,7 @@ Threads and messages:
 
 ```
 GET    /api/threads                              the 20 most recently active open threads
-POST   /api/threads {title, body?, to?}          a new one, with its first message if you like
+POST   /api/threads {title, body?, to?, fallback?}  a new one, with its first message if you like
 GET    /api/threads/:id                          the thread and its newest 20 entries
 GET    /api/threads/archived
 POST   /api/threads/:id/entries {body, to?}      send a message
