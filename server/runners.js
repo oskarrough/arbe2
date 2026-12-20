@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import os from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { getSupportedThinkingLevels } from '@earendil-works/pi-ai/models'
 import { AgentDoc, configure } from '@earendil-works/pi-durable'
@@ -365,7 +366,7 @@ export function createHouseRunners({
 		lent = spawn(
 			process.execPath,
 			[
-				new URL('../runner/runner.js', import.meta.url).pathname,
+				fileURLToPath(new URL('../runner/runner.js', import.meta.url)),
 				'--server',
 				url,
 				'--name',

@@ -297,9 +297,10 @@ scripts/
   replay-pi.js           replays pi sessions into a thread
 examples/all.js          `pnpm examples`: runs the full suite, or just the numbers or exact filenames given
 examples/lib.js          shared: start, command, kill, server, runner, scriptedRunner, api, createThread, sendEntry,
-                         view, until, quiet, settled, online, executing, check
+                         view, until, quiet, settled, online, executing, check; killTree stops a Windows example's children too
 examples/NN-*.js         one user promise each
   13-a-steer-shares-the-answer.js   steering and withdrawal; holdReply holds the scripted answer, admitted waits for the thread's trail
+  148-local-files.js     the house's own runner writes, reads, edits and runs Bash in a folder with spaces, then returns after a restart
 examples/*-real-model.js the bench, REAL=1 only (real-model-bench.js: evidence, toolCalls, steps; real-model-bench.md)
 examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 only; botrecall checks a visiting bot looks up past work but not a greeting; reviewer checks a filtered model lookup, version checks a current pick and an explicit older one; naming checks a settled rename; messages checks filtering posts before waking a model; brainstorm, fact and prompt distinguish conversation from a needed fact or an explicit Inbox request; movebot and digest check Inbox requests and choices; install and advice distinguish a required step from optional advice; inboxbot and inboxmention check that observing never commissions work, inboxfact that the bot can ask an existing thread for a fact, inboxlead that a verified next step survives an unrelated question and clears on resolution, inboxnews that a shared window sheds old announcements, inboxfresh that chat verifies outstanding work after an earlier read; turnEnded waits past an Inbox question for the final words
 ```

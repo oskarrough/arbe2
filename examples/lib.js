@@ -1,6 +1,6 @@
 /** What every example shares */
 import WebSocket from 'ws'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import {
 	createWriteStream,
 	mkdirSync,
@@ -85,11 +85,26 @@ export const home = path.join(tmp, 'home')
 mkdirSync(home)
 
 const procs = new Set()
+// Windows has no process-group signals. Stop the runner too, before its house disappears.
+function killTree(child) {
+	if (child.exitCode !== null || child.signalCode !== null) return
+	try {
+		execFileSync(
+			path.join(process.env.SystemRoot, 'System32', 'taskkill.exe'),
+			['/T', '/F', '/PID', String(child.pid)],
+			{ windowsHide: true },
+		)
+	} catch (error) {
+		// taskkill's "process not found": the child exited between the check and the command.
+		if (error.status !== 128) throw error
+	}
+}
 process.on('exit', () => {
 	// Disposable stores need no graceful shutdown; don't orphan a server waiting on a task.
 	for (const child of procs) {
 		try {
-			process.kill(-child.pid, 'SIGKILL')
+			if (process.platform === 'win32') killTree(child)
+			else process.kill(-child.pid, 'SIGKILL')
 		} catch (error) {
 			if (error.code !== 'ESRCH') throw error
 		}
@@ -299,7 +314,8 @@ export const kill = (child, signal = 'SIGTERM') =>
 	new Promise((resolve) => {
 		if (child.exitCode !== null || child.signalCode !== null) return resolve(undefined)
 		child.once('exit', () => resolve(undefined))
-		child.kill(signal)
+		if (process.platform === 'win32') killTree(child)
+		else child.kill(signal)
 	})
 
 /** Every thread settled: no agent working or waiting for a runner, so nothing more will land until someone asks */
