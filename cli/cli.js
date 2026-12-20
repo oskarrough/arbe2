@@ -106,13 +106,21 @@ function disconnected(error) {
 	throw withExit(error, 4)
 }
 
-/** A socket subscribed to a feed view, and its frames */
+/** Listen before subscribing so the first frame can't slip by. The command keeps the feed with `await using`. */
 async function subscribe(view) {
 	const socket = socketTo()
 	const frames = on(socket, 'message', { close: ['close'] })
 	await once(socket, 'open').catch(disconnected)
 	socket.send(JSON.stringify({ sub: view }))
-	return { socket, frames }
+	return {
+		view,
+		frames,
+		sync: (seq) => socket.send(JSON.stringify({ sync: view, seq })),
+		async [Symbol.asyncDispose]() {
+			await frames.return()
+			socket.close()
+		},
+	}
 }
 
 /**
@@ -312,7 +320,7 @@ function show(entry) {
 	)
 }
 
-async function nextFrame(frames, view) {
+async function nextFrame({ frames, view }) {
 	for (;;) {
 		const next = await frames.next().catch(disconnected)
 		if (next.done) disconnected(new Error('Server disconnected while waiting'))
@@ -322,10 +330,10 @@ async function nextFrame(frames, view) {
 }
 
 /** A worker can finish and wake its parent in the same frame. Check only after applying it all. */
-async function waitUnder(frames, id) {
+async function waitUnder(feed, id) {
 	const threads = new Map()
 	for (;;) {
-		const frame = await nextFrame(frames, 'threads')
+		const frame = await nextFrame(feed)
 		if (frame.reset) threads.clear()
 		for (const { key, row } of frame.put) threads.set(key, row)
 		for (const key of frame.del) threads.delete(key)
@@ -348,10 +356,10 @@ async function waitUnder(frames, id) {
 }
 
 /** Reads `thread/<id>` on the feed until its row reaches `minSeq` with `busy: false`, or `onFrame`, handed the row and the messages each frame brings, says it's done */
-async function waitThread(frames, id, minSeq, onFrame = (_row, _messages) => false) {
+async function waitThread(feed, minSeq, onFrame = (_row, _messages) => false) {
 	let row = null
 	for (;;) {
-		const frame = await nextFrame(frames, `thread/${id}`)
+		const frame = await nextFrame(feed)
 		const put = frame.put ?? []
 		row = put.find((item) => item.key === 'thread')?.row ?? row
 		if (frame.reset && !row) throw withExit(new Error('Thread not found'), 3)
@@ -396,11 +404,11 @@ async function sentLine(thread, { entry: message }) {
 
 /** Prints the answers to `sent` as they land, until the thread's agents are idle; the director's pick comes after the
  * message, so waiting shows whomever it asks, or ends once it asks no one */
-async function printAnswers(id, sent, socket, frames, { catchUp = false } = {}) {
+async function printAnswers(id, sent, feed, { catchUp = false } = {}) {
 	const asked = sent.to?.length || sent.direct
 	if (!asked && !flags.to)
 		console.error('Asked nobody: name a model@runner, a runner or a bot with --to')
-	if (!socket || !asked) return
+	if (!feed || !asked) return
 	if (interactive)
 		console.error('Waiting for answers. Ctrl+C stops waiting but leaves the work running.')
 	let last = sent.entry
@@ -417,8 +425,8 @@ async function printAnswers(id, sent, socket, frames, { catchUp = false } = {}) 
 	}
 	// Subscribed after sending, answers may have come already, more than the feed's first frame holds
 	if (catchUp) shows((await api('GET', `/api/threads/${id}?after=${last}`)).entries)
-	socket.send(JSON.stringify({ sync: `thread/${id}`, seq: sent.seq }))
-	await waitThread(frames, id, sent.seq, (row, messages) => {
+	feed.sync(sent.seq)
+	await waitThread(feed, sent.seq, (row, messages) => {
 		const offline = (row.agents ?? [])
 			.filter((agent) => agent.status === 'offline')
 			.map((agent) => agent.to?.runner)
@@ -456,20 +464,15 @@ async function send() {
 	await api('GET', `/api/threads/${id}?last=1`).catch(startInstead)
 	const runners = flags.thinking ? await api('GET', '/api/runners') : []
 	// Subscribed before sending, so even an immediate answer can't slip between sending and waiting
-	const { socket, frames } = flags['no-wait'] || flags.json ? {} : await subscribe(`thread/${id}`)
-	try {
-		const sent = await api('POST', `/api/threads/${id}/entries`, {
-			body,
-			...(flags.to ? { to: recipients?.map((name) => agentFor(name, runners)) ?? null } : {}),
-			...(flags.steer ? { steer: true } : {}),
-			key: crypto.randomUUID(),
-		}).catch(namingRunners)
-		await sentLine(id, sent)
-		if (!flags.json) await printAnswers(id, sent, socket, frames)
-	} finally {
-		await frames?.return()
-		socket?.close()
-	}
+	await using feed = flags['no-wait'] || flags.json ? null : await subscribe(`thread/${id}`)
+	const sent = await api('POST', `/api/threads/${id}/entries`, {
+		body,
+		...(flags.to ? { to: recipients?.map((name) => agentFor(name, runners)) ?? null } : {}),
+		...(flags.steer ? { steer: true } : {}),
+		key: crypto.randomUUID(),
+	}).catch(namingRunners)
+	await sentLine(id, sent)
+	if (!flags.json) await printAnswers(id, sent, feed)
 }
 
 /** A model without @runner. As in pi, look among a runner's offers first, then its full catalog. */
@@ -586,13 +589,8 @@ async function startThread(words) {
 			`${sent.to.join(', ')}${dirs.length ? ` in ${dirs.map((dir) => dir.replace(os.homedir(), '~')).join(', ')}` : ''}${offline}`,
 		)
 	if (flags['no-wait']) return
-	const { socket, frames } = await subscribe(`thread/${id}`)
-	try {
-		await printAnswers(id, sent, socket, frames, { catchUp: true })
-	} finally {
-		await frames.return()
-		socket.close()
-	}
+	await using feed = await subscribe(`thread/${id}`)
+	await printAnswers(id, sent, feed, { catchUp: true })
 }
 
 /** The API selects the entries. JSON Lines and the text views print the same rows. */
@@ -856,12 +854,11 @@ const commands = {
 			: flags.under
 				? `?under=${await threadRef(flags.under, '--under needs a thread')}`
 				: ''
-		const view = `events${scope}`
-		const { frames } = await subscribe(view)
+		await using feed = await subscribe(`events${scope}`)
 		let first = true
-		for await (const [data] of frames) {
+		for await (const [data] of feed.frames) {
 			const frame = JSON.parse(String(data))
-			if (frame.view !== view) continue
+			if (frame.view !== feed.view) continue
 			if (first) {
 				first = false
 				if (frame.reset) continue
@@ -886,17 +883,15 @@ const commands = {
 				process.exit(124)
 			}, ms).unref()
 		}
-		const { socket, frames } = await subscribe(flags.under ? 'threads' : `thread/${id}`)
+		await using feed = await subscribe(flags.under ? 'threads' : `thread/${id}`)
 		try {
-			if (flags.under) await waitUnder(frames, id)
-			else await waitThread(frames, id, 0)
+			if (flags.under) await waitUnder(feed, id)
+			else await waitThread(feed, 0)
 			// What came after the newest message that asked someone
 			const after = flags.after ? Number(flags.after) : await lastAsk(id)
 			;(await api('GET', `/api/threads/${id}?after=${after}`)).entries.forEach(show)
 		} finally {
 			clearTimeout(deadline)
-			await frames.return()
-			socket.close()
 		}
 	},
 	/**
