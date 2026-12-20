@@ -55,7 +55,7 @@ const commands = {
 		summary: 'Start, list, stop, archive, rename and fork threads',
 		usage: 'arbe thread [command] [flags]',
 		about:
-			'A thread goes by its number or by the start of its code, the letters `arbe thread ls` shows in bold. A start several codes share is an error that names them.',
+			'`arbe thread` lists threads, just like `arbe thread ls`. A thread goes by its number or by the start of its code, the letters in bold. A start several codes share is an error that names them.',
 	},
 	'thread ls': {
 		aliases: ['l', 'list'],
@@ -123,7 +123,7 @@ const commands = {
 		summary: 'List, pause, run and cancel scheduled tasks',
 		usage: 'arbe schedule [command] [flags]',
 		about:
-			'With the schedule module on. A task goes by its id, the first column of `arbe schedule ls`. To set a new one, ask an agent in the thread it should come back to.',
+			'With the schedule module on, `arbe schedule` lists tasks, just like `arbe schedule ls`. The first column is the task id. To set a new one, ask an agent in the thread it should come back to.',
 	},
 	'schedule ls': {
 		aliases: ['l', 'list'],

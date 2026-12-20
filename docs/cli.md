@@ -24,7 +24,7 @@ It prints the thread's link, then the answers as they come in. The link uses you
 arbe send 3 "The skeptic has a point. Revise the plan."
 ```
 
-`arbe thread ls` lists the 20 newest, and `--all` every one, archived too.
+`arbe thread` (or `arbe thread ls`) lists the 20 newest, and `--all` every one, archived too.
 
 `--to` picks who answers: an agent like `opus:high@laptop`, a runner, or a bot's name.
 
@@ -36,7 +36,7 @@ Ctrl+C stops waiting for answers. The agents keep working.
 
 `arbe read 3` prints the newest 20 entries. Try `arbe read 3 --query "the Moon" --last 5` for the latest five matches, or `arbe read 3 --agent agent` for the agent’s work, including tool calls and results. `arbe steps 3` shows what happened in the thread, step by step.
 
-`arbe search "the Moon"` finds where something was said in any thread, and `arbe read` takes the address it prints. `arbe inbox` lists the questions agents left open for you. `arbe schedule ls` lists scheduled tasks, and `arbe schedule pause`, `resume`, `run` and `cancel` take a task's id.
+`arbe search "the Moon"` finds where something was said in any thread, and `arbe read` takes the address it prints. `arbe inbox` lists the questions agents left open for you. `arbe schedule` (or `arbe schedule ls`) lists scheduled tasks, and `arbe schedule pause`, `resume`, `run` and `cancel` take a task's id.
 
 With the `house` module on, `arbe house sql "select title, cost from house_threads order by cost desc limit 5"` asks the house about itself, and `arbe house sql schema` lists what's there. [Observability](observability.md) has more to ask.
 

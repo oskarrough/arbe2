@@ -293,6 +293,15 @@ check(
 	'thread ls lists it by code and number, with its agents',
 	threads,
 )
+check((await cli('thread')) === threads, 'arbe thread lists the same threads as t l')
+const task = await api('POST', `/api/threads/${id}/schedule`, {
+	in: '1h',
+	instructions: 'check again',
+})
+check(
+	(await cli('schedule', '-q')).trim() === String(task.json.id),
+	'arbe schedule lists pending tasks',
+)
 const whole = (await view(id)).entries
 const tail = (await api('GET', `/api/threads/${id}?last=2`)).json.entries
 const afterSecond = (await api('GET', `/api/threads/${id}?after=${whole[1].id}`)).json.entries

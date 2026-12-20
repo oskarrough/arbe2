@@ -631,7 +631,7 @@ const moduleApi = (name, method, route, body) =>
 
 /** `arbe thread new`, `ls`, `stop`, `archive`, `unarchive`, `rename` and `fork` */
 async function thread() {
-	const verb = { n: 'new', l: 'ls', list: 'ls' }[rest[0]] ?? rest[0]
+	const verb = { n: 'new', l: 'ls', list: 'ls' }[rest[0]] ?? rest[0] ?? 'ls'
 	if (verb === 'new') return startThread(rest.slice(1))
 	if (verb === 'ls') return listThreads()
 	if (verb === 'stop') {
@@ -672,9 +672,7 @@ async function thread() {
 		return console.log(flags.json ? JSON.stringify(made) : made.link)
 	}
 	throw new Error(
-		rest[0]
-			? `arbe thread has no command ${rest[0]}: new, ls, stop, archive, unarchive, rename or fork. See arbe thread --help.`
-			: 'arbe thread new MESSAGE, ls, stop, archive, unarchive, rename or fork. See arbe thread --help.',
+		`arbe thread has no command ${rest[0]}: new, ls, stop, archive, unarchive, rename or fork. See arbe thread --help.`,
 	)
 }
 
@@ -687,7 +685,7 @@ function taskWhen(task) {
 
 /** `arbe schedule ls`, and `cancel`, `pause`, `resume` or `run` by a task's id */
 async function schedule() {
-	const verb = { l: 'ls', list: 'ls' }[rest[0]] ?? rest[0]
+	const verb = { l: 'ls', list: 'ls' }[rest[0]] ?? rest[0] ?? 'ls'
 	if (verb === 'ls') {
 		const id = rest[1] === undefined ? undefined : await threadRef(rest[1], '')
 		const tasks = await moduleApi(
@@ -712,9 +710,7 @@ async function schedule() {
 		return console.log(flags.json ? JSON.stringify({ id, ...answer }) : `task ${id} ${done[verb]}`)
 	}
 	throw new Error(
-		rest[0]
-			? `arbe schedule has no command ${rest[0]}: ls, cancel, pause, resume or run. See arbe schedule --help.`
-			: 'arbe schedule ls, or cancel, pause, resume or run TASK. See arbe schedule --help.',
+		`arbe schedule has no command ${rest[0]}: ls, cancel, pause, resume or run. See arbe schedule --help.`,
 	)
 }
 
