@@ -1,9 +1,11 @@
 import { execFile, spawn } from 'node:child_process'
+import { createHmac } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
+import { configDir, ownerKeyHere, readConfig } from '../../server/modules.js'
 
 const run = promisify(execFile)
 /** Never turn a missing percentage into 0 or a missing reset date into 1970. */
@@ -117,16 +119,29 @@ async function Antigravity(signal) {
 const sources = { Claude, Codex, Antigravity }
 export const providers = Object.keys(sources)
 
-export function runner({ readOnly, config, lent, server }) {
-	// The house's switch is for its own runner. A runner joining another house names its destination explicitly.
+/** Only this house and a runner with its local owner key can make the same proof. A different house
+ * cannot reuse one: it names both the destination and this runner process, not a hostname it claims. */
+export function limitsProof(key, instance, server) {
+	return createHmac('sha256', key)
+		.update(JSON.stringify(['usage.limits', configDir(), instance, server]))
+		.digest('base64url')
+}
+
+export function runner({ readOnly, config, lent, server, instance }) {
 	const { limits, limitsFor } = config.usage ?? {}
-	if (
-		readOnly ||
-		!(lent ? limits === true : Array.isArray(limitsFor) && limitsFor.includes(server))
-	)
-		return {}
+	async function shares(proofs) {
+		if (readOnly) return false
+		if (lent) return limits === true
+		if (Array.isArray(limitsFor) && limitsFor.includes(server)) return true
+		if (!instance || !Array.isArray(proofs) || !proofs.length) return false
+		const key = ownerKeyHere()
+		if (!key || !proofs.includes(limitsProof(key, instance, server))) return false
+		// A separate runner can outlive a change of the house's switch.
+		return (await readConfig()).config.usage?.limits === true
+	}
 	return {
-		call: async (_message, { abortSignal }) => {
+		call: async ({ proofs }, { abortSignal }) => {
+			if (!(await shares(proofs))) return { shared: false }
 			const signal = AbortSignal.any([abortSignal, AbortSignal.timeout(8000)])
 			return Object.fromEntries(
 				await Promise.all(

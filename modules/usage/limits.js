@@ -1,8 +1,10 @@
 /** Shows how much of each runner’s subscriptions is left, in Usage and the runners tool. */
-import { providers, windowOf } from './sources.js'
+import { ownerKeyHere, whereHouse } from '../../server/modules.js'
+import { limitsProof, providers, windowOf } from './sources.js'
 const FRESH = 5 * 60_000
 
 function summary({ provider, status, windows, fetchedAt }) {
+	if (status === 'not-shared') return `${provider}: not shared`
 	if (status === 'unknown') return `${provider}: unknown`
 	const when = (time) => new Date(time).toISOString().slice(0, 16).replace('T', ' ') + 'Z'
 	const limits = windows.map(
@@ -12,7 +14,21 @@ function summary({ provider, status, windows, fetchedAt }) {
 	return `${provider}: ${status === 'stale' ? 'stale, ' : ''}${limits.join(', ')} as of ${when(fetchedAt)}`
 }
 
-export function limits({ runners, known, feed, presence }) {
+export function limits({ runners, known, feed, presence, houseAddress }) {
+	// Use only the house's own listening port and published address. Never sign a URL supplied by a runner.
+	let findingAddress
+	async function proofsFor(runner) {
+		const instance = runners.instance(runner)
+		if (!instance) return []
+		findingAddress ??= houseAddress().finally(() => (findingAddress = undefined))
+		const address = URL.parse(await findingAddress)
+		const { port } = whereHouse()
+		const origins = ['127.0.0.1', 'localhost', '[::1]'].map((host) => `http://${host}:${port}`)
+		if (address?.protocol === 'https:') origins.push(address.origin)
+		const key = ownerKeyHere()
+		return key ? origins.map((origin) => limitsProof(key, instance, origin)) : []
+	}
+
 	/** Each runner's last answer, by provider, for its connection: whoever asks, a new one shows in Usage */
 	const cache = feed.sourceMap()
 	async function snapshot(runner, abortSignal = undefined) {
@@ -25,15 +41,20 @@ export function limits({ runners, known, feed, presence }) {
 		if (state !== last) cache.set(runner, state)
 		const started = Date.now()
 		if (connection && started >= state.checked + FRESH) {
+			const proofs = await proofsFor(runner)
+			if (connection !== runners.connectionId(runner)) return rowsOf(runner)
 			const timeout = AbortSignal.timeout(10_000)
 			const signal = abortSignal ? AbortSignal.any([abortSignal, timeout]) : timeout
-			const result = await runners.call(runner, { op: 'usage' }, { signal }).catch(() => null)
+			const result = await runners
+				.call(runner, { op: 'usage', proofs }, { signal })
+				.catch(() => null)
 			abortSignal?.throwIfAborted()
 			// Each reader can cancel its own call. An older reply cannot overwrite a newer check.
 			const now = cache.get(runner)
 			if (now?.connection === connection && started >= now.checked) {
-				const rows = { ...now.rows }
-				for (const provider of providers) {
+				const refused = result?.shared === false
+				const rows = refused ? {} : { ...now.rows }
+				for (const provider of refused ? [] : providers) {
 					const found = result?.[provider]
 					const windows = Array.isArray(found)
 						? found.flatMap((item) => windowOf(item?.label, item?.remaining, item?.resetsAt))
@@ -41,7 +62,7 @@ export function limits({ runners, known, feed, presence }) {
 					if (windows.length) rows[provider] = { fetchedAt: started, windows, status: 'current' }
 					else if (rows[provider]) rows[provider] = { ...rows[provider], status: 'stale' }
 				}
-				cache.set(runner, { connection, checked: started, rows })
+				cache.set(runner, { connection, checked: started, rows, refused })
 			}
 			state = cache.get(runner)
 		}
@@ -50,7 +71,14 @@ export function limits({ runners, known, feed, presence }) {
 	function rowsOf(runner, state = cache.get(runner) ?? { rows: {} }) {
 		return providers.map((provider) => {
 			const row = state.rows[provider]
-			if (!row) return { runner, provider, fetchedAt: null, windows: [], status: 'unknown' }
+			if (!row)
+				return {
+					runner,
+					provider,
+					fetchedAt: null,
+					windows: [],
+					status: state.refused ? 'not-shared' : 'unknown',
+				}
 			const stale =
 				!runners.isOnline(runner) ||
 				row.windows.some((window) => window.resetsAt && window.resetsAt <= Date.now())

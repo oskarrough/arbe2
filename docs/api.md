@@ -108,6 +108,7 @@ GET    /api/invites
 POST   /api/invites {name}
 DELETE /api/invites/:name
 GET    /api/usage?since=ms&until=ms              tokens and cost
+GET    /api/usage?limits                         subscription limits by runner and provider (403 when sharing is off)
 GET    /api/house                                {views}: tables and columns (`house` module)
 GET    /api/house?sql=select&limit=20            {columns, rows, more}; `sql=schema` lists the tables
 POST   /api/backup {folder}
@@ -116,6 +117,8 @@ POST   /api/backup {folder}
 `tools.runners({model: "opus", name: "laptop"})` and the filtered API request return a list of addresses you can pass straight to `send`, or `[]` for no matches. Omit `name` to search all online runners. If a live catalog fails, only the cached shortlist is searched.
 
 Without `model`, `tools.runners({})` lists runners and their catalogs. Use `tools.runners({name: "laptop"})` or `GET /api/runners?name=laptop` for one runner. Each row has `available`, a list of `provider/model` names, and `cached`, true when only the shortlist was available.
+
+`GET /api/usage?limits` gives a row per runner and provider. Each window has a label, the percentage `remaining` and `resetsAt` in milliseconds or `null`. The row's `status` is `current`, `stale` for an old reading, `not-shared` when the runner declined, or `unknown` when there's no reading.
 
 `tools.house({sql, limit})` and the API accept one read-only SQLite query. `limit` defaults to 200 rows. Values below 1 become 1 and values above 200 become 200. `more` is true if the query found another row.
 

@@ -1,9 +1,14 @@
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import { connected, feedView } from '#client/feed.js'
-import { countdown } from '#client/time.js'
+import { clockOf, countdown } from '#client/time.js'
 
-const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
+function reading(row) {
+	if (row.status === 'not-shared') return 'Not shared'
+	if (!row.fetchedAt) return 'Unknown'
+	return `${!connected() || row.status === 'stale' ? 'Stale · ' : ''}Checked ${clockOf(row.fetchedAt)}`
+}
+
 export function Limits() {
 	const limits = feedView(() => 'usage-limits')
 	const names = createMemo(() => [...new Set(limits().map((row) => row.runner))])
@@ -37,7 +42,7 @@ export function Limits() {
 								<span>${() => row.provider}</span
 								><small
 									title=${() => (row.fetchedAt ? new Date(row.fetchedAt).toLocaleString() : '')}
-									>${() => (row.status === 'unknown' ? 'Unknown' : `${!connected() || row.status === 'stale' ? 'Stale · ' : ''}Checked ${clock.format(row.fetchedAt)}`)}</small
+									>${() => reading(row)}</small
 								>
 							</div>
 							<${For} each=${() => row.windows}

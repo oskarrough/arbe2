@@ -5,8 +5,9 @@
  * bills none of it.
  *
  * Share subscription limits, in Settings → Usage, is off by default (`usage.limits` in arbe.json). It shares the
- * remaining percentages and reset times with everyone in the house, and agents get them from `runners`. The house's
- * own runner follows that setting. Another machine's runner shares its limits once its own arbe.json has `usage` on
+ * percentages and reset times with everyone in the house, and agents get them from `runners`. The house's own runner
+ * follows that setting, as do runners started separately with the same settings and owner key, connecting to the
+ * local port or the house's published HTTPS address. Other runners share once their own arbe.json has `usage` on
  * and names the house's exact address: `"usage": { "limitsFor": ["https://your-house.ts.net"] }`, then a restart.
  * Read-only runners share nothing.
  */

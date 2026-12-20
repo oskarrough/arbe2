@@ -459,9 +459,11 @@ const { version } = await runnerBundle(path.dirname(import.meta.dirname)).catch(
 const moduleListConverted = convertModuleList()
 if (moduleListConverted) console.log(moduleListConverted)
 const settings = await readConfig()
+/** This process: its reconnects replace its own connection, never another runner's by the same name */
+const instance = randomUUID()
 const modules = await load(
 	'runner',
-	{ name, server, dir, lent, readOnly: args['read-only'], config: settings.config },
+	{ name, server, dir, lent, instance, readOnly: args['read-only'], config: settings.config },
 	settings,
 )
 
@@ -549,8 +551,6 @@ const offers = async () => {
 	}
 }
 
-/** This process: its reconnects replace its own connection, never another runner's by the same name */
-const instance = randomUUID()
 let warnedDefault = false
 /** A new key was made once after the saved ones were turned away */
 let remade = false

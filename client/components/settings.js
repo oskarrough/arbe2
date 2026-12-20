@@ -802,7 +802,7 @@ export function Settings() {
 					${settingRow(
 						'limits',
 						'Share subscription limits',
-						'Everyone in this house, including guests and agents, can see the remaining allowance and reset times on participating runners.',
+						'Everyone here, including guests and agents, can see limits and reset times on your local runners. Other runners opt in separately.',
 						html`<${Switch}
 							on=${() => setting('usage', 'limits')}
 							title="Share subscription limits"

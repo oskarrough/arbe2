@@ -44,6 +44,8 @@ Settings → General shows [when your house last checked for updates](docs/serve
 
 The machines your agents work on are called runners. To begin with, it's all on the same machine.
 
+Settings → Usage → Share subscription limits lets everyone in the house, including guests and agents, see your limits. It covers runners you start separately with the house's settings and owner key. Other runners [choose which houses to share with](modules/usage.js). Read-only runners never share.
+
 To work with friends, share your machine on your private Tailscale, then run `arbe invite NAME` for each friend and send them the link.
 
 > [!WARNING]

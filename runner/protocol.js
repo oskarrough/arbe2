@@ -286,6 +286,7 @@ export function createRunners({ changed = () => {}, calls = new Map() } = {}) {
 		online,
 		isOnline: (name) => Boolean(current(name)),
 		connectionId: (name) => current(name)?.connectionId,
+		instance: (name) => current(name)?.instance,
 		tell: (name, message) => current(name)?.send(message),
 		working: (name) =>
 			[...calls.values()]
