@@ -169,6 +169,33 @@
 				font-size: var(--text-small);
 				line-height: var(--text-small-line);
 			}
+			/* The progress wheel: the step before, faintly, the current one, and the next one when it's certain */
+			.wheel {
+				position: relative;
+				height: calc(3 * var(--text-small-line));
+				margin-top: var(--space-1);
+				overflow: hidden;
+				font-size: var(--text-small);
+				line-height: var(--text-small-line);
+				color: var(--mute);
+			}
+			.wheel > span {
+				position: absolute;
+				inset: 0 0 auto;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				transform: translateY(calc(var(--slot) * var(--text-small-line))) scaleY(var(--lean));
+				opacity: var(--shade);
+				transition:
+					transform 0.45s cubic-bezier(0.23, 1, 0.32, 1),
+					opacity 0.45s cubic-bezier(0.23, 1, 0.32, 1);
+			}
+			@media (prefers-reduced-motion: reduce) {
+				.wheel > span {
+					transition: none;
+				}
+			}
 			.detail {
 				font-size: var(--text-small);
 				line-height: var(--text-small-line);
@@ -383,7 +410,7 @@
 			<div class="starting">
 				<h1>Starting Arbe</h1>
 				<p class="step"></p>
-				<p class="detail"></p>
+				<div class="wheel"></div>
 				<details>
 					<summary>Join another house</summary>
 					<form class="server-form">
@@ -476,6 +503,68 @@
 				if (element.textContent !== text) element.textContent = text
 			}
 
+			// What always comes next, so the wheel shows it below; a step that may be skipped has none
+			const next = {
+				'Downloading Git': 'Downloading the house',
+				'Downloading the house': 'Installing house packages',
+				'Installing house packages': 'Starting the house',
+				'Starting the house': 'Connecting to the house',
+				'Waking WSL': 'Connecting to the house',
+				'Connecting to the house': 'Loading your threads',
+			}
+			const wheel = $('.wheel')
+			let previous = ''
+			// During first-time setup the step stays put above and the wheel turns through its parts
+			const turn = (boot) => {
+				const context = boot.detail ? boot.step : ''
+				const current = boot.failed || boot.choosing ? '' : boot.detail || boot.step || ''
+				show($('.step'), context ?? '')
+				const rows = [...wheel.children].filter((row) => !row.leaving)
+				const shown = rows.find((row) => row.position === 1)?.textContent ?? ''
+				if (!current) previous = ''
+				else if (shown && shown !== current) previous = shown
+				if (previous === context) previous = ''
+				const after = next[current] === previous ? '' : (next[current] ?? '')
+				const slots = new Map(
+					[
+						[previous, 0],
+						[current, 1],
+						[after, 2],
+					].filter(([text]) => text),
+				)
+				const still = !rows.length || !current
+				const place = (row, slot) => {
+					row.position = slot
+					row.style.setProperty('--slot', slot)
+					row.style.setProperty('--shade', slot === 1 ? 1 : slot === 0 || slot === 2 ? 0.35 : 0)
+					row.style.setProperty('--lean', slot === 1 ? 1 : 0.8)
+					row.setAttribute('aria-hidden', String(slot !== 1))
+				}
+				for (const row of rows) {
+					if (slots.has(row.textContent)) {
+						place(row, slots.get(row.textContent))
+						slots.delete(row.textContent)
+					} else if (still) row.remove()
+					else {
+						row.leaving = true
+						place(row, row.position <= 1 ? -1 : 3)
+						setTimeout(() => row.remove(), 450)
+					}
+				}
+				for (const [text, slot] of slots) {
+					const row = document.createElement('span')
+					row.textContent = text
+					wheel.append(row)
+					if (still) place(row, slot)
+					else {
+						// New rows rise in from below, or from above when the house went back a step
+						place(row, slot === 0 ? -1 : 3)
+						row.getBoundingClientRect()
+						place(row, slot)
+					}
+				}
+			}
+
 			const render = (boot) => {
 				latest = boot
 				document.body.classList.add('told')
@@ -484,8 +573,7 @@
 				document.body.classList.toggle('choosing', Boolean(boot.choosing))
 				if (boot.choosing) document.body.classList.add('instant')
 				document.body.classList.toggle('stopped', Boolean(boot.failed && boot.stopped))
-				show($('.step'), boot.step ?? '')
-				show($('.detail'), boot.detail ?? '')
+				turn(boot)
 				show($('.server'), boot.server ?? '')
 				document.body.classList.toggle('manual-start', Boolean(boot.manualStart))
 				if (boot.failed) {
@@ -534,8 +622,7 @@
 				// Flip immediately into Starting Arbe so the click feels instant even before the poll ticks
 				document.body.classList.add('instant')
 				document.body.classList.remove('failed', 'stopped')
-				show($('.step'), 'Connecting to the house')
-				show($('.detail'), '')
+				turn({ step: 'Connecting to the house' })
 				$('#feedback-panel').hidden = true
 				mygo.call('Desktop.TryNow').catch(() => {})
 			})
@@ -549,7 +636,7 @@
 
 			$('#start-own').addEventListener('click', () => {
 				document.body.classList.remove('choosing')
-				show($('.step'), 'Connecting to the house')
+				turn({ step: 'Connecting to the house' })
 				mygo.call('Desktop.StartOwn').catch(() => {})
 			})
 

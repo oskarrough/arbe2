@@ -497,7 +497,22 @@ func (Desktop) Boot() Boot {
 	}
 	if boot.installing {
 		state.Step = "Setting up the house for the first time"
-		state.Detail = boot.log.tail(1)
+		// Keep the last setup step on screen while the installers write diagnostics.
+		for _, line := range boot.log.lines() {
+			line = strings.TrimSpace(line)
+			switch {
+			case line == "Downloading node", strings.HasPrefix(line, "Fetching node-v"):
+				state.Detail = "Downloading Node"
+			case line == "Downloading Git":
+				state.Detail = "Downloading Git"
+			case strings.HasPrefix(line, "Downloading house release "):
+				state.Detail = "Downloading the house"
+			case line == "Installing house packages":
+				state.Detail = line
+			case strings.HasPrefix(line, "staged v"):
+				state.Detail = "Starting the house"
+			}
+		}
 		return state
 	}
 	state.Step = boot.step
@@ -512,23 +527,27 @@ type attemptLog struct {
 	from  int64
 }
 
-func (attempt attemptLog) tail(n int) string {
+func (attempt attemptLog) lines() []string {
 	if attempt.from < 1 {
-		return ""
+		return nil
 	}
 	file, err := os.Open(attempt.path)
 	if err != nil {
-		return ""
+		return nil
 	}
 	defer file.Close()
 	if _, err := file.Seek(attempt.from-1, io.SeekStart); err != nil {
-		return ""
+		return nil
 	}
 	data, err := io.ReadAll(file)
 	if err != nil {
-		return ""
+		return nil
 	}
-	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	return strings.Split(strings.TrimSpace(string(data)), "\n")
+}
+
+func (attempt attemptLog) tail(n int) string {
+	lines := attempt.lines()
 	return strings.Join(lines[max(0, len(lines)-n):], "\n")
 }
 
