@@ -124,17 +124,21 @@ export function HtmlRow(props) {
 	)
 
 	// Build srcdoc once per fetched page so live theme toggles update via postMessage instead of reloading the iframe.
-	const srcdoc = createMemo(() => {
+	const frameDocument = (fullscreen) => {
 		const found = page()
 		if (!found) return ''
-		return wrapHtml(found.html, { appearance: appearanceOf(untrack(theme)), fullscreen: false })
-	})
-
-	const fullSrcdoc = createMemo(() => {
-		const found = page()
-		if (!found || !expanded()) return ''
-		return wrapHtml(found.html, { appearance: appearanceOf(untrack(theme)), fullscreen: true })
-	})
+		// The frame has its own root. Keep line height proportional for headings and captions.
+		const text = getComputedStyle(document.body)
+		const fontSize = Number.parseFloat(text.fontSize)
+		return wrapHtml(found.html, {
+			appearance: appearanceOf(untrack(theme)),
+			fullscreen,
+			fontSize,
+			lineHeight: Number.parseFloat(text.lineHeight) / fontSize,
+		})
+	}
+	const srcdoc = createMemo(() => frameDocument(false))
+	const fullSrcdoc = createMemo(() => (expanded() ? frameDocument(true) : ''))
 
 	// Push live theme changes into both inline and fullscreen iframes without resetting their JS state.
 	createEffect(

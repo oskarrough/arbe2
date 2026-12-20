@@ -260,6 +260,12 @@ const probes = {
 			sketch.calls.some((call) => call.name === 'html_render' && call.status === 'ok'),
 			'renders the requested mockup',
 		)
+		// Agents were shrinking the text and controls in chat to 13px.
+		const { page: rendered } = (await api('GET', `/api/threads/${mock}/html?id=1`)).json
+		check(
+			rendered && !/\bfont(?:-size)?\s*:[^;{}/"']*\d(?:px|pt)\b/i.test(rendered.html),
+			'lets the mockup scale with the thread’s text',
+		)
 	},
 	async daywindow() {
 		const audit = await thread('Count yesterday’s runs')

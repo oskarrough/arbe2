@@ -97,12 +97,13 @@ const THEME_VARS =
 	'--font-text:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;' +
 	'--font-mono:"SF Mono","SFMono-Regular",Menlo,Consolas,"Liberation Mono",ui-monospace,monospace;'
 
-const baseCss = (appearance, fullscreen) =>
+const baseCss = (appearance, fullscreen, fontSize, lineHeight) =>
 	`:root{color-scheme:${appearance};${THEME_VARS}}` +
-	`html{box-sizing:border-box;padding:${fullscreen ? '20px' : '6px'};background:${fullscreen ? 'Canvas' : 'transparent'};color:var(--ink);font-family:var(--font-text);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;${fullscreen ? '' : 'scrollbar-width:none;'}}` +
+	`html{box-sizing:border-box;padding:${fullscreen ? '20px' : '6px'};background:${fullscreen ? 'Canvas' : 'transparent'};color:var(--ink);font-family:var(--font-text);font-size:${fontSize ? `${fontSize}px` : 'medium'};line-height:${lineHeight || 1.5};-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;${fullscreen ? '' : 'scrollbar-width:none;'}}` +
 	(fullscreen ? '' : 'html::-webkit-scrollbar{display:none;}') +
 	'*,*::before,*::after{box-sizing:inherit;}' +
 	`body{margin:0;display:flow-root;background:${fullscreen ? 'Canvas' : 'transparent'};}` +
+	':where(button,input,select,textarea){font:inherit;}' +
 	'code,kbd,pre,samp{font-family:var(--font-mono);}' +
 	':where(:focus-visible){outline:2px solid var(--pick);outline-offset:-2px;}'
 
@@ -318,9 +319,12 @@ function blankNonMarkup(html) {
  * Only injects inside an existing `<head>` or `<html>` when nothing executable precedes it, and ensures a doctype
  * so the page always renders in standards mode.
  * @param {string} html
- * @param {{ appearance?: 'light' | 'dark' | 'light dark', fullscreen?: boolean }} [options]
+ * @param {{ appearance?: 'light' | 'dark' | 'light dark', fullscreen?: boolean, fontSize?: number, lineHeight?: number }} [options]
  */
-export function wrapHtml(html, { appearance = 'light dark', fullscreen = false } = {}) {
+export function wrapHtml(
+	html,
+	{ appearance = 'light dark', fullscreen = false, fontSize, lineHeight } = {},
+) {
 	const scan = blankNonMarkup(html)
 	const hasCharset = /<meta\s[^<>]*charset/i.test(scan.slice(0, 4096))
 	const hasViewport = /<meta\s[^<>]*name\s*=\s*["']?viewport/i.test(scan.slice(0, 4096))
@@ -328,7 +332,7 @@ export function wrapHtml(html, { appearance = 'light dark', fullscreen = false }
 		hasCharset ? '' : '<meta charset="utf-8">',
 		hasViewport ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1">',
 		`<meta http-equiv="Content-Security-Policy" content="${CSP}">`,
-		`<style id="arbe-theme">${baseCss(appearance, fullscreen)}</style>`,
+		`<style id="arbe-theme">${baseCss(appearance, fullscreen, fontSize, lineHeight)}</style>`,
 		`<script>${preludeScript(fullscreen)}</script>`,
 	].join('')
 	const docStart = /^\s*(?:<!doctype[^>]*>\s*)?/i.exec(scan)

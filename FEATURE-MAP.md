@@ -118,7 +118,7 @@ modules/                 one file each, or a folder with its server.js and clien
   html/                  interactive HTML pages rendered inline in threads
     server.js            Html doc, `html_render` tool (inline `html` or runner `path`), `afterTool` collects previews from scripts, prompt section, serve (`GET /api/threads/:id/html`)
     document.js          MAX_HTML_BYTES, findViewportHeight, isHtmlDocument, imageBridge (SVG or canvas to PNG), wrapHtml (CSP, theme vars, auto-height and `window.arbe.draft` prelude)
-    client.js            HtmlRow: frameless sandboxed iframe, remembered heights, live theme sync, composer draft bridge, CopyImage, Source toggle and fullscreen dialog
+    client.js            HtmlRow: frameDocument carries thread text sizing into both sandboxed frames, remembered heights, live theme sync, composer draft bridge, CopyImage, Source toggle and fullscreen dialog
   canvas/                a tldraw canvas per thread
     server.js            Canvas doc, rooms, `canvas_look` (look, seen, report, present), `canvas_act` (act, apply, created,
                          updated); canvasShape (API), shapeForAgent (tool output); meta.by (authorizeRecord, onCommittedChanges, grew); serve, connect

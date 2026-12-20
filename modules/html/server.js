@@ -34,6 +34,7 @@ const TOOL_DESCRIPTION = [
 	'Self-contained only: inline `<style>` and `<script>`, data URIs or inline SVG for graphics (external scripts, stylesheets and fetches are blocked).',
 	'Leave `html`, `body` and the outer wrapper with a transparent background and no outer card, border or banner title so it sits directly on the thread.',
 	'Use the injected `:root` CSS variables rather than fixed colours: `--ink`, `--mute`, `--line`, `--tint`, `--edge`, `--ok`, `--wait`, `--pick`, `--danger`, `--chart-1` to `--chart-6`, `--radius`, `--radius-small`, `--font-text`, `--font-mono`.',
+	'Let normal text and controls inherit the thread’s font size. Leave `font-size` and `font` unset. Use `em` or `rem` for hierarchy, not pixels.',
 	'Give charts fixed pixel heights and let content set the page height; never use `vh`, `vb` or `vmax` units or `height: 100%` on `html`/`body`.',
 	'When a visual has choices or controls the person may want to send back, call `window.arbe.draft(text)` (or `{ replace: true }`) inside a click handler to put text in their composer—never on load, and it never sends automatically.',
 	'Do not restate or narrate what the page already shows.',
