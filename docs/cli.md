@@ -34,7 +34,7 @@ Ctrl+C stops waiting for answers. The agents keep working.
 
 `arbe thread rename 3 "Moon party"` gives it another title, `arbe thread archive 3` puts it away and `arbe thread fork 3` starts a new thread from where it stands. Fork from an earlier point with a message's address: `arbe thread fork 3/7`.
 
-`arbe read 3` prints the newest 20 entries. Try `arbe read 3 --query "the Moon" --last 5` for the latest five matches, or `arbe read 3 --agent agent` for the agent’s work, including tool calls and results. `arbe steps 3` shows what happened in the thread, step by step.
+`arbe read 3` or `arbe thread read 3` prints the newest 20 entries. Try `arbe read 3 --query "the Moon" --last 5` for the latest five matches, or `arbe read 3 --agent agent` for the agent’s work, including tool calls and results. `arbe steps 3` shows what happened in the thread, step by step.
 
 `arbe search "the Moon"` finds where something was said in any thread, and `arbe read` takes the address it prints. `arbe inbox` lists the questions agents left open for you. `arbe schedule` (or `arbe schedule ls`) lists scheduled tasks, and `arbe schedule pause`, `resume`, `run` and `cancel` take a task's id.
 

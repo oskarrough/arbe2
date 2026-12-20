@@ -318,6 +318,10 @@ check(
 	'read --last 1 prints only the last message',
 	read,
 )
+check(
+	(await cli('thread', 'read', id, '--last', '1')) === read,
+	'arbe thread read takes the same flags and prints the same entries as arbe read',
+)
 const oneEntry = JSON.parse(
 	await cli(
 		'read',

@@ -52,7 +52,7 @@ const commands = {
 	},
 	thread: {
 		aliases: ['t'],
-		summary: 'Start, list, stop, archive, rename and fork threads',
+		summary: 'Start, list, read, stop, archive, rename and fork threads',
 		usage: 'arbe thread [command] [flags]',
 		about:
 			'`arbe thread` lists threads, just like `arbe thread ls`. A thread goes by its number or by the start of its code, the letters in bold. A start several codes share is an error that names them.',
@@ -152,7 +152,8 @@ const commands = {
 	read: {
 		aliases: ['r'],
 		summary: 'Print a thread’s entries or one message whole',
-		usage: 'arbe read THREAD [flags]\n  arbe read MESSAGE',
+		usage:
+			'arbe read THREAD [flags]\n  arbe read MESSAGE\n  arbe thread read THREAD [flags]\n  arbe thread read MESSAGE',
 		about:
 			"Prints the thread's newest 20 entries. MESSAGE is thread/message, a message's number alone, or its link.",
 		options: [
@@ -373,6 +374,7 @@ const commands = {
 }
 
 commands['thread new'] = { ...commands.new, aliases: ['n'] }
+commands['thread read'] = { ...commands.read, aliases: [] }
 
 /** @type {[string, string[]][]} */
 const groups = [

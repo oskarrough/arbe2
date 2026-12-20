@@ -636,11 +636,12 @@ const moduleApi = (name, method, route, body) =>
 		throw new Error(`The ${name} module is off. Turn it on in Settings → Modules.`)
 	})
 
-/** `arbe thread new`, `ls`, `stop`, `archive`, `unarchive`, `rename` and `fork` */
+/** `arbe thread new`, `ls`, `read`, `stop`, `archive`, `unarchive`, `rename` and `fork` */
 async function thread() {
 	const verb = { n: 'new', l: 'ls', list: 'ls' }[rest[0]] ?? rest[0] ?? 'ls'
 	if (verb === 'new') return startThread(rest.slice(1))
 	if (verb === 'ls') return listThreads()
+	if (verb === 'read') return commands.read(rest.slice(1))
 	if (verb === 'stop') {
 		const id = await threadRef(rest[1], 'arbe thread stop THREAD: which thread?')
 		await api('POST', `/api/threads/${id}/stop`)
@@ -679,7 +680,7 @@ async function thread() {
 		return console.log(flags.json ? JSON.stringify(made) : made.link)
 	}
 	throw new Error(
-		`arbe thread has no command ${rest[0]}: new, ls, stop, archive, unarchive, rename or fork. See arbe thread --help.`,
+		`arbe thread has no command ${rest[0]}: new, ls, read, stop, archive, unarchive, rename or fork. See arbe thread --help.`,
 	)
 }
 
@@ -814,8 +815,8 @@ const commands = {
 				`${item.thread}/${item.question.id}  ${titles.get(item.thread) ?? ''} · ${item.question.data.author}\n  ${firstLine(item.question.data.body)}`,
 		)
 	},
-	async read() {
-		const address = addressOf(rest[0] ?? '')
+	async read([target] = rest) {
+		const address = addressOf(target ?? '')
 		/** A message whole, by its address; a number alone is a thread's when one has it, ids being the house's */
 		const readMessage = async () => {
 			const { message, thread: id } = address
@@ -827,8 +828,8 @@ const commands = {
 			if (!flags.json) console.log(`thread ${at} ${title}`)
 			show(entry)
 		}
-		if (address && (address.thread || !/^#?\d+$/.test(rest[0]))) return readMessage()
-		const id = await threadRef(rest[0], 'read which thread?')
+		if (address && (address.thread || !/^#?\d+$/.test(target))) return readMessage()
+		const id = await threadRef(target, 'read which thread?')
 		const query = readOptions('after', 'before', 'agent', 'query')
 		const read = await api('GET', `/api/threads/${id}?${query}`).catch((error) => {
 			if (address && error.exitCode === 3) return null
