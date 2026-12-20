@@ -318,10 +318,13 @@ export function Composer(props) {
 		// It sends under its draft's key, so it lands once and empties that draft wherever it's open
 		const sent = draft().key || requestKey()
 		const message = { body, key: sent, ...(images.length && { images }) }
+		// A default is not a choice: let Jev hear greetings and introductions on the first message.
+		const fallback =
+			!props.thread && !explicitPick(null) && !newThreadCheckout() && body.includes('@')
 		const outgoing = {
 			...message,
 			steer: true,
-			...(toDirector ? {} : { to }),
+			...(toDirector ? {} : fallback ? { fallback: to } : { to }),
 		}
 		let id = props.thread
 		const key = id ?? 'new'

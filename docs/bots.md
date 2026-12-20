@@ -14,6 +14,8 @@ Talk to it, tell it what you expect and how you want it to behave.
 
 Start a message with `@Kit` to ask Kit, even if it’s never been in the thread. In an existing thread it visits without joining.
 
+In a new thread, Jev can also hear “Hey @Kit and @Sal, how’s it going?” or “@Kit meet @Sal”. Both bots join instead of the default agent. If you pick someone yourself, Jev doesn’t invite anyone else.
+
 If Kit and Sal have already been here, Jev can tell when you’re asking them mid-message: “Good point. @Kit and @Sal, what do you think?” You can follow up without repeating a name. Ask everyone and the visitors who spoke in the last few messages get a turn too.
 
 “I agree with @Kit” doesn’t ask Kit to answer. If **Answer only when mentioned** is on, put the @names first or use the picker.
