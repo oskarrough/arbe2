@@ -24,7 +24,7 @@ It prints the thread's link, then the answers as they come in. The link uses you
 arbe send 3 "The skeptic has a point. Revise the plan."
 ```
 
-`arbe thread` (or `arbe thread ls`) lists the 20 newest, and `--all` every one, archived too.
+`arbe thread` (or `arbe thread ls`) lists the 20 newest, and `--all` every one, archived too. `arbe thread ls 3 --under` shows what each thread below 3 is doing or last answered.
 
 `--to` picks who answers: an agent like `opus:high@laptop`, a runner, or a bot's name.
 
@@ -52,7 +52,7 @@ arbe wait "$thread" --after "$message" --json | jq -r .data.body
 arbe steps "$thread" --message "$message" --json | jq -r .kind
 ```
 
-`wait` prints the answers once the agents are done. With `--json`, it prints one object per entry, just like `read`. Listings, `steps` and `events` also print one object per line. Use `-q` on listings for just the names or numbers.
+`wait` prints the answers once the agents are done. `arbe wait 3 --under` waits for the open threads below 3 too, but prints only the answers in 3. With `--json`, it prints one object per entry, just like `read`. Listings, `steps` and `events` also print one object per line. Use `-q` on listings for just the names or numbers.
 
 Commands that create something print one JSON object. Keep the output of `invite` and `runner key` private: it contains keys.
 

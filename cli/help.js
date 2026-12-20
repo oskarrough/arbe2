@@ -60,14 +60,14 @@ const commands = {
 	'thread ls': {
 		aliases: ['l', 'list'],
 		summary: 'List threads',
-		usage: 'arbe thread ls [flags]',
+		usage: 'arbe thread ls [flags]\n  arbe thread ls THREAD --under [flags]',
 		about:
 			'The 20 open threads with the newest messages, newest first: code, number, status, title and agents.',
 		options: [
 			['--last N', 'the newest N open threads'],
 			['--all', 'every thread, archived ones included'],
 			[
-				'--under THREAD',
+				'--under',
 				'the status or latest answer of each open thread below THREAD (thread-status module)',
 			],
 			['--json', 'print each thread as a JSON line'],
@@ -241,12 +241,11 @@ const commands = {
 	},
 	events: {
 		summary: 'Print what happens in the house, until Ctrl-C',
-		usage: 'arbe events [flags]',
+		usage: 'arbe events [THREAD] [flags]',
 		about:
-			'One line each: a new message, a run failing, an agent answering, a thread made or archived, a question asked or answered, a runner coming online or going offline.',
+			'With THREAD, only its events. One line each: a new message, a run failing, an agent answering, a thread made or archived, a question asked or answered, a runner coming online or going offline.',
 		options: [
-			['--thread THREAD', 'only in THREAD'],
-			['--under THREAD', 'in THREAD and every thread below it'],
+			['--under', 'in THREAD and every thread below it'],
 			['--json', 'print each event as a JSON line'],
 		],
 	},

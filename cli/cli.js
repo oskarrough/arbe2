@@ -42,19 +42,21 @@ const qr = (link) => renderUnicodeCompact(link, { border: 2 })
  * @param {T} options */
 const parse = (options) => {
 	try {
-		const [verb] = parseArgs({ strict: false, options }).positionals
-		// Only send takes --steer, and its thread first, not --thread or a new thread's --title and --dir
+		const { values, positionals } = parseArgs({ strict: false, options })
+		const [verb] = positionals
+		if (verb === 'events' && values.thread !== undefined)
+			throw new Error('Use arbe events THREAD instead of --thread THREAD')
+		if (typeof values.under === 'string')
+			throw new Error('Use THREAD --under instead of --under=THREAD')
 		const own = { ...options }
-		if (verb !== 'events') delete own.thread
+		delete own.thread
+		if (values.under && !['wait', 'events', 'thread ls'].includes(commandOf(positionals)))
+			throw new Error('--under is only for wait, events and thread ls')
 		if (verb === 'send') {
 			delete own.title
 			delete own.dir
 		} else delete own.steer
-		return parseArgs({
-			allowPositionals: true,
-			// Only wait takes its thread positionally rather than as the value of --under
-			options: verb === 'wait' ? { ...own, under: { type: 'boolean' } } : own,
-		})
+		return parseArgs({ allowPositionals: true, options: own })
 	} catch (error) {
 		console.error(
 			`${errorLine(error).split('. To specify a positional argument')[0]}. See arbe --help.`,
@@ -82,7 +84,7 @@ const {
 	agent: { type: 'string' },
 	for: { type: 'string' },
 	message: { type: 'string' },
-	under: { type: 'string' },
+	under: { type: 'boolean' },
 	json: { type: 'boolean' },
 	quiet: { type: 'boolean', short: 'q' },
 	share: { type: 'string' },
@@ -603,8 +605,13 @@ function readOptions(...names) {
 
 async function listThreads() {
 	const query = readOptions()
-	if (flags.under !== undefined) {
-		query.set('under', String(await threadRef(flags.under, '--under needs a thread')))
+	if (rest.length > 2 || (rest.length === 2 && !flags.under))
+		throw new Error('To list threads below one, use arbe thread ls THREAD --under')
+	if (flags.under) {
+		query.set(
+			'under',
+			String(await threadRef(rest[1], 'arbe thread ls THREAD --under: which thread?')),
+		)
 		return list(await api('GET', `/api/threads?${query}`), (row) => row.id, statusLine)
 	}
 	const shown = await api('GET', `/api/threads?${query}`)
@@ -868,11 +875,13 @@ const commands = {
 	},
 	/** Each event as it lands; the feed's first frame is what it kept from before, which isn't news here */
 	async events() {
-		const scope = flags.thread
-			? `?thread=${await threadRef(flags.thread, '--thread needs a thread')}`
-			: flags.under
-				? `?under=${await threadRef(flags.under, '--under needs a thread')}`
-				: ''
+		if (rest.length > 1) throw new Error('arbe events takes only one thread')
+		let scope = ''
+		if (rest.length || flags.under) {
+			const id = await threadRef(rest[0], 'arbe events THREAD: which thread?')
+			if (!id) throw new Error('Invalid thread code')
+			scope = `?${flags.under ? 'under' : 'thread'}=${id}`
+		}
 		await using feed = await subscribe(`events${scope}`)
 		let first = true
 		for await (const [data] of feed.frames) {
@@ -892,6 +901,7 @@ const commands = {
 		disconnected(new Error('Server disconnected'))
 	},
 	async wait() {
+		if (rest.length > 1) throw new Error('arbe wait takes only one thread')
 		const id = await threadRef(rest[0], 'wait needs a thread')
 		let deadline
 		if (flags.for !== undefined) {

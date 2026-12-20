@@ -44,10 +44,10 @@ curl -H 'Authorization: Bearer <key>' https://your-house/api/threads
 To follow new posts in one thread, including replies from other threads:
 
 ```sh
-arbe events --thread 3 --json | jq 'select(.kind == "message") | .entry'
+arbe events 3 --json | jq 'select(.kind == "message") | .entry'
 ```
 
-Use `--under 3` to include its children and theirs. On the websocket, subscribe to `events`, `events?thread=3` or `events?under=3`. The first frame can contain recent events. The CLI skips that frame.
+Use `arbe events 3 --under` to include its children and theirs. On the websocket, subscribe to `events`, `events?thread=3` or `events?under=3`. The first frame can contain recent events. The CLI skips that frame.
 
 Each `message` has `thread`, `at` (milliseconds since the Unix epoch), `text` (a summary) and `entry: {id, author, opening}`. `opening` is the first line, shortened to 180 characters. Read the whole post with `GET /api/messages/:id`.
 

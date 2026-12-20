@@ -1,7 +1,7 @@
 /**
  * House events: a lead's scheduled task runs when a run fails in any thread under it, with the event beside its
  * instructions, and keeps listening with `count`; never on what its own run did. Waiting anywhere in the house needs a
- * script. `arbe events --json --under N` prints each event in that branch as it happens.
+ * script. `arbe events N --under --json` prints each event in that branch as it happens.
  */
 import { spawn } from 'node:child_process'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai'
@@ -49,15 +49,31 @@ const to = 'echo/echo@laptop'
 const lead = await createThread('lead')
 const child = (await api('POST', '/api/threads', { title: 'worker', parent: lead })).json.id
 
-const stream = spawn(
-	process.execPath,
-	['bin.js', '--server', base, 'events', '--json', '--under', String(lead)],
-	{ cwd: repo },
-)
-let printed = ''
-stream.stdout.on('data', (chunk) => (printed += chunk))
+function follow(thread, ...flags) {
+	const stream = spawn(
+		process.execPath,
+		['bin.js', '--server', base, 'events', String(thread), '--json', ...flags],
+		{ cwd: repo },
+	)
+	let printed = ''
+	stream.stdout.on('data', (chunk) => (printed += chunk))
+	return async () => {
+		const lines = await until(async () => {
+			const events = printed
+				.split('\n')
+				.slice(0, -1)
+				.map((line) => JSON.parse(line))
+			return events.some((event) => event.kind === 'archived') && events
+		}, 8000)
+		stream.kill()
+		return lines
+	}
+}
+const branch = follow(lead, '--under')
+const worker = follow(child)
 // Subscribed once the feed has answered it; a moment is enough on a scratch house
 await new Promise((resolve) => setTimeout(resolve, 1500))
+await createThread('outside the branch')
 
 await sendEntry(
 	lead,
@@ -96,20 +112,19 @@ check(
 )
 
 await api('POST', `/api/threads/${child}/archive`, { archived: true })
-const lines = await until(async () => {
-	const events = printed
-		.split('\n')
-		.filter(Boolean)
-		.map((line) => JSON.parse(line))
-	return events.some((event) => event.kind === 'archived') && events
-}, 8000)
+const [lines, childEvents] = await Promise.all([branch(), worker()])
+check(
+	childEvents && childEvents.every((event) => event.thread === child),
+	'arbe events THREAD follows only that thread',
+	JSON.stringify(childEvents),
+)
 check(
 	lines &&
 		lines.some((event) => event.kind === 'failed' && event.thread === child) &&
 		lines.some((event) => event.kind === 'archived' && event.thread === child) &&
 		lines.every((event) => event.thread === lead || event.thread === child),
-	'arbe events --under prints each event in the branch as it happens, one JSON object a line',
-	printed.slice(0, 600),
+	'arbe events THREAD --under prints each event in the branch as it happens, one JSON object a line',
+	JSON.stringify(lines).slice(0, 600),
 )
 const failure = lines && lines.find((event) => event.kind === 'failed' && event.thread === child)
 check(
@@ -129,7 +144,6 @@ check(
 	'the feed has each post once, including answers but not scheduled instructions',
 	JSON.stringify(posts),
 )
-stream.kill()
 
 const tasks = (await api('GET', `/api/threads/${lead}/schedule`)).json
 check(

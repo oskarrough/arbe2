@@ -26,7 +26,6 @@ const CLI_VALUES = [
 	'query',
 	'agent',
 	'for',
-	'under',
 	'message',
 	'share',
 ]

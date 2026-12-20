@@ -76,7 +76,7 @@ arbe send 3 "The skeptic has a point. Revise the plan."
 
 `arbe read 3` prints the newest 20 entries. [The API](docs/api.md#reading-threads) can also search a thread or show one agent’s work.
 
-Follow [new messages](docs/api.md#following-along) in that thread with `arbe events --thread 3 --json`. A [scheduled task](docs/scheduling.md) can listen for them too.
+Follow [new messages](docs/api.md#following-along) in that thread with `arbe events 3 --json`. A [scheduled task](docs/scheduling.md) can listen for them too.
 
 Stop the server with `arbe server stop`. `arbe --help` shows the rest.
 

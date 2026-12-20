@@ -142,8 +142,8 @@ const list = async (...flags) =>
 			base,
 			'thread',
 			'ls',
-			'--under',
 			String(lead),
+			'--under',
 			...flags,
 		])
 	).stdout
