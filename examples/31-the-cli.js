@@ -348,6 +348,14 @@ check(
 const busy = await createThread('busy')
 await cli('send', String(busy), '--to', 'echo/echo@laptop', 'the old ask')
 for (let k = 0; k < 210; k++) await sendEntry(busy, `note ${k}`, null)
+const page = await cli('read', String(busy), '--query', '9', '--last', '5')
+const previous = page.split('\n')[0].split('arbe read ')[1]?.split(' ')
+const older = previous?.includes(base) && (await cli('read', ...previous))
+check(
+	older && older.match(/note \d+/g)?.join() === 'note 191,note 192,note 193,note 194,note 195',
+	'read offers the previous page of the same search on the same server',
+	page,
+)
 const behind = await cli('wait', String(busy))
 check(
 	!/→[^\n]*\nthe old ask/.test(behind) &&

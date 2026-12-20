@@ -832,6 +832,29 @@ const commands = {
 			throw error
 		})
 		if (!read) return readMessage()
+		if (read.earlier && !flags.json) {
+			const before = read.entries[0]?.id
+			if (
+				!Number.isSafeInteger(before) ||
+				(flags.server && !/^https?:\/\/[\w.-]+(:\d+)?$/.test(server)) ||
+				query.values().some((value) => /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value))
+			) {
+				console.log('There are earlier messages.')
+			} else {
+				query.set('before', before)
+				if (flags.server) query.set('server', server)
+				else if (process.env.ARBE_HOUSE && !process.env.ARBE_SERVER)
+					query.set('house', process.env.ARBE_HOUSE)
+				let command = `arbe read ${id}`
+				for (const [name, value] of query) {
+					const word = /^[\w.:/-]+$/.test(value)
+						? value
+						: `'${value.replaceAll("'", String.raw`'\''`)}'`
+					command += ` --${name}${value.startsWith('-') ? '=' : ' '}${word}`
+				}
+				console.log(`Earlier messages: ${command}`)
+			}
+		}
 		for (const entry of read.entries) {
 			if (read.agent && !flags.json) console.log(workLine(entry))
 			else show(entry)
