@@ -34,6 +34,8 @@ await scriptedRunner('laptop', async (request) => {
 		if (message.includes('error')) throw new Error('chooser unavailable')
 		if (message.includes('just chatting'))
 			return say(JSON.stringify({ choice: 'nobody', confidence: 0.9, reason: 'just a remark' }))
+		if (message.includes('both again'))
+			return say(JSON.stringify({ choice: 'all', confidence: 0.9, reason: 'asks both' }))
 		if (message.includes('unknown'))
 			return say(JSON.stringify({ choice: 'Stranger', confidence: 0.9, reason: 'both can answer' }))
 		return say(
@@ -102,6 +104,28 @@ check(
 	(await view(id)).agents.find((agent) => agent.name === 'Bot1')?.visiting === true,
 	'but she visits: she is no member of the thread',
 )
+// The app addresses a new thread to the bots its first message opens with.
+const { id: opening } = (
+	await api('POST', '/api/threads', {
+		title: 'just the two bots',
+		body: '@Jeroen @Bot1 hello',
+		to: ['Jeroen', 'Bot1'],
+	})
+).json
+const group = await answered(opening, 2)
+check(
+	group.agents.length === 2 && group.agents.every((agent) => agent.to?.name && !agent.visiting),
+	'the bots a new thread starts with are its only members besides the person',
+	JSON.stringify(group.agents),
+)
+await post(opening, 'both again')
+await answered(opening, 4)
+const again = await message(opening, 'both again')
+check(
+	again.picked && again.to?.toSorted().join() === 'Bot1,Jeroen',
+	'without an @ the director can ask both members',
+	JSON.stringify(again),
+)
 const bots = await createThread('bots only')
 await post(bots, 'hello', ['Jeroen', 'Bot1'])
 await answered(bots, 2)
@@ -117,9 +141,15 @@ check(
 	'a message the director chose nobody for is marked as its pick of nobody',
 	JSON.stringify(passed),
 )
-const solo = await createThread('solo')
-await post(solo, 'hello', 'Jeroen')
-await answered(solo)
+const { id: solo } = (
+	await api('POST', '/api/threads', {
+		title: 'solo',
+		body: '@Jeroen hello',
+		to: 'Jeroen',
+	})
+).json
+const single = await answered(solo)
+check(single.agents.length === 1 && !single.agents[0].visiting, 'a single opening bot joins too')
 const before = choosing
 await post(solo, 'again')
 await answered(solo, 2)

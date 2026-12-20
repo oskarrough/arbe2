@@ -6,7 +6,7 @@
 - **Guest**: anyone else who gets in, always by an invite; a Tailscale login only lets them reach the house. They sign as `~` and the name on it, and share settings, invites, restarts, tasks, bots, hooks and every runner in the house.
 - **Invite**: a key with a person's name on it, sent as a link. Besides the owner's own machine and key, it's the only way into a house.
 - **Runner**: connects a machine to the server, offering its folders and the model logins pi has there. Everyone in the house uses every runner. The folders are starting points, not limits on what agents can read or run. A [Docker box](docs/team.md) exposes only the host folders you mount. The server holds no logins.
-- **Agent**: a model, how hard it thinks, and the runner it works on, written `sonnet:high@laptop`. Every part is optional; `laptop` alone is that runner's default model. Each thread has one. Change its model or runner whenever you like and it keeps the conversation. It has no name.
+- **Agent**: a model, how hard it thinks, and the runner it works on, written `sonnet:high@laptop`. Every part is optional; `laptop` alone is that runner's default model. A thread can have one alongside its bots. Change its model or runner whenever you like and it keeps the conversation. It has no name.
 - **Thread**: a list of entries. Each entry has a kind. A message is what a person, agent or bot said.
 - **Author**: who wrote a message, its `author` in the API: a person (`~ida`), the thread's agent (`sonnet@laptop`) or a bot (its name).
 - **Hands off**: a thread's switch that stops its agents from editing files or running commands. In a bot's home it holds for that bot wherever it answers.
@@ -14,8 +14,8 @@
 - **Learned**: a bot's second document, beside its instructions: lessons from its own work, each with where it came from. Lines above its `---` line load in every thread it's in; so do the candidates below it seen most, up to 10 lines in all.
 - **Dream**: a bot's nightly look back at its own work, which keeps what should last in what it learned and writes a diary entry in its dreams thread. [docs/modules.md](docs/modules.md)
 - **Agent instructions**: what every agent in the house reads, plain thread agents and bots alike; a bot reads its own on top. Change them in Settings → Agent instructions.
-- **Member**: a bot in a thread for good, added on purpose with the model picker or the thread's details. The director picks among members. A bot's list of threads holds those it's a member of.
-- **Visitor**: a bot a message asked by opening with its @name, which answers in the thread without becoming a member. Replies with no @ go back to it as to anyone asked last. An @name later in a message, a bot's answer's too, only refers to the bot and asks no one.
+- **Member**: a bot that stays in the thread. Start a thread with just bots by opening with their @names, or add one with the model picker or the thread's details. The director picks among members. A bot's list of threads holds those it's a member of.
+- **Visitor**: a bot you bring into an existing thread by opening a message with its @name. It answers without becoming a member. In a solo chat, replies with no @ go back to it as to anyone asked last. An @name later in a message, a bot's answer's too, only refers to the bot and asks no one.
 - **Checkout**: a working copy of a repo. A thread works in its folder's main checkout, or with `checkouts` on, in its own: a jj workspace or git worktree named after it.
 - **Address**: where a message is, written `thread/message`, like `141238/141700`. Message ids are counted across the house, so the id alone finds it too, and so does the page's link to it. [docs/api.md](docs/api.md)
 - **Send**: write a message to a thread. `arbe send` does it from a terminal; the `send` tool lets an agent ask another thread or reply to one.

@@ -414,9 +414,8 @@ export function createCommands({
 
 	/**
 	 * A thread, and with a `body` its first message, in one commit: never a thread without the message it was made for.
-	 * The message asks whom `to` names, or only the bots its opening @s name, a model in `to` then becoming the thread's agent
-	 * unasked. Made under the
-	 * key of its author's new-thread draft, the same commit empties that draft but for its pick, kept for the next one.
+	 * Opening @s ask only those bots. With a model in `to` they visit its thread; with bots alone in `to`, those bots
+	 * join when asked. Under the author's new-thread draft key, the same commit empties that draft but for its pick.
 	 */
 	async function createThread(
 		{ title, parent = null, tools = null, key, ...first },
@@ -432,18 +431,17 @@ export function createCommands({
 			if (saved) return saved.result
 		}
 		const message = posting && person && written(first)
-		const visitors = message
+		const mentioned = message
 			? await Promise.all(
 					summoned(message.body, (await hooks.botNames?.()) ?? []).map((name) =>
 						resolveIn(undefined, name),
 					),
 				)
 			: []
-		const named = message
-			? [...(await resolveEach(first.to ?? null, undefined)), ...visitors].filter(
-					(one, at, all) => !one.name || all.findIndex((other) => other.name === one.name) === at,
-				)
-			: []
+		const explicit = message ? await resolveEach(first.to ?? null, undefined) : []
+		const named = [...explicit, ...mentioned].filter(
+			(one, at, all) => !one.name || all.findIndex((other) => other.name === one.name) === at,
+		)
 		if (message) mayAsk(named)
 		const placing = await checkoutOf(first.checkout, named, message)
 		return once(requestId, 'create thread', async (tx) => {
@@ -453,10 +451,10 @@ export function createCommands({
 			if (!message) return { id }
 			if (placing) named[placing.at] = await placing.place(tx, id, title)
 			// Opening @s ask those bots alone; a model `to` names becomes the thread's agent, there for later, without being asked
-			const to = visitors.length
-				? named.filter((one) => visitors.some((bot) => bot.name === one.name))
+			const to = mentioned.length
+				? named.filter((one) => mentioned.some((bot) => bot.name === one.name))
 				: named
-			if (visitors.length)
+			if (mentioned.length)
 				for (const one of named.filter((item) => !item.name)) {
 					const { agents } = await tx.doc(Thread, id)
 					agents[agentKeyFor(one)] = await newAgent(tx, id, { after: 0 })
@@ -475,7 +473,8 @@ export function createCommands({
 				},
 				{ steer: first.steer === true },
 			)
-			await seat(tx, id, new Set(), visitors.map(agentKeyFor))
+			const members = explicit.every((one) => one.name) ? explicit.map(agentKeyFor) : []
+			await seat(tx, id, new Set(members), mentioned.map(agentKeyFor))
 			// Its pick stays, for the next new thread
 			if (draft && draft.key === key) emptySent(draft, key)
 			return { id, ...result }

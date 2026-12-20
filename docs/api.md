@@ -13,6 +13,8 @@ api threads/3/stop '{}'
 
 `to` says who answers: an agent like `opus:high@laptop`, a bot's name, or `null` for nobody.
 
+To start a thread with just bots, use `POST /api/threads` with `to: ["Lens", "Sal"]`. Even if the message opens with `@Lens @Sal`, both are members. Opening `@`s ask only those bots. A bot mentioned but not in `to` visits, as do all the bots you mention if `to` includes a model.
+
 ## Reading threads
 
 `GET /api/threads` lists open threads, newest activity first. `?all` adds archived threads after the open ones. `?under=3` lists the open threads below thread 3 with a reason for each status (requires `thread-status`).

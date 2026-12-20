@@ -34,6 +34,8 @@ Then try this in a new thread:
 
 Follow along in both threads, or wander off: if an agent needs you, it leaves a question in your inbox. Only the first answer counts. Dismiss a question and the agent sees that next time it reads the thread. You can also schedule work, or have a bot coordinate your threads overnight. Just ask.
 
+To start a thread with just your [bots](docs/bots.md), open with their names: `@Lens @Sal how would you plan it?` They stay in the thread. In an existing thread, a bot you bring in with `@` only visits.
+
 ## Your house
 
 There's no hosted version and no arbe account. The computer where you start arbe hosts your house. One SQLite file and one config file per house: `~/.local/share/arbe/arbe.sqlite` and `~/.config/arbe/arbe.json`. A second house keeps both in `~/.local/share/arbe/houses/<name>`.
