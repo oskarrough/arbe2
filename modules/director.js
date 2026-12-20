@@ -2,8 +2,8 @@
  * A message's opening @mentions ask those bots once, in mention order, a bot's answer's as anyone's. In a group (the thread's agent plus bots, at least two), an unaddressed
  * message asks whom a model picks, or nobody; so does one agent with two or more people writing, so people talking
  * to each other are left alone. On by default; MODULES=-director turns it off. A bot's answer that opens with another
- * bot's @name hands over to it, resting after three answers in a row until someone else writes. A mentions-only thread (server/commands.js) answers only
- * @mentions and named recipients.
+ * bot's @name hands over to it. After `director.botReplyLimit` answers in a row (20 by default), bots wait for a
+ * person to write. A mentions-only thread (server/commands.js) answers only @mentions and named recipients.
  *
  * A message the director picks for is saved first; its Pick task decides after, and writes the pick as the message's
  * route. Each person has their own pending pick: their next message takes it over and covers both, while someone
@@ -36,8 +36,6 @@ export const on = true
 /** How much of each message it reads, and of a bot's instructions */
 const SAID = 600
 const PERSONA = 300
-/** How many bot answers in a row, with no one else writing, before a bot's @mention summons no one */
-const REST = 3
 /** A typing heartbeat lasts this long; a pick holds for typing at most this long */
 const TYPING = 6000
 const HOLD = 20000
@@ -491,8 +489,8 @@ export function server(core) {
 			{ ownership: { kind: 'conversation' }, conversationId: threadId },
 		)
 
-	async function botTurns(threadId) {
-		const said = await core.messages(threadId, { last: REST })
+	async function botTurns(threadId, botReplyLimit) {
+		const said = await core.messages(threadId, { last: botReplyLimit })
 		const last = said.findLastIndex((entry) => !entry.data.answer && !entry.data.error)
 		return said.length - 1 - last
 	}
@@ -501,7 +499,7 @@ export function server(core) {
 	 * Whom a message asks before it's saved: `{to, picked?}`, `{direct: true}` when the director picks once it's saved,
 	 * or undefined to leave it to its own `to` or whom the thread asked last. `free` is a message that names no one.
 	 * An `answer`, a bot's last words, asks only the members its opening @s name, `{to}` even when that's none, and is
-	 * undefined once bots have answered `REST` times in a row, so it asks no one, not even a bot outside the thread.
+	 * undefined once bots reach the reply limit, so it asks no one, not even a bot outside the thread.
 	 */
 	async function direct(threadId, message, free) {
 		const { agents, here } = await agentsOf(threadId, message.author, {
@@ -511,7 +509,12 @@ export function server(core) {
 		const named = summoned(message.body, names).map((name) =>
 			here.find((agent) => agent.name === name),
 		)
-		if (message.answer) return (await botTurns(threadId)) + 1 < REST ? { to: named } : undefined
+		if (message.answer) {
+			const { botReplyLimit } = settings()
+			return (await botTurns(threadId, botReplyLimit)) + 1 < botReplyLimit
+				? { to: named }
+				: undefined
+		}
 		if (named.length) return { to: named, mention: true }
 		if (!free || !agents.length) return undefined
 		// One agent answers one person without a pick; with two or more people writing, it may be talk between them
@@ -561,13 +564,14 @@ export function server(core) {
 		turns: true,
 		/** The model it picks with as written (DIRECTOR_MODEL's when set), empty for Haiku or Luna on each thread's runner; `jev` false when arbe.json turns Jev off, `typesafe` whether the server has its key, never the key itself */
 		settings() {
-			const { jev, model, context, timeoutMs, burstMs } = settings()
+			const { jev, model, context, timeoutMs, burstMs, botReplyLimit } = settings()
 			return {
 				picks,
 				jev,
 				typesafe,
 				model: model ?? '',
 				context,
+				botReplyLimit,
 				timeout: timeoutMs / 1000,
 				burst: burstMs / 1000,
 			}

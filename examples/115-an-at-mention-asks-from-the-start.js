@@ -194,6 +194,23 @@ check(
 	JSON.stringify(answers(thread).map((entry) => entry.data.author)),
 )
 
+const ping = (
+	await api('POST', '/api/threads', {
+		title: 'pass it on',
+		body: '@Lens ping',
+		to: 'echo/echo@laptop',
+	})
+).json.id
+const replies = answers(await answered(ping))
+check(
+	replies.length === 20 && !replies.at(-1).data.to,
+	'by default bots stop handing over after 20 answers in a row',
+	replies.length,
+)
+const limit = (botReplyLimit) => api('POST', '/api/settings', { director: { botReplyLimit } })
+for (const invalid of [0, 1.5, true])
+	check((await limit(invalid)).status === 400, `the bot reply limit rejects ${invalid}`)
+check((await limit(3)).json.restarts === false, 'the bot reply limit changes without restarting')
 const ring = (
 	await api('POST', '/api/threads', { title: 'a ring', body: '@Lens ping', to: 'echo/echo@laptop' })
 ).json.id
@@ -203,7 +220,14 @@ check(
 	pinged.map((entry) => entry.data.author).join() === 'Lens,Sal,Mo' &&
 		!pinged.at(-1).data.to &&
 		!thread.agents.some((agent) => agent.name === 'Kit'),
-	'after three bot answers in a row, an opening @ asks no one, not even a bot outside the thread',
+	'at the new limit of three, an opening @ asks no one, not even a bot outside the thread',
 	JSON.stringify([pinged.map((entry) => [entry.data.author, entry.data.to]), thread.agents]),
+)
+await limit(1)
+await api('POST', `/api/threads/${ring}/entries`, { body: '@Lens ping' })
+const again = answers(await answered(ring, 4))
+check(
+	again.length === 4 && !again.at(-1).data.to,
+	'with a limit of one, a person gets an answer but it asks no one',
 )
 done()

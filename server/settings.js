@@ -159,9 +159,14 @@ export function createHouseSettings({
 			put('director', 'model', model, !model)
 		}
 		/** Each number as given, checked as the director reads it; a default is left out of arbe.json */
-		for (const [field, fallback] of Object.entries({ context: 20, timeout: 60, burst: 1.5 })) {
+		for (const [field, fallback] of Object.entries({
+			context: 20,
+			timeout: 60,
+			burst: 1.5,
+			botReplyLimit: 20,
+		})) {
 			if (director?.[field] === undefined) continue
-			const value = Number(director[field])
+			const value = field === 'botReplyLimit' ? director[field] : Number(director[field])
 			directorTimes({ [field]: value })
 			put('director', field, value, value === fallback)
 		}

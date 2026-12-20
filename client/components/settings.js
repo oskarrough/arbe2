@@ -717,6 +717,11 @@ export function Settings() {
 					label: 'Waits for more',
 					text: 'director seconds burst timing',
 				},
+				{
+					id: 'director-botReplyLimit',
+					label: 'Bot reply limit',
+					text: 'director bots replies answers',
+				},
 			]),
 			page: rowsPage(
 				() => html`
@@ -743,6 +748,7 @@ export function Settings() {
 						${directorRow('context', 'Reads the last', 'How many recent messages it reads before deciding.', 'messages', 1)}
 						${directorRow('timeout', 'Gives up after', 'If it hasn’t decided by then, the thread’s agent answers.', 'seconds', 1)}
 						${directorRow('burst', 'Waits for more', 'Messages sent in a quick run are read together.', 'seconds', 0)}
+						${directorRow('botReplyLimit', 'Bot reply limit', 'How many times bots can answer each other before waiting for a person.', 'replies', 1)}
 					<//>
 				`,
 			),

@@ -10,6 +10,10 @@ Press New bot, give it a name and pick the model and runner to use. It has a _ho
 
 Talk to it, tell it what you expect and how you want it to behave.
 
+## Bot reply limit
+
+A bot can ask another bot to answer by starting its reply with that bot’s @name. By default, bots wait for a person to write after 20 replies in a row. Change the limit in Settings → Director → Bot reply limit.
+
 ## How it learns
 
 A bot has two pages, and it reads both in every thread it's in:
