@@ -32,8 +32,7 @@ server/
     reachable                         a message waits for its agent's runner
     work, busiest, agentsIn           working / offline / idle for agents, threads, runners
     threadIds                         newest-first thread ids
-    loadEntries                       the shared entry cache
-    recent, older, back, conversationRecord   each thread's newest entries, older ones on demand
+    conversationRecord                each conversation's record as commits change it
     anyRunner                         `bash` with a `runner`; selectRunners and runnerCatalogs for `runners` and GET /api/runners by name or model (runnerCatalogs gives send-ready addresses with model, full rows otherwise; modelLines formats them; availableModels also serves the picker)
     harnessSettings, provide          Pi's settings; a runner's models as Pi's provider
     httpRoutes, moduleHttpRoutes      the HTTP route table and the house-wide and per-thread routes each module's `serve` adds
@@ -45,6 +44,7 @@ server/
   runners.js             createHouseRunners, runnerScript: runner keys (mintKey, revoke), renameRunner (POST /api/runners/:name/rename), runnerList, connectRunner (socket handshake, heartbeat and model catalog), /connect-runner shell installer, and connectSelf (the house's own runner)
   settings.js            createHouseSettings: houseName, inConfigTurn, saveSettings (POST /api/settings: LIVE_SETTINGS applies the house name, shared instructions, memory and director settings live; settingsSaved refreshes the server view), backup (POST /api/backup, VACUUM INTO in a worker), restartSoon and restart (POST /api/restart)
   http.js                createHttp, createSockets, startHookListener, readJson, respond, IMAGE_BYTES: static client files, /packages/*, ETag sendFile, handleRequest, POST /api/me, owner/Serve HTTP listeners, the separate POST /hooks/:id webhook listener, WebSocket upgrades (upgrade) for /ws browser feeds, runner connections and module `connect` sockets, plus closeGuestSockets
+  entry-cache.js         createEntryCache: back searches newest first, heardEntry keeps up with commits; loadEntries shares reads of recent entries and older ones by kind
   conversations.js       createConversations: `agents/<id>` feed (agentRows, agentRow, liveOf, followLive, cutOf, cutRow, covers, shortened, visible), wholeEntry (GET /api/conversations/:id?entry=), conversationView and promptOf (GET /api/conversations/:id/prompt)
   thread-views.js        createThreadViews, answerStatus: threadList, threadRows, threadRow, unreadOf, listFacts/factsOf, status, threadStates, latestRun, authors, opening, shapeMessages, windowOf, threadPage, readThreads, mostRecent, agentWork, messageAt, trail and newest
   addressing.js          createAddressing, offered, cwdOf, placedTo: resolveTo (a `to` on its runner), resolveIn (a `to` in a thread: `12`, `12/ada`, a bot, a member, or a switch), resolveEach, resolveModel, nearestModels, agentOf, whoIs, askable and agentsHere (resolving whom a message asks on which runner, model, thinking and folder); module hooks reach it through server.js `hooks`

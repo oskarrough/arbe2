@@ -76,6 +76,7 @@ import { createInvites } from './invites.js'
 import { createHouseRunners, runnerScript } from './runners.js'
 import { createHouseSettings, LIVE_SETTINGS } from './settings.js'
 import { createHttp, createSockets, readJson, startHookListener } from './http.js'
+import { createEntryCache } from './entry-cache.js'
 import { createConversations } from './conversations.js'
 import { createThreadViews } from './thread-views.js'
 import { createAddressing, cwdOf, offered, placedTo } from './addressing.js'
@@ -920,71 +921,14 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 	})
 }
 
-/**
- * Each read thread's newest RECENT entries, then each it commits, so a list's status and open question read no entries;
- * `whole` while they are all it has
- */
-const RECENT = 50
-const tails = new Map()
-/** Publish before loading: commits can append while the read is pending. Failed reads may be tried again. */
-async function loadEntries(cache, key, load) {
-	let value = cache.get(key)
-	if (!value) {
-		value = { entries: [], ready: undefined }
-		cache.set(key, value)
-		const loading = value
-		value.ready = load(value)
-		value.ready.catch(() => cache.get(key) === loading && cache.delete(key))
-	}
-	await value.ready
-	return value
+const thread = (id) => harness.snapshot(Thread, id, context)
+const conversation = async (id) => {
+	const found = (await thread(id)) && (await harness.conversation(id, context))
+	if (!found) throw Object.assign(new Error('Thread not found'), { status: 404 })
+	return found
 }
-const recent = (id) =>
-	loadEntries(tails, id, async (tail) => {
-		tail.whole = false
-		tail.older = new Map()
-		const handle = await harness.conversation(id, context)
-		const page = handle
-			? await handle.entries({ order: 'descending' }, RECENT, undefined, context)
-			: { items: [], next: undefined }
-		// Entries committed while it read came in already; each goes in once, in order
-		const have = new Set(tail.entries.map((entry) => entry.id))
-		tail.entries = [...page.items.filter((entry) => !have.has(entry.id)).reverse(), ...tail.entries]
-			.sort((a, b) => a.id - b.id)
-			.slice(-RECENT)
-		tail.whole = !page.next && tail.entries.length < RECENT
-	})
-const heardEntry = (entry) => {
-	const tail = tails.get(entry.conversationId)
-	if (!tail) return
-	tail.entries.push(entry)
-	if (tail.entries.length > RECENT) {
-		// What leaves the newest goes on to the older ones kept of its kind
-		for (const gone of tail.entries.splice(0, tail.entries.length - RECENT))
-			tail.older.get(gone.kind)?.entries.push(gone)
-		tail.whole = false
-	}
-}
-/**
- * A thread's entries of `kind` before its newest, oldest first, read once when a look finds nothing among the newest:
- * they never change, and those that leave the newest join them
- */
-async function older(id, kind) {
-	const tail = await recent(id)
-	const kept = await loadEntries(tail.older, kind, async (kept) => {
-		const before = tail.entries[0]?.id
-		const handle = await harness.conversation(id, context)
-		const maxEntryId = /** @type {import("@earendil-works/pi-durable").EntryId} */ (before - 1)
-		const found =
-			handle && before !== undefined
-				? await collect((cursor) =>
-						handle.entries({ order: 'ascending', maxEntryId }, 500, cursor, context),
-					)
-				: []
-		kept.entries = [...found.filter((entry) => entry.kind === kind), ...kept.entries]
-	})
-	return kept.entries
-}
+
+const { back, heardEntry } = createEntryCache({ harness, conversation })
 /** Each read conversation's record, as its commits change it */
 const records = new Map()
 async function conversationRecord(id) {
@@ -1016,7 +960,6 @@ function setOffers(runner, offered) {
 const known = async () => (await harness.snapshot(Runners, context)) ?? {}
 const shown = createShown({ harness, known, runners })
 const keys = async () => (await harness.snapshot(Keys, context)) ?? {}
-const thread = (id) => harness.snapshot(Thread, id, context)
 /** Each commit's work for once it's stored, best-effort: a commit that throws runs none of it */
 const afterCommits = new WeakMap()
 const commit = async (fn) => {
@@ -1031,11 +974,6 @@ const commit = async (fn) => {
 }
 /** Runs `run` once the commit `tx` belongs to is stored; outside the server's own commits, never */
 const afterCommit = (tx, run) => afterCommits.get(tx)?.push(run)
-const conversation = async (id) => {
-	const found = (await thread(id)) && (await harness.conversation(id, context))
-	if (!found) throw Object.assign(new Error('Thread not found'), { status: 404 })
-	return found
-}
 
 /** Every conversation, newest first: threads, and the agents' they own (`owner`) */
 const conversations = () =>
@@ -1199,22 +1137,6 @@ async function latestMessage(id, matches, kind = KIND, tx = undefined) {
 		(cursor) => tx.scanEntries({ conversationId: id, order: 'descending' }, 50, cursor),
 		found,
 	)
-}
-/** The first of `look`'s answers for a thread's entries, newest first: its newest kept in memory, any kind, then its
- * older ones of `kind`, read once */
-async function back(id, kind, look) {
-	const tail = await recent(id)
-	for (let at = tail.entries.length - 1; at >= 0; at--) {
-		const found = look(tail.entries[at])
-		if (found) return found
-	}
-	if (!tail.entries.length) await conversation(id)
-	if (tail.whole) return undefined
-	const kept = await older(id, kind)
-	for (let at = kept.length - 1; at >= 0; at--) {
-		const found = look(kept[at])
-		if (found) return found
-	}
 }
 /** Whom the thread's newest message that asked anyone asked, read back from its end until it's found */
 async function lastAsked(id) {
