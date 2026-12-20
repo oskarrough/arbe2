@@ -5,6 +5,7 @@ import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { WebSocketServer } from 'ws'
 import { errorLine } from '../lib/util.js'
+import { MAX_IMAGES } from '../runner/protocol.js'
 import { agentRefused, origin } from './auth.js'
 
 /** Pi's own cap on an image, in base64 */
@@ -15,7 +16,7 @@ export async function readJson(req) {
 	let body = ''
 	for await (const chunk of req) {
 		body += chunk
-		if (body.length > 8 * IMAGE_BYTES + 200000) throw new Error('Request too large')
+		if (body.length > MAX_IMAGES * IMAGE_BYTES + 200000) throw new Error('Request too large')
 	}
 	try {
 		return JSON.parse(body || '{}')

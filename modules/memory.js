@@ -519,7 +519,7 @@ export function server(core) {
 	}
 
 	async function catchUp(threadId, held, agent, told) {
-		if (!remembers(await core.thread(threadId))) return held.map(told).join('\n\n')
+		if (!remembers(await core.thread(threadId))) return
 		// Lines in the thread, for agents that hold some from a compaction before zoom was deferred
 		if ((await indexOf(core, threadId)).have.size) await offerZoom(agent)
 		// In bytes, so the messages given word for word stay well under the tokens that compact
@@ -528,13 +528,12 @@ export function server(core) {
 			size = bytes(told(held[first]))
 		while (first > 0 && size + bytes(told(held[first - 1])) + 2 <= most)
 			size += bytes(told(held[--first])) + 2
-		const whole = held.slice(first).map(told).join('\n\n')
-		if (!first) return whole
+		if (!first) return
 		await offerZoom(agent)
 		const { have, positions } = await indexOf(core, threadId)
 		const at = (entry) => positions.get(entry.id)
 		const older = shown(have, at(held[first - 1]) + 1, Math.min(most, PANEL), at(held[0]))
-		return `${render(older)}\n\n${whole}`
+		return { older: render(older), recent: held.slice(first) }
 	}
 
 	async function open(thread, id, n) {

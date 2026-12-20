@@ -6,7 +6,7 @@ import { DEFAULT_IMAGE_LIMITS } from '@earendil-works/pi-durable/tools'
 import { createNodePhotonImages } from '@earendil-works/pi-durable/images/node'
 import { marked } from 'marked'
 import { errorLine } from '../lib/util.js'
-import { remoteEnv } from '../runner/protocol.js'
+import { MAX_IMAGES, remoteEnv } from '../runner/protocol.js'
 import { IMAGE_BYTES } from './http.js'
 
 /**
@@ -128,8 +128,10 @@ export function imageList(images) {
 		typeof image.data === 'string' &&
 		image.data.length <= IMAGE_BYTES &&
 		/^[A-Za-z0-9+/]+={0,2}$/.test(image.data)
-	if (!Array.isArray(images) || images.length > 8 || !images.every(fits))
-		throw new Error("images is a list of up to 8 of pi's ImageContent, base64, 4.5 MB each")
+	if (!Array.isArray(images) || images.length > MAX_IMAGES || !images.every(fits))
+		throw new Error(
+			`images is a list of up to ${MAX_IMAGES} of pi's ImageContent, base64, 4.5 MB each`,
+		)
 	return images.length
 		? images.map(({ mimeType, data }) => ({ type: /** @type {const} */ ('image'), mimeType, data }))
 		: null
@@ -193,7 +195,7 @@ export function createShown({ harness, known, runners }) {
 			const image = await (async () => {
 				if (!env) return 'its runner is unknown'
 				if (!mimeType) return 'not a png, jpeg, gif, webp or bmp'
-				if (images.length === 8) return 'a message holds 8 images'
+				if (images.length === MAX_IMAGES) return `a message holds ${MAX_IMAGES} images`
 				const info = await env.fileInfo(file, reading)
 				if (info.ok !== true) return errorLine(info.error, 'show image')
 				if (info.value.size > 64 * 1024 * 1024) return 'over 64 MB'

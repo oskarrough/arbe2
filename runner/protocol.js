@@ -113,6 +113,21 @@ export async function runnerBundle(dir) {
 	}
 }
 
+/** ws closes the whole socket above 100 MiB, even when the message compresses smaller. */
+export const RUNNER_BYTES = 100 * 1024 * 1024
+/** One post can have this many pictures; a catch-up can have more. */
+export const MAX_IMAGES = 8
+const TOO_LARGE = 'request_too_large: runner request exceeds 100 MiB'
+
+function packet(value) {
+	const text = encode(value)
+	if (Buffer.byteLength(text) > RUNNER_BYTES)
+		throw new Error(
+			value.op === 'stream' ? TOO_LARGE : `Runner ${value.op ?? 'reply'} exceeds 100 MiB; not sent`,
+		)
+	return text
+}
+
 function encode(value) {
 	return JSON.stringify(value, function (key, item) {
 		// A Buffer turns itself into JSON before this sees it; its bytes are still the holder's
@@ -229,13 +244,15 @@ export function createRunners({ changed = () => {}, calls = new Map() } = {}) {
 		connection.send({ op: 'update' })
 	}
 
-	/** `message` can be a function of what the connection holds, made as it is sent */
 	async function call(name, message, { signal = undefined, onMessage = undefined }) {
 		while (!current(name)) await online(name, signal)
 		signal?.throwIfAborted()
 		const connection = current(name)
 		const id = ++next
-		if (typeof message === 'function') message = message(connection.held)
+		const request = { id, ...message }
+		const stream = message.op === 'stream'
+		const session = stream && message.options.sessionId
+		const sent = stream && prepareStream(request, connection.held.get(session))
 		return new Promise((resolve, reject) => {
 			const done = (fn) => (value) => {
 				calls.delete(id)
@@ -259,7 +276,12 @@ export function createRunners({ changed = () => {}, calls = new Map() } = {}) {
 			})
 			connection.calls.add(id)
 			signal?.addEventListener('abort', cancel, { once: true })
-			connection.send({ id, ...message })
+			try {
+				connection.send(request)
+				if (session) keepSession(connection.held, session, sent)
+			} catch (error) {
+				done(reject)(error)
+			}
 		})
 	}
 
@@ -345,7 +367,7 @@ export function createRunners({ changed = () => {}, calls = new Map() } = {}) {
 		/** Registered and still current: it takes calls from now on */
 		connect(connection, send) {
 			if (connection.phase !== 'registering') return false
-			connection.send = (value) => send(encode(value))
+			connection.send = (value) => send(packet(value))
 			connection.held = new Map()
 			connection.phase = 'online'
 			wakeWaiters(connection.name)
@@ -412,6 +434,44 @@ const encoded = new WeakMap()
 const encodeOnce = (message) =>
 	encoded.get(message) ?? encoded.set(message, encode(message)).get(message)
 
+/** Send only the new messages. On a cold connection even the pictures alone may exceed the socket limit.
+ * Replace the oldest on the wire, never in Pi. Compare the next turn against Pi's original prefix. */
+function prepareStream(request, last) {
+	const history = request.context.messages
+	const sent = history.map(encodeOnce)
+	const since =
+		last?.length <= sent.length && last.every((message, index) => message === sent[index])
+			? last.length
+			: 0
+	const messages = []
+	request.context = { messages, since }
+	// Count the envelope, messages and separating commas before building a possibly enormous string.
+	let excess = Buffer.byteLength(encode(request)) - RUNNER_BYTES
+	for (let index = since; index < sent.length; index++) {
+		excess += Buffer.byteLength(sent[index]) + (index === since ? 0 : 1)
+		messages.push(history[index])
+	}
+	if (excess <= 0) return sent
+	const newest = messages.findLast((message) => message.role === 'user')
+	const omitted = { type: 'text', text: '[Earlier picture omitted to fit the runner request.]' }
+	for (const [index, message] of messages.entries()) {
+		if (excess <= 0) break
+		if (!Array.isArray(message.content)) continue
+		// A catch-up is one user message. Its last post may account for up to MAX_IMAGES pictures.
+		let available = message.content.filter((part) => part.type === 'image').length
+		if (message === newest) available -= MAX_IMAGES
+		if (available <= 0) continue
+		const content = message.content.map((part) => {
+			if (part.type !== 'image' || excess <= 0 || available-- <= 0) return part
+			excess -= Buffer.byteLength(encode(part)) - Buffer.byteLength(encode(omitted))
+			return omitted
+		})
+		messages[index] = { ...message, content }
+	}
+	if (excess > 0) throw new Error(TOO_LARGE)
+	return sent
+}
+
 /** The models pi on the runner resolved, by `provider/id` */
 export function runnerProvider(runners, name, resolved = {}) {
 	const id = `runner:${name}`
@@ -436,21 +496,9 @@ export function runnerProvider(runners, name, resolved = {}) {
 			...rest
 		} = options
 		let partial
-		/** A call sends only the messages since the session's last, when the connection holds that one */
-		const send = (held) => {
-			const key = rest.sessionId
-			const sent = context.messages.map(encodeOnce)
-			const last = held.get(key)
-			const since =
-				last?.length <= sent.length && last.every((message, index) => message === sent[index])
-					? last.length
-					: 0
-			if (key) keepSession(held, key, sent)
-			const messages = context.messages.slice(since)
-			return { op: 'stream', model: model.id, context: { messages, since }, options: rest }
-		}
+		const request = { op: 'stream', model: model.id, context, options: rest }
 		runners
-			.call(name, send, {
+			.call(name, request, {
 				signal,
 				/** The runner sends the growing message only now and then; deltas in between reuse the last */
 				onMessage: ({ event }) => {
@@ -564,7 +612,17 @@ export function serveRunner(config) {
 	const connection = randomUUID()
 	let nextHandle = 0
 	let stopped = false
-	const reply = (value) => !stopped && send(encode(value))
+	const reply = (value) => {
+		if (stopped) return
+		let text
+		try {
+			text = packet(value)
+		} catch (error) {
+			running.get(value.id)?.(error)
+			text = encode({ id: value.id, error: error.message })
+		}
+		send(text)
+	}
 	/** Where a script's saved images and other temp files go: the runner's own corner of the temp folder */
 	const temps = path.join(os.tmpdir(), `arbe-${config.name}`)
 	const ops = {

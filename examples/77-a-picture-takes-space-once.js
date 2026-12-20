@@ -82,4 +82,30 @@ check(
 	answers(replied ?? (await view(fork))).at(-1)?.data.body === '4 pictures, 4 unpadded',
 	'the forked agent sees the exact base64 spellings after restart',
 )
+
+async function post(thread, body, data, count, recipient = null) {
+	const sent = await api('POST', `/api/threads/${thread}/entries`, {
+		body,
+		to: recipient,
+		images: Array.from({ length: count }, () => ({ type: 'image', data, mimeType: 'image/png' })),
+	})
+	if (sent.status !== 201) throw new Error(JSON.stringify(sent))
+}
+const long = await createThread('A picture before the summary')
+await api('POST', `/api/threads/${long}/memory`, { on: true })
+await post(long, 'Earlier', picture, 1)
+await sendEntry(long, 'long '.repeat(24000), null)
+await post(long, 'Compare these', unpadded, 2, to)
+check(
+	answers(await answered(long)).at(-1)?.data.body === '0 pictures, 2 unpadded',
+	'a summary leaves the old picture behind',
+)
+
+const short = await createThread('More pictures than one message holds')
+await post(short, 'Earlier', picture, 7)
+await post(short, 'Compare these', unpadded, 2, to)
+check(
+	answers(await answered(short)).at(-1)?.data.body === '7 pictures, 2 unpadded',
+	'a catch-up can carry more pictures than a single post',
+)
 done()

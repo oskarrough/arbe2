@@ -30,7 +30,6 @@ writeFileSync(
 			await new Promise(r => setTimeout(r, 300))
 			throw new Error('injected input failure')
 		}
-		return held.map(e => e.data.body).join('\\n')
 	} }
 }`,
 )

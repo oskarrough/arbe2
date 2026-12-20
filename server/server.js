@@ -83,7 +83,13 @@ import { createAddressing, cwdOf, offered, placedTo } from './addressing.js'
 import { createCommands } from './commands.js'
 import { createDrafts, draftOf, NEW, shownDraft } from './drafts.js'
 import { createTools } from './tools.js'
-import { createRunners, remoteEnv, runnerBundle, runnerProvider } from '../runner/protocol.js'
+import {
+	createRunners,
+	remoteEnv,
+	RUNNER_BYTES,
+	runnerBundle,
+	runnerProvider,
+} from '../runner/protocol.js'
 
 /** The folder arbe is in, with bin.js at its top */
 const root = path.dirname(import.meta.dirname)
@@ -432,9 +438,29 @@ const Admit = defineTask({
 					? `${words}\n\n[To reply to ${author}, use \`send\` with \`thread: ${from}\`.${row.parent ? ` If you still owe thread ${row.parent} a result, \`send\` it there once you have it, then end with no text.` : ' Your answer here stays here.'}]`
 					: words
 			}
-			const told = catchUp ? await catchUp(threadId, mine, agent, say) : mine.map(say).join('\n\n')
-			const text = [note, joined, told, checkoutNote].filter(Boolean).join('\n\n')
-			const images = mine.flatMap((entry) => entry.data.images ?? [])
+			const { older, recent = mine } = (await catchUp?.(threadId, mine, agent, say)) ?? {}
+			// Don't build a single Pi input whose pictures alone already exceed a runner message.
+			const images = []
+			let room = RUNNER_BYTES
+			for (let index = recent.length - 1; index >= 0; index--) {
+				const pictures = recent[index].data.images
+				if (!pictures) continue
+				for (const picture of pictures) room -= picture.data.length
+				if (room < 0) break
+				images.unshift(...pictures)
+			}
+			const skipped =
+				mine.reduce((count, entry) => count + (entry.data.images?.length ?? 0), 0) - images.length
+			const text = [
+				note,
+				joined,
+				older,
+				skipped && `[${skipped} earlier picture${skipped === 1 ? '' : 's'} omitted.]`,
+				recent.map(say).join('\n\n'),
+				checkoutNote,
+			]
+				.filter(Boolean)
+				.join('\n\n')
 			const content = images.length ? [...(text ? [{ type: 'text', text }] : []), ...images] : text
 			const handle = await rt.conversation(agent, ctx)
 			const entry = { kind: DELIVERY, data: { held } }
