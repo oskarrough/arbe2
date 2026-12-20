@@ -373,9 +373,14 @@ export function createHouseRunners({
 				name,
 				...flags.dir.flatMap((dir) => ['--dir', dir]),
 			],
-			// Its online line would repeat the server's runner row
 			{
-				stdio: ['inherit', 'pipe', 'pipe'],
+				windowsHide: true,
+				// The Windows desktop's Stop pipe already has a reader. Sharing it can block the runner at startup.
+				stdio: [
+					process.platform === 'win32' && process.env.ARBE_DESKTOP_HOUSE ? 'ignore' : 'inherit',
+					'pipe',
+					'pipe',
+				],
 				env: { ...process.env, ARBE_KEY: key, ARBE_LENT: '1' },
 			},
 		)
@@ -388,6 +393,12 @@ export function createHouseRunners({
 			lent.once('exit', resolve)
 			setTimeout(resolve, 20_000).unref()
 		})
+		if (!getStopping() && !runners.isOnline(lent.name)) {
+			const exit = lent.exitCode ?? lent.signalCode
+			console.error(
+				`Local runner ${exit == null ? 'has not connected after 20 seconds' : `exited before connecting (${exit})`}.`,
+			)
+		}
 	}
 
 	const watchSelfExit = () =>

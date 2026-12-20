@@ -6,13 +6,33 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf16"
+
+	"github.com/egoist/mygo/plugins/preferences"
 )
 
-// On Windows the house lives in WSL. A cold WSL takes a while to boot, so
+// Decide once, before a flag or Start my own can change the evidence. Previous
+// Windows versions only ran local houses in WSL. appVersion survives a switch
+// to a remote address and was only saved after a local house answered.
+var useWSL bool
+
+func windowsUsesWSL() bool {
+	if runtime.GOOS != "windows" {
+		return false
+	}
+	if h := loadHouse(); h.Windows != "" {
+		return h.Windows != "native" && h.Windows != "manual"
+	}
+	var last string
+	_, err := os.Stat(appFile("house.json"))
+	return !os.IsNotExist(err) || local(loadSettings().URL) || preferences.Get("appVersion", &last)
+}
+
+// A cold WSL takes a while to boot, so
 // startHouse wakes it first with a wait of its own, and says in plain words
 // when it can't: not installed, no Linux in it yet, a feature it needs off.
 

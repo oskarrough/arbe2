@@ -25,4 +25,6 @@ It always runs `pnpm check`. It skips the examples only when every commit touche
 
 For the desktop app, run Go here as `mise x go@1.27.4 -- go …` from `desktop/`; this machine intentionally has no default Go version. The Windows build produces `Arbe.exe` only: the installer needs NSIS (`makensis`), which isn’t installed here.
 
+Before shipping the first Windows app that runs houses without WSL, publish a signed house release containing `desktop/windows-release.js`. Earlier house releases can’t start a Windows runner or check for native updates.
+
 After packaging changes, rehearse install and update in a scratch home; Chord's optional `ws` peer must fit the root range.

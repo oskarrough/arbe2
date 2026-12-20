@@ -98,7 +98,7 @@ func houseUpTo(next string, restarting ...func()) error {
 	want := ""
 	switch {
 	case was.Release != nil:
-		out, err := runHouse("stage", loadHouse(), 15*time.Minute, "HOUSE_NEXT="+shellQuote(next))
+		out, err := runHouse("stage", loadHouse(), 15*time.Minute, next)
 		if err != nil {
 			return fmt.Errorf("Couldn't fetch the newest house release: %w", err)
 		}

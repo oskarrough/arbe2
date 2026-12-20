@@ -278,6 +278,9 @@ func (Desktop) SetServer(raw string) error {
 		shown, _, _ := strings.Cut(strings.TrimSpace(raw), "#")
 		return fmt.Errorf("%q is not an http or https address", shown)
 	}
+	if err := rememberManual(found); err != nil {
+		return err
+	}
 	key := inviteKey(raw)
 	fromForm := switching.Swap(true)
 	if !fromForm {
@@ -565,7 +568,7 @@ func waitForServer(target string) {
 	mygo.RunOnMain(func() { _ = win.Page().LoadURL(startingURL()) })
 
 	home := local(origin)
-	if home && runtime.GOOS == "windows" {
+	if home && useWSL {
 		boot.set("Waking WSL")
 	}
 	if home && houseKey == "" {
@@ -576,7 +579,11 @@ func waitForServer(target string) {
 		ownerKey()
 	}
 	if home {
-		catchUpHouse()
+		if err := rememberManual(origin); err != nil {
+			log.Printf("couldn't remember manual house: %v", err)
+		} else {
+			catchUpHouse()
+		}
 	}
 	if since := time.Since(shown); since > quiet && since < quiet+least {
 		time.Sleep(quiet + least - since)
@@ -733,6 +740,12 @@ func useArbeFolders() {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--run-house" && runtime.GOOS == "windows" {
+		if err := runWindowsHouse(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
 		fmt.Println(mygo.App.Version())
 		return
@@ -760,6 +773,7 @@ func main() {
 		log.Printf("couldn't install the arbe command: %v", err)
 	}
 	firstLaunch = *flagURL == "" && loadSettings().URL == ""
+	useWSL = windowsUsesWSL()
 	key := takeKey()
 	mygo.Bind(Desktop{})
 	mygo.App.OnQuit(func() { stopWaking() })

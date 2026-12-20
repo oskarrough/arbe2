@@ -195,6 +195,9 @@ process.on('exit', () => Number(readFileSync(lock, 'utf8')) === process.pid && r
 // A stop during startup still runs the exit handlers, which free the store's lock
 const startupStop = () => process.exit(0)
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, startupStop)
+// Windows has no SIGTERM from another process. The desktop holds the other end of this pipe.
+if (process.platform === 'win32' && process.env.ARBE_DESKTOP_HOUSE)
+	process.stdin.once('data', () => process.emit('SIGTERM', 'SIGTERM'))
 
 // Seed module switches only for a new house. A second DB_PATH can share the first house's settings.
 const newHouse = !existsSync(file) && !existsSync(path.join(dataDir(), 'arbe.sqlite'))

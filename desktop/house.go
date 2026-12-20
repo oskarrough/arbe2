@@ -25,18 +25,18 @@ import (
 
 // The house is the arbe server and its runner on this machine. When the
 // window's server doesn't answer and it lives here (localhost), the app can
-// start it: inside WSL on Windows, directly on Linux and macOS. It starts
-// detached, so it outlives the window and agents finish their work. The page
-// restarts it in place to update, so it keeps its process and house.sh's
-// token.
+// start it. It outlives the window so agents finish their work. On Windows
+// a new house runs directly; an existing WSL house stays there.
 
 //go:embed house.sh
 var houseScript string
 
 type house struct {
-	// Start is whether the app starts the house when nothing answers; true by
-	// default (nil means on).
+	// Start is whether the app starts the house when nothing answers.
 	Start *bool `json:"start,omitempty"`
+	// A previous app ran its own houses in WSL. A listener we only opened
+	// is neither a WSL nor a native installation managed by this app.
+	Windows string `json:"windows,omitempty"`
 	// Dir is the folder it starts in, the runner's folder; "~" by default.
 	Dir string `json:"dir,omitempty"`
 	// Command starts it, as you would in a terminal there, like "arbe server run".
@@ -46,7 +46,10 @@ type house struct {
 }
 
 func (h house) starts() bool {
-	return h.Start == nil || *h.Start
+	if h.Start != nil {
+		return *h.Start
+	}
+	return h.Windows != "manual"
 }
 
 func (h house) dir() string     { return cmp.Or(h.Dir, "~") }
@@ -59,9 +62,48 @@ func loadHouse() (saved house) {
 	return saved
 }
 
-func saveHouse(h house) {
+func saveHouse(h house) error {
+	if runtime.GOOS == "windows" && h.Windows == "" {
+		h.Windows = "manual"
+		if useWSL {
+			h.Windows = "wsl"
+		}
+	}
 	data, _ := json.MarshalIndent(h, "", "\t")
-	_ = os.WriteFile(appFile("house.json"), data, 0o600)
+	file, err := os.CreateTemp(appFile("."), "house-*.json")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, err = file.Write(data)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), appFile("house.json"))
+}
+
+// Opening a listener or following an invite is not installing a house. Mark it
+// before the saved URL or appVersion can look like a prior WSL installation.
+func rememberManual(address string) error {
+	if runtime.GOOS != "windows" || useWSL || !local(address) {
+		return nil
+	}
+	h := loadHouse()
+	if h.Windows != "" {
+		return nil
+	}
+	h.Windows = "manual"
+	if err := saveHouse(h); err != nil {
+		return err
+	}
+	setHouse(func(state *HouseState) { state.StartsWhenDown = h.starts() })
+	if startWhenDownItem != nil {
+		startWhenDownItem.SetChecked(h.starts())
+	}
+	return nil
 }
 
 // local is whether the server's address is this machine, the only house the
@@ -92,11 +134,17 @@ func port(origin string) string {
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-// runHouse passes each action to the login shell, inside WSL on Windows.
-// vars are more NAME=value lines for the script, their values already quoted.
-func runHouse(action string, h house, timeout time.Duration, vars ...string) (string, error) {
+// Only stage takes an argument: the version of the app about to be installed.
+func runHouse(action string, h house, timeout time.Duration, next ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
+	if runtime.GOOS == "windows" && !useWSL {
+		return windowsHouse(ctx, action, h, next...)
+	}
+	var vars []string
+	if len(next) != 0 {
+		vars = append(vars, "HOUSE_NEXT="+shellQuote(next[0]))
+	}
 	dir := h.dir()
 	if dir == "~" || strings.HasPrefix(dir, "~/") {
 		dir = `"$HOME"` + shellQuote(strings.TrimPrefix(dir, "~"))
@@ -164,6 +212,10 @@ func openRunningHouse(h house, expectedPID string) bool {
 	}
 	// The window trusts just one origin. Relaunch as Join does, without taking
 	// ownership of the running process or interrupting a switch in progress.
+	if err := rememberManual(address); err != nil {
+		boot.failDetails(bootFailure{Note: "Couldn't save the house settings.", Diagnostics: err.Error()}, true)
+		return true
+	}
 	if address != origin && switching.CompareAndSwap(false, true) {
 		_ = relaunchAt(address, "")
 	}
@@ -234,7 +286,7 @@ func startHouse(manual bool) {
 	if stoppedByHand.Load() || (!manual && !h.starts()) {
 		return
 	}
-	if runtime.GOOS == "windows" {
+	if useWSL {
 		boot.set("Waking WSL")
 		failure := wakeWSL()
 		wslFailed = failure != nil
@@ -251,6 +303,16 @@ func startHouse(manual bool) {
 	}
 	if h.command() == "arbe" && openRunningHouse(h, "") {
 		return
+	}
+	if runtime.GOOS == "windows" && h.Windows != "native" && !useWSL {
+		if h.Windows == "manual" && h.Start == nil {
+			h.Start = new(bool)
+		}
+		h.Windows = "native"
+		if err := saveHouse(h); err != nil {
+			startupFailed(h, err)
+			return
+		}
 	}
 	triedHouseStart = true
 	out, err := runHouse("start", h, 30*time.Second)
@@ -283,7 +345,7 @@ func leaveHouse() error {
 		boot.Lock()
 		choosing := boot.choosing
 		boot.Unlock()
-		if choosing || wslFailed {
+		if !useWSL || choosing || wslFailed {
 			return nil
 		}
 	}
@@ -414,7 +476,7 @@ func (Desktop) Boot() Boot {
 		App:      mygo.App.Version(),
 		Platform: runtime.GOOS + "/" + runtime.GOARCH,
 	}
-	if runtime.GOOS == "windows" && local(origin) {
+	if useWSL && local(origin) {
 		state.Platform += " (app) · Linux via WSL (house)"
 	}
 	if boot.choosing {

@@ -302,6 +302,8 @@ export function createHouseSettings({
 		setStopping(stop)
 		houseRunners.killSelf()
 		await Promise.all([stop, runnerExit])
+		// Windows locks loaded modules. Let the desktop take up the release once this process exits.
+		if (process.platform === 'win32' && process.env.ARBE_DESKTOP_HOUSE) process.exit(75)
 		try {
 			update.activateStagedRelease()
 		} catch (error) {

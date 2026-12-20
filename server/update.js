@@ -84,15 +84,20 @@ function releaseFailure(stderr) {
 	return 'check the house log on this machine'
 }
 
-/** The app's signed release downloader, also used by the terminal without a running house. */
+/** The app's signed release downloader, also used by the terminal without a running house. Windows has no sh. */
 export function fetchRelease(root) {
+	const [file, args] =
+		process.platform === 'win32'
+			? [process.execPath, [path.join(root, 'desktop', 'windows-release.js'), 'update']]
+			: ['sh', [path.join(root, 'desktop', 'house.sh'), 'update']]
 	return new Promise((resolve, reject) =>
 		execFile(
-			'sh',
-			[path.join(root, 'desktop', 'house.sh'), 'update'],
+			file,
+			args,
 			{
 				env: { ...process.env, HOUSE_SCRIPT: '', XDG_DATA_HOME: path.dirname(path.dirname(root)) },
 				timeout: 10 * 60_000,
+				windowsHide: true,
 			},
 			(error, _out, err) => {
 				if (error)
