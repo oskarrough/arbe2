@@ -48,6 +48,7 @@ export function createCommands({
 	ask,
 	reconfigure,
 	newAgent,
+	addAgent,
 	setUp,
 	routed,
 	fresh,
@@ -467,11 +468,7 @@ export function createCommands({
 				? named.filter((one) => mentioned.some((bot) => bot.name === one.name))
 				: named
 			if (mentioned.length)
-				for (const one of named.filter((item) => !item.name)) {
-					const { agents } = await tx.doc(Thread, id)
-					agents[agentKeyFor(one)] = await newAgent(tx, id, { after: 0 })
-					await setUp(tx, agents[agentKeyFor(one)].conversation, id, one)
-				}
+				for (const one of named.filter((item) => !item.name)) await addAgent(tx, id, one)
 			const { images, body } = message
 			const result = await send(
 				tx,

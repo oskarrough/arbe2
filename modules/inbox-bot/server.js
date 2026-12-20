@@ -525,11 +525,9 @@ Keep chat short. Separate independent items with a blank line. If you were wrong
 				const saved = await tx.doc(Window)
 				if (saved.home && !(await core.threadIn(tx, saved.home)).hidden) return { home: saved.home }
 				const { home, name, to } = await make(tx)
-				const row = await core.threadIn(tx, home)
-				const agent = await core.newAgent(tx, home, { after: 0 })
-				row.agents[home] = agent
+				// Its instructions read the new home: set it first
 				Object.assign(saved, { home, html: '' })
-				await core.setUp(tx, agent.conversation, home, { ...to, name, home }, [inbox])
+				const agent = await core.addAgent(tx, home, { ...to, name, home }, { extraTools: [inbox] })
 				const task = await tx.createTask(Batch, { agent: agent.conversation }, background(home))
 				const news = await tx.doc(News)
 				clearNews(news, task)

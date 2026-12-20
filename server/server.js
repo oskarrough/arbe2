@@ -1260,10 +1260,7 @@ async function send(tx, threadId, message, options = {}) {
 	const entry = await append(tx, threadId, message, options)
 	/** A bot that opens a thread joins it after its first message, which it has said and so never reads back */
 	if (options.opener) {
-		const row = await tx.doc(Thread, threadId)
-		const key = agentKeyFor(options.opener)
-		row.agents[key] = await newAgent(tx, threadId, { after: entry.entry })
-		await setUp(tx, row.agents[key].conversation, threadId, options.opener)
+		await addAgent(tx, threadId, options.opener, { after: entry.entry })
 	}
 	return entry
 }
@@ -1347,10 +1344,8 @@ async function ask(tx, row, threadId, upTo, to, { steer, behind }) {
 	let turn
 	for (const one of to) {
 		const key = agentKeyFor(one)
-		if (!row.agents[key]) {
-			row.agents[key] = await newAgent(tx, threadId, { after: 0 })
-			await setUp(tx, row.agents[key].conversation, threadId, one)
-		} else {
+		if (!row.agents[key]) await addAgent(tx, threadId, one)
+		else {
 			await reconfigure(tx, row.agents[key], one, threadId)
 			if (!behind[key]) continue
 		}
@@ -1485,6 +1480,19 @@ const ranAs = (to, cwd) => ({
 	runner: to.runner,
 	folder: cwd,
 })
+
+/**
+ * A new agent in a thread, under the key `to` asks it by, set up to run as `to`; `after` is where it starts reading
+ * @param {To} to
+ * @returns {Promise<Recipient>} its row in the thread's doc, live in the commit
+ */
+async function addAgent(tx, threadId, to, { after = 0, extraTools = [] } = {}) {
+	const row = await tx.doc(Thread, threadId)
+	const key = agentKeyFor(to)
+	row.agents[key] = await newAgent(tx, threadId, { after })
+	await setUp(tx, row.agents[key].conversation, threadId, to, extraTools)
+	return row.agents[key]
+}
 
 /** @param {To} to */
 const setUp = async (tx, conversation, threadId, to, extraTools = []) => {
@@ -1946,6 +1954,7 @@ const {
 	ask,
 	reconfigure,
 	newAgent,
+	addAgent,
 	setUp,
 	routed,
 	fresh,
@@ -2239,8 +2248,7 @@ const core = {
 	/** Where another of the owner's devices opens this house, as links to it carry: arbe.json's `address`, else Serve's,
 	 * else null */
 	houseAddress: () => invites.houseAddress(),
-	newAgent,
-	setUp,
+	addAgent,
 	setTitleIn,
 	threadIds,
 	descendants,

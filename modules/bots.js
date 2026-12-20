@@ -479,15 +479,7 @@ export function server(core) {
 			}
 			const id = await core.startThread(tx, `${name}'s dreams`, home, tools)
 			bot.dreams = id
-			const row = await core.threadIn(tx, id)
-			const key = String(home)
-			row.agents[key] = await core.newAgent(tx, id, { after: 0 })
-			await core.setUp(tx, row.agents[key].conversation, id, {
-				...bot.to,
-				...bot.dreamsTo,
-				name,
-				home,
-			})
+			await core.addAgent(tx, id, { ...bot.to, ...bot.dreamsTo, name, home })
 			return id
 		})
 	}

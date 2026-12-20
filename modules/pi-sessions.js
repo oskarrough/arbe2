@@ -21,7 +21,7 @@ export const on = false
 
 export async function server(core) {
 	// Server-only files, which a runner doesn't have
-	const { AGENT, writtenTo } = await import('../client/to.js')
+	const { writtenTo } = await import('../client/to.js')
 	const { defaultTitle } = await import('../client/title.js')
 	/** The thread's first entry says which pi session it came from; its messages are the other kind, so nothing else reads it */
 	const SOURCE = 'arbe.pi-session'
@@ -198,8 +198,7 @@ export async function server(core) {
 					name: read.name ?? found.firstMessage.split('\n')[0].slice(0, 100),
 				},
 			})
-			const agent = await core.newAgent(tx, threadId, { after: 0 })
-			await core.setUp(tx, agent.conversation, threadId, to)
+			const agent = await core.addAgent(tx, threadId, to)
 			for (const { type, messages } of read.items)
 				for (const message of messages) {
 					if (type === 'compaction') {
@@ -250,7 +249,6 @@ export async function server(core) {
 						})
 					}
 				}
-			;(await core.threadIn(tx, threadId)).agents[AGENT] = agent
 			return threadId
 		})
 		return { id: thread }
