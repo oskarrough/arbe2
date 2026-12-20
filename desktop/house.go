@@ -202,7 +202,7 @@ func startupFailed(h house, err error) {
 			}
 		}
 	}
-	boot.failDetails(note, true, said)
+	boot.failDetails(bootFailure{Note: note, Diagnostics: said}, true)
 }
 
 // logPath is the log house.sh named, as a path this machine opens: on
@@ -236,11 +236,11 @@ func startHouse(manual bool) {
 	}
 	if runtime.GOOS == "windows" {
 		boot.set("Waking WSL")
-		err := wakeWSL()
-		wslFailed = err != nil
-		if err != nil {
-			note, detail, _ := strings.Cut(err.Error(), "\n\n")
-			boot.failDetails(strings.ReplaceAll(note, "\n", " "), true, detail)
+		failure := wakeWSL()
+		wslFailed = failure != nil
+		if failure != nil {
+			failure.WSL = true
+			boot.failDetails(*failure, true)
 			return
 		}
 		boot.set("Connecting to the house")
@@ -265,7 +265,7 @@ func startHouse(manual bool) {
 		boot.installing = strings.HasSuffix(out, "installing")
 	}
 	boot.manualStart = false
-	boot.starting, boot.failed, boot.stopped, boot.note = true, false, false, ""
+	boot.starting, boot.failed, boot.stopped = true, false, false
 	boot.Unlock()
 	boot.tell()
 }
@@ -308,8 +308,7 @@ type bootState struct {
 	starting    bool // this app started the house and waits for it
 	failed      bool
 	stopped     bool // local startup stopped and won't auto-retry until Try again
-	note        string
-	diagnostics string
+	failure     bootFailure
 	choosing    bool // a first launch asks whether to start a house here or join one
 }
 
@@ -327,7 +326,7 @@ func (b *bootState) waitForStart() {
 	b.Lock()
 	changed := !b.manualStart
 	b.manualStart = true
-	b.failed, b.stopped, b.note = false, false, ""
+	b.failed, b.stopped = false, false
 	b.Unlock()
 	if changed {
 		b.tell()
@@ -336,13 +335,21 @@ func (b *bootState) waitForStart() {
 
 // fail turns the starting page into the error page.
 func (b *bootState) fail(note string, stopped bool) {
-	b.failDetails(note, stopped, "")
+	b.failDetails(bootFailure{Note: note}, stopped)
 }
 
-func (b *bootState) failDetails(note string, stopped bool, diagnostics string) {
+type bootFailure struct {
+	Note        string `json:"note"`
+	Diagnostics string `json:"diagnostics,omitempty"`
+	WSL         bool   `json:"wsl,omitempty"`
+	Command     string `json:"command,omitempty"`
+	After       string `json:"after,omitempty"`
+}
+
+func (b *bootState) failDetails(failure bootFailure, stopped bool) {
 	b.Lock()
 	b.manualStart = false
-	b.failed, b.stopped, b.note, b.diagnostics = true, stopped, note, diagnostics
+	b.failed, b.stopped, b.failure = true, stopped, failure
 	b.Unlock()
 	b.tell()
 }
@@ -351,7 +358,7 @@ func (b *bootState) failDetails(note string, stopped bool, diagnostics string) {
 func (b *bootState) retry() {
 	b.Lock()
 	b.manualStart = false
-	b.failed, b.stopped, b.note, b.step = false, false, "", "Connecting to the house"
+	b.failed, b.stopped, b.step = false, false, "Connecting to the house"
 	b.Unlock()
 	b.tell()
 }
@@ -384,13 +391,12 @@ func (Desktop) RememberHouseVersion(version string) error {
 // Boot is what the starting page shows, asked twice a second: a step under
 // "Starting arbe", or, once Failed, the error page with its note.
 type Boot struct {
+	bootFailure
 	Server           string `json:"server"`
 	Step             string `json:"step"`
 	Detail           string `json:"detail"`
 	Failed           bool   `json:"failed"`
 	Stopped          bool   `json:"stopped"`
-	Note             string `json:"note"`
-	Diagnostics      string `json:"diagnostics,omitempty"`
 	Choosing         bool   `json:"choosing"`
 	App              string `json:"app"`
 	Platform         string `json:"platform"`
@@ -418,9 +424,8 @@ func (Desktop) Boot() Boot {
 	if boot.failed || boot.manualStart {
 		state.Failed = true
 		state.Stopped = boot.stopped
-		state.Note = boot.note
 		if !boot.manualStart {
-			state.Diagnostics = boot.diagnostics
+			state.bootFailure = boot.failure
 		}
 		state.ManualStart = boot.manualStart
 		state.StartsWhenDown = houseState().StartsWhenDown
@@ -469,7 +474,7 @@ func (b *bootState) failWithLog(note string) {
 	b.Lock()
 	log := b.log
 	b.Unlock()
-	b.failDetails(note, false, log.tail(10))
+	b.failDetails(bootFailure{Note: note, Diagnostics: log.tail(10)}, false)
 }
 
 // houseStopped turns the starting page into the error page when the house it

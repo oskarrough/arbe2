@@ -182,6 +182,29 @@
 			.versions {
 				margin-top: var(--space-3);
 			}
+			#wsl p {
+				margin-top: var(--space-3);
+				color: var(--ink);
+			}
+			#powershell:not([hidden]) {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: var(--space-2);
+				margin-top: var(--space-2);
+				padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+				background: var(--tint);
+				border-radius: var(--radius-small);
+			}
+			#powershell code {
+				white-space: pre;
+				overflow: auto;
+				user-select: all;
+			}
+			#powershell button {
+				flex: none;
+				font-size: var(--text-small);
+			}
 			.house:empty {
 				display: none;
 			}
@@ -372,6 +395,18 @@
 			</div>
 			<div class="failed">
 				<h1 class="stopped-copy">Couldn’t start the house</h1>
+				<div id="wsl" hidden>
+					<p>
+						For now, you need Windows Subsystem for Linux (WSL) to run a house on Windows, but not
+						to join one.
+					</p>
+					<p id="wsl-note"></p>
+					<div id="powershell" hidden>
+						<code></code>
+						<button type="button" class="ghost" aria-live="polite">Copy</button>
+					</div>
+					<p id="wsl-after"></p>
+				</div>
 				<h1 class="waiting-copy">Waiting for the house</h1>
 				<p class="waiting-copy">Arbe will open <code class="server"></code> when it’s ready.</p>
 				<p class="actions">
@@ -470,12 +505,30 @@
 					first = false
 				}
 				const house = $('.house')
-				const note = boot.note ?? ''
+				$('#wsl').hidden = !boot.wsl
+				if (boot.wsl) {
+					show($('#wsl-note'), boot.note)
+					$('#powershell').hidden = !boot.command
+					show($('#powershell code'), boot.command ?? '')
+					show($('#wsl-after'), boot.after ?? '')
+				}
+				const note = boot.wsl ? '' : (boot.note ?? '')
 				if (house.textContent !== note) {
 					house.textContent = note
 					house.scrollTop = house.scrollHeight
 				}
 			}
+
+			const copy = $('#powershell button')
+			copy.addEventListener('click', async () => {
+				try {
+					await mygo.call('Desktop.WriteText', latest.command)
+					show(copy, 'Copied')
+				} catch {
+					show(copy, 'Copy failed')
+				}
+				setTimeout(() => show(copy, 'Copy'), 1500)
+			})
 
 			$('#try').addEventListener('click', () => {
 				// Flip immediately into Starting Arbe so the click feels instant even before the poll ticks
@@ -547,7 +600,9 @@
 				feedbackError.textContent = ''
 				const message = feedbackForm.message.value.trim()
 				const includeLog = feedbackForm.includeLog.checked
-				const log = [latest.note, latest.diagnostics].filter(Boolean).join('\n')
+				const log = [latest.note, latest.command, latest.after, latest.diagnostics]
+					.filter(Boolean)
+					.join('\n')
 				const hasLog = Boolean(log.trim())
 				if (!message && !(includeLog && hasLog)) {
 					feedbackError.textContent = 'Write a note first.'

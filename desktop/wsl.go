@@ -57,9 +57,9 @@ func resumeWaking() {
 	wake.Unlock()
 }
 
-func wakeWSL() error {
+func wakeWSL() *bootFailure {
 	if _, err := exec.LookPath("wsl.exe"); err != nil {
-		return errors.New(wslNotInstalled)
+		return enableWSL("WSL isn’t installed.")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), waking)
 	done := make(chan struct{})
@@ -67,7 +67,7 @@ func wakeWSL() error {
 	if wake.quit {
 		wake.Unlock()
 		cancel()
-		return errors.New("Stopped waking WSL.")
+		return &bootFailure{Note: "Stopped waking WSL."}
 	}
 	wake.cancel, wake.done = cancel, done
 	wake.Unlock()
@@ -83,18 +83,24 @@ func wakeWSL() error {
 		return nil
 	}
 	if errors.Is(ctx.Err(), context.Canceled) {
-		return errors.New("Stopped waking WSL.")
+		return &bootFailure{Note: "Stopped waking WSL."}
 	}
 	if ctx.Err() != nil {
-		return errors.New("WSL didn't start within " + waking.String() + ". Open Ubuntu (or your WSL terminal) from the Start menu to see why; then try again once WSL starts.")
+		return &bootFailure{Note: "WSL didn’t start within " + waking.String() + ". Open your WSL terminal from the Start menu to see why, then try again."}
 	}
-	return errors.New(explainWSL(decodeWSL(out), err))
+	return explainWSL(decodeWSL(out), err)
 }
 
-const wslNotInstalled = "The house needs WSL. In PowerShell as administrator, run: wsl --install --no-distribution\nRestart Windows, then try again."
+func enableWSL(reason string) *bootFailure {
+	return &bootFailure{
+		Note:    reason + " Open PowerShell as administrator and run:",
+		Command: "wsl --install --no-distribution",
+		After:   "Restart Windows, then try again.",
+	}
+}
 
 // WSL's error codes work in every language; the English phrases catch older versions.
-func explainWSL(said string, err error) string {
+func explainWSL(said string, err error) *bootFailure {
 	message := strings.ToLower(said)
 	has := func(words ...string) bool {
 		for _, word := range words {
@@ -106,19 +112,23 @@ func explainWSL(said string, err error) string {
 	}
 	switch {
 	case has("WSL_E_DEFAULT_DISTRO_NOT_FOUND", "WSL_E_DISTRO_NOT_FOUND", "no installed distributions"):
-		return "WSL has no Linux distribution. In PowerShell, run: wsl --install -d Ubuntu\nCreate your Ubuntu user, then try again."
+		return &bootFailure{
+			Note:    "WSL has no Linux distribution. In PowerShell, run:",
+			Command: "wsl --install -d Ubuntu",
+			After:   "Choose an Ubuntu username and password when prompted, then click Try again here.",
+		}
 	case has("WSL_E_WSL_OPTIONAL_COMPONENT_REQUIRED", "0x8007019e", "Subsystem for Linux is not installed", "Subsystem for Linux has not been enabled"):
-		return wslNotInstalled
+		return enableWSL("WSL isn’t enabled.")
 	case has("WSL_E_VIRTUAL_MACHINE_PLATFORM_REQUIRED"):
-		return "Virtual Machine Platform is off. In PowerShell as administrator, run: wsl --install --no-distribution\nRestart Windows, then try again."
+		return enableWSL("Virtual Machine Platform is off.")
 	case has("0x80370102", "HCS_E_HYPERV_NOT_INSTALLED"):
-		return "WSL can't start: a Windows feature it needs isn't available. Check that Task Manager, Performance, CPU says Virtualization: Enabled (if not, turn it on in your PC's firmware settings), and that Virtual Machine Platform is on in Windows Features. Restart Windows, then try again."
+		return &bootFailure{Note: "WSL can’t start. In Task Manager → Performance → CPU, check that virtualization is enabled. If not, enable it in your PC’s firmware settings. Turn on Virtual Machine Platform in Windows Features, restart Windows, then try again."}
 	}
 	detail := strings.TrimSpace(said)
 	if detail == "" {
 		detail = err.Error()
 	}
-	return "WSL didn't start. Open Ubuntu (or your WSL terminal) from the Start menu; then try again once WSL starts.\n\n" + detail
+	return &bootFailure{Note: "WSL didn’t start. Open your WSL terminal from the Start menu to see why, then try again.", Diagnostics: detail}
 }
 
 // decodeWSL reads wsl.exe's output, which older versions write in UTF-16

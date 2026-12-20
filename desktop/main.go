@@ -560,7 +560,7 @@ func waitForServer(target string) {
 	setHouse(func(s *HouseState) { s.Update = false })
 	boot.Lock()
 	boot.log, boot.manualStart = attemptLog{}, false
-	boot.step, boot.failed, boot.stopped, boot.note, boot.installing, boot.starting = "", false, false, "", false, false
+	boot.step, boot.failed, boot.stopped, boot.installing, boot.starting = "", false, false, false, false
 	boot.Unlock()
 	mygo.RunOnMain(func() { _ = win.Page().LoadURL(startingURL()) })
 
