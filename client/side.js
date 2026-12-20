@@ -42,14 +42,14 @@ const keepLast = (id, key) => {
 }
 /** Shows a page in the thread's column, or closes it with none; on a phone it lies over the thread, so opening it is a
  * step that back closes */
-export const openSide = (id, key) => {
+export const openSide = (id, key, section = '') => {
 	if (onPhone() && !key && history.state?.side === id) return history.back()
 	if (onPhone() && key && !shown().has(id)) history.pushState({ side: id }, '', location.href)
-	if (id && key) keepLast(id, key)
+	if (id && key && shown().get(id)?.key !== key) keepLast(id, key)
 	if (key && onPhone()) blurTyping()
 	setShown((pages) => {
 		const next = new Map(pages)
-		if (key) next.set(id, { key })
+		if (key) next.set(id, { key, section })
 		else next.delete(id)
 		return next
 	})
@@ -57,22 +57,14 @@ export const openSide = (id, key) => {
 addEventListener('popstate', (event) => {
 	if (onPhone() && !event.state?.side && shown().size) setShown(new Map())
 })
-/** A side page opened a page deeper says how to step back, which a phone's bar ‹ takes before closing the column */
-const [deeper, setDeeper] = createSignal(new Map())
-export const onSideBack = (id, way) => {
-	setDeeper((ways) => new Map(ways).set(id, way))
-	return () =>
-		setDeeper((ways) => {
-			if (ways.get(id) !== way) return ways
-			const next = new Map(ways)
-			next.delete(id)
-			return next
-		})
+/** Details opens on its list unless a menu asks for a particular section. */
+export const sideSection = (id) => shown().get(id)?.section ?? ''
+/** The phone bar's ‹ steps back through Settings from the prompt, then the list, then the thread. */
+export const sideBack = (id) => {
+	const section = sideSection(id)
+	if (!section) return openSide(id, null)
+	openSide(id, 'details', section === 'prompt' ? 'settings' : '')
 }
-/** Whether the column shows a page deeper than its list */
-export const sideDeeper = (id) => Boolean(deeper().get(id)?.open())
-/** The bar's ‹ beside the column: a page back, or the column shut */
-export const sideBack = (id) => (sideDeeper(id) ? deeper().get(id).back() : openSide(id, null))
 export const toggleSide = (id, key) => openSide(id, sideOf(id)?.key === key ? null : key)
 /** Opens the column on the page last used, or shuts it */
 export const toggleShown = (id) => openSide(id, sideOf(id) ? null : (lastOf(id) ?? 'details'))

@@ -341,17 +341,24 @@ export const threadMenu = (id, { open = true, onRename } = {}) => {
 	const thread = threadOf(id)
 	const descendants = !bot && thread && archivedArrived() ? openDescendants(id) : []
 	const mentionsOnly = !!thread?.mentionsOnly
-	const openDetails = () => {
+	const openSettings = () => {
 		openThread(id)
-		openSide(id, 'details')
+		openSide(id, 'details', 'settings')
 	}
 	const renameInDetails = () => {
-		openDetails()
-		focusRenameField(id)
+		openSettings()
+		requestAnimationFrame(() => {
+			const field = document.querySelector(
+				`.thread-settings[data-thread="${id}"] :is(.thread-title input, input.bot-name)`,
+			)
+			if (!(field instanceof HTMLInputElement)) return
+			field.focus()
+			field.select()
+		})
 	}
 	return [
 		open && { label: 'Open', run: () => openThread(id) },
-		bot && { label: 'Settings', run: () => (openDetails(), openSettingsFold()) },
+		bot && { label: 'Settings', run: openSettings },
 		{ label: 'Rename…', run: onRename ?? renameInDetails },
 		!bot &&
 			server().modules.includes('auto-title') && {
@@ -392,28 +399,6 @@ export const threadMenu = (id, { open = true, onRename } = {}) => {
 			run: () => archiveThreads([...descendants, id]),
 		},
 	]
-}
-
-/** Opens the details' Settings fold and brings it into view */
-function openSettingsFold() {
-	requestAnimationFrame(() => {
-		const fold = document.querySelector('details.fold.settings')
-		if (!(fold instanceof HTMLDetailsElement)) return
-		fold.open = true
-		fold.scrollIntoView({ block: 'start', behavior: 'smooth' })
-	})
-}
-
-function focusRenameField(id) {
-	const label = homeBot(id) ? 'Bot name' : 'Thread title'
-	requestAnimationFrame(() => {
-		const field = document.querySelector(`input[aria-label="${label}"]`)
-		if (!(field instanceof HTMLInputElement)) return
-		const fold = field.closest('details')
-		if (fold) fold.open = true
-		field.focus()
-		field.select()
-	})
 }
 
 /** An answer or failure only needs a look while it's unread. */

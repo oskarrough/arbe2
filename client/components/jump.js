@@ -108,7 +108,9 @@ const alsoOf = ({ label, also }) => also ?? ALSO[label.replace(/…$/, '')] ?? '
 const fitAction = (text, action) => {
 	const also = alsoOf(action)
 	if (text.toLowerCase() === also.split(' ', 1)[0]) return 0.5
-	return matches(text, action.label) ? fit(text, action.label) : 3 + fit(text, also) / 4
+	return matches(text, action.label)
+		? fit(text, action.label.replace(/…$/, ''))
+		: 3 + fit(text, also) / 4
 }
 /** The actions that answer to what's typed, best first */
 const fittingActions = (text, actions) =>

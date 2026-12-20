@@ -1,12 +1,12 @@
 /** Details and tools for the thread on screen, or the one about to start. */
 import html from '@solidjs/html'
-import { createMemo, createSignal, For, onSettled, Show } from 'solid-js'
+import { createMemo, createSignal, For, Show } from 'solid-js'
 import { statusReason } from '../../modules/thread-status/lines.js'
 import { lasted } from '../time.js'
 import { Icon } from './icons.js'
 import { Panes } from './panes.js'
 import { Sections } from './sections.js'
-import { onSideBack, openSide, PageTabs, SideToggle } from '../side.js'
+import { openSide, PageTabs, sideSection, SideToggle } from '../side.js'
 import { api, feedView } from '../feed.js'
 import { colorOf } from '../hues.js'
 import {
@@ -16,6 +16,7 @@ import {
 	setMentionsOnly,
 	renameThread,
 	threadOf,
+	threadRows,
 	regenerateTitle,
 	retitling,
 } from '../lists.js'
@@ -76,7 +77,9 @@ function PieceItem(props) {
  */
 export function DetailsPage(props) {
 	const id = () => props.id
-	const here = () => threadOf(id())
+	const here = createMemo(
+		() => id() && (threadOf(id()) ?? threadRows().archived.find((row) => row.id === id())),
+	)
 	const bot = () => homeBot(id())
 	const archive = busy(() => archiveThread(id(), !here()?.archived))
 	// A bot's home is named for it already, so only who else is there; each once, as an ask's line names them
@@ -118,15 +121,7 @@ export function DetailsPage(props) {
 			(member) => member === id() || ancestors.has(member) || descendants.has(member),
 		)
 	}
-	/** The page open in the column: '' for the list, or a row's id */
-	const [page, setPage] = createSignal('')
-	// A phone's bar ‹ steps back a page; the page's own ‹ is for a wide screen
-	onSettled(() =>
-		onSideBack(props.id, {
-			open: () => Boolean(page()),
-			back: () => setPage(page() === 'prompt' ? 'settings' : ''),
-		}),
-	)
+	const setPage = (section) => openSide(id(), 'details', section)
 	/** Every thread around this one: the bot's, or the thread's own line without itself */
 	const others = createMemo(() =>
 		bot()
@@ -249,11 +244,13 @@ export function DetailsPage(props) {
 	})
 	const spent = threadSpent(() => (server().modules.includes('usage') ? id() : null))
 	const settings = () =>
-		html`<div class="thread-settings">
+		html`<div class="thread-settings" data-thread=${id()}>
 			<${Show} when=${() => server().modules.includes('pi-sessions')}>
 				<${PiSource} thread=${id()} />
 			<//>
-			<${Show} when=${() => !bot()}><${Title} thread=${id()} /><//>
+			<${Show} when=${() => !bot()}
+				><${Title} thread=${id()} title=${() => here()?.title ?? ''}
+			/><//>
 			<${Show} when=${() => members().length > 1}>
 				<h3>In this thread</h3>
 				<p id="members">
@@ -369,8 +366,8 @@ export function DetailsPage(props) {
 				<${Sections}
 					title="Details"
 					sections=${sections}
-					open=${page}
-					onOpen=${(next) => setPage(next)}
+					open=${() => sideSection(id())}
+					onOpen=${setPage}
 					wide=${false}
 					search=${false}
 					head=${html`<${PageTabs} id=${id()} />`}
@@ -399,7 +396,6 @@ export function DetailsPage(props) {
 }
 
 function Title(props) {
-	const title = () => threadOf(props.thread)?.title ?? ''
 	// The model writes a new one, and the request answers once it's written or why it wasn't; till then the button turns
 	const [failed, setFailed] = createSignal('')
 	const regenerate = busy(
@@ -416,7 +412,7 @@ function Title(props) {
 				class="bare"
 				aria-label="Thread title"
 				title="Rename this thread"
-				value=${title}
+				value=${() => props.title}
 				onSave=${(next) => renameThread(props.thread, next)}
 			/>
 			<${Show} when=${() => server().modules.includes('auto-title') && !homeBot(props.thread)}>
