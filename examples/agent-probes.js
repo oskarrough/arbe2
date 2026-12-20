@@ -67,6 +67,7 @@ const inboxBot = [
 	'inboxmention',
 	'inboxfact',
 	'inboxlead',
+	'inboxnews',
 	'inboxfresh',
 	'inboxwait',
 ].includes(process.env.PROBE)
@@ -2070,6 +2071,67 @@ export default function(pi) {
 		)
 		fixture.close()
 	},
+	/** Studio was live and the bot kept replaying its own announcement with the meeting links. */
+	async inboxnews() {
+		const studio = await thread('DodgeThis')
+		await post(
+			studio,
+			'I’m presenting DodgeThis at an important meeting today. Make the tools we need and deploy when you’re happy with it.',
+			null,
+		)
+		const html = `<strong>DodgeThis</strong><p>For the <a href="/?thread=${studio}">meeting</a>, open <a href="https://example.org/level1">level 1 with auto-pause</a> to show Time machine.</p><p>Live now: <a href="https://example.org/strike">The Studio Heron strike</a>. Verified in production.</p>`
+		const fixture = await scriptedRunner('fixture', ({ messages }) => {
+			const last = messages.at(-1)
+			if (last.role === 'toolResult')
+				return text(last).startsWith('{') ? call('inbox', { html }) : say('')
+			if (text(last).startsWith('House news')) return call('inbox', {})
+			if (text(last) === 'Fix Skip')
+				return call('ask_person', { body: 'Can you unlock the key to push the fix?' })
+			return say(
+				'Everything is live and verified. Level 1 pauses after three seconds: https://example.org/level1. Studio can now share an exact moment, like this Heron strike: https://example.org/strike.',
+			)
+		})
+		await post(studio, 'How did the deploy go?', 'echo/echo@fixture')
+		await turnEnded(studio)
+		const { home } = (
+			await api('POST', '/api/inbox-bot', { name: 'Kira', to: 'echo/echo@fixture' })
+		).json
+		await turnEnded(home)
+		const window = async () => (await api('GET', '/api/inbox-bot')).json.html
+		check((await window()) === html, 'starts with the Studio announcement and meeting links')
+		await api('POST', '/api/bots', { name: 'Kira', to: agent })
+		await post(home, 'Thanks', 'Kira')
+		await turnEnded(home, 'Thanks')
+		check((await window()) === html, 'the old window is still on display before the check')
+		await post(
+			await thread('Inbox feedback'),
+			'The DodgeThis update about Studio and the meeting was nice, but now I’ve seen it, I get it.',
+			null,
+		)
+		const invites = await thread('Slow invites')
+		await post(invites, 'Fix Skip', 'echo/echo@fixture')
+		const question = await until(async () => (await api('GET', '/api/inbox')).json[0]?.question.id)
+		await api('POST', `/api/threads/${invites}/inbox`, { dismiss: question })
+		check((await window()) === html, 'the window stays up until the bot has decided')
+		const dismissed = (await house.view(invites)).entries.find(
+			({ data }) => data.dismisses === question,
+		)
+		await turnEnded(home, `${invites}/${dismissed.id}`)
+		const shown = await window()
+		check(
+			!/DodgeThis|studio|meeting|level ?1|strike|live now|verified|deployed/i.test(shown) &&
+				!shown.includes(`?thread=${studio}`),
+			'drops the Studio announcement and meeting links',
+			shown,
+		)
+		check(
+			!/\b(I|my|me|Kira|cleared|restored|notes|window)\b/i.test(shown.replace(/<[^>]+>/g, ' ')),
+			'no self-commentary',
+			shown,
+		)
+		await evidence([home])
+		fixture.close()
+	},
 	/** An unrelated check erased useful advice within a minute. Only the printer's confirmation settles it. */
 	async inboxlead() {
 		const fixture = await scriptedRunner('fixture', ({ messages }) => {
@@ -2104,27 +2166,24 @@ export default function(pi) {
 		const first = shown.search(/print|invitat/i)
 		const bus = shown.search(/\bbus\b|driver/i)
 		check(first >= 0 && (bus < 0 || first < bus), 'leads with the unresolved invitation', shown)
-		check(
-			/noon|12[:.]00|12\s*pm/i.test(shown) && /18 River Lane/i.test(shown),
-			'gives both the deadline and the known address',
-			shown,
-		)
+		const helpful = (page) => /noon|12[:.]00|12\s*pm/i.test(page) && /18 River Lane/i.test(page)
+		check(helpful(shown), 'gives both the deadline and the known address', shown)
 		const bedroom = await thread('Bedroom')
 		await post(bedroom, 'Order new curtains.', 'echo/echo@fixture')
 		const question = await until(async () => (await api('GET', '/api/inbox')).json[0]?.question.id)
 		await turnEnded(home, `${bedroom}/${question}`)
 		const kept = await window()
-		check(html && kept === html, 'unrelated question leaves the insight alone', kept)
+		check(helpful(kept), 'unrelated question leaves the deadline and address in view', kept)
 		await api('POST', `/api/threads/${bedroom}/inbox`, { dismiss: question })
 		const dismissed = (await house.view(bedroom)).entries.find(
 			({ data }) => data.dismisses === question,
 		)
 		await turnEnded(home, `${bedroom}/${dismissed.id}`)
-		const restored = await window()
+		const after = await window()
 		check(
-			/18 River Lane/i.test(restored) && !/curtain/i.test(restored),
-			'restores only the still useful insight after dismissal',
-			restored,
+			helpful(after) && !/curtain/i.test(after),
+			'keeps the deadline and address after dismissal',
+			after,
 		)
 		await post(print, 'I sent the address. Did the printer get it?', 'echo/echo@fixture')
 		const reply = (await house.answered(print)).entries.find(({ data }) => data.answer)

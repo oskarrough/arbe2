@@ -1,4 +1,4 @@
-/** Messages gather for thirty seconds from the first signal. While it works, closing a question hides even a painting still on its way. */
+/** Messages gather for thirty seconds from the first signal. A question closing during a check blocks its stale update without blanking the window. */
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import {
 	answered,
@@ -33,14 +33,14 @@ await scriptedRunner('desk', async ({ messages }) => {
 	paints.push(await window())
 	checks.push({ at: Date.now(), input: text(last) })
 	if (paints.length === 2) await release.promise
-	return call('inbox', { html: paints.length < 3 ? 'Needs you' : 'Current' })
+	return call('inbox', { html: ['Meeting at noon', 'Stale', 'Current'][paints.length - 1] })
 })
 const to = 'echo/echo@desk'
 const thread = await createThread('Choice')
 await sendEntry(thread, 'ask', to)
 const question = await until(async () => (await api('GET', '/api/inbox')).json[0]?.question.id)
 const { home } = (await api('POST', '/api/inbox-bot', { name: 'Finch', to })).json
-await until(async () => (await window()) === 'Needs you')
+await until(async () => (await window()) === 'Meeting at noon')
 await sendEntry(home, 'Are you there?', 'Finch')
 check(await answered(home), 'the Inbox bot has finished chatting')
 const first = await createThread('First reply')
@@ -85,7 +85,7 @@ check(
 )
 if (paints.length !== 2) done()
 await api('POST', `/api/threads/${thread}/inbox`, { dismiss: question })
-check((await window()) === '', 'dismissal hides the window before the bot finishes')
+check((await window()) === 'Meeting at noon', 'the meeting stays visible while the bot works')
 await sendEntry(news, 'Another update')
 await sendEntry(news, 'One more')
 release.resolve(undefined)
@@ -95,7 +95,7 @@ check(
 )
 await sendEntry(home, 'Anything else?', 'Finch')
 check(
-	(await answered(home, 2)) && paints.length === 3 && paints[2] === '',
+	(await answered(home, 2)) && paints.length === 3 && paints[2] === 'Meeting at noon',
 	'one follow-up for the burst, with no stale painting in between',
 	JSON.stringify(paints),
 )

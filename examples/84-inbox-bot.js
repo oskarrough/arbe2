@@ -90,7 +90,7 @@ check(
 	(await until(async () => !read.questions.length, 45000)) && checks === 2,
 	'a restart catches up with the pending dismissal once',
 )
-check(read.window === '', 'the bot sees an empty window after dismissal')
+check(read.window === 'choice', 'closing a question leaves the window in place for the next check')
 await sendEntry(home, 'paint first', 'Finch')
 await answered(home, 2)
 const open = JSON.stringify({ thread: question, message: asked })
