@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { randomUUID } from 'node:crypto'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -29,9 +28,7 @@ import {
 	createEditTool,
 	createReadTool,
 	createWriteTool,
-	DEFAULT_IMAGE_LIMITS,
 } from '@earendil-works/pi-durable/tools'
-import { createNodePhotonImages } from '@earendil-works/pi-durable/images/node'
 import { createCodemodeExtension } from '@earendil-works/pi-durable/codemode'
 import { CodemodeSandbox } from '@earendil-works/pi-codemode'
 import {
@@ -57,7 +54,6 @@ import {
 } from './modules.js'
 import { messageText } from '../client/message-text.js'
 import { EVENTS } from '../client/events.js'
-import { marked } from 'marked'
 import { matches } from '../client/matches.js'
 import { AGENT, exactTo, writtenTo, storedTo, storedAgentKey, agentKeyFor } from '../client/to.js'
 import { byAgent } from '../client/reply.js'
@@ -68,7 +64,7 @@ import { ownerName } from '../lib/people.js'
 import { eventText, runnerEvent, inScope } from '../lib/events.js'
 import { modelError } from '../lib/model-errors.js'
 import { serveLine } from '../lib/sharing.js'
-import { serveImage } from './images.js'
+import { createShown, serveImage } from './images.js'
 import { openImageStorage } from './image-store.js'
 import { watchVersion } from './version.js'
 import { createUpdate, gitHead } from './update.js'
@@ -1018,6 +1014,7 @@ function setOffers(runner, offered) {
 }
 /** What each runner said when it last connected; a runner whose key is gone stays here, so its agents can wait for its name */
 const known = async () => (await harness.snapshot(Runners, context)) ?? {}
+const shown = createShown({ harness, known, runners })
 const keys = async () => (await harness.snapshot(Keys, context)) ?? {}
 const thread = (id) => harness.snapshot(Thread, id, context)
 /** Each commit's work for once it's stored, best-effort: a commit that throws runs none of it */
@@ -1744,88 +1741,6 @@ async function outcome(threadId, agent, settled, mine) {
 		tasks: held.flatMap(({ data }) => (data.scheduledTask ? [data.scheduledTask] : [])),
 	}
 	return told.map((post) => ({ ...post, origin }))
-}
-
-const SHOWN = /!\[[^\]]*\]\(\s*<?([^()<>\s]+)>?\s*\)/g
-const SHOWN_TYPES = {
-	'.png': 'image/png',
-	'.jpg': 'image/jpeg',
-	'.jpeg': 'image/jpeg',
-	'.gif': 'image/gif',
-	'.webp': 'image/webp',
-	'.bmp': 'image/bmp',
-}
-let photon
-
-/** Tag each occurrence so the Markdown lexer can tell a picture from the same syntax written in code. */
-function picturePaths(body) {
-	if (!body.includes('![')) return []
-	const found = []
-	const tag = `arbe-picture-${randomUUID()}-`
-	const tagged = body.replace(SHOWN, (whole, file, index) => {
-		if (/^[a-z][\w+.-]+:/i.test(file)) return whole
-		const label = `${tag}${found.length}-`
-		found.push({ whole, file, index })
-		const at = whole.lastIndexOf(file)
-		return whole.slice(0, at) + label + whole.slice(at)
-	})
-	if (!found.length) return found
-	const pictures = new Set()
-	marked.walkTokens(marked.lexer(tagged), (token) => {
-		if (token.type === 'image' && token.href.startsWith(tag))
-			pictures.add(Number(token.href.slice(tag.length).split('-', 1)[0]))
-	})
-	return found.filter((_, index) => pictures.has(index))
-}
-
-/**
- * What an agent's message shows: each `![](path)` to a file on its machine, read through its runner and shrunk to what a
- * model takes, becomes one of the message's images, up to 8; the words keep the rest. One it can't show says why.
- * @param {AbortSignal} [signal]
- */
-async function shown(agent, body, signal) {
-	const found = picturePaths(body)
-	if (!found.length) return { words: body, images: null, routing: body }
-	const doc = await harness.snapshot(AgentDoc, agent, context)
-	const runner = doc?.model?.provider?.match(/^runner:(.+)$/)?.[1]
-	const home = runner && (await known())[runner]?.home
-	const env = runner && remoteEnv(runners, runner, doc.cwd)
-	const reading = signal ? { ...context, abortSignal: signal } : context
-	const images = []
-	let words = ''
-	let routing = ''
-	let cursor = 0
-	for (const { whole, file: at, index } of found) {
-		signal?.throwIfAborted()
-		const file = home && /^~(?=\/|$)/.test(at) ? home + at.slice(1) : at
-		const mimeType = SHOWN_TYPES[path.extname(file).toLowerCase()]
-		const image = await (async () => {
-			if (!env) return 'its runner is unknown'
-			if (!mimeType) return 'not a png, jpeg, gif, webp or bmp'
-			if (images.length === 8) return 'a message holds 8 images'
-			const info = await env.fileInfo(file, reading)
-			if (info.ok !== true) return errorLine(info.error, 'show image')
-			if (info.value.size > 64 * 1024 * 1024) return 'over 64 MB'
-			const bytes = await env.readBinaryFile(file, reading)
-			if (bytes.ok !== true) return errorLine(bytes.error, 'show image')
-			photon ??= createNodePhotonImages()
-			const prepared = await (await photon).prepare(bytes.value, mimeType, DEFAULT_IMAGE_LIMITS)
-			return prepared
-				? { type: /** @type {const} */ ('image'), mimeType: prepared.mimeType, data: prepared.data }
-				: "it doesn't decode, or can't be shrunk to fit"
-		})().catch((error) => errorLine(error, 'show image'))
-		const around = body.slice(cursor, index)
-		words += around
-		routing += `${around} `
-		if (typeof image === 'string') words += `(couldn't show ${at}: ${image})`
-		else images.push(image)
-		cursor = index + whole.length
-	}
-	return {
-		words: (words + body.slice(cursor)).replace(/\n{3,}/g, '\n\n').trim(),
-		images: images.length ? images : null,
-		routing: routing + body.slice(cursor),
-	}
 }
 
 /** Posts what a settled input told; a submitted input Pi never placed gives its messages back */

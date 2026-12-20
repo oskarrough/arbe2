@@ -1,4 +1,12 @@
+import { randomUUID } from 'node:crypto'
+import path from 'node:path'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
+import { AgentDoc } from '@earendil-works/pi-durable'
+import { DEFAULT_IMAGE_LIMITS } from '@earendil-works/pi-durable/tools'
+import { createNodePhotonImages } from '@earendil-works/pi-durable/images/node'
+import { marked } from 'marked'
+import { errorLine } from '../lib/util.js'
+import { remoteEnv } from '../runner/protocol.js'
 import { IMAGE_BYTES } from './http.js'
 
 /**
@@ -125,4 +133,93 @@ export function imageList(images) {
 	return images.length
 		? images.map(({ mimeType, data }) => ({ type: /** @type {const} */ ('image'), mimeType, data }))
 		: null
+}
+
+const SHOWN = /!\[[^\]]*\]\(\s*<?([^()<>\s]+)>?\s*\)/g
+const SHOWN_TYPES = {
+	'.png': 'image/png',
+	'.jpg': 'image/jpeg',
+	'.jpeg': 'image/jpeg',
+	'.gif': 'image/gif',
+	'.webp': 'image/webp',
+	'.bmp': 'image/bmp',
+}
+
+/** Tag each occurrence so the Markdown lexer can tell a picture from the same syntax written in code. */
+function picturePaths(body) {
+	if (!body.includes('![')) return []
+	const found = []
+	const tag = `arbe-picture-${randomUUID()}-`
+	const tagged = body.replace(SHOWN, (whole, file, index) => {
+		if (/^[a-z][\w+.-]+:/i.test(file)) return whole
+		const label = `${tag}${found.length}-`
+		found.push({ whole, file, index })
+		const at = whole.lastIndexOf(file)
+		return whole.slice(0, at) + label + whole.slice(at)
+	})
+	if (!found.length) return found
+	const pictures = new Set()
+	marked.walkTokens(marked.lexer(tagged), (token) => {
+		if (token.type === 'image' && token.href.startsWith(tag))
+			pictures.add(Number(token.href.slice(tag.length).split('-', 1)[0]))
+	})
+	return found.filter((_, index) => pictures.has(index))
+}
+
+export function createShown({ harness, known, runners }) {
+	let photon
+
+	/**
+	 * What an agent's message shows: each `![](path)` to a file on its machine, read through its runner and shrunk to what a
+	 * model takes, becomes one of the message's images, up to 8; the words keep the rest. One it can't show says why.
+	 * @param {AbortSignal} [signal]
+	 */
+	return async function shown(agent, body, signal) {
+		const found = picturePaths(body)
+		if (!found.length) return { words: body, images: null, routing: body }
+		const doc = await harness.snapshot(AgentDoc, agent, context)
+		const runner = doc?.model?.provider?.match(/^runner:(.+)$/)?.[1]
+		const home = runner && (await known())[runner]?.home
+		const env = runner && remoteEnv(runners, runner, doc.cwd)
+		const reading = signal ? { ...context, abortSignal: signal } : context
+		const images = []
+		let words = ''
+		let routing = ''
+		let cursor = 0
+		for (const { whole, file: at, index } of found) {
+			signal?.throwIfAborted()
+			const file = home && /^~(?=\/|$)/.test(at) ? home + at.slice(1) : at
+			const mimeType = SHOWN_TYPES[path.extname(file).toLowerCase()]
+			const image = await (async () => {
+				if (!env) return 'its runner is unknown'
+				if (!mimeType) return 'not a png, jpeg, gif, webp or bmp'
+				if (images.length === 8) return 'a message holds 8 images'
+				const info = await env.fileInfo(file, reading)
+				if (info.ok !== true) return errorLine(info.error, 'show image')
+				if (info.value.size > 64 * 1024 * 1024) return 'over 64 MB'
+				const bytes = await env.readBinaryFile(file, reading)
+				if (bytes.ok !== true) return errorLine(bytes.error, 'show image')
+				photon ??= createNodePhotonImages()
+				const prepared = await (await photon).prepare(bytes.value, mimeType, DEFAULT_IMAGE_LIMITS)
+				return prepared
+					? {
+							type: /** @type {const} */ ('image'),
+							mimeType: prepared.mimeType,
+							data: prepared.data,
+						}
+					: "it doesn't decode, or can't be shrunk to fit"
+			})().catch((error) => errorLine(error, 'show image'))
+			const around = body.slice(cursor, index)
+			words += around
+			routing += `${around} `
+			if (typeof image === 'string') words += `(couldn't show ${at}: ${image})`
+			else images.push(image)
+			cursor = index + whole.length
+		}
+		return {
+			words: (words + body.slice(cursor)).replace(/\n{3,}/g, '\n\n').trim(),
+			images: images.length ? images : null,
+			routing: routing + body.slice(cursor),
+		}
+	}
 }
