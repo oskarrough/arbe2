@@ -665,7 +665,7 @@ export function server(core) {
 					(home
 						? "You're new: you have no instructions yet. Find out with the person here who you are, and write it down with your bot tool."
 						: ''),
-				`You are the bot ${at.name}, one person in every thread you're in.`,
+				`You are the bot ${at.name}, the same bot everywhere. Each conversation has its own context.`,
 			]
 				.filter(Boolean)
 				.join('\n\n')
@@ -707,7 +707,9 @@ export function server(core) {
 			// Empty rather than gone, so it keeps its place when a thread joins
 			return [
 				where.length &&
-					`You're also in thread${where.length > 1 ? 's' : ''} ${where.join(', ')}; read one when it matters, and send a message to one to speak there yourself.`,
+					`You're also in thread${where.length > 1 ? 's' : ''} ${where.join(', ')}. ` +
+						`When someone expects you to remember something, look it up before answering. Read your home or search other threads. ` +
+						`If you need a judgment or an update that isn't written down, ask someone there.`,
 				others.length &&
 					input.agent.tools.some((tool) => tool.name === 'send') &&
 					`The other bot${others.length > 1 ? 's are' : ' is'} ${others.join(', ')}; send with \`to\` set to ${others.length > 1 ? 'a name' : `"${others[0]}"`} to ask ${others.length > 1 ? 'one' : 'it'}.`,

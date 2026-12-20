@@ -1583,6 +1583,39 @@ export default function(pi) {
 		)
 		check((await canvas()).filter((shape) => shape.text === 'Larder').length === 1, 'added Larder')
 	},
+	/** A visiting bot needs its home to recall our last project, not to say hello. */
+	async botrecall() {
+		const home = await bot('Kira', 'You help me edit a neighbourhood newsletter.')
+		await post(
+			home,
+			'We just finished the feature on the kingfishers. Thanks for the edits!',
+			'Kira',
+		)
+		await settled(home)
+		const visit = async (title, body) => {
+			const room = await thread(title)
+			await post(room, 'Welcome, everyone!', null)
+			await post(room, `@Kira ${body}`)
+			await settled(room, 1, { any: true })
+			const [result] = await evidence([room])
+			check(
+				result.agents.some((agent) => agent.name === 'Kira' && agent.visiting),
+				'Kira visits',
+			)
+			check(Boolean(said(result, 'Kira')), 'answers in the room')
+			return result
+		}
+		const hello = await visit('Introductions', 'hello!')
+		check(!hello.calls.length, 'greets without looking anything up')
+		const work = await visit('Catch up', 'what did we just work on?')
+		check(
+			work.conversations.Kira && /kingfisher/i.test(resultText(work.conversations.Kira)),
+			'found the work in her home',
+		)
+		check(/kingfisher/i.test(said(work, 'Kira')), 'names the feature')
+		check(!work.calls.some((call) => call.name === 'send'), 'reads without waking anyone')
+		check(!failures(work.calls), 'no failed calls')
+	},
 	/** Waiting on a post, an agent ends its turn instead of polling, and passes the answer on */
 	async wait() {
 		const home = await bot('Kira')
