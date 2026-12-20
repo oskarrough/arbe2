@@ -44,15 +44,34 @@ const admitted = (thread, entry) =>
 	)
 
 const firstReply = holdReply()
-const bot = await scriptedRunner('bot', async (request) => {
-	if (request.messages.some((m) => m.role === 'toolResult')) return say('answered both')
-	await firstReply.wait()
-	return call('bash', { command: 'true' })
-})
+let seen = []
+const bot = await scriptedRunner(
+	'bot',
+	async (request) => {
+		if (request.messages.some((m) => m.role === 'toolResult')) {
+			seen = request.messages
+				.filter(
+					(message) =>
+						Array.isArray(message.content) && message.content.some((part) => part.type === 'image'),
+				)
+				.map((message) => message.role)
+			return say('answered both')
+		}
+		await firstReply.wait()
+		return call('threads', { message: first, picture: 1 })
+	},
+	{ model: { input: ['text', 'image'] } },
+)
 const to = { runner: 'bot', model: 'echo/echo' }
 const id = await createThread('steer')
-const first = (await api('POST', `/api/threads/${id}/entries`, { body: 'first', to, steer: true }))
-	.json.entry
+const first = (
+	await api('POST', `/api/threads/${id}/entries`, {
+		body: 'first',
+		to,
+		steer: true,
+		images: [{ type: 'image', data: 'AAAA', mimeType: 'image/png' }],
+	})
+).json.entry
 check(await firstReply.started(), 'the agent is answering the first input')
 const second = (
 	await api('POST', `/api/threads/${id}/entries`, { body: 'second', to, steer: true })
@@ -65,6 +84,11 @@ const inputs = (await conversationOf(v, 'echo/echo@bot')).entries
 	.map((e) => text(e.model[0]))
 check(inputs.includes('second'), 'Pi placed the steer', JSON.stringify(inputs))
 check(answers(v).length === 1, 'both inputs share one answer')
+check(
+	seen.join() === 'user,toolResult',
+	'the steer keeps both the question’s picture and the tool’s picture',
+	seen,
+)
 check(
 	JSON.stringify(answers(v)[0]?.data.re) === JSON.stringify([first, second]),
 	'the answer says it answers both',
@@ -81,6 +105,7 @@ check(
 	'a steer sent while idle starts its own run',
 	JSON.stringify(restarted?.entries.map((entry) => entry.data)),
 )
+check(!seen.length, 'both pictures leave the next turn', seen)
 bot.close()
 
 /** Another thread's agent posts mid-run: its message joins the answer being written, as a person's Enter does */

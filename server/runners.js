@@ -326,7 +326,8 @@ export function createHouseRunners({
 		if (connection.phase === 'closed') return
 		if (!models.getProvider(`runner:${name}`)) provide(name, resolved)
 		onMessage((text) => runners.receive(connection, text))
-		runners.connect(connection, (text) => socket.send(text))
+		const outdated = runner.version && runner.version !== bundle.version
+		runners.connect(connection, (text) => socket.send(text), !outdated)
 		// Its models come as a message, not in the URL, which a catalog of hundreds would overflow
 		const offered = await runners
 			.call(name, { op: 'models' }, { signal: AbortSignal.timeout(10_000) })
@@ -340,7 +341,7 @@ export function createHouseRunners({
 		if (connection.phase === 'closed') return
 		tellRunner(name, true)
 		socket.send(JSON.stringify({ op: 'ready', house: houseName() }))
-		if (runner.version && runner.version !== bundle.version) runners.outdated(connection)
+		if (outdated) runners.outdated(connection)
 		console.log(
 			[
 				`  runner   ${name} online`,

@@ -41,7 +41,7 @@ await scriptedRunner(
 			// The expanded skill and the project instructions each fit, but not together.
 			context: async ({ expand }) => {
 				if (expand === '/skill:too-big') expanded = true
-				return expanded ? 'a'.repeat(51 * 1024 * 1024) : null
+				return expanded || expand === '/skill:long' ? 'a'.repeat(51 * 1024 * 1024) : null
 			},
 		},
 	},
@@ -57,8 +57,8 @@ for (const [index, letter] of ['A', 'B', 'C'].entries()) {
 		throw new Error(JSON.stringify(sent))
 }
 check(
-	seen.map(({ pictures }) => pictures).join('') === 'AAAAAAAABBBBBBBBCCCCCCCC',
-	'on a warm connection the runner sees all three batches',
+	seen.map(({ pictures }) => pictures).join(',') === ',,CCCCCCCC',
+	'on a warm connection the agent sees only the latest batch',
 )
 await kill(house)
 await server()
@@ -66,12 +66,12 @@ await online('laptop')
 await sendEntry(thread, 'Compare', to)
 const resumed = await settled(thread, { ms: 30000 })
 check(
-	seen[0].words.includes('A') &&
-		seen[0].words !== 'A' &&
-		seen[0].pictures.length < 8 &&
-		seen[2].pictures === 'CCCCCCCC' &&
+	seen.every(({ pictures }) => !pictures) &&
+		seen
+			.slice(0, 3)
+			.every(({ words }, index) => words.includes(`${thread}/${resumed.entries[2 * index].id}`)) &&
 		seen.at(-1).words === 'Compare',
-	'a reconnected runner sees a notice for omitted pictures and the newest pictures intact',
+	'a reconnected agent sees the addresses and none of the earlier pictures',
 	JSON.stringify(seen),
 )
 const original = await fetch(`${base}${resumed.entries[0].data.images[0].url}`)
@@ -106,5 +106,22 @@ await settled(thread, { ms: 30000 })
 check(
 	seen.at(-1).words === 'Again' && JSON.stringify(seen.slice(0, -1)) === JSON.stringify(previous),
 	'after the refusal the first thread continues with that same history once',
+)
+
+// The two expanded skills together can't cross the socket. The first one's words must stay cached even as its picture leaves.
+const large = await createThread('Long instructions')
+await api('POST', `/api/threads/${large}/entries`, {
+	body: '/skill:long',
+	to,
+	images: [{ type: 'image', data: 'AAAA', mimeType: 'image/png' }],
+})
+if (!(await answered(large, 1, 30000))) throw new Error('No first answer')
+await sendEntry(large, '/skill:long', to)
+const next = await settled(large, { ms: 30000 })
+check(
+	next?.entries.at(-1)?.data.answer &&
+		seen.length === 2 &&
+		seen.every(({ words, pictures }) => words.length >= 51 * 1024 * 1024 && !pictures),
+	'removing a picture does not resend a long history',
 )
 done()

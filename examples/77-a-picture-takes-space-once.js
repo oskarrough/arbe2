@@ -6,6 +6,7 @@ import {
 	answers,
 	api,
 	base,
+	call,
 	check,
 	createThread,
 	dir,
@@ -17,10 +18,16 @@ import {
 	say,
 	scriptedRunner,
 	server,
+	settled,
+	text,
 	view,
 } from './lib.js'
 
-const house = await server()
+// Set CHECKOUT to an older checkout to reopen a conversation from before picture addresses.
+const house = await server(
+	{},
+	process.env.CHECKOUT ? { file: path.join(process.env.CHECKOUT, 'server/server.js') } : undefined,
+)
 const picture = readFileSync(path.join(repo, 'client/icons/512.png')).toString('base64')
 const unpadded = readFileSync(path.join(repo, 'client/icons/96.png'))
 	.toString('base64')
@@ -32,6 +39,19 @@ await scriptedRunner(
 		const pictures = request.messages.flatMap((message) =>
 			Array.isArray(message.content) ? message.content.filter((part) => part.type === 'image') : [],
 		)
+		const last = request.messages.findLast((message) => message.role !== 'system')
+		const requestText = text(request.messages.findLast((message) => message.role === 'user'))
+		if (last.role === 'user' && requestText.startsWith('Open ')) {
+			const [, message, number] = requestText.split(' ')
+			if (number === 'script')
+				return call('codemode', {
+					code: `image(await tools.threads({ message: '${message}', picture: 1 }))`,
+				})
+			return call('threads', { message, picture: Number(number) })
+		}
+		if (last.role === 'toolResult' && last.isError) return say('Unavailable')
+		if (last.role === 'toolResult' && requestText.endsWith(' fail'))
+			return { ...say(''), stopReason: 'error', errorMessage: 'model unavailable' }
 		const originals = pictures.filter(
 			(part) => part.data === picture && part.mimeType === 'image/png',
 		)
@@ -79,8 +99,39 @@ check(
 await sendEntry(fork, 'How many pictures?', to)
 const replied = await answered(fork, 5)
 check(
-	answers(replied ?? (await view(fork))).at(-1)?.data.body === '4 pictures, 4 unpadded',
-	'the forked agent sees the exact base64 spellings after restart',
+	answers(replied ?? (await view(fork))).at(-1)?.data.body === '0 pictures, 0 unpadded',
+	'the forked agent gets no old pictures after restart',
+)
+const open = async (address, number, expected, what) => {
+	const count = answers(await view(fork)).length
+	await sendEntry(fork, `Open ${address} ${number}`, to)
+	const result = answers(await answered(fork, count + 1)).at(-1)?.data.body
+	check(result === expected, what, result)
+}
+const address = `${fork}/${reopened.entries[0].id}`
+await open(
+	address,
+	2,
+	'0 pictures, 1 unpadded',
+	'the second picture alone, in its exact base64 spelling',
+)
+await open(
+	address,
+	1,
+	'1 pictures, 0 unpadded',
+	'the first picture without the last turn’s tool image',
+)
+await open(address, 'script', '1 pictures, 0 unpadded', 'a script can show the same picture')
+await open(address, 0, 'Unavailable', 'picture numbers start at one')
+await open(address, 3, 'Unavailable', 'no picture beyond the last')
+await sendEntry(fork, `Open ${address} 1 fail`, to)
+const failed = await settled(fork)
+await sendEntry(fork, 'How many pictures?', to)
+const next = await settled(fork)
+check(
+	failed.entries.at(-1)?.data.error && next.entries.at(-1)?.data.body === '0 pictures, 0 unpadded',
+	'a failed turn does not leave a picture open for the next one',
+	next.entries.at(-1)?.data.body,
 )
 
 async function post(thread, body, data, count, recipient = null) {
@@ -105,7 +156,14 @@ const short = await createThread('More pictures than one message holds')
 await post(short, 'Earlier', picture, 7)
 await post(short, 'Compare these', unpadded, 2, to)
 check(
-	answers(await answered(short)).at(-1)?.data.body === '7 pictures, 2 unpadded',
-	'a catch-up can carry more pictures than a single post',
+	answers(await answered(short)).at(-1)?.data.body === '0 pictures, 2 unpadded',
+	'a short catch-up sends just the asking message’s pictures',
 )
+const postId = (await view(short)).entries[0].id
+await open(`${fork}/${postId}`, 1, 'Unavailable', 'a message has to belong to the named thread')
+const withdrawn = await createThread('Taken back')
+await post(withdrawn, 'Never mind', picture, 1)
+const removed = (await view(withdrawn)).entries[0].id
+await api('POST', `/api/threads/${withdrawn}/withdraw`, { entry: removed })
+await open(`${withdrawn}/${removed}`, 1, 'Unavailable', 'a withdrawn picture stays private')
 done()

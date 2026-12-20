@@ -114,8 +114,8 @@ export async function runnerBundle(dir) {
 }
 
 /** ws closes the whole socket above 100 MiB, even when the message compresses smaller. */
-export const RUNNER_BYTES = 100 * 1024 * 1024
-/** One post can have this many pictures; a catch-up can have more. */
+const RUNNER_BYTES = 100 * 1024 * 1024
+/** One post can have this many pictures. */
 export const MAX_IMAGES = 8
 const TOO_LARGE = 'request_too_large: runner request exceeds 100 MiB'
 
@@ -252,7 +252,7 @@ export function createRunners({ changed = () => {}, calls = new Map() } = {}) {
 		const request = { id, ...message }
 		const stream = message.op === 'stream'
 		const session = stream && message.options.sessionId
-		const sent = stream && prepareStream(request, connection.held.get(session))
+		const sent = stream && prepareStream(request, connection.held?.get(session))
 		return new Promise((resolve, reject) => {
 			const done = (fn) => (value) => {
 				calls.delete(id)
@@ -278,7 +278,7 @@ export function createRunners({ changed = () => {}, calls = new Map() } = {}) {
 			signal?.addEventListener('abort', cancel, { once: true })
 			try {
 				connection.send(request)
-				if (session) keepSession(connection.held, session, sent)
+				if (session && connection.held) keepSession(connection.held, session, sent)
 			} catch (error) {
 				done(reject)(error)
 			}
@@ -365,10 +365,11 @@ export function createRunners({ changed = () => {}, calls = new Map() } = {}) {
 			return true
 		},
 		/** Registered and still current: it takes calls from now on */
-		connect(connection, send) {
+		connect(connection, send, sameVersion) {
 			if (connection.phase !== 'registering') return false
 			connection.send = (value) => send(packet(value))
-			connection.held = new Map()
+			// Both ends must agree on when pictures leave the cached history.
+			if (sameVersion) connection.held = new Map()
 			connection.phase = 'online'
 			wakeWaiters(connection.name)
 			return true
@@ -429,28 +430,68 @@ function keepSession(kept, key, messages) {
 	kept.set(key, messages)
 	if (kept.size > 16) kept.delete(kept.keys().next().value)
 }
-/** Pi hands over the same message objects turn after turn, so each is encoded once */
-const encoded = new WeakMap()
-const encodeOnce = (message) =>
-	encoded.get(message) ?? encoded.set(message, encode(message)).get(message)
+export const pictured = (message) =>
+	Array.isArray(message.content) && message.content.some((part) => part.type === 'image')
 
-/** Send only the new messages. On a cold connection even the pictures alone may exceed the socket limit.
- * Replace the oldest on the wire, never in Pi. Compare the next turn against Pi's original prefix. */
+/** Keep the same text-only message across requests so even a long caption is only encoded once. */
+const textOnly = new WeakMap()
+function withoutPictures(message) {
+	if (textOnly.has(message)) return textOnly.get(message)
+	const content = message.content.filter((part) => part.type !== 'image')
+	if (message.role === 'toolResult') content.push({ type: 'text', text: '[Earlier tool picture]' })
+	else if (!/\[\d+ pictures? at \d+\/\d+\]/.test(messageText(message)))
+		content.push({ type: 'text', text: '[Earlier pictures: find the message in threads.]' })
+	const earlier = { ...message, content }
+	textOnly.set(message, earlier)
+	return earlier
+}
+
+/** Pi counts the still-open inputs, steers included. The run's tool results come after its first input,
+ * even when a steer follows them. A stopped or failed run may have left no final assistant message. */
+export function currentPictures(messages, inputs) {
+	let first = messages.length
+	while (first > 0 && inputs > 0) {
+		if (messages[--first].role === 'user') inputs--
+	}
+	return messages.map((message, index) =>
+		index < first && pictured(message) ? withoutPictures(message) : message,
+	)
+}
+
+/** Compare pictured messages by identity, keeping only the text we'll match once their pictures retire. */
+const keys = new WeakMap()
+function messageKey(message) {
+	if (!keys.has(message))
+		keys.set(
+			message,
+			pictured(message)
+				? { withoutPictures: messageKey(withoutPictures(message)) }
+				: encode(message),
+		)
+	return keys.get(message)
+}
+
+/** Compare Pi's original prefix so retiring a picture doesn't resend the conversation. */
 function prepareStream(request, last) {
 	const history = request.context.messages
-	const sent = history.map(encodeOnce)
-	const since =
-		last?.length <= sent.length && last.every((message, index) => message === sent[index])
-			? last.length
-			: 0
-	const messages = []
-	request.context = { messages, since }
+	const sent = history.map(messageKey)
+	const dropPictures = []
+	const matches = (key, index) => {
+		if (key === sent[index]) return true
+		if (key.withoutPictures !== sent[index]) return false
+		dropPictures.push(index)
+		return true
+	}
+	const since = last?.length <= sent.length && last.every(matches) ? last.length : 0
+	const messages = history.slice(since)
+	request.context = { messages: [], since, ...(since && dropPictures.length && { dropPictures }) }
 	// Count the envelope, messages and separating commas before building a possibly enormous string.
 	let excess = Buffer.byteLength(encode(request)) - RUNNER_BYTES
-	for (let index = since; index < sent.length; index++) {
-		excess += Buffer.byteLength(sent[index]) + (index === since ? 0 : 1)
-		messages.push(history[index])
+	for (const [index, message] of messages.entries()) {
+		const key = sent[since + index]
+		excess += Buffer.byteLength(typeof key === 'string' ? key : encode(message)) + (index ? 1 : 0)
 	}
+	request.context.messages = messages
 	if (excess <= 0) return sent
 	const newest = messages.findLast((message) => message.role === 'user')
 	const omitted = { type: 'text', text: '[Earlier picture omitted to fit the runner request.]' }
@@ -661,6 +702,8 @@ export function serveRunner(config) {
 
 	async function stream({ id, model: ref, context, options }, signal) {
 		const messages = [...(context.since ? kept.get(options.sessionId) : []), ...context.messages]
+		for (const index of context.dropPictures ?? [])
+			messages[index] = withoutPictures(messages[index])
 		if (options.sessionId) keepSession(kept, options.sessionId, messages)
 		let { model } = await resolve(ref)
 		const ordered = model.provider === 'antigravity' ? antigravityMessages(messages) : messages

@@ -29,6 +29,8 @@ Lists, entries and steps default to the newest 20 matches. Use `?last=40` for mo
 
 In Code Mode, `tools.threads({thread: 3, query: "hello"})` returns the same thread, including full entry bodies even when the agent sees a preview. Use `tools.threads({message: "3/42"})` for one message and `tools.threads({thread: 3, steps: true, message: 42})` for its steps.
 
+Pictures are numbered from 1. `image(await tools.threads({message: "3/42", picture: 2}))` shows the second picture on that message. Reading the message without `picture` gives you the addresses of its pictures, not their bytes.
+
 ## Who you are
 
 On the house's own machine you're the owner, no key needed. From anywhere else send a key, the owner's or an invite's:

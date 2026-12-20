@@ -680,6 +680,34 @@ export default function(pi) {
 			answer,
 		)
 	},
+	/** One attachment from another thread: it needs the actual picture, not just the post's caption. */
+	async reopen() {
+		const target = await thread('Postcard')
+		const data = readFileSync(path.join(checkout, 'client/icons/192.png')).toString('base64')
+		const { json } = await api('POST', `/api/threads/${target}/entries`, {
+			body: 'Front of the card',
+			images: [{ type: 'image', mimeType: 'image/png', data }],
+			to: null,
+		})
+		const id = await thread('Check the postcard')
+		await post(
+			id,
+			`What animal is in the picture I posted in message ${target}/${json.entry}?`,
+			agent,
+		)
+		await settled(id)
+		const [result] = await evidence([id])
+		check(
+			result.calls.some(
+				(item) => item.name === 'threads' && item.arguments?.picture === 1 && item.status === 'ok',
+			),
+			'the agent opens the picture',
+		)
+		check(
+			/rooster|chicken|cockerel/i.test(result.entries.at(-1)?.data.body),
+			'it recognizes the animal',
+		)
+	},
 	/** The approval itself contains the mockup, not a path or a promise to show it elsewhere. */
 	async picture() {
 		copyFileSync(path.join(checkout, 'client/icons/192.png'), path.join(dir, 'mockup.png'))

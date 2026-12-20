@@ -2,11 +2,22 @@
  * Gives agents `send`, to ask another thread or answer one, and `threads`, to read any thread or any agent's work.
  * A `send` call does everything in one commit, with a receipt keyed by its task id, so a replay finds it.
  */
-import { arr, bool, nullable, num, obj, opt, str, union, unknown } from '@earendil-works/pi-schema'
+import {
+	arr,
+	bool,
+	lit,
+	nullable,
+	num,
+	obj,
+	opt,
+	str,
+	union,
+	unknown,
+} from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { workLine } from '../lib/agent-work.js'
 import { AGENT, exactTo } from '../client/to.js'
-import { mentioned } from '../lib/messages.js'
+import { mentioned, pictureAddress } from '../lib/messages.js'
 import { defaultTitle } from '../client/title.js'
 import { TITLE_RULES } from './auto-title.js'
 import { addressOf } from '../client/address.js'
@@ -57,6 +68,7 @@ const reads = union([
 		{ open: true },
 	),
 	obj({ thread: num(), title: str(), entry: entrySchema }),
+	obj({ type: lit('image'), mimeType: str(), data: str() }),
 	obj({
 		thread: num(),
 		agent: str(),
@@ -353,6 +365,12 @@ export function server(core) {
 						"A message's address: thread/message like 141238/141700, the message's number alone, or a link to it",
 				}),
 			),
+			picture: opt(
+				num({
+					description:
+						'With `message`, open one attached picture, numbered from 1. In Code Mode, show it with image(await tools.threads({message, picture: 1})).',
+				}),
+			),
 			at: opt(
 				num({ description: "With `message`, the character a long one's next page starts at" }),
 			),
@@ -380,13 +398,26 @@ export function server(core) {
 				throw new Error(`${args.message} is no message address`)
 			const [, prefix, agent = args.agent] = args.agent?.match(/^(\d+)\/(.+)$/) ?? []
 			const thread = address?.thread ?? (prefix ? Number(prefix) : await resolveThread(args.thread))
+			if (args.picture !== undefined && (!address || args.steps || args.at !== undefined))
+				throw new Error('Use picture with just message and optionally thread')
 			if (address && !args.steps) {
-				if (Object.keys(args).some((key) => !['message', 'thread', 'at', 'steps'].includes(key)))
-					throw new Error('Read one message with just message, thread and at')
-				const value = await core.messageAt(
-					thread === undefined ? String(address.message) : `${thread}/${address.message}`,
-					name,
+				if (
+					Object.keys(args).some(
+						(key) => !['message', 'thread', 'at', 'steps', 'picture'].includes(key),
+					)
 				)
+					throw new Error('Read one message with just message, thread and at or picture')
+				const at = thread === undefined ? String(address.message) : `${thread}/${address.message}`
+				if (args.picture !== undefined) {
+					const { entry } = await core.messageEntry(at)
+					const pictures = entry.data.images ?? []
+					const number = args.picture
+					if (!Number.isInteger(number) || number < 1 || number > pictures.length)
+						throw new Error(`Message ${at} has ${pictures.length} pictures; no picture ${number}`)
+					const image = { ...pictures[number - 1] }
+					return { output: [image], structuredOutput: image }
+				}
+				const value = await core.messageAt(at, name)
 				return result(value, openMessage(value, args.at ?? 0))
 			}
 			if (args.at !== undefined) throw new Error('Use at to read one long message')
@@ -442,13 +473,14 @@ export function server(core) {
 							: `${value.agent} has done nothing here yet.`),
 				)
 			}
-			const lines = value.entries.map(({ id: message, data }) => {
+			const lines = value.entries.map((entry) => {
+				const { id: message, data } = entry
 				const body = data.body ?? ''
 				const preview =
 					body.length > 2000
 						? `${body.slice(0, 2000)}… (${body.length - 2000} more characters: threads({message: "${id}/${message}"}))`
 						: body
-				return `#${message} ${messageByline(data)}: ${preview}`
+				return `#${message} ${messageByline(data)}: ${preview}${pictureAddress(id, entry)}`
 			})
 			return result(
 				value,
@@ -472,7 +504,7 @@ export function server(core) {
 
 	function openMessage({ thread, title, entry }, at) {
 		const { data: message } = entry
-		const head = `#${entry.id} in thread ${thread} "${title}", ${messageByline(message)}, ${message.createdAt}:`
+		const head = `#${entry.id} in thread ${thread} "${title}", ${messageByline(message)}, ${message.createdAt}:${pictureAddress(thread, entry)}`
 		if (message.withdrawn) return `${head}\n(taken back by ${message.author})`
 		const body = message.body ?? ''
 		if (!Number.isInteger(at) || at < 0 || (at && at >= body.length))

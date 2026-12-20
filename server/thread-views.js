@@ -636,11 +636,10 @@ export function createThreadViews({
 	}
 
 	/**
-	 * The message at an address (client/address.js), shaped for `reader`: `{thread, title, entry}`, the message as `thread`
-	 * shows it, or the thread that wrote it when the address names none. A thread that doesn't show it, a fork's
-	 * parent's message after it forked say, fails naming the one that does; nothing guesses.
+	 * The message at an address (client/address.js), as that thread shows it, withdrawals and forks included.
+	 * Use the thread that wrote it when the address names none.
 	 */
-	async function messageAt(address, reader) {
+	async function messageEntry(address) {
 		const { thread: asked, message } = addressOf(address) ?? {}
 		if (!message)
 			throw Object.assign(new Error(`${address} is no message address`), { status: 400 })
@@ -657,6 +656,11 @@ export function createThreadViews({
 				new Error(`Thread ${id} has no message ${message}; thread ${record.conversationId} does`),
 				{ status: 404 },
 			)
+		return { thread: id, entry }
+	}
+
+	async function messageAt(address, reader) {
+		const { thread: id, entry } = await messageEntry(address)
 		const page = await threadPage(id, reader, [entry])
 		return { thread: id, title: page.title, entry: page.entries[0] }
 	}
@@ -715,6 +719,7 @@ export function createThreadViews({
 		threadPage,
 		readThreads,
 		messageAt,
+		messageEntry,
 		trail,
 		newest,
 	}

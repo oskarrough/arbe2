@@ -18,7 +18,10 @@ import {
 	defineExtension,
 	defineTask,
 	defineTool,
+	GenerationTask,
 	Harness,
+	hook as taskHook,
+	LiveDoc,
 	section,
 	SubmissionSettled,
 } from '@earendil-works/pi-durable'
@@ -57,7 +60,13 @@ import { EVENTS } from '../client/events.js'
 import { matches } from '../client/matches.js'
 import { AGENT, exactTo, writtenTo, storedTo, storedAgentKey, agentKeyFor } from '../client/to.js'
 import { byAgent } from '../client/reply.js'
-import { authorConversation, firstLine, said, MENTIONS_ONLY } from '../lib/messages.js'
+import {
+	authorConversation,
+	firstLine,
+	pictureAddress,
+	said,
+	MENTIONS_ONLY,
+} from '../lib/messages.js'
 import { collect, firstIn, finished } from '../lib/durable.js'
 import { requiredText, errorLine, scopedKey } from '../lib/util.js'
 import { ownerName } from '../lib/people.js'
@@ -85,8 +94,9 @@ import { createDrafts, draftOf, NEW, shownDraft } from './drafts.js'
 import { createTools } from './tools.js'
 import {
 	createRunners,
+	currentPictures,
+	pictured,
 	remoteEnv,
-	RUNNER_BYTES,
 	runnerBundle,
 	runnerProvider,
 } from '../runner/protocol.js'
@@ -105,7 +115,7 @@ const startedCommit = await gitHead(root)
  *   all an agent writes but answers, which hold it in `answer`; older messages have none.
  * @property {string} body
  * @property {string} [createdAt]  When it was written, as an ISO time, which append stamps; a pi session's message keeps pi's. Older messages have none.
- * @property {{ type: 'image', mimeType: string, data: string }[]} [images]  As pi's ImageContent, base64; the agent sees them with the words.
+ * @property {{ type: 'image', mimeType: string, data: string }[]} [images]  As pi's ImageContent, base64; sent with the message asking the agent.
  * @property {string[]} [to]  Whom it asks: a bot by its home's id, the thread's agent as `model:thinking@runner`; older messages name bots.
  * @property {number} [from]  The thread it came from.
  * @property {number[]} [re]  What it answers: messages here, or with `from`, posts there; a person's, the questions here it answers.
@@ -433,7 +443,8 @@ const Admit = defineTask({
 			const asked = await questionsAnswered(threadId, mine)
 			const key = agentKey(row, agent)
 			const say = (entry) => {
-				const words = said(entry, plain && person(row, entry), asked)
+				const words =
+					said(entry, plain && person(row, entry), asked) + pictureAddress(threadId, entry)
 				const { from, re, author, to } = entry.data
 				return reply &&
 					entry.conversationId === threadId &&
@@ -444,33 +455,15 @@ const Admit = defineTask({
 					? `${words}\n\n[To reply to ${author}, use \`send\` with \`thread: ${from}\`.${row.parent ? ` If you still owe thread ${row.parent} a result, \`send\` it there once you have it, then end with no text.` : ' Your answer here stays here.'}]`
 					: words
 			}
-			const { older, recent = mine } =
-				(await catchUp?.(threadId, mine, agent, say, visiting ? upTo : undefined)) ?? {}
-			// Don't build a single Pi input whose pictures alone already exceed a runner message.
-			const images = []
-			let room = RUNNER_BYTES
-			for (let index = recent.length - 1; index >= 0; index--) {
-				if (visiting && recent[index].id !== upTo) continue
-				const pictures = recent[index].data.images
-				if (!pictures) continue
-				for (const picture of pictures) room -= picture.data.length
-				if (room < 0) break
-				// Pi takes plain JSON, not the thread's lazy image data.
-				images.unshift(...pictures.map((picture) => ({ ...picture })))
-			}
-			const skipped =
-				mine.reduce((count, entry) => count + (entry.data.images?.length ?? 0), 0) - images.length
-			const text = [
-				note,
-				joined,
-				older,
-				skipped && `[${skipped} earlier picture${skipped === 1 ? '' : 's'} omitted.]`,
-				recent.map(say).join('\n\n'),
-				checkoutNote,
-			]
+			const { older, recent = mine } = (await catchUp?.(threadId, mine, agent, say, upTo)) ?? {}
+			const images = recent.find((entry) => entry.id === upTo)?.data.images
+			const text = [note, joined, older, recent.map(say).join('\n\n'), checkoutNote]
 				.filter(Boolean)
 				.join('\n\n')
-			const content = images.length ? [...(text ? [{ type: 'text', text }] : []), ...images] : text
+			// Pi takes plain JSON, not the thread's lazy image data.
+			const content = images?.length
+				? [{ type: 'text', text }, ...images.map((image) => ({ ...image }))]
+				: text
 			const handle = await rt.conversation(agent, ctx)
 			const entry = { kind: DELIVERY, data: { held } }
 			const deliver = await deliverOf(threadId, id)
@@ -621,6 +614,15 @@ const registry = createRegistry()
 registry.install(
 	defineExtension({
 		name: 'coding-tools',
+		hooks: [
+			taskHook(GenerationTask, {
+				async beforeRequest({ messages }, api, context) {
+					if (!messages.some(pictured)) return
+					const live = await api.snapshot(LiveDoc, api.conversationId, context)
+					return { messages: currentPictures(messages, live?.run?.inputs.length || 1) }
+				},
+			}),
+		],
 		tools: [
 			createReadTool(),
 			createWriteTool(),
@@ -1976,6 +1978,7 @@ const {
 	threadPage,
 	readThreads,
 	messageAt,
+	messageEntry,
 	trail,
 	newest,
 } = createThreadViews({
@@ -2073,6 +2076,7 @@ const core = {
 	entries,
 	messages,
 	messageAt,
+	messageEntry,
 	readThreads,
 	/** All deliveries in this turn, including steers, not follow-ups still queued for the next turn. */
 	async heldNow(conversationId) {
