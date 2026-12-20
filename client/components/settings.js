@@ -1011,24 +1011,7 @@ const modelLabel = (text) => {
 	return to.runner ? label : label.slice(0, -1)
 }
 
-/** Changes not saved yet, kept if the settings close before saving: module switches, then each section's fields */
-const [draft, setDraft] = createStore({
-	modules: {},
-	usage: {},
-	memory: {},
-	director: {},
-	matrix: {},
-	sentry: {},
-	sharedInstructions: {},
-})
-const setDraftField = (section, field, value) =>
-	setDraft((store) => void (store[section][field] = value))
-const EDITABLE_SECTIONS = ['usage', 'memory', 'director', 'matrix', 'sentry', 'sharedInstructions']
-const discard = () =>
-	setDraft((store) => {
-		store.modules = {}
-		for (const section of EDITABLE_SECTIONS) store[section] = {}
-	})
+/** Each section Settings can edit, with each field's value while the server has none: a new section goes here alone */
 const DEFAULTS = {
 	usage: { limits: false },
 	memory: { model: '', compactAt: 100000 },
@@ -1037,6 +1020,17 @@ const DEFAULTS = {
 	sentry: { dsn: '' },
 	sharedInstructions: { useDefault: true, own: '' },
 }
+const EDITABLE_SECTIONS = Object.keys(DEFAULTS)
+/** Module switches, then each section's fields, none changed yet */
+const nothingChanged = () =>
+	/** @type {Record<'modules' | keyof typeof DEFAULTS, Record<string, any>>} */ (
+		Object.fromEntries(['modules', ...EDITABLE_SECTIONS].map((section) => [section, {}]))
+	)
+/** Changes not saved yet, kept if the settings close before saving */
+const [draft, setDraft] = createStore(nothingChanged())
+const setDraftField = (section, field, value) =>
+	setDraft((store) => void (store[section][field] = value))
+const discard = () => setDraft((store) => void Object.assign(store, nothingChanged()))
 const running = (section, field) =>
 	server().settings?.[section]?.[field] ?? DEFAULTS[section][field]
 const setting = (section, field) => draft[section][field] ?? running(section, field)
