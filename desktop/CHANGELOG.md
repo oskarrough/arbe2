@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.29
+
+- Start a house on Windows without WSL, or join one without setting anything up. A house already in WSL stays there, and if WSL breaks, Arbe tells you how to fix it.
+- As Arbe starts, you see each setup step instead of the log.
+
 ## 0.1.28
 
 - Arbe sets up your house on a fresh Ubuntu, including WSL, without installing anything first.
