@@ -39,6 +39,16 @@ export const lasted = (time) => {
 	return `${Math.floor(passed / (24 * HOUR))}d`
 }
 
+/** The local time a subscription resets, including the day outside today. */
+export const resetAt = (time) => {
+	const now = minute()
+	const clock = clockOf(time)
+	if (time <= now) return `Reset due · ${clock}`
+	if (dayOf(time) === dayOf(now)) return `Resets at ${clock}`
+	const day = dayLabel(time, now)
+	return `Resets ${day === 'Tomorrow' ? 'tomorrow' : day} at ${clock}`
+}
+
 /** A subscription reset, to the minute today and to the hour further out. */
 export const countdown = (time) => {
 	const left = time - minute()

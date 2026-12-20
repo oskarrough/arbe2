@@ -5013,14 +5013,22 @@ svg.ring {
 	}
 	.budget-window {
 		display: grid;
-		grid-template-columns: minmax(4em, 1fr) minmax(1.5em, 5em) 5em minmax(5em, 8em);
-		gap: var(--space-2);
+		grid-template-columns: minmax(0, 1fr) 11.5em;
+		gap: 0 var(--space-3);
 		align-items: center;
+		margin-top: var(--space-2);
+		overflow-wrap: anywhere;
 		font-size: var(--text-ui);
 		line-height: var(--text-ui-line);
 		font-variant-numeric: tabular-nums;
+		text-align: right;
+
+		> :first-child {
+			text-align: left;
+		}
 	}
 	.bar {
+		grid-area: 2 / 1;
 		height: 4px;
 		border-radius: 2px;
 		background: var(--line);

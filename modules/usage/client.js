@@ -1,7 +1,7 @@
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import { connected, feedView } from '#client/feed.js'
-import { clockOf, countdown } from '#client/time.js'
+import { clockOf, countdown, resetAt } from '#client/time.js'
 
 function reading(row) {
 	if (row.status === 'not-shared') return 'Not shared'
@@ -52,10 +52,11 @@ export function Limits() {
 										<span class="bar" aria-hidden="true"
 											><i style=${() => ({ width: `${window.remaining}%` })}></i
 										></span>
-										<span>${() => `${window.remaining}% left`}</span>
-										<small
-											title=${() => (window.resetsAt ? new Date(window.resetsAt).toLocaleString() : '')}
-											>${() => (window.resetsAt ? countdown(window.resetsAt) : 'Reset unknown')}</small
+										<span
+											>${() => `${Math.round((100 - window.remaining) * 10) / 10}% used · ${window.remaining}% left`}</span
+										>
+										<small title=${() => (window.resetsAt ? countdown(window.resetsAt) : '')}
+											>${() => (window.resetsAt ? resetAt(window.resetsAt) : 'Reset unknown')}</small
 										>
 									</div>`}<//
 							>

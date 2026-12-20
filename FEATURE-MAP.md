@@ -193,7 +193,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   copy-text.js           copyText, the copy buttons and menus, including over plain HTTP
   rows.js                storedRows, then STAGES in order via runStages: taken-back, lasting calls, merged asks, replies, askedHere, inbox questions, cut and memory lines, housekeeping folded, `breaks` (day and hour dividers, time.js breakOf), `names` (who wrote it, once per run)
   full-entry.js          askEntry, askWhole, resultText, thoughtText, argsOf: an agent's long parts (output, thought, arguments, a summary above the page), sent cut on first open, fetched whole when opened
-  time.js                Stamp, Break, breakOf
+  time.js                Stamp, Break, breakOf, resetAt
   folder.js              homeShort shows the runner’s home as ~ in paths
   matches.js             matches: word search for the model picker, `runners`, Jump and @mentions
   to.js                  writtenTo, exactTo, storedTo, storedAgentKey and agentKeyFor; agentTo: reads a typed agent (a word alone is a runner), for the house, CLI and page alike
