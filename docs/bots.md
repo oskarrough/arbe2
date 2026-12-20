@@ -12,7 +12,7 @@ Talk to it, tell it what you expect and how you want it to behave.
 
 ## Who answers
 
-Start a message with `@Kit` to ask Kit, even if it’s never been in the thread. In an existing thread it visits without joining.
+Start a message with `@Kit` to ask Kit, even if it’s never been in the thread. In an existing thread it visits without joining. Each time you ask, Kit gets your message and its pictures, plus the text of the last ten messages it hasn’t seen. It can look up older messages when it needs them.
 
 In a new thread, Jev can also hear “Hey @Kit and @Sal, how’s it going?” or “@Kit meet @Sal”. Both bots join instead of the default agent. If you pick someone yourself, Jev doesn’t invite anyone else.
 

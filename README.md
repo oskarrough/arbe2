@@ -34,7 +34,7 @@ Then try this in a new thread:
 
 Follow along in both threads, or wander off: if an agent needs you, it leaves a question in your inbox. Only the first answer counts. Dismiss a question and the agent sees that next time it reads the thread. You can also schedule work, or have a bot coordinate your threads overnight. Just ask.
 
-To start a thread with just your [bots](docs/bots.md), open with their names: `@Lens @Sal how would you plan it?` They stay in the thread. With Jev on, you can also greet them naturally: `Hey @Lens and @Sal, how would you plan it?` In an existing thread, a bot you bring in with `@` only visits.
+To start a thread with just your [bots](docs/bots.md), open with their names: `@Lens @Sal how would you plan it?` They stay in the thread. With Jev on, you can also greet them naturally: `Hey @Lens and @Sal, how would you plan it?` In an existing thread, a bot you bring in with `@` only visits. It gets your message with its pictures and up to ten earlier messages as text. It can look further back if it needs to.
 
 ## Your house
 

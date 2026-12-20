@@ -92,22 +92,28 @@ export async function openImageStorage(file) {
 /** Restore the original entries at Pi's storage boundary, before either replay or a caller sees them. */
 function withImages(storage, db) {
 	const read = db.prepare('select data from arbe_images where hash = ?')
+	const load = (hash, id, cache) => {
+		if (!cache.has(hash)) {
+			const found = read.get(hash)
+			if (!found) throw new Error(`Missing image ${hash} in entry ${id}`)
+			const { data } = found
+			cache.set(
+				hash,
+				typeof data === 'string'
+					? data
+					: Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('base64'),
+			)
+		}
+		return cache.get(hash)
+	}
 	const restore = (entry, cache = new Map()) => {
 		if (!entry?.arbeImageRefs) return entry
 		for (const image of images(entry)) {
 			const hash = image.data
-			if (!cache.has(hash)) {
-				const found = read.get(hash)
-				if (!found) throw new Error(`Missing image ${hash} in entry ${entry.id}`)
-				const { data } = found
-				cache.set(
-					hash,
-					typeof data === 'string'
-						? data
-						: Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('base64'),
-				)
-			}
-			image.data = cache.get(hash)
+			// Reading a thread for its words or routing must not fetch its pictures.
+			if (entry.kind === 'arbe.message')
+				Object.defineProperty(image, 'data', { get: () => load(hash, entry.id, cache) })
+			else image.data = load(hash, entry.id, cache)
 		}
 		delete entry.arbeImageRefs
 		return entry

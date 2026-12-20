@@ -6,7 +6,9 @@ import {
 	answered,
 	answers,
 	api,
+	call,
 	check,
+	createThread,
 	done,
 	say,
 	scriptedRunner,
@@ -16,18 +18,35 @@ import {
 } from './lib.js'
 
 await server({ MODULES: '+bots,-auto-title,-memory' })
-await scriptedRunner('laptop', async (request) => {
-	const bot = [...JSON.stringify(request.messages).matchAll(/You are the bot (\w+)/g)].at(-1)?.[1]
-	const asked = text(request.messages.findLast((m) => m.role === 'user') ?? { content: '' })
-	if (bot === 'Lens' && asked.includes('Lens, refer to Sal'))
-		return say("I'll ask @Sal about it later")
-	if (bot === 'Lens' && asked.includes('Lens, hand over')) return say('@Sal your turn')
-	const next = { Lens: 'Sal', Sal: 'Mo', Mo: 'Kit', Kit: 'Lens' }[bot]
-	if (next && asked.includes('ping')) return say(`@${next} ping`)
-	if (bot === 'Lens' && asked.includes('introduce Sal'))
-		return say('@Sal hello! What are you working on?')
-	return say(bot ?? 'agent')
-})
+const visits = []
+await scriptedRunner(
+	'laptop',
+	async (request) => {
+		const bot = [...JSON.stringify(request.messages).matchAll(/You are the bot (\w+)/g)].at(-1)?.[1]
+		const input = request.messages.findLast((message) => message.role === 'user')
+		const asked = text(input ?? { content: '' })
+		if (asked.includes('the sketch')) {
+			const last = request.messages.at(-1)
+			if (last.role === 'toolResult')
+				return say(text(last).includes('note 1.') ? 'found it' : 'missing')
+			const pictures = Array.isArray(input.content)
+				? input.content.filter((part) => part.type === 'image').map((part) => part.data)
+				: []
+			visits.push({ asked, pictures })
+			const read = asked.match(/read #(\d+)/)
+			if (read) return call('threads', { message: Number(read[1]) })
+		}
+		if (bot === 'Lens' && asked.includes('Lens, refer to Sal'))
+			return say("I'll ask @Sal about it later")
+		if (bot === 'Lens' && asked.includes('Lens, hand over')) return say('@Sal your turn')
+		const next = { Lens: 'Sal', Sal: 'Mo', Mo: 'Kit', Kit: 'Lens' }[bot]
+		if (next && asked.includes('ping')) return say(`@${next} ping`)
+		if (bot === 'Lens' && asked.includes('introduce Sal'))
+			return say('@Sal hello! What are you working on?')
+		return say(bot ?? 'agent')
+	},
+	{ model: { input: ['text', 'image'] } },
+)
 await api('POST', '/api/bots', { name: 'Lens', to: 'echo/echo@laptop' })
 await api('POST', '/api/bots', { name: 'Sal', to: 'echo/echo@laptop' })
 await api('POST', '/api/bots', { name: 'Mo', to: 'echo/echo@laptop' })
@@ -193,6 +212,52 @@ check(
 	'opening @s ask in the order they name, a visitor before a member',
 	JSON.stringify(answers(thread).map((entry) => entry.data.author)),
 )
+
+const sketch = await createThread('Sketches')
+const draw = async (body, data, to = undefined) =>
+	(
+		await api('POST', `/api/threads/${sketch}/entries`, {
+			body,
+			to,
+			images: [{ type: 'image', mimeType: 'image/png', data }],
+		})
+	).json.entry
+const notes = []
+for (let index = 1; index <= 12; index++) notes.push(await draw(`note ${index}.`, 'b2xk', null))
+await draw(`@Lens @Sal check the sketch and read #${notes[0]}`, 'bmV3')
+thread = await answered(sketch, 2)
+check(
+	visits.length === 2 &&
+		visits.every(
+			({ asked, pictures }) =>
+				[...asked.matchAll(/note (\d+)\./g)].map((match) => match[1]).join() ===
+					'3,4,5,6,7,8,9,10,11,12' && pictures.join() === 'bmV3',
+		),
+	'both visitors get the ten preceding messages as text and the invitation with its picture',
+	JSON.stringify(visits),
+)
+check(
+	answers(thread).every((entry) => entry.data.body === 'found it'),
+	'a visitor can read an older message on demand',
+)
+await draw('what about the sketch now?', 'bm93')
+await answered(sketch, 4)
+check(
+	visits.length === 4 &&
+		visits
+			.slice(2)
+			.every(({ asked, pictures }) => !asked.includes('note ') && pictures.join() === 'bm93'),
+	'a follow-up reaches both visitors with its picture and no more of the backlog',
+)
+const takeBack = (entry) => api('POST', `/api/threads/${sketch}/withdraw`, { entry })
+check(
+	(await takeBack(notes[1])).json.withdrawn === notes[1],
+	'a message no visitor saw can still be taken back',
+)
+check((await takeBack(notes[2])).status === 400, 'a message given to visitors stays put')
+await draw('join us for the sketch', 'bGFzdA==', 'Mo')
+await answered(sketch, 5)
+check(visits.at(-1).asked.includes('note 1.'), 'a member still gets the earlier conversation')
 
 const ping = (
 	await api('POST', '/api/threads', {

@@ -4,7 +4,7 @@ import { isReply } from '../client/reply.js'
 import { MENTIONS_ONLY, summoned } from '../lib/messages.js'
 import { collect, firstIn } from '../lib/durable.js'
 import { requiredText, scopedKey } from '../lib/util.js'
-import { agentKeyFor } from '../client/to.js'
+import { AGENT, agentKeyFor } from '../client/to.js'
 import { draftOf, emptySent, NEW, sendScope } from './drafts.js'
 import { imageList } from './images.js'
 
@@ -355,7 +355,7 @@ export function createCommands({
 			if (entry.data.re) throw new Error("An answer can't be taken back; answer the question again")
 			const row = await tx.doc(Thread, threadId)
 			const taken = []
-			for (const recipient of Object.values(row.agents)) {
+			for (const [key, recipient] of Object.entries(row.agents)) {
 				if (unseen(recipient, messageId)) {
 					taken.push({ recipient })
 					continue
@@ -364,7 +364,21 @@ export function createCommands({
 				const item = inbox.items.find(
 					(one) => one.entry?.kind === DELIVERY && one.entry.data?.held?.includes(messageId),
 				)
-				if (!item) throw new Error('Already read: an agent has picked it up')
+				// A bot may have passed this message as a visitor without ever reading it.
+				if (
+					!item &&
+					(key === AGENT ||
+						(await firstIn(
+							(cursor) =>
+								tx.scanEntries(
+									{ conversationId: recipient.conversation, minEntryId: messageId + 1 },
+									50,
+									cursor,
+								),
+							(entry) => entry.kind === DELIVERY && entry.data.held.includes(messageId),
+						)))
+				)
+					throw new Error('Already read: an agent has picked it up')
 				taken.push({ recipient, inbox, item })
 			}
 			for (const { recipient, inbox, item } of taken) {

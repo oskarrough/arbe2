@@ -553,11 +553,18 @@ export function createThreadViews({
 
 	/**
 	 * A thread's newest messages, read back from its end: those after `after`, before `before`, written since the time
-	 * `since`, or the newest `last` that `matches`, with their picks
+	 * `since`, or the newest `last` that `matches`, with their picks. Stop after the message matching `until`.
 	 */
 	async function newest(
 		handle,
-		{ after = -1, before = undefined, since = '', last = Infinity, matches = undefined } = {},
+		{
+			after = -1,
+			before = undefined,
+			since = '',
+			last = Infinity,
+			matches = undefined,
+			until = undefined,
+		} = {},
 	) {
 		const routes = new Map()
 		// Picks or withdrawals appended after `before` can target messages before `before`
@@ -579,7 +586,7 @@ export function createThreadViews({
 			...(before !== undefined && { maxEntryId: /** @type {any} */ (before - 1) }),
 		}
 		// A message's pick or withdrawal comes after it, so reading back meets it first
-		const pageSize = Number.isFinite(last) ? Math.min(200, Math.max(last * 2, 32)) : 200
+		const pageSize = until ? 32 : Math.min(200, Math.max(last * 2, 32))
 		read: for (let cursor; found.length < last;) {
 			const page = await handle.entries(query, pageSize, cursor, context)
 			for (const entry of page.items) {
@@ -587,7 +594,8 @@ export function createThreadViews({
 					break read
 				noteRoute(entry, routes)
 				const message = entry.kind === KIND && withRoute(entry, routes)
-				if (message && (!matches || matches(message)) && found.push(message) >= last) break read
+				if (!message || (matches && !matches(message))) continue
+				if (found.push(message) >= last || until?.(message)) break read
 			}
 			if (!(cursor = page.next)) break
 		}

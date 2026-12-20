@@ -518,7 +518,7 @@ export function server(core) {
 		if (at !== undefined) await demand(home.thread, { fill: 'leaves', upTo: at + 1 })
 	}
 
-	async function catchUp(threadId, held, agent, told) {
+	async function catchUp(threadId, held, agent, told, invitation = Infinity) {
 		if (!remembers(await core.thread(threadId))) return
 		// Lines in the thread, for agents that hold some from a compaction before zoom was deferred
 		if ((await indexOf(core, threadId)).have.size) await offerZoom(agent)
@@ -526,7 +526,11 @@ export function server(core) {
 		const most = Math.min(await budget(agent), compactAt())
 		let first = held.length - 1,
 			size = bytes(told(held[first]))
-		while (first > 0 && size + bytes(told(held[first - 1])) + 2 <= most)
+		// A visitor waiting its turn still needs the invitation before the other answers.
+		while (
+			first > 0 &&
+			(held[first].id > invitation || size + bytes(told(held[first - 1])) + 2 <= most)
+		)
 			size += bytes(told(held[--first])) + 2
 		if (!first) return
 		await offerZoom(agent)

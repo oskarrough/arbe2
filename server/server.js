@@ -398,15 +398,21 @@ const Admit = defineTask({
 			await reachable(agent, rt.signal)
 			const row = await thread(threadId)
 			const recipient = recipientOf(row, agent)
-			const { note } = recipient
-			const since = await messages(threadId, { after: readFrom(recipient) })
+			const { note, visiting } = recipient
 			const unpicked = new Set(row.unpicked ?? [])
+			const ready = (entry) =>
+				forAgent(entry, recipient) && unseen(recipient, entry.id) && !unpicked.has(entry.id)
+			// Count back from the invitation, not from answers that arrived while waiting our turn.
+			let preceding = 0
+			const since = await messages(threadId, {
+				after: readFrom(recipient),
+				...(visiting && {
+					matches: (entry) => !entry.data.withdrawn,
+					until: (entry) => entry.id < upTo && ready(entry) && ++preceding === 10,
+				}),
+			})
 			const pending = since.filter(
-				(entry) =>
-					forAgent(entry, recipient) &&
-					unseen(recipient, entry.id) &&
-					!unpicked.has(entry.id) &&
-					(entry.id <= upTo || (turn && byAgent(entry.data))),
+				(entry) => ready(entry) && (entry.id <= upTo || (turn && byAgent(entry.data))),
 			)
 			const held = pending.map(({ id }) => id)
 			if (!held.length) return rt.commit(() => finished('completed', { held }), ctx)
@@ -438,16 +444,19 @@ const Admit = defineTask({
 					? `${words}\n\n[To reply to ${author}, use \`send\` with \`thread: ${from}\`.${row.parent ? ` If you still owe thread ${row.parent} a result, \`send\` it there once you have it, then end with no text.` : ' Your answer here stays here.'}]`
 					: words
 			}
-			const { older, recent = mine } = (await catchUp?.(threadId, mine, agent, say)) ?? {}
+			const { older, recent = mine } =
+				(await catchUp?.(threadId, mine, agent, say, visiting ? upTo : undefined)) ?? {}
 			// Don't build a single Pi input whose pictures alone already exceed a runner message.
 			const images = []
 			let room = RUNNER_BYTES
 			for (let index = recent.length - 1; index >= 0; index--) {
+				if (visiting && recent[index].id !== upTo) continue
 				const pictures = recent[index].data.images
 				if (!pictures) continue
 				for (const picture of pictures) room -= picture.data.length
 				if (room < 0) break
-				images.unshift(...pictures)
+				// Pi takes plain JSON, not the thread's lazy image data.
+				images.unshift(...pictures.map((picture) => ({ ...picture })))
 			}
 			const skipped =
 				mine.reduce((count, entry) => count + (entry.data.images?.length ?? 0), 0) - images.length
@@ -469,7 +478,7 @@ const Admit = defineTask({
 				// A message withdrawn while this read the thread is no longer unseen: read it again without
 				const currentRow = await tx.doc(Thread, threadId)
 				const current = recipientOf(currentRow, agent)
-				if (held.some((id) => !unseen(current, id)))
+				if (current.visiting !== visiting || held.some((id) => !unseen(current, id)))
 					return {
 						status: 'running',
 						checkpoint: {
@@ -485,7 +494,7 @@ const Admit = defineTask({
 					...(deliver && { notify: { taskId: deliver, key: ANSWERED } }),
 					whenBusy: steer ? 'steer' : 'followUp',
 				})
-				hand(current, held, since)
+				hand(current, held, since, unpicked)
 				if (note && current.note === note) delete current.note
 				await trailed(tx, threadId, Math.max(...held), 'started', {
 					agent: await nameIn(tx, currentRow, agent),
@@ -1538,8 +1547,8 @@ function listed(recipient, name, ids) {
 	else delete recipient[name]
 }
 
-/** A recipient handed `held`, read from `entries`: its position moves past them, and what it passed over stays unseen */
-function hand(recipient, held, entries) {
+/** Move past `held` without losing messages waiting for a turn or a pick, even before a visitor's window. */
+function hand(recipient, held, entries, unpicked) {
 	const given = new Set(held)
 	const top = Math.max(recipient.after, ...held)
 	const skip = recipient.skip ?? []
@@ -1547,10 +1556,13 @@ function hand(recipient, held, entries) {
 		.filter((entry) => entry.id > recipient.after && entry.id <= top && forAgent(entry, recipient))
 		.map(({ id }) => id)
 		.filter((id) => !skip.includes(id))
+	const start = recipient.visiting ? entries[0].id : 0
+	for (const id of recipient.earlier ?? []) if (id >= start) passed.push(id)
+	for (const id of unpicked) if (id < start && unseen(recipient, id)) passed.push(id)
 	listed(
 		recipient,
 		'earlier',
-		[...(recipient.earlier ?? []), ...passed].filter((id) => !given.has(id)),
+		passed.filter((id) => !given.has(id)),
 	)
 	listed(
 		recipient,

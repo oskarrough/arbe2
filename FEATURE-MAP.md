@@ -28,7 +28,7 @@ server/
     botTool                           the `bot` tool, offered only to a bot in its home or its dreams (rewritesItselfIn)
     scriptTools                       Code Mode's prompt section: each tool scripts can call, named once
     outcome, tell, endRun, faulted    an answer or failure posted back; the answered, stopped or failed step in the trail
-    Admit, hand, restore              messages held for a run: Admit steers or queues a follow-up; hand advances the agent's position, restore gives unplaced input back
+    Admit, hand, restore              messages held for a run: Admit steers or queues a follow-up (visitors get the invitation’s pictures and up to ten earlier messages as text); hand advances the agent's position, restore gives unplaced input back
     reachable                         a message waits for its agent's runner
     work, busiest, agentsIn           working / offline / idle for agents, threads, runners
     threadIds                         newest-first thread ids
@@ -58,7 +58,7 @@ server/
   feed.js                createFeed: versioned /ws views, subscriptions, row deltas, replay and eviction; `source` and `sourceMap`, state no commit carries, whose writes reread the views that list them in `sources` (a map's entry, just its row)
   images.js              addressed, serveImage, imageList (a post's images, checked): image URLs and dimensions in thread pages, cached bytes at GET /api/threads/:id/images/:entry-:n
                          createShown: shown, picturePaths (images an answer, `send` or `ask_person` shows as `![](path)`, read through its runner and attached)
-  image-store.js         openImageStorage: one payload per identical image in Pi entries; imageBytes keeps canonical base64 as bytes, convertImageStorage moves saved images, withImages restores their exact spelling for Pi's reads and replay
+  image-store.js         openImageStorage: one payload per identical image in Pi entries; imageBytes keeps canonical base64 as bytes, convertImageStorage moves saved images, withImages restores their exact spelling for Pi's reads and replay, on first access for thread pictures
   version.js             watchVersion: the client version and whether server code changed since startup
   update.js              gitHead, fetchRelease and activateRelease (also for the CLI), createUpdate: self-update, release staging and releaseFailure, global install polling, checkout checks (POST /api/checkout/check, POST /api/update) and commit history (GET /api/changes and GET /api/changes/coming)
                          stageRelease prepares a desktop release; settings.js restart calls activateStagedRelease, and server.js drops the rollback copy only when the next release listens
