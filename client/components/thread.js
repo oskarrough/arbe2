@@ -706,6 +706,8 @@ export function Thread(props) {
 		 * laid out. Its end, since its author's name goes once the row above it is theirs too.
 		 */
 		hold = () => {
+			// A tall window can fetch older rows on open. Keep following the bottom as new messages catch up.
+			if (scrollMode.kind === 'following') return
 			const edge = list.getBoundingClientRect().top
 			const row = [...list.children].find((row) => row.getBoundingClientRect().bottom > edge)
 			if (!row) return
