@@ -38,7 +38,7 @@ To start a thread with just your [bots](docs/bots.md), open with their names: `@
 
 In the thread’s settings, **Remove from thread** takes a bot out without losing its messages. Other bots can’t join a bot’s home.
 
-An agent sees the pictures you send it until it answers. After that it can reopen a picture by its message address instead of getting them all again.
+You can ask follow-up questions about pictures, including ones an agent opened with a tool. When arbe summarizes older messages, the agent keeps the pictures in messages it still sees in full. If the request exceeds the model’s limits or 100 MiB, the oldest pictures drop out first. Attachments stay in the thread, and the agent can reopen them by message address.
 
 ## Your house
 

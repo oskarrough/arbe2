@@ -105,7 +105,7 @@ check(
 	'a steer sent while idle starts its own run',
 	JSON.stringify(restarted?.entries.map((entry) => entry.data)),
 )
-check(!seen.length, 'both pictures leave the next turn', seen)
+check(seen.join() === 'user,toolResult', 'the next turn still sees both pictures', seen)
 bot.close()
 
 /** Another thread's agent posts mid-run: its message joins the answer being written, as a person's Enter does */

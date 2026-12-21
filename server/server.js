@@ -18,10 +18,7 @@ import {
 	defineExtension,
 	defineTask,
 	defineTool,
-	GenerationTask,
 	Harness,
-	hook as taskHook,
-	LiveDoc,
 	section,
 	SubmissionSettled,
 } from '@earendil-works/pi-durable'
@@ -92,14 +89,7 @@ import { createAddressing, cwdOf, offered, placedTo } from './addressing.js'
 import { createCommands } from './commands.js'
 import { createDrafts, draftOf, NEW, shownDraft } from './drafts.js'
 import { createTools } from './tools.js'
-import {
-	createRunners,
-	currentPictures,
-	pictured,
-	remoteEnv,
-	runnerBundle,
-	runnerProvider,
-} from '../runner/protocol.js'
+import { createRunners, remoteEnv, runnerBundle, runnerProvider } from '../runner/protocol.js'
 
 /** The folder arbe is in, with bin.js at its top */
 const root = path.dirname(import.meta.dirname)
@@ -614,15 +604,6 @@ const registry = createRegistry()
 registry.install(
 	defineExtension({
 		name: 'coding-tools',
-		hooks: [
-			taskHook(GenerationTask, {
-				async beforeRequest({ messages }, api, context) {
-					if (!messages.some(pictured)) return
-					const live = await api.snapshot(LiveDoc, api.conversationId, context)
-					return { messages: currentPictures(messages, live?.run?.inputs.length || 1) }
-				},
-			}),
-		],
 		tools: [
 			createReadTool(),
 			createWriteTool(),

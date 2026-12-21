@@ -48,35 +48,34 @@ await scriptedRunner(
 )
 for (const [index, letter] of ['A', 'B', 'C'].entries()) {
 	const image = { type: 'image', data: batch(letter), mimeType: 'image/png' }
-	const sent = await api('POST', `/api/threads/${thread}/entries`, {
-		body: letter,
-		to,
-		images: Array(8).fill(image),
-	})
+	const images = Array(8).fill(image)
+	if (index === 0) images[0] = { ...image, data: batch('X') }
+	const sent = await api('POST', `/api/threads/${thread}/entries`, { body: letter, to, images })
 	if (sent.status !== 201 || !(await answered(thread, index + 1, 30000)))
 		throw new Error(JSON.stringify(sent))
 }
 check(
-	seen.map(({ pictures }) => pictures).join(',') === ',,CCCCCCCC',
-	'on a warm connection the agent sees only the latest batch',
+	seen.map(({ pictures }) => pictures).join(',') === 'AAAAAAA,BBBBBBBB,CCCCCCCC',
+	'on a warm connection only the oldest picture falls outside the full request limit',
 )
+const warm = seen
 await kill(house)
 await server()
 await online('laptop')
 await sendEntry(thread, 'Compare', to)
 const resumed = await settled(thread, { ms: 30000 })
 check(
-	seen.every(({ pictures }) => !pictures) &&
+	JSON.stringify(seen.slice(0, 3)) === JSON.stringify(warm) &&
 		seen
 			.slice(0, 3)
 			.every(({ words }, index) => words.includes(`${thread}/${resumed.entries[2 * index].id}`)) &&
 		seen.at(-1).words === 'Compare',
-	'a reconnected agent sees the addresses and none of the earlier pictures',
+	'a reconnected agent sees exactly the same pictures and their addresses',
 	JSON.stringify(seen),
 )
 const original = await fetch(`${base}${resumed.entries[0].data.images[0].url}`)
 check(
-	Buffer.from(await original.arrayBuffer()).toString('base64') === batch('A'),
+	Buffer.from(await original.arrayBuffer()).toString('base64') === batch('X'),
 	'the thread still has the omitted picture',
 )
 const previous = seen
@@ -108,7 +107,7 @@ check(
 	'after the refusal the first thread continues with that same history once',
 )
 
-// The two expanded skills together can't cross the socket. The first one's words must stay cached even as its picture leaves.
+// The two skills fit in separate packets, but not together in the model's context.
 const large = await createThread('Long instructions')
 await api('POST', `/api/threads/${large}/entries`, {
 	body: '/skill:long',
@@ -121,7 +120,10 @@ const next = await settled(large, { ms: 30000 })
 check(
 	next?.entries.at(-1)?.data.answer &&
 		seen.length === 2 &&
-		seen.every(({ words, pictures }) => words.length >= 51 * 1024 * 1024 && !pictures),
-	'removing a picture does not resend a long history',
+		seen[0].words.length < 1000 &&
+		seen[0].words.includes('Seen') &&
+		seen[1].words.length >= 51 * 1024 * 1024,
+	'Pi summarizes the first skill before a delta can push the full request over the limit',
+	JSON.stringify(seen.map(({ words, pictures }) => [words.length, pictures])),
 )
 done()

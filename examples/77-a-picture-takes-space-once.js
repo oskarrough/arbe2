@@ -8,6 +8,7 @@ import {
 	base,
 	call,
 	check,
+	conversationOf,
 	createThread,
 	dir,
 	done,
@@ -33,12 +34,14 @@ const unpadded = readFileSync(path.join(repo, 'client/icons/96.png'))
 	.toString('base64')
 	.replace(/=+$/, '')
 const to = 'echo/echo@laptop'
+const picturesOf = (messages) =>
+	messages.flatMap((message) =>
+		Array.isArray(message.content) ? message.content.filter((part) => part.type === 'image') : [],
+	)
 await scriptedRunner(
 	'laptop',
 	(request) => {
-		const pictures = request.messages.flatMap((message) =>
-			Array.isArray(message.content) ? message.content.filter((part) => part.type === 'image') : [],
-		)
+		const pictures = picturesOf(request.messages)
 		const last = request.messages.findLast((message) => message.role !== 'system')
 		const requestText = text(request.messages.findLast((message) => message.role === 'user'))
 		if (last.role === 'user' && requestText.startsWith('Open ')) {
@@ -59,7 +62,7 @@ await scriptedRunner(
 			`${originals.length} pictures, ${pictures.filter((part) => part.data === unpadded).length} unpadded`,
 		)
 	},
-	{ model: { input: ['text', 'image'] } },
+	{ model: { input: ['text', 'image'], contextWindow: 1000000 } },
 )
 const backupSize = async (name) => {
 	const folder = path.join(dir, name)
@@ -99,8 +102,8 @@ check(
 await sendEntry(fork, 'How many pictures?', to)
 const replied = await answered(fork, 5)
 check(
-	answers(replied ?? (await view(fork))).at(-1)?.data.body === '0 pictures, 0 unpadded',
-	'the forked agent gets no old pictures after restart',
+	answers(replied ?? (await view(fork))).at(-1)?.data.body === '4 pictures, 4 unpadded',
+	'the forked agent gets all four pairs after restart',
 )
 const open = async (address, number, expected, what) => {
 	const count = answers(await view(fork)).length
@@ -112,16 +115,16 @@ const address = `${fork}/${reopened.entries[0].id}`
 await open(
 	address,
 	2,
-	'0 pictures, 1 unpadded',
-	'the second picture alone, in its exact base64 spelling',
+	'4 pictures, 5 unpadded',
+	'the tool adds just the second picture, in its exact base64 spelling',
 )
 await open(
 	address,
 	1,
-	'1 pictures, 0 unpadded',
-	'the first picture without the last turn’s tool image',
+	'5 pictures, 5 unpadded',
+	'the first picture alongside the last turn’s tool image',
 )
-await open(address, 'script', '1 pictures, 0 unpadded', 'a script can show the same picture')
+await open(address, 'script', '6 pictures, 5 unpadded', 'a script can show the same picture')
 await open(address, 0, 'Unavailable', 'picture numbers start at one')
 await open(address, 3, 'Unavailable', 'no picture beyond the last')
 await sendEntry(fork, `Open ${address} 1 fail`, to)
@@ -129,8 +132,8 @@ const failed = await settled(fork)
 await sendEntry(fork, 'How many pictures?', to)
 const next = await settled(fork)
 check(
-	failed.entries.at(-1)?.data.error && next.entries.at(-1)?.data.body === '0 pictures, 0 unpadded',
-	'a failed turn does not leave a picture open for the next one',
+	failed.entries.at(-1)?.data.error && next.entries.at(-1)?.data.body === '7 pictures, 5 unpadded',
+	'a failed turn keeps its tool picture too',
 	next.entries.at(-1)?.data.body,
 )
 
@@ -142,6 +145,52 @@ async function post(thread, body, data, count, recipient = null) {
 	})
 	if (sent.status !== 201) throw new Error(JSON.stringify(sent))
 }
+// Give Pi enough recent text to cut between two pictures, then check what the model sees.
+await post(fork, 'Recent '.repeat(18000), unpadded, 1, to)
+await settled(fork)
+await open(address, 1, '8 pictures, 6 unpadded', 'both sides of the cut have pictures')
+await api('POST', `/api/threads/${fork}/compact`, {})
+const compacted = await conversationOf(await view(fork), to)
+check(
+	compacted.entries.some((entry) => entry.kind === 'pi.compaction'),
+	'Pi compacted the fork',
+)
+await sendEntry(fork, 'How many pictures?', to)
+const kept = (await settled(fork)).entries.at(-1)?.data.body
+check(
+	kept === '1 pictures, 1 unpadded',
+	'only verbatim messages keep their pictures, including tool results',
+	kept,
+)
+await open(address, 2, '1 pictures, 2 unpadded', 'a summarized attachment can be reopened')
+
+const limited = await createThread('A smaller model request')
+await scriptedRunner(
+	'small',
+	({ messages }) =>
+		say(
+			picturesOf(messages)
+				.map((part) => part.data[0])
+				.join(''),
+		),
+	{
+		model: {
+			input: ['text', 'image'],
+			inputLimits: { maxRequestBytes: 1024 * 1024, images: { maxPerRequest: 3 } },
+		},
+	},
+)
+for (const { letter, count, size, expected } of [
+	{ letter: 'A', count: 2, size: 4, expected: 'AA' },
+	{ letter: 'B', count: 2, size: 4, expected: 'ABB' },
+	{ letter: 'C', count: 1, size: 600000, expected: 'BBC' },
+	{ letter: 'D', count: 1, size: 600000, expected: 'D' },
+]) {
+	await post(limited, letter, letter.repeat(size), count, 'echo/echo@small')
+	const received = (await settled(limited)).entries.at(-1)?.data.body
+	check(received === expected, `the model's picture and byte limits leave ${expected}`, received)
+}
+
 const long = await createThread('A picture before the summary')
 await api('POST', `/api/threads/${long}/memory`, { on: true })
 await post(long, 'Earlier', picture, 1)

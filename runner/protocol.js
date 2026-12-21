@@ -244,7 +244,11 @@ export function createRunners({ changed = () => {}, calls = new Map() } = {}) {
 		connection.send({ op: 'update' })
 	}
 
-	async function call(name, message, { signal = undefined, onMessage = undefined }) {
+	async function call(
+		name,
+		message,
+		{ signal = undefined, onMessage = undefined, inputLimits = undefined },
+	) {
 		while (!current(name)) await online(name, signal)
 		signal?.throwIfAborted()
 		const connection = current(name)
@@ -252,7 +256,7 @@ export function createRunners({ changed = () => {}, calls = new Map() } = {}) {
 		const request = { id, ...message }
 		const stream = message.op === 'stream'
 		const session = stream && message.options.sessionId
-		const sent = stream && prepareStream(request, connection.held?.get(session))
+		const sent = stream && prepareStream(request, connection.held?.get(session), inputLimits)
 		return new Promise((resolve, reject) => {
 			const done = (fn) => (value) => {
 				calls.delete(id)
@@ -368,7 +372,7 @@ export function createRunners({ changed = () => {}, calls = new Map() } = {}) {
 		connect(connection, send, sameVersion) {
 			if (connection.phase !== 'registering') return false
 			connection.send = (value) => send(packet(value))
-			// Both ends must agree on when pictures leave the cached history.
+			// Only reuse history when both ends speak the same protocol.
 			if (sameVersion) connection.held = new Map()
 			connection.phase = 'online'
 			wakeWaiters(connection.name)
@@ -430,86 +434,61 @@ function keepSession(kept, key, messages) {
 	kept.set(key, messages)
 	if (kept.size > 16) kept.delete(kept.keys().next().value)
 }
-export const pictured = (message) =>
-	Array.isArray(message.content) && message.content.some((part) => part.type === 'image')
 
-/** Keep the same text-only message across requests so even a long caption is only encoded once. */
-const textOnly = new WeakMap()
-function withoutPictures(message) {
-	if (textOnly.has(message)) return textOnly.get(message)
-	const content = message.content.filter((part) => part.type !== 'image')
-	if (message.role === 'toolResult') content.push({ type: 'text', text: '[Earlier tool picture]' })
-	else if (!/\[\d+ pictures? at \d+\/\d+\]/.test(messageText(message)))
-		content.push({ type: 'text', text: '[Earlier pictures: find the message in threads.]' })
-	const earlier = { ...message, content }
-	textOnly.set(message, earlier)
-	return earlier
-}
-
-/** Pi counts the still-open inputs, steers included. The run's tool results come after its first input,
- * even when a steer follows them. A stopped or failed run may have left no final assistant message. */
-export function currentPictures(messages, inputs) {
-	let first = messages.length
-	while (first > 0 && inputs > 0) {
-		if (messages[--first].role === 'user') inputs--
-	}
-	return messages.map((message, index) =>
-		index < first && pictured(message) ? withoutPictures(message) : message,
-	)
-}
-
-/** Compare pictured messages by identity, keeping only the text we'll match once their pictures retire. */
+/** Count each message once. A session key mustn't keep a second copy of the pictures alive. */
 const keys = new WeakMap()
 function messageKey(message) {
-	if (!keys.has(message))
-		keys.set(
-			message,
-			pictured(message)
-				? { withoutPictures: messageKey(withoutPictures(message)) }
-				: encode(message),
-		)
+	if (!keys.has(message)) {
+		const text = encode(message)
+		keys.set(message, {
+			bytes: Buffer.byteLength(text),
+			pictures: Array.isArray(message.content)
+				? message.content.filter((part) => part.type === 'image').length
+				: 0,
+			hash: createHash('sha256').update(text).digest('hex'),
+		})
+	}
 	return keys.get(message)
 }
 
-/** Compare Pi's original prefix so retiring a picture doesn't resend the conversation. */
-function prepareStream(request, last) {
-	const history = request.context.messages
-	const sent = history.map(messageKey)
-	const dropPictures = []
-	const matches = (key, index) => {
-		if (key === sent[index]) return true
-		if (key.withoutPictures !== sent[index]) return false
-		dropPictures.push(index)
-		return true
+/** Fit the same history on a warm connection as after a reconnect, then send only what's new. */
+function prepareStream(request, last, inputLimits) {
+	const messages = request.context.messages.slice()
+	request.context = { messages: [], since: 0 }
+	const sent = messages.map(messageKey)
+	// The runner request is exact for the socket and an estimate for the provider's own format.
+	const maxBytes = Math.min(RUNNER_BYTES, inputLimits?.maxRequestBytes ?? Infinity)
+	const maxPictures = inputLimits?.images?.maxPerRequest ?? Infinity
+	let bytes = Buffer.byteLength(encode(request))
+	let pictures = 0
+	for (const [index, key] of sent.entries()) {
+		bytes += key.bytes + (index ? 1 : 0)
+		pictures += key.pictures
 	}
-	const since = last?.length <= sent.length && last.every(matches) ? last.length : 0
-	const messages = history.slice(since)
-	request.context = { messages: [], since, ...(since && dropPictures.length && { dropPictures }) }
-	// Count the envelope, messages and separating commas before building a possibly enormous string.
-	let excess = Buffer.byteLength(encode(request)) - RUNNER_BYTES
-	for (const [index, message] of messages.entries()) {
-		const key = sent[since + index]
-		excess += Buffer.byteLength(typeof key === 'string' ? key : encode(message)) + (index ? 1 : 0)
+	const fits = () => bytes <= maxBytes && pictures <= maxPictures
+	if (!fits()) {
+		const newest = messages.findLast((message) => message.role === 'user')
+		const omitted = { type: 'text', text: '[Picture omitted]' }
+		const omittedBytes = Buffer.byteLength(encode(omitted))
+		for (const [index, message] of messages.entries()) {
+			if (fits()) break
+			if (message === newest || !sent[index].pictures) continue
+			const content = message.content.map((part) => {
+				if (part.type !== 'image' || fits()) return part
+				pictures--
+				bytes -= Buffer.byteLength(encode(part)) - omittedBytes
+				return omitted
+			})
+			messages[index] = { ...message, content }
+			sent[index] = messageKey(messages[index])
+		}
+		if (!fits())
+			throw new Error(
+				bytes > RUNNER_BYTES ? TOO_LARGE : 'request_too_large: exceeds the model’s input limits',
+			)
 	}
-	request.context.messages = messages
-	if (excess <= 0) return sent
-	const newest = messages.findLast((message) => message.role === 'user')
-	const omitted = { type: 'text', text: '[Earlier picture omitted to fit the runner request.]' }
-	for (const [index, message] of messages.entries()) {
-		if (excess <= 0) break
-		if (!Array.isArray(message.content)) continue
-		// A catch-up is one user message. Its last post may account for up to MAX_IMAGES pictures.
-		let available = message.content.filter((part) => part.type === 'image').length
-		if (message === newest) available -= MAX_IMAGES
-		if (available <= 0) continue
-		const content = message.content.map((part) => {
-			if (part.type !== 'image' || excess <= 0 || available-- <= 0) return part
-			excess -= Buffer.byteLength(encode(part)) - Buffer.byteLength(encode(omitted))
-			return omitted
-		})
-		messages[index] = { ...message, content }
-	}
-	if (excess > 0) throw new Error(TOO_LARGE)
+	const since = last?.every((key, index) => key.hash === sent[index]?.hash) ? last.length : 0
+	request.context = { messages: messages.slice(since), since }
 	return sent
 }
 
@@ -541,6 +520,7 @@ export function runnerProvider(runners, name, resolved = {}) {
 		runners
 			.call(name, request, {
 				signal,
+				inputLimits: model.inputLimits,
 				/** The runner sends the growing message only now and then; deltas in between reuse the last */
 				onMessage: ({ event }) => {
 					if (event.partial) partial = event.partial
@@ -702,8 +682,6 @@ export function serveRunner(config) {
 
 	async function stream({ id, model: ref, context, options }, signal) {
 		const messages = [...(context.since ? kept.get(options.sessionId) : []), ...context.messages]
-		for (const index of context.dropPictures ?? [])
-			messages[index] = withoutPictures(messages[index])
 		if (options.sessionId) keepSession(kept, options.sessionId, messages)
 		let { model } = await resolve(ref)
 		const ordered = model.provider === 'antigravity' ? antigravityMessages(messages) : messages
