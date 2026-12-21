@@ -1998,11 +1998,20 @@ button.note-toggle {
 		}
 	}
 
-	:is(#members, .folder) {
+	:is(#members, .folder, .thread-bot) {
 		margin: 0 var(--space-2) var(--space-2);
 		color: var(--mute);
 		font-size: var(--text-small);
 		line-height: var(--text-small-line);
+	}
+
+	.thread-bot {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: var(--space-1);
+		overflow-wrap: anywhere;
 	}
 
 	.bot > h3:first-child {

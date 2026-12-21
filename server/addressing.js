@@ -272,7 +272,7 @@ export function createAddressing({
 		(
 			await Promise.all(
 				Object.entries((await thread(threadId)).agents)
-					.filter(([, agent]) => includeVisitors || !agent.visiting)
+					.filter(([, agent]) => !agent.removed && (includeVisitors || !agent.visiting))
 					.map(([key, agent]) => askable(key, agent.conversation)),
 			)
 		).filter(Boolean)

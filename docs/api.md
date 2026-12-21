@@ -70,6 +70,7 @@ GET    /api/threads/:id                          the thread and its newest 20 en
 GET    /api/threads/archived
 POST   /api/threads/:id/entries {body, to?}      send a message
 POST   /api/threads/:id/withdraw {entry}         take yours back, while no agent has read it
+POST   /api/threads/:id/remove-bot {home}        remove a bot by its home thread id, keeping its messages and work
 POST   /api/threads/:id/stop                     end all work in it
 POST   /api/threads/:id/fork {at, title?}        a new thread from message `at`
 POST   /api/threads/:id/title {title}

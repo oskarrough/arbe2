@@ -36,6 +36,8 @@ Follow along in both threads, or wander off: if an agent needs you, it leaves a 
 
 To start a thread with just your [bots](docs/bots.md), open with their names: `@Lens @Sal how would you plan it?` They stay in the thread. With Jev on, you can also greet them naturally: `Hey @Lens and @Sal, how would you plan it?` In an existing thread, a bot you bring in with `@` only visits. It gets your message with its pictures and up to ten earlier messages as text. It can look further back if it needs to.
 
+In the thread’s settings, **Remove from thread** takes a bot out without losing its messages. Other bots can’t join a bot’s home.
+
 An agent sees the pictures you send it until it answers. After that it can reopen a picture by its message address instead of getting them all again.
 
 ## Your house

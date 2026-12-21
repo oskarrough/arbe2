@@ -1075,8 +1075,17 @@ const here = (thread = current()) => threadOf(thread)?.agents ?? []
 const ownAgent = (thread) => here(thread).find((agent) => agent.to && !agent.to.name)?.to
 const runningTo = (thread, to) =>
 	here(thread).find((agent) => agent.to?.runner === to.runner && agent.to?.name === to.name)?.to
-const lastTo = (thread = current()) =>
-	(entries[thread] ?? []).findLast((event) => event.data.to?.length)?.data.to
+const lastTo = (thread = current()) => {
+	const last = (entries[thread] ?? []).findLast((event) => event.data.to?.length)?.data.to
+	if (
+		!last ||
+		last.some((name) => name.includes('@') || here(thread).some((agent) => agent.name === name))
+	)
+		return last
+	// The last bot asked has since been removed.
+	const members = here(thread).filter((agent) => !agent.visiting)
+	return members.length ? members.map((agent) => agent.name) : undefined
+}
 const fallback = (runner) =>
 	compose.settings[runner.name] ?? {
 		runner: runner.name,
@@ -1272,6 +1281,13 @@ const putPick = (thread, next) => {
 		else delete store.picks[thread ?? 'new']
 	})
 	changeDraftFor(thread ?? 'new', () => {}, ['pick'])
+}
+/** A draft aimed at a bot must not invite it straight back after removal. */
+export function unpickBot(thread, home) {
+	const chosen = snapshot(pick(thread))
+	if (!chosen?.bots.some((bot) => bot.home === home)) return
+	const bots = chosen.bots.filter((bot) => bot.home !== home)
+	putPick(thread, chosen.agent || bots.length ? { ...chosen, bots } : null)
 }
 /** `held` marks a pick made only to keep the label still while you type, not one you chose */
 const setPick = (to, bots, thread = current(), held = false) => {

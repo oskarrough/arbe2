@@ -107,13 +107,15 @@ export function createCommands({
 
 	/** The known bots a message's opening @s ask that aren't members of the thread: each answers as a visitor, without
 	 * joining. Never in a bot's home, which is hers alone. */
-	async function invited(id, body) {
+	async function invited(id, body, person = false) {
 		if (await homeOwner(id)) return []
 		const { agents } = await thread(id)
 		const bots = await Promise.all(
 			summoned(body, (await hooks.botNames?.()) ?? []).map((name) => resolveIn(id, name)),
 		)
-		return bots.filter((bot) => !agents[bot.home] || agents[bot.home].visiting)
+		return bots.filter(
+			({ home }) => !agents[home] || agents[home].visiting || (person && agents[home].removed),
+		)
 	}
 
 	/** Members and visitors a message's opening @s ask, one list in the order it names them */
@@ -135,7 +137,7 @@ export function createCommands({
 		message,
 		{ explicit, fallback = () => lastAsked(id), director = true } = {},
 	) {
-		const joining = director ? await invited(id, message.body) : []
+		const joining = director ? await invited(id, message.body, message.person) : []
 		const chosen = (picked) => ({ ...picked, visitors: joining.map(agentKeyFor) })
 		const and = (to) =>
 			inMentionOrder(message.body, [
@@ -242,6 +244,12 @@ export function createCommands({
 			// The draft this message was written in goes with its send, so a reload or another device never brings it back
 			const draft = requestId && (await tx.doc(Draft, draftOf(id, author), null))
 			const before = new Set(Object.keys(row.agents))
+			// Only a person's new invitation can bring a removed bot back, not a reply or a delayed pick.
+			for (const key of to.map(agentKeyFor)) {
+				if (!row.agents[key]?.removed || !('to' in input || visitors.includes(key))) continue
+				delete row.agents[key].removed
+				before.delete(key)
+			}
 			const sent = await send(
 				tx,
 				id,
@@ -578,6 +586,22 @@ export function createCommands({
 		})
 	}
 
+	/** Keep its conversation for history, including what it already read. */
+	async function removeBot(id, { home }) {
+		if (!Number.isSafeInteger(home) || home <= 0) throw new Error('Give the bot’s home thread id')
+		await conversation(id)
+		return commit(async (tx) => {
+			if (id === home || (await hooks.rewritesItselfIn?.(tx, String(home), id)))
+				throw new Error('You can’t remove a bot from its own home or dreams')
+			const { agents } = await tx.doc(Thread, id)
+			const agent = agents[home]
+			if (!agent) throw new Error(`No bot with home ${home} in thread ${id}`)
+			agent.removed = true
+			delete agent.visiting
+			return { home }
+		})
+	}
+
 	/** Has a thread answer only @mentions and named recipients, or everyone again */
 	async function setMentionsOnly(id, { mentionsOnly }) {
 		if (typeof mentionsOnly !== 'boolean') throw new Error('mentionsOnly is true or false')
@@ -682,9 +706,11 @@ export function createCommands({
 						row[key] = await newAgent(tx, forkId, { after: 0 })
 						await setUp(tx, row[key].conversation, forkId, to)
 					}
-					// A visitor is still only visiting in the fork
-					for (const key of Object.keys(row))
+					// Fork the work without bringing back a bot or making a visitor a member.
+					for (const key of Object.keys(row)) {
 						if (source.agents[key].visiting) row[key].visiting = true
+						if (source.agents[key].removed) row[key].removed = true
+					}
 					Object.assign(doc, { title: forkTitle, createdAt: now(), agents: row })
 					await trailed(tx, forkId, undefined, 'forked', {
 						from: id,
@@ -773,6 +799,7 @@ export function createCommands({
 		sendEntry,
 		questionsAnswered,
 		moveAgent,
+		removeBot,
 		withdraw,
 		startThread,
 		createThread,

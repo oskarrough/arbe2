@@ -30,7 +30,7 @@ import { Switch } from './dot.js'
 import { PiSource } from './pi-sessions.js'
 import { threadSpent, ThreadUsage } from './usage.js'
 import { openTaskForm, ThreadTasks, threadTasks } from './schedule.js'
-import { agent, folderOf, openPicker } from './composer.js'
+import { agent, folderOf, openPicker, unpickBot } from './composer.js'
 import { EditInPlace } from './edit-in-place.js'
 import { Sure } from './sure.js'
 import { Busy, busy } from '../busy.js'
@@ -83,13 +83,19 @@ export function DetailsPage(props) {
 	const bot = () => homeBot(id())
 	const archive = busy(() => archiveThread(id(), !here()?.archived))
 	// A bot's home is named for it already, so only who else is there; each once, as an ask's line names them
+	const removable = createMemo(() =>
+		(here()?.agents ?? []).filter(
+			({ to, visiting }) =>
+				!visiting && to?.home && to.home !== id() && homeBot(to.home)?.dreams !== id(),
+		),
+	)
 	const members = () => [
 		...new Map(
 			[
 				...(people[id()] ?? []),
 				...(here()?.agents ?? []).filter((agent) => !agent.visiting).map((agent) => agent.name),
 			]
-				.filter((name) => name !== bot()?.name)
+				.filter((name) => name !== bot()?.name && !removable().some((agent) => agent.name === name))
 				.map((name) => [shortLabel(name), name]),
 		).values(),
 	]
@@ -251,7 +257,7 @@ export function DetailsPage(props) {
 			<${Show} when=${() => !bot()}
 				><${Title} thread=${id()} title=${() => here()?.title ?? ''}
 			/><//>
-			<${Show} when=${() => members().length > 1}>
+			<${Show} when=${() => members().length > 1 || removable().length}>
 				<h3>In this thread</h3>
 				<p id="members">
 					<${For} each=${() => members()}>
@@ -263,6 +269,27 @@ export function DetailsPage(props) {
 						]}
 					<//>
 				</p>
+				<${For} each=${removable}>
+					${(member) => {
+						const remove = busy(async () => {
+							const thread = id()
+							const home = member.to.home
+							await api(`/api/threads/${thread}/remove-bot`, { home })
+							unpickBot(thread, home)
+						})
+						return html`<div class="thread-bot">
+							<span style=${() => colorOf(member.name)}>${() => member.name}</span>
+							<${Sure}
+								class="ghost small"
+								ask="Remove?"
+								disabled=${() => remove.state() === 'busy'}
+								onConfirm=${(_event) => remove()}
+							>
+								<${Busy} state=${remove.state}>Remove from thread<//>
+							<//>
+						</div>`
+					}}
+				<//>
 			<//>
 			<${Show}
 				when=${bot}

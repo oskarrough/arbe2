@@ -626,7 +626,9 @@ export async function server(core) {
 			return name ? { to: [await core.resolveIn(threadId, name, signal)] } : null
 		}
 		const row = await core.thread(threadId)
-		const keys = input.recipients ?? Object.keys(row.agents ?? {})
+		const keys = (input.recipients ?? Object.keys(row.agents ?? {})).filter(
+			(key) => !row.agents[key]?.removed,
+		)
 		const to = (
 			await Promise.all(
 				keys.map((key) =>
@@ -636,14 +638,16 @@ export async function server(core) {
 				),
 			)
 		).filter(Boolean)
-		return { to }
+		return input.recipients && !to.length ? null : { to }
 	}
 
 	/** The agent a script runs as: the one that set the task, its bot, or its first recipient. */
 	function scriptAgentKey(threadId, input, agents) {
 		if (input.conversation !== undefined)
 			return Object.keys(agents).find((key) => agents[key].conversation === input.conversation)
-		return input.bot !== undefined ? String(threadId) : (input.recipients ?? Object.keys(agents))[0]
+		if (input.bot !== undefined) return String(threadId)
+		const keys = input.recipients ?? Object.keys(agents)
+		return keys.find((key) => !agents[key]?.removed) ?? keys[0]
 	}
 
 	/** The script's agent gets one note to itself, not another scheduled run. */
@@ -718,7 +722,8 @@ export async function server(core) {
 			const key = Object.keys(row.agents).find(
 				(key) => row.agents[key].conversation === input.conversation,
 			)
-			const to = key && (await core.agentOf(input.conversation, key, tx))
+			const to =
+				key && !row.agents[key].removed && (await core.agentOf(input.conversation, key, tx))
 			if (!to) return false
 			const data = { author: writtenTo(to), ...mark, to: [to], conversation: input.conversation }
 			if (!manual && (await core.mergeScheduled?.(tx, threadId, data))) {
@@ -852,7 +857,9 @@ export async function server(core) {
 						}, ctx)
 					if (!(input.script && scripting)) return post(event, then)
 					const { agents } = await core.thread(threadId)
-					const conversation = agents[scriptAgentKey(threadId, input, agents)]?.conversation
+					const agent = agents[scriptAgentKey(threadId, input, agents)]
+					if (agent?.removed) return rt.commit((tx) => end(tx, 'the bot was removed'), ctx)
+					const conversation = agent?.conversation
 					const after = { ...(then.sleep ?? checkpoint), phase: 'scripted', then }
 					if (conversation === undefined)
 						return rt.commit(
@@ -1269,7 +1276,7 @@ export async function server(core) {
 			),
 		)
 		const unknown = body.recipients.find(
-			(name, at) => typeof name !== 'string' || !agents?.[keys[at]],
+			(name, at) => typeof name !== 'string' || !agents?.[keys[at]] || agents[keys[at]].removed,
 		)
 		if (unknown !== undefined) throw new Error(`${unknown} isn't in thread ${threadId}`)
 		return { recipients: [...new Set(keys)] }

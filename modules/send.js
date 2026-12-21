@@ -203,7 +203,7 @@ export function server(core) {
 			const askBots = (bots) =>
 				Promise.all(Array.from(bots, (bot) => core.resolveIn(undefined, bot, signal)))
 			const memberAgent = key !== AGENT && row?.agents[key]
-			const member = Boolean(memberAgent && !memberAgent.visiting)
+			const member = Boolean(memberAgent && !memberAgent.visiting && !memberAgent.removed)
 			// A bot opening a group chat joins it. A side question to one bot or a model asks from home.
 			const namedTo = args.to?.replace(/^@/, '').replace(/\.+$/, '').toLowerCase()
 			const namedBot = botNames.find((bot) => bot.toLowerCase() === namedTo)
@@ -256,6 +256,8 @@ export function server(core) {
 							},
 						},
 					)
+			if (args.to && to.some((one) => row?.agents[one.home]?.removed))
+				throw new Error(`That bot was removed from thread ${thread}. Ask in a separate thread.`)
 			const child = fresh || row.parent === from
 			const placing = await checkoutOf(args.checkout, fresh, to, mine, signal)
 			const content = { body: words, ...(images ? { images } : {}) }

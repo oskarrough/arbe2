@@ -48,7 +48,7 @@ server/
   conversations.js       createConversations: `agents/<id>` feed (agentRows, agentRow, liveOf, followLive, cutOf, cutRow, covers, shortened, visible), wholeEntry (GET /api/conversations/:id?entry=), conversationView and promptOf (GET /api/conversations/:id/prompt)
   thread-views.js        createThreadViews, answerStatus: threadList, threadRows, threadRow, unreadOf, listFacts/factsOf, status, threadStates, latestRun, authors, opening, shapeMessages, windowOf, threadPage, readThreads, mostRecent, agentWork, messageAt, messageEntry (also for opening a picture), trail and newest
   addressing.js          createAddressing, offered, cwdOf, placedTo: resolveTo (a `to` on its runner), resolveIn (a `to` in a thread: `12`, `12/ada`, a bot, a member, or a switch), resolveEach, resolveModel, nearestModels, agentOf, whoIs, askable and agentsHere (resolving whom a message asks on which runner, model, thinking and folder); module hooks reach it through server.js `hooks`
-  commands.js            createCommands: receipt/once, recipients (opening @s, the director, then `to`)/seat, sendEntry, moveAgent/askAgain, withdraw, createThread/startThread/checkoutOf, forkThread/positionInFork/dismissedAt, setTitle/setTitleIn, setTools, setMentionsOnly, compact/compactingAt, archiveIn/archiveThread and markRead
+  commands.js            createCommands: receipt/once, recipients (opening @s, the director, then `to`)/seat, sendEntry, removeBot (keeps the conversation for history), moveAgent/askAgain, withdraw, createThread/startThread/checkoutOf, forkThread/positionInFork/dismissedAt, setTitle/setTitleIn, setTools, setMentionsOnly, compact/compactingAt, archiveIn/archiveThread and markRead
   drafts.js              createDrafts, draftOf, NEW, shownDraft, emptySent, sendScope: draftIn/saveDraft, a person's draft per thread
   tools.js               createTools: a thread's tools; toolList (checks a list), toolsOf (what Pi takes), toolsFor (narrowed by a bot's home), withheld (what instructions say is missing), botTool and retool (a thread's tools reaching its agents)
   sql-tables.js          the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, INDEXES and SEARCH_TRIGGERS (after fill), projector (one function per kind of
@@ -238,7 +238,7 @@ client/                  the web client, Solid 2, no build (README.md there)
       Turn, Call, StepDetails   a turn’s summary, each step’s disclosure, and its open input and result
       handedStep, light, litIn   the messages a turn was handed
     composer.js            the box you type in
-      pick, explicitPick (chosen for this draft, not carried over), agent, askedBots, recipients   whom the next message asks
+      pick, unpickBot (when removed), explicitPick (chosen for this draft, not carried over), agent, askedBots, recipients   whom the next message asks
       mentionedBots, overruled   opening @s, when they beat the pick, and a new thread's fallback if no one was chosen
       findMention, pickMention, mentionsFor, MentionRow   @ lists bots and threads
       skills, loadSkills, skillsFor   `/` lists skills
@@ -266,7 +266,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     usage.js               Usage, Mix, Days, ThreadUsage
     inbox.js               Inbox, brief, Activity (with house: animateActivity follows threads between sections, ActivityRow shows a WorkingThread or the latest message, active children keep their parent out of RecentThreads, time.js withinHours divides Last hour from Earlier), InboxQuestion (the QuestionCard from thread.js, its line starting with the thread's title), FailedRun (a failure, with up to three linked lines and Dismiss), FinishedThread (one line per thread under the folded Finished), InboxRow, InboxWhen
     checkouts.js           CheckoutChoice (the picker's main or its own), CheckoutDetails (a thread's details); newThreadCheckout is in router.js
-    thread-details.js      DetailsPage: a Sections list of pages (Threads, Scheduled tasks, Settings with What the agent gets under it, Usage), each row with its count or total (schedule.js threadTasks, usage.js threadSpent); above it up to five live threads (thread-list.js previewThreads); memberOf gives each its status and note, the Threads page holds the pieces (pieces, PieceItem); a phone's bar ‹ steps back a page through side.js sideBack
+    thread-details.js      DetailsPage: a Sections list of pages (Threads, Scheduled tasks, Settings with What the agent gets under it, Usage), each row with its count or total (schedule.js threadTasks, usage.js threadSpent); above it up to five live threads (thread-list.js previewThreads); memberOf gives each its status and note, the Threads page holds the pieces (pieces, PieceItem); removable lists bots you can remove in Settings; a phone's bar ‹ steps back a page through side.js sideBack
     pi-sessions.js         PiSessionList, ImportPiSession (a new thread's Import a pi session), PiSource
     agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)
     icons.js               Icon, the stroke icons; providerLogos for the first sign-in

@@ -129,7 +129,7 @@ const startedCommit = await gitHead(root)
  * @property {true} [error]  The agent gave no answer.
  * @property {true} [stopped]  Its author pressed Stop while the thread was working; the body says `stopped`.
  * @typedef {{ name: string, conversation: import("@earendil-works/pi-durable").ConversationId, to: To | null, status: string, contextWindow?: number, visiting?: true }} Agent  An agent or bot, as a thread view shows it; `visiting`, a bot an @mention asked that isn't a member.
- * @typedef {{ conversation: import("@earendil-works/pi-durable").ConversationId, after: number, earlier?: number[], skip?: number[], admission?: { admit: number, deliver: number }, note?: string, visiting?: true }} Recipient
+ * @typedef {{ conversation: import("@earendil-works/pi-durable").ConversationId, after: number, earlier?: number[], skip?: number[], admission?: { admit: number, deliver: number }, note?: string, visiting?: true, removed?: true }} Recipient
  *   A thread doc's row for its agent, under `agent`, or a bot, under its home's id: its conversation; what it hasn't
  *   seen, as a position, every message for it after `after` but those in `skip`, and the few at or before it in
  *   `earlier`, held back while the director picked or given back by a Stop; its latest input's tasks; and what to tell
@@ -1099,22 +1099,24 @@ const busy = async (threadId) => (await work()).some((job) => job.thread === thr
 /** @returns {Promise<Agent[]>} */
 async function agentsIn(row, busy, all, facts, names) {
 	return Promise.all(
-		Object.entries(row.agents).map(async ([key, { conversation, visiting }]) => {
-			const settings = facts.agents.get(conversation)
-			const to = settings?.runner ? placedTo(settings, all, await whoIs(key, names)) : null
-			const status = busiest(
-				busy.filter((job) => job.conversation === conversation).map((job) => job.status),
-			)
-			const contextWindow = to && models.getModel(`runner:${to.runner}`, to.model)?.contextWindow
-			return {
-				name: to ? writtenTo(to) : ((await whoIs(key, names)).name ?? key),
-				conversation,
-				to,
-				status,
-				...(contextWindow && { contextWindow }),
-				...(visiting && { visiting }),
-			}
-		}),
+		Object.entries(row.agents)
+			.filter(([, agent]) => !agent.removed)
+			.map(async ([key, { conversation, visiting }]) => {
+				const settings = facts.agents.get(conversation)
+				const to = settings?.runner ? placedTo(settings, all, await whoIs(key, names)) : null
+				const status = busiest(
+					busy.filter((job) => job.conversation === conversation).map((job) => job.status),
+				)
+				const contextWindow = to && models.getModel(`runner:${to.runner}`, to.model)?.contextWindow
+				return {
+					name: to ? writtenTo(to) : ((await whoIs(key, names)).name ?? key),
+					conversation,
+					to,
+					status,
+					...(contextWindow && { contextWindow }),
+					...(visiting && { visiting }),
+				}
+			}),
 	)
 }
 
@@ -1181,8 +1183,9 @@ async function latestMessage(id, matches, kind = KIND, tx = undefined) {
 /** Whom the thread's newest message that asked anyone asked, read back from its end until it's found */
 async function lastAsked(id) {
 	const [asked] = await newest(await conversation(id), { last: 1, matches: ({ data }) => data.to })
-	const names = asked?.data.to ?? []
 	const row = await thread(id)
+	const names = (asked?.data.to ?? []).filter((name) => !row.agents[memberKey(row, name)]?.removed)
+	if (!names.length && asked?.data.to?.length) return agentsHere(id)
 	return Promise.all(
 		names.map(async (name) => {
 			const key = memberKey(row, name)
@@ -1206,7 +1209,7 @@ const ownAnswer = ({ data: message }, recipient) =>
 
 /**
  * Writes a message, inside the caller's commit, and gives each agent it asks a Deliver task with all it hasn't seen.
- * @param {Message} message
+ * @param {Omit<Message, "to"> & { to?: To[] }} message
  */
 async function send(tx, threadId, message, options = {}) {
 	/** An agent writes from another thread, or as a bot in its own room (`member`) */
@@ -1214,6 +1217,14 @@ async function send(tx, threadId, message, options = {}) {
 		const row = await tx.doc(Thread, message.from ?? threadId)
 		if (!(message.conversation && recipientOf(row, message.conversation)))
 			throw new Error('Only an agent can send messages from another thread')
+	}
+	// A worker can name a recipient even on its way back to its asker. That isn't an invitation into a home.
+	if (!message.scheduledTask && message.to?.some((one) => one.home && one.home !== threadId)) {
+		const owner = (await homesOf?.(tx))?.[threadId]
+		if (owner)
+			throw new Error(
+				`Thread ${threadId} is ${owner}'s home. Ask ${owner} here or start a separate thread.`,
+			)
 	}
 	if (options.member || options.opener) message = { ...message, posted: true }
 	const entry = await append(tx, threadId, message, options)
@@ -1244,6 +1255,11 @@ async function append(
 	// A solo thread's message, decided outside this commit, asks no one if the thread went mentions-only meanwhile
 	if (unlessMentionsOnly && row.mentionsOnly)
 		[to, message] = [undefined, { ...message, picked: MENTIONS_ONLY }]
+	// A reply can arrive after its asker was removed. Keep the message without waking the bot.
+	if (to) {
+		to = to.filter((one) => !row.agents[agentKeyFor(one)]?.removed)
+		if (!to.length) to = undefined
+	}
 	const names = (to ?? []).map(storedTo)
 	const data = { createdAt: now(), ...message, ...(to ? { to: names } : {}) }
 	/** Those it asks have something to read: this message, unless it's their own answer, or what they had before */
@@ -1354,7 +1370,10 @@ async function route(
 	// A bot forgotten during a pick stays gone, even if another bot now has its name.
 	if (to.some((one) => one.home)) {
 		const live = await homesOf?.(tx)
-		to = to.filter((one) => !one.home || (live?.[one.home] && row.agents[one.home]))
+		to = to.filter(
+			(one) =>
+				!one.home || (live?.[one.home] && row.agents[one.home] && !row.agents[one.home].removed),
+		)
 	}
 	const behind = {}
 	for (const key of to.map(agentKeyFor))
@@ -1798,6 +1817,7 @@ const {
 	sendEntry,
 	questionsAnswered,
 	moveAgent,
+	removeBot,
 	withdraw,
 	startThread,
 	createThread,
@@ -2334,6 +2354,7 @@ Object.assign(hooks, {
 	threadStatusList: hook('threadStatusList'),
 	botAt,
 	botAgent,
+	rewritesItselfIn,
 	homesOf,
 	botLabels,
 	botNames,
@@ -2560,6 +2581,7 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 		'POST /api/threads/:id/tools': async (req, id) => setTools(id, await readJson(req)),
 		'POST /api/threads/:id/mentions-only': async (req, id) =>
 			setMentionsOnly(id, await readJson(req)),
+		'POST /api/threads/:id/remove-bot': async (req, id) => removeBot(id, await readJson(req)),
 		'POST /api/threads/:id/move': async (req, id) => moveAgent(id, await readJson(req)),
 		'POST /api/threads/:id/typing': async (req, id) => {
 			await conversation(id)

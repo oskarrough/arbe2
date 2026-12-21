@@ -20,6 +20,10 @@ If Kit and Sal have already been here, Jev can tell when you’re asking them mi
 
 “I agree with @Kit” doesn’t ask Kit to answer. If **Answer only when mentioned** is on, put the @names first or use the picker.
 
+In the thread’s settings, choose **Remove from thread** beside a bot’s name. Its messages and work stay. It can finish an answer already in progress, but won’t get another turn unless you invite it again. Start with `@Kit` for a visit or choose Kit in the picker to add it back.
+
+A bot’s home is for that bot alone. To talk to two bots together, start another thread.
+
 ## Bot reply limit
 
 A bot can ask another bot to answer by starting its reply with that bot’s @name. By default, bots wait for a person to write after 20 replies in a row. Change the limit in Settings → Director → Bot reply limit.

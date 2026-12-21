@@ -25,6 +25,10 @@ let heard
 await scriptedRunner('laptop', (request) => {
 	const last = request.messages.findLast((message) => message.role !== 'system')
 	if (last.role === 'toolResult') return say(`tool: ${text(last)}`)
+	if (text(last).includes('reply to the wrong bot'))
+		return call('send', { thread: home, to: 'bot1', body: 'wrong address' })
+	if (text(last).includes('ask a worker'))
+		return call('send', { title: 'worker', to: 'echo/echo@laptop', body: 'reply to the wrong bot' })
 	if (text(last) === 'speak up')
 		return call('send', { thread: other, body: 'hello, other room', to: 'nobody' })
 	if (text(last) === 'ask the room')
@@ -65,6 +69,22 @@ check(
 		heard.endsWith('\n\nwhat did you hear?'),
 	"another agent reads the answer sent from here as the bot's and the one person's words as typed",
 	heard,
+)
+
+const home = (await api('POST', '/api/bots', { name: 'host', to: 'echo/echo@laptop' })).json.home
+await sendEntry(home, 'ask a worker', 'host')
+await until(async () => (await view(home)).entries.some(({ data }) => data.from))
+const atHome = await answered(home)
+check(
+	atHome.agents.map((agent) => agent.name).join() === 'host' &&
+		!atHome.entries.some(({ data }) => data.body === 'wrong address') &&
+		atHome.entries.some(({ data }) => data.from && data.to?.join() === 'host'),
+	'a worker cannot invite another bot to its asker’s home by addressing its reply to the wrong bot; its final answer still reaches the owner',
+)
+check(
+	(await sendEntry(home, 'come in', 'bot1')).status === 400 &&
+		(await api('POST', `/api/threads/${home}/remove-bot`, { home })).status === 400,
+	'a person cannot add another bot to a home or remove its owner',
 )
 
 done()

@@ -47,7 +47,7 @@ await scriptedRunner(
 	},
 	{ model: { input: ['text', 'image'] } },
 )
-await api('POST', '/api/bots', { name: 'Lens', to: 'echo/echo@laptop' })
+const lens = (await api('POST', '/api/bots', { name: 'Lens', to: 'echo/echo@laptop' })).json
 await api('POST', '/api/bots', { name: 'Sal', to: 'echo/echo@laptop' })
 await api('POST', '/api/bots', { name: 'Mo', to: 'echo/echo@laptop' })
 await api('POST', '/api/bots', { name: 'Kit', to: 'echo/echo@laptop' })
@@ -136,6 +136,34 @@ check(
 			.map((entry) => [entry.data.author, entry.data.body]),
 	),
 )
+const pair = (await api('POST', '/api/threads', { title: 'pair', body: 'hi', to: ['Lens', 'Sal'] }))
+	.json.id
+await answered(pair, 2)
+await api('POST', `/api/threads/${pair}/entries`, { body: 'one more', to: 'Lens' })
+const previous = await answered(pair, 3)
+const removed = await api('POST', `/api/threads/${pair}/remove-bot`, { home: lens.home })
+const after = await view(pair)
+check(
+	removed.json.home === lens.home &&
+		!after.agents.some((agent) => agent.name === 'Lens') &&
+		answers(after).at(-1)?.id === answers(previous).at(-1)?.id &&
+		(await api('GET', `/api/threads/${pair}?agent=Lens`)).json.entries?.length,
+	'removing a bot leaves its messages and work in the thread',
+)
+await api('POST', `/api/threads/${pair}/entries`, { body: 'anyone there?' })
+thread = await answered(pair, 4)
+check(
+	!thread.agents.some((agent) => agent.name === 'Lens') &&
+		answers(thread).at(-1).data.author === 'Sal',
+	'a follow-up never asks the bot just removed, even when it answered last',
+)
+await api('POST', `/api/threads/${pair}/entries`, { body: '@Lens welcome back' })
+thread = await answered(pair, 5)
+check(
+	thread.agents.find((agent) => agent.name === 'Lens')?.visiting,
+	'an explicit invitation brings it back as a visitor, not a member',
+)
+
 const { id: solo } = (await api('POST', '/api/threads', { title: 'another solo chat' })).json
 await api('POST', `/api/threads/${solo}/entries`, { body: 'hi', to: 'echo/echo@laptop' })
 await answered(solo)
