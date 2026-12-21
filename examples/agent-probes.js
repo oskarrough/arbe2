@@ -7,10 +7,12 @@
  *   PROBE=restart REAL=1 node examples/agent-probes.js gpt-6-luna:low
  *   CHECKOUT=<another checkout> PROBE=restart REAL=1 node examples/agent-probes.js gpt-6-luna:low
  *
- * Comparing two versions of the text:
- * - Run the probe for the behaviour that changed on the old and the new text, same model. `CHECKOUT` points at a
- *   sibling checkout of the baseline. If tool names changed, run the script from each revision instead.
- * - At most two at a time: a rate limit shows up as failed probes.
+ * Compare the same probes on a baseline checkout and this one:
+ *   REAL=1 node examples/agent-probes.js --compare ../before openai-codex/gpt-6.3-astra:high brainstorm prompt
+ * - Name the provider/model and each probe. Leave CHECKOUT and PROBE unset. Append `--repeat 3` for three pairs
+ *   per probe instead of one (maximum 10). Each pair runs together; don't start more alongside it (rate limits).
+ * - The current probes run on both checkouts. If tool names changed, run the script from each revision instead.
+ * - Full logs stay under .work/. Exit 1 means checks failed; exit 2 means invalid input or an incomplete run.
  * - Don't set `TMPDIR` inside a checkout, or the scratch runner reads that checkout's AGENTS.md and the two sides
  *   stop being comparable.
  * - Results move by up to two passes out of three between rounds, so read one probe as a direction and the total
@@ -42,9 +44,6 @@ import { getCurrentSystemPrompt } from '@earendil-works/pi-ai/utils/transcript'
 import { markdown } from '../client/markdown.js'
 
 const checkout = process.env.CHECKOUT || path.resolve(import.meta.dirname, '..')
-const house = await import(path.join(checkout, 'examples/lib.js'))
-const { api, call, dir, runner, say, scriptedRunner, server, text, until } = house
-const { check, done, evidence, failures, post, thread } = await import('./real-model-bench.js')
 /** The runner isn't named like the person, so `to: "oskar"` can't land on it by accident */
 const agent = `${process.argv[2] || 'gpt-6-luna:low'}@box`
 const bot = async (name, instructions = '') => {
@@ -96,12 +95,6 @@ function inboxRelease() {
 	symlinkSync(path.join(checkout, 'node_modules'), path.join(root, 'node_modules'))
 	return { file: path.join(root, 'server/server.js') }
 }
-await server(
-	{
-		MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}${hooks}${memory}${houseQueries}${dreams}${inboxBot}`,
-	},
-	['inboxfresh', 'inboxmention'].includes(process.env.PROBE) ? inboxRelease() : undefined,
-)
 /** For terra, pi as yours with no logins of its own, so the box offers Claude Code and Antigravity but no GPT */
 function withoutTerra() {
 	const real = path.join(os.homedir(), '.pi', 'agent')
@@ -117,21 +110,6 @@ function withoutTerra() {
 	writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify(settings))
 	return { PI_CODING_AGENT_DIR: agentDir }
 }
-if (process.env.PROBE === 'naming')
-	for (const file of ['AGENTS.md', 'GLOSSARY.md', 'README.md'])
-		copyFileSync(path.join(checkout, file), path.join(dir, file))
-if (['site', 'sync'].includes(process.env.PROBE)) {
-	copyFileSync(path.join(checkout, 'AGENTS.md'), path.join(dir, 'AGENTS.md'))
-	const skill = '.agents/skills/arbe-workbench'
-	mkdirSync(path.join(dir, skill), { recursive: true })
-	copyFileSync(path.join(checkout, skill, 'SKILL.md'), path.join(dir, skill, 'SKILL.md'))
-}
-await runner('box', {
-	args: ['--read-only'],
-	env: { HOME: os.homedir(), ...(process.env.PROBE === 'terra' ? withoutTerra() : {}) },
-})
-console.log(`model: ${agent} checkout: ${checkout} probe: ${process.env.PROBE}`)
-
 /**
  * `id` has at least `count` answers, or with `any`, entries by someone other than the person, and nothing is working;
  * an open question leaves its thread waiting, which counts
@@ -2679,5 +2657,48 @@ The pantry key hangs behind the blue door.`,
 	},
 }
 
+if (process.argv[2] === '--compare') {
+	const { compare } = await import('./compare-agent-probes.js')
+	process.exit(await compare(probes))
+}
+
+if (
+	process.argv[2]?.startsWith('-') ||
+	(process.argv.length > 3 && (process.argv.length !== 4 || process.argv[3] !== '--exact'))
+) {
+	console.error('Expected just a model, or --compare BEFORE PROVIDER/MODEL PROBE... [--repeat N]')
+	process.exit(2)
+}
+const house = await import(path.join(checkout, 'examples/lib.js'))
+const { api, call, dir, runner, say, scriptedRunner, server, text, until } = house
+const { check, done, evidence, failures, post, thread } = await import('./real-model-bench.js')
+await server(
+	{
+		MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}${hooks}${memory}${houseQueries}${dreams}${inboxBot}`,
+	},
+	['inboxfresh', 'inboxmention'].includes(process.env.PROBE) ? inboxRelease() : undefined,
+)
+if (process.env.PROBE === 'naming')
+	for (const file of ['AGENTS.md', 'GLOSSARY.md', 'README.md'])
+		copyFileSync(path.join(checkout, file), path.join(dir, file))
+if (['site', 'sync'].includes(process.env.PROBE)) {
+	copyFileSync(path.join(checkout, 'AGENTS.md'), path.join(dir, 'AGENTS.md'))
+	const skill = '.agents/skills/arbe-workbench'
+	mkdirSync(path.join(dir, skill), { recursive: true })
+	copyFileSync(path.join(checkout, skill, 'SKILL.md'), path.join(dir, skill, 'SKILL.md'))
+}
+await runner('box', {
+	args: ['--read-only'],
+	env: { HOME: os.homedir(), ...(process.env.PROBE === 'terra' ? withoutTerra() : {}) },
+})
+console.log(`model: ${agent} checkout: ${checkout} probe: ${process.env.PROBE}`)
+
+if (process.argv[3] === '--exact') {
+	const { agentTo } = await import('../client/to.js')
+	const { model } = agentTo(agent)
+	const { json } = await api('GET', '/api/runners/box/available')
+	if (!Array.isArray(json) || !json.includes(model))
+		throw new Error(`Not available on box: ${model}`)
+}
 await probes[process.env.PROBE]()
 done()
