@@ -1369,6 +1369,27 @@ export default function(pi) {
 			answer,
 		)
 	},
+	/** A worker sent its pitch to the lead and then repeated it in its own thread. */
+	async verdict() {
+		const { fixture, lead, worker } = await briefWorker(
+			'Check the shortcut',
+			'One design decision. A shortcut skips the market, but the only key to the exit is in the market and the shortcut is one-way. Can we ship it as is? Post your verdict and the risk back in my thread, four lines maximum.',
+		)
+		if (!worker) return
+		await turnEnded(worker)
+		await settled(worker, 0)
+		const [home, work] = await evidence([lead, worker])
+		const answers = work.entries.filter((entry) => entry.data.author === work.agents[0].name)
+		const reports = home.entries.filter((entry) => entry.data.from === worker)
+		check(
+			answers.length === 1 &&
+				reports.length === 1 &&
+				answers[0].data.body === reports[0].data.body &&
+				/key/i.test(reports[0].data.body),
+			'one verdict in each thread, with the risk',
+		)
+		fixture.close()
+	},
 	/** A worker started by another thread ends with its report, and doesn't post it back separately */
 	async report() {
 		writeFileSync(path.join(dir, 'notes.txt'), 'The quokka key is amber-7.\n')

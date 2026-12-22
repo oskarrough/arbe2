@@ -309,7 +309,7 @@ export function server(core) {
 					member || opening
 						? `${member ? 'Said in' : 'Started'} thread ${id}, where you're a member${to.length ? `, for ${names}` : ''}. Replies stay there, with your run in that thread; read it when you need them.`
 						: asked
-							? `Answered thread ${id}'s question, for ${who}.`
+							? `Answered thread ${id}'s question, for ${who}. Your answer is already in both threads. Don’t repeat or announce it. If you’re done, end with no text.`
 							: `Sent to thread ${id} for ${who}.${!to.length && !direct ? '' : child ? ' A reply wakes you here. Carry on, or end your turn with no text while you wait.' : ' Its agent chooses whether to send you a reply.'}`
 				return {
 					output: [{ type: 'text', text: limits ? `${text} ${limits}` : text }],
