@@ -128,7 +128,7 @@ export function server(core) {
 		name: 'send',
 		description:
 			'Ask an agent. Do not use `send` for requests to restart or update the house, or change its settings. Those are for the owner, not another agent. ' +
-			'Leave out `thread` to start a child thread that holds only what you write; a bot starting one for other bots is in it and speaks there as itself. ' +
+			'Leave out `thread` to start a child thread that holds only what you write. Ask one bot by name in `to` and its reply comes back to you. A bot starting a thread for several other bots joins it. ' +
 			'Give a `thread` to ask whoever is there, with all they know there: with no `to`, whom it last asked, or its own agent if that was you. Sending to a thread that asked you something counts as your answer. Don’t send progress: it can take the place of your final answer. ' +
 			"If you ask a thread you didn't start, its agent chooses whether to send you a reply. " +
 			"A bot sending to a thread it's in speaks there as itself, and replies stay there. " +

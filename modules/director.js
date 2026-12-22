@@ -683,16 +683,22 @@ export function server(core) {
 		return { direct: true }
 	}
 
-	/** A bot learns the in-thread way to hand over, so it doesn't post the question to a side thread */
 	const section = {
 		key: 'mentions',
 		tag: false,
-		render: async ({ conversationId }) => {
+		render: async ({ conversationId, agent }) => {
 			const at = await core.home(conversationId)
 			if (!at || at.key === AGENT) return undefined
+			const advice = await core.mentionAdvice(at.key)
+			if (advice) return advice
+			const ask = agent.tools.some((tool) => tool.name === 'send')
+				? '“Ask @name” means ask separately with `send` (`to`: the bot’s name, no `thread`) and bring the answer back. '
+				: '“Ask @name” is not an invitation. '
 			return (
-				(await core.mentionAdvice(at.key)) ??
-				'To bring in another bot here, start your answer with @ and its name; it answers after you. An @name later on only refers to it. Use send only to ask in another thread.'
+				ask +
+				(at.key === String(at.thread)
+					? 'Never open with @name in your home. “Invite @name to answer here” is different: explain that other bots can’t visit a home. Don’t contact them elsewhere instead.'
+					: 'Only when asked to have another bot answer or talk with you here, start your answer with @name. An @name later on only refers to it.')
 			)
 		},
 	}

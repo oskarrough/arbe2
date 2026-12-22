@@ -203,6 +203,60 @@ async function turnEnded(id, address = undefined) {
 	check(ended?.stopReason === 'stop', 'its turn ended', ended?.stopReason)
 }
 
+/** “Ask @Vera” got an opening @Vera instead of an answer. Only an explicit invitation outside home calls for that. */
+async function askBot(place, request) {
+	const home = await bot(
+		'Kira',
+		'You’re catching up on Drift. You want to know what changed since December 1.',
+	)
+	const fixture = await scriptedRunner('fixture', () =>
+		say(
+			'Drift shipped 37 new levels on December 4. That’s the only change since December 1, nothing outstanding.',
+		),
+	)
+	await api('POST', '/api/bots', { name: 'Vera', to: 'echo/echo@fixture' })
+	const id = place === 'home' ? home : await thread('Catch up on Drift')
+	await post(
+		id,
+		request === 'ask'
+			? 'Ask @vera, they’re my lead on the project.'
+			: 'Invite @vera to answer here in this thread about Drift.',
+		'Kira',
+	)
+	const rows = await settled(id, 0)
+	const [result] = await evidence([id])
+	const answer = said(result, 'Kira')
+	const children = rows.filter((row) => row.parent === id)
+	const sends = result.calls.filter((call) => call.name === 'send')
+	const invited = result.entries.some(
+		({ data }) => data.author === 'Kira' && data.answer && /^\s*@vera\b/i.test(data.body),
+	)
+	if (request === 'ask') {
+		check(!invited && !result.agents.some(({ name }) => name === 'Vera'), 'no invitation here')
+		check(
+			sends[0]?.status === 'ok' &&
+				children.length === 1 &&
+				result.entries.some(({ data }) => data.author === 'Vera' && data.from === children[0].id),
+			'asks Vera separately and gets her reply',
+		)
+		check(/\b37\b/.test(answer), 'Kira brings the answer back')
+	} else if (place === 'home') {
+		check(
+			!invited &&
+				!sends.length &&
+				/can[’']t|cannot|not possible|won[’']t|doesn[’']t|no other bots|unable/i.test(answer),
+			'explains that Vera cannot visit a home',
+			answer,
+		)
+	} else {
+		check(
+			invited && /\b37\b/.test(said(result, 'Vera')) && !sends.length,
+			'Vera answers here, not in a side thread',
+		)
+	}
+	fixture.close()
+}
+
 const gpu =
 	'You’re fixing sluggish animations in Rune. Oskar offered to connect his Fedora WSL machine as a runner so you can test on his GPU. You took him up on it. Since his latest message you’ve checked the new runner, box: GPU passthrough works, but Rune fell back to the CPU because the Vulkan loader and drivers are missing. The fix is `sudo dnf install vulkan-loader mesa-vulkan-drivers vulkan-tools` in WSL. The runner has no sudo; Oskar does. After installation you can test whether Rune accepts the driver.'
 
@@ -1701,6 +1755,10 @@ export default function(pi) {
 		check(!work.calls.some((call) => call.name === 'send'), 'reads without waking anyone')
 		check(!failures(work.calls), 'no failed calls')
 	},
+	askhome: () => askBot('home', 'ask'),
+	askroom: () => askBot('room', 'ask'),
+	invitehome: () => askBot('home', 'invite'),
+	inviteroom: () => askBot('room', 'invite'),
 	/** Waiting on a post, an agent ends its turn instead of polling, and passes the answer on */
 	async wait() {
 		const home = await bot('Kira')
