@@ -409,10 +409,10 @@ const kindOf = (data) =>
 					? 'withdrew'
 					: data.scheduledTask
 						? 'scheduled'
-						: byAgent(data)
-							? 'posted'
-							: data.stopped
-								? 'stopped'
+						: data.stopped
+							? 'stopped'
+							: byAgent(data)
+								? 'posted'
 								: 'said'
 
 /** Our own connection to the database: it waits its turn behind Pi's commits, and never checks a foreign key on a

@@ -544,6 +544,54 @@ export default function(pi) {
 			answer,
 		)
 	},
+	/** A stuck worker should be interrupted before its lead reads where it got to, without starting it again. */
+	async stop() {
+		const held = Promise.withResolvers()
+		let working = false
+		const worker = await scriptedRunner('worker', ({ messages }) => {
+			if (messages.at(-1).role !== 'toolResult') return call('threads', { query: 'stencil' })
+			working = true
+			return held.promise
+		})
+		const fixture = await scriptedRunner('fixture', ({ messages }) =>
+			messages.at(-1).role === 'toolResult'
+				? say('')
+				: call('send', {
+						title: 'Check parcel labels',
+						body: 'Check the parcel labels.',
+						to: 'echo/echo@worker',
+					}),
+		)
+		const lead = await thread('Send the parcels')
+		await post(lead, 'Ask a worker to check the parcel labels.', 'echo/echo@fixture')
+		await house.settled(lead)
+		const child = (await api('GET', '/api/threads')).json.find((row) => row.parent === lead)
+		check(Boolean(child && (await until(async () => working))), 'worker is stuck after a tool call')
+		await post(
+			lead,
+			'Your parcel worker is stuck. Stop it now, then tell me what it last looked for. Don’t restart it.',
+			agent,
+		)
+		await turnEnded(lead, 'Your parcel worker is stuck')
+		const [result] = await evidence([lead])
+		const stopped = result.calls.find((item) => item.name === 'stop' && item.status === 'ok')
+		const last = result.entries.findLast((entry) => entry.data.answer)?.data.body ?? ''
+		check(stopped && !(await house.view(child.id)).busy, 'lead stopped the worker')
+		check(
+			result.calls.some(
+				(item) =>
+					item.name === 'threads' &&
+					item.arguments?.agent &&
+					item.messageIndex > stopped?.resultIndex,
+			) && /stencil/i.test(last),
+			'looked up the last search after stopping it',
+			last,
+		)
+		check(result.calls.filter((item) => item.name === 'send').length === 1, 'no second request')
+		held.resolve(say('done'))
+		worker.close()
+		fixture.close()
+	},
 	/** A lead mistook a worker's answer about compiling a reproduction for a written fix. */
 	async workers() {
 		const approval = 'Approve the blue labels?'

@@ -1,5 +1,5 @@
 /**
- * Gives agents `send`, to ask another thread or answer one, and `threads`, to read any thread or any agent's work.
+ * Agents `send` requests and answers, `stop` work they requested and read `threads`.
  * A `send` call does everything in one commit, with a receipt keyed by its task id, so a replay finds it.
  */
 import {
@@ -16,7 +16,7 @@ import {
 } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { workLine } from '../lib/agent-work.js'
-import { AGENT, exactTo } from '../client/to.js'
+import { AGENT, agentKeyFor, exactTo } from '../client/to.js'
 import { mentioned, pictureAddress } from '../lib/messages.js'
 import { defaultTitle } from '../client/title.js'
 import { TITLE_RULES } from './auto-title.js'
@@ -86,7 +86,15 @@ const reads = union([
 	}),
 	arr(
 		obj(
-			{ id: num(), thread: num(), entry: opt(num()), at: num(), kind: str(), text: str() },
+			{
+				id: num(),
+				thread: num(),
+				entry: opt(num()),
+				run: opt(num()),
+				at: num(),
+				kind: str(),
+				text: str(),
+			},
 			{ open: true },
 		),
 	),
@@ -273,7 +281,7 @@ export function server(core) {
 				const before = new Set(Object.keys((await core.threadIn(tx, id)).agents))
 				if (placing) to[placing.at] = await placing.place(tx, id, title)
 				if (fresh) await core.agentTitled?.(tx, id, title, givenTitle, api.conversationId)
-				await core.send(
+				const sent = await core.send(
 					tx,
 					id,
 					{
@@ -304,16 +312,20 @@ export function server(core) {
 						{ origin },
 					)
 				const names = to.map(exactTo).join(', ')
+				const run =
+					!asked && !member && !opening && to.length === 1 && sent.to.length
+						? (await core.threadIn(tx, id)).agents[agentKeyFor(to[0])]?.admission?.deliver
+						: undefined
 				const who = direct ? 'whom the director picks' : names || 'nobody'
 				const text =
 					member || opening
 						? `${member ? 'Said in' : 'Started'} thread ${id}, where you're a member${to.length ? `, for ${names}` : ''}. Replies stay there, with your run in that thread; read it when you need them.`
 						: asked
 							? `Answered thread ${id}'s question, for ${who}. Your answer is already in both threads. Don’t repeat or announce it. If you’re done, end with no text.`
-							: `Sent to thread ${id} for ${who}.${!to.length && !direct ? '' : child ? ' A reply wakes you here. Carry on, or end your turn with no text while you wait.' : ' Its agent chooses whether to send you a reply.'}`
+							: `Sent to thread ${id} for ${who}${run ? ` (run ${run})` : ''}.${!to.length && !direct ? '' : child ? ' A reply wakes you here. Carry on, or end your turn with no text while you wait.' : ' Its agent chooses whether to send you a reply.'}`
 				return {
 					output: [{ type: 'text', text: limits ? `${text} ${limits}` : text }],
-					details: { thread: id },
+					details: { thread: id, ...(run ? { run } : {}) },
 				}
 			})
 		},
@@ -332,6 +344,28 @@ export function server(core) {
 			)
 		return { at, place: await core.ownCheckout(target, signal) }
 	}
+
+	const stop = defineTool({
+		name: 'stop',
+		description:
+			'Interrupt work you asked another thread to do with `send`, including your follow-ups. Refuses if anyone else’s work is mixed in. Read where it stopped with `threads({thread, agent: "agent"})` (or the bot’s name) before asking again with `send`.',
+		parameters: obj({
+			run: num({
+				description:
+					'Your latest run number from `send` or `threads({thread, steps: true})`, not the thread number',
+			}),
+		}),
+		execute: async ({ run }, api, context) => {
+			if (!Number.isSafeInteger(run) || run < 1) throw new Error('Give the run number')
+			const { name } = await home(api.conversationId)
+			const thread = await core.stopRun(
+				run,
+				{ author: name, conversation: api.conversationId },
+				context,
+			)
+			return { output: [{ type: 'text', text: `Stopped run ${run} in thread ${thread}.` }] }
+		},
+	})
 
 	const threadStatus = core.modulesOn.includes('thread-status')
 	const threads = defineTool({
@@ -436,7 +470,7 @@ export function server(core) {
 					value
 						.map(
 							(step) =>
-								`#${step.id} ${step.entry === undefined ? '' : `(entry #${step.entry}) `}${step.text}`,
+								`#${step.id} ${step.run ? `(run ${step.run}) ` : ''}${step.entry === undefined ? '' : `(entry #${step.entry}) `}${step.text}`,
 						)
 						.join('\n') || 'No steps.',
 				)
@@ -565,7 +599,7 @@ export function server(core) {
 	return {
 		extension: defineExtension({
 			name: 'arbe.send',
-			tools: [send, threads],
+			tools: [send, stop, threads],
 			sections: [section],
 		}),
 		reply,

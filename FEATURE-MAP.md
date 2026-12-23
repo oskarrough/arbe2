@@ -29,6 +29,7 @@ server/
     scriptTools                       Code Mode's prompt section: each tool scripts can call, named once
     outcome, tell, endRun, faulted    an answer or failure posted back; the answered, stopped or failed step in the trail
     Admit, hand, restore              messages held for a run: Admit steers or queues a follow-up (visitors get the invitation’s pictures and up to ten earlier messages as text); hand advances the agent's position, restore gives unplaced input back
+    stopRun, noteStop                 stop a worker by its latest run; show who stopped work, agent or person
     reachable                         a message waits for its agent's runner
     work, busiest, agentsIn           working / offline / idle for agents, threads, runners
     threadIds                         newest-first thread ids
@@ -97,7 +98,7 @@ lib/
   director-times.js      directorTimes: validate director settings and convert seconds to milliseconds
   util.js                requiredText, errorLine and scopedKey (a request key namespaced by its scope)
 modules/                 one file each, or a folder with its server.js and client.js; a client half is served at /modules/<name>/; modules/README.md says how to build one
-  send.js                `send` and `threads` tools: resolveThread by id or title; answeredQuestions and reply for
+  send.js                `send`, `stop` and `threads` tools: resolveThread by id or title; answeredQuestions and reply for
                          cross-thread answers; checkoutOf (the folder a new agent starts in), openMessage by address, readThreads in thread-views.js for entries, agent work, steps and lists
   auto-title.js          AutoTitle, sanitizeThreadTitle, TITLE_RULES, fits, agentTitled (a new thread an agent titled); serve
   memory.js              memory lines (Line task), `zoom`, writerOf, demand, catchUp (summary and messages kept in full), beforeCompact, inTurn, writeLines,
@@ -301,9 +302,10 @@ examples/lib.js          shared: start, command, kill, server, runner, scriptedR
 examples/NN-*.js         one user promise each
   13-a-steer-shares-the-answer.js   steering and withdrawal; holdReply holds the scripted answer, admitted waits for the thread's trail
   148-local-files.js     the house's own runner writes, reads, edits and runs Bash in a folder with spaces, then returns after a restart
+  150-stop-a-worker.js   only the agent that requested a run can stop it, never a shared turn or a later run
 examples/*-real-model.js the bench, REAL=1 only (real-model-bench.js: evidence, toolCalls, steps; real-model-bench.md)
 examples/compare-agent-probes.js  compare runs the same probes on two checkouts and reports scores and log paths
-examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 only; scriptedRunner keeps every scripted runner read-only; askBot checks asking separately versus inviting a bot in a home and an ordinary thread; correction, confirmation and scolded check that a bot saves feedback and confirms only when asked; verdict checks that a worker answers its parent once; reopen checks an agent opens a picture by message address; botrecall checks a visiting bot looks up past work but not a greeting; reviewer checks a filtered model lookup, version checks a current pick and an explicit older one; naming checks a settled rename; messages checks filtering posts before waking a model; brainstorm, fact and prompt distinguish conversation from a needed fact or an explicit Inbox request; movebot and digest check Inbox requests and choices; install and advice distinguish a required step from optional advice; inboxbot and inboxmention check that observing never commissions work, inboxfact that the bot can ask an existing thread for a fact, inboxlead that a verified next step survives an unrelated question and clears on resolution, inboxnews that a shared window sheds old announcements, inboxfresh that chat verifies outstanding work after an earlier read; turnEnded waits past an Inbox question for the final words
+examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 only; scriptedRunner keeps every scripted runner read-only; stop checks interrupting and reading a worker’s last step; askBot checks asking separately versus inviting a bot in a home and an ordinary thread; correction, confirmation and scolded check that a bot saves feedback and confirms only when asked; verdict checks that a worker answers its parent once; reopen checks an agent opens a picture by message address; botrecall checks a visiting bot looks up past work but not a greeting; reviewer checks a filtered model lookup, version checks a current pick and an explicit older one; naming checks a settled rename; messages checks filtering posts before waking a model; brainstorm, fact and prompt distinguish conversation from a needed fact or an explicit Inbox request; movebot and digest check Inbox requests and choices; install and advice distinguish a required step from optional advice; inboxbot and inboxmention check that observing never commissions work, inboxfact that the bot can ask an existing thread for a fact, inboxlead that a verified next step survives an unrelated question and clears on resolution, inboxnews that a shared window sheds old announcements, inboxfresh that chat verifies outstanding work after an earlier read; turnEnded waits past an Inbox question for the final words
 ```
 
 Where a feature lives:

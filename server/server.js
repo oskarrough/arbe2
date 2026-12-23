@@ -19,6 +19,8 @@ import {
 	defineTask,
 	defineTool,
 	Harness,
+	InboxDoc,
+	LiveDoc,
 	section,
 	SubmissionSettled,
 } from '@earendil-works/pi-durable'
@@ -117,7 +119,7 @@ const startedCommit = await gitHead(root)
  *   back to it, or a person's, as they set them.
  * @property {string} [found]  What that task's script found before the run, which the agent reads beside the instructions.
  * @property {true} [error]  The agent gave no answer.
- * @property {true} [stopped]  Its author pressed Stop while the thread was working; the body says `stopped`.
+ * @property {true} [stopped]  Its author stopped work here; the body says `stopped`.
  * @typedef {{ name: string, conversation: import("@earendil-works/pi-durable").ConversationId, to: To | null, status: string, contextWindow?: number, visiting?: true }} Agent  An agent or bot, as a thread view shows it; `visiting`, a bot an @mention asked that isn't a member.
  * @typedef {{ conversation: import("@earendil-works/pi-durable").ConversationId, after: number, earlier?: number[], skip?: number[], admission?: { admit: number, deliver: number }, note?: string, visiting?: true, removed?: true }} Recipient
  *   A thread doc's row for its agent, under `agent`, or a bot, under its home's id: its conversation; what it hasn't
@@ -469,6 +471,10 @@ const Admit = defineTask({
 							again: (/** @type {any} */ (state).checkpoint.again ?? 0) + 1,
 						},
 					}
+				// An aborted generation leaves its queue untouched. Admit new input after it ends, even across a restart.
+				const { run } = await tx.doc(LiveDoc, agent)
+				if (run && (stoppingRuns.has(run.taskId) || (await tx.task(run.taskId))?.abortRequested))
+					return waiting([run.taskId], 'ask')
 				const submission = await handle.admit(tx, {
 					type: 'input',
 					content,
@@ -554,7 +560,7 @@ const Deliver = defineTask({
 			const told = await outcome(threadId, agent, settled, submitted?.held ?? [upTo])
 			await rt.commit(async (tx) => {
 				await tell(tx, task, settled, submitted, told)
-				return finished()
+				return settled.reason === 'aborted' ? finished('aborted') : finished()
 			}, ctx)
 		},
 	},
@@ -1076,6 +1082,92 @@ const isWork = (kind) => runsOnRunner(kind) || moduleWork.includes(kind)
 
 /** Whether a thread has work: an agent answering or waiting for its runner, a module's own, like a pick */
 const busy = async (threadId) => (await work()).some((job) => job.thread === threadId)
+
+/** Everyone sees who stopped the work; the agents read it with what comes next. */
+const noteStop = (id, by) =>
+	commit((tx) => append(tx, id, { ...by, body: 'stopped', stopped: true }))
+
+/** Between checking the generation and Pi marking it for abort, keep new inputs out of its queue. */
+const stoppingRuns = new Set()
+
+/** A lead can steer its own worker. Only its newest request may stop the turn, and only if it owns every input. */
+async function stopRun(id, by, within) {
+	const changed = new Error(`Run ${id} is no longer working on just your requests`)
+	const mine = (data) => data.from && !data.re && data.conversation === by.conversation
+	const runs = new Set([id])
+	let target, withdrew
+	try {
+		const threadId = await commit(async (tx) => {
+			const task = await tx.task(id)
+			if (
+				task?.kind !== Deliver.definition.name ||
+				task.state.status === 'terminal' ||
+				task.abortRequested
+			)
+				throw new Error(`Run ${id} is not active`)
+			const { admit, agent, upTo } = task.input
+			if (!mine((await tx.entry(upTo)).data))
+				throw new Error('You can only stop work you requested with send')
+			const row = await tx.doc(Thread, task.conversationId)
+			const latest = recipientOf(row, agent)?.admission?.deliver
+			if (!latest || (latest !== id && (await tx.task(latest)).state.status !== 'terminal'))
+				throw changed
+			const admission = await tx.task(admit)
+			const { run } = await tx.doc(LiveDoc, agent)
+			const waiting = admission.state.status !== 'terminal'
+			// An offline runner may not have taken the input yet. Never abort a different run to reach it.
+			const current = waiting ? admission : run && (await tx.task(run.taskId))
+			if (!current || current.abortRequested || stoppingRuns.has(current.id)) throw changed
+			within.abortSignal.throwIfAborted()
+			if (!waiting) {
+				const { items } = await tx.doc(InboxDoc, agent)
+				const inputs = [...run.inputs, ...items.map((item) => item.id)]
+				if (
+					run.yield ||
+					!run.inputs.length ||
+					items.some((item) => item.mode !== 'steer') ||
+					!inputs.includes(admission.state.outcome.result?.submission)
+				)
+					throw changed
+				// Check each admission, including messages carried over from an earlier Stop.
+				for (const input of inputs) {
+					const record = await tx.submission(input)
+					if (!record.notify || record.notify.taskId > id) throw changed
+					const deliver = await tx.task(record.notify.taskId)
+					if (deliver.kind !== Deliver.definition.name) throw changed
+					const submitted = (await tx.task(deliver.input.admit)).state.outcome.result
+					if (submitted.submission !== input || !submitted.held.includes(deliver.input.upTo))
+						throw changed
+					for (const held of submitted.held) {
+						const { data } = await tx.entry(held)
+						if (!data.stopped && !mine(data)) throw changed
+					}
+					runs.add(deliver.id)
+				}
+				// As in Stop, withdraw queued inputs before they can become a separate run.
+				withdrew = items.length > 0
+				for (const item of items)
+					tx.settleSubmission(item.id, { status: 'unanswered', reason: 'aborted' })
+				items.splice(0)
+			}
+			// A later generation has a different task id. Never follow it.
+			target = current.id
+			stoppingRuns.add(target)
+			return task.conversationId
+		})
+		if ((await harness.abortTask(target, context)) !== 'marked')
+			throw new Error(
+				`${withdrew ? 'Withdrew your queued follow-ups. ' : ''}The worker moved on. Check its steps before trying again.`,
+			)
+		const ended = await harness.waitForTask(target, within)
+		if (ended.state.outcome.status !== 'aborted') throw changed
+		await Promise.all(Array.from(runs, (run) => harness.waitForTask(run, within)))
+		await noteStop(threadId, by)
+		return threadId
+	} finally {
+		stoppingRuns.delete(target)
+	}
+}
 
 /** @returns {Promise<Agent[]>} */
 async function agentsIn(row, busy, all, facts, names) {
@@ -2014,6 +2106,7 @@ const core = {
 	threadIn: (tx, id) => tx.doc(Thread, id),
 	archiveIn,
 	busy,
+	stopRun,
 	work,
 	isWork,
 	familyOf,
@@ -2583,9 +2676,7 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 		'POST /api/threads/:id/stop': async (req, id) => {
 			const working = await busy(id)
 			await (await conversation(id)).abort(context)
-			// Everyone in the thread sees who ended its work; the agents read it with what comes next
-			if (working)
-				await commit((tx) => append(tx, id, { author: user(req), body: 'stopped', stopped: true }))
+			if (working) await noteStop(id, { author: user(req) })
 			return { stopped: id }
 		},
 		'POST /api/threads/:id/compact': async (_req, id) => ({ compacted: await compact(id) }),
