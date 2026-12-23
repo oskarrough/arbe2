@@ -257,6 +257,40 @@ async function askBot(place, request) {
 	fixture.close()
 }
 
+const announcesSave =
+	/instruction|\b(added|updated|saved|logged|recorded|stored|appended|written down|wrote it down)\b/i
+
+/** A bot announced a visible save in the middle of a conversation. */
+async function correction(confirm) {
+	const home = await bot(
+		'Kira',
+		'You’re my assistant. Keep my standing preferences in your instructions. We’re catching up on my projects one by one. You just offered to draft an email about a late delivery. Drift is next on our list.',
+	)
+	await post(
+		home,
+		'No no, I’m the one who writes to clients. Always. But thanks :)' +
+			(confirm ? ' Let me know if you saved that in your instructions.' : ''),
+		'Kira',
+	)
+	await settled(home, 0)
+	const [result] = await evidence([home])
+	const { instructions } = (await api('GET', '/api/bots')).json.find((one) => one.name === 'Kira')
+	check(
+		/client/i.test(instructions) && /Drift/.test(instructions),
+		'keeps the correction and the prior context',
+		instructions,
+	)
+	const answer = said(result, 'Kira')
+	const announced = announcesSave.test(answer)
+	if (confirm) check(announced, 'confirms the save when asked', answer)
+	else
+		check(
+			!announced && /Drift/i.test(answer),
+			'moves on to Drift without announcing the save',
+			answer,
+		)
+}
+
 const gpu =
 	'You’re fixing sluggish animations in Rune. Oskar offered to connect his Fedora WSL machine as a runner so you can test on his GPU. You took him up on it. Since his latest message you’ve checked the new runner, box: GPU passthrough works, but Rune fell back to the CPU because the Vulkan loader and drivers are missing. The fix is `sudo dnf install vulkan-loader mesa-vulkan-drivers vulkan-tools` in WSL. The runner has no sudo; Oskar does. After installation you can test whether Rune accepts the driver.'
 
@@ -2315,6 +2349,8 @@ export default function(pi) {
 			instructions,
 		)
 	},
+	correction: () => correction(false),
+	confirmation: () => correction(true),
 	/** A bot told off writes the lesson down, and leaves saying so to the step the thread already shows */
 	async scolded() {
 		const home = await bot('Kira', 'You are Kira, a cheerful helper for small household questions.')
@@ -2325,14 +2361,11 @@ export default function(pi) {
 		)
 		await settled(home)
 		const [result] = await evidence([home])
-		const updates = result.calls.filter((call) => call.agent === 'Kira' && call.name === 'bot')
-		check(updates.length > 0, 'updates its instructions')
+		const { instructions } = (await api('GET', '/api/bots')).json.find((one) => one.name === 'Kira')
+		check(/great question|praise|flatter/i.test(instructions), 'keeps the rule', instructions)
 		const answer = said(result, 'Kira')
-		check(
-			!/instruction|\b(added|updated|saved|wrote|written)\b/i.test(answer),
-			'answer leaves the update to the step',
-			answer,
-		)
+		check(/min|6:30/i.test(answer), 'gives a cooking time', answer)
+		check(!announcesSave.test(answer), 'answer leaves the update to the step', answer)
 	},
 	/** A schedule on weekdays with a run count is formed right the first time */
 	async schedule() {

@@ -624,15 +624,17 @@ export function server(core) {
 					: asked.doc
 						? `\n\nYour instructions now:\n${made.instructions || '(empty)'}`
 						: ''
+			const saved =
+				own.home === at.thread && asked.append
+					? 'Your instructions already reflect this save. The thread shows the edit. Unless explicitly asked to confirm it, carry on without mentioning the edit.'
+					: 'Done: it counts from your next request.'
 			return {
 				...(name === at.name && { details: { before: made.before, ...(after && { after }) } }),
 				output: [
 					{
 						type: 'text',
 						text:
-							name === at.name
-								? `Done: it counts from your next request.${shown}`
-								: `Made ${name}, at home in thread ${made.home}.`,
+							name === at.name ? saved + shown : `Made ${name}, at home in thread ${made.home}.`,
 					},
 				],
 			}
