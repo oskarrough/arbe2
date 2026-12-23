@@ -81,29 +81,32 @@ function Client() {
 						>
 							<${Icon} name="back" />
 						</button>
-						<div class="title-pill">
-							<button
-								class="ghost thread-name"
-								type="button"
-								aria-pressed=${() => String(Boolean(sideOf(current())))}
-								style=${() => tintOf(current())}
-								onClick=${() => page().kind === 'threads' && toggleShown(current())}
-								ref=${withMenu(titleMenu)}
-							>
-								<${Show} when=${() => page().kind === 'threads' && current()}>
-									<${Dot} state=${() => threadOf(current())?.status} />
-								<//>
-								<span
-									>${() => {
-										const here = page()
-										if (here.kind === 'inbox') return inboxTitle()
-										if (here.kind === 'usage') return 'Usage'
-										return current() ? titleOf(current()) : 'New thread'
-									}}</span
+						<${Show}
+							when=${() => page().kind !== 'inbox'}
+							fallback=${() => html`<h2 class="inbox-title">${inboxTitle}</h2>`}
+						>
+							<div class="title-pill">
+								<button
+									class="ghost thread-name"
+									type="button"
+									aria-pressed=${() => String(Boolean(sideOf(current())))}
+									style=${() => tintOf(current())}
+									onClick=${() => page().kind === 'threads' && toggleShown(current())}
+									ref=${withMenu(titleMenu)}
 								>
-							</button>
-							${noteToggle(() => page().kind === 'threads' && current())}
-						</div>
+									<${Show} when=${() => page().kind === 'threads' && current()}>
+										<${Dot} state=${() => threadOf(current())?.status} />
+									<//>
+									<span
+										>${() => {
+											if (page().kind === 'usage') return 'Usage'
+											return current() ? titleOf(current()) : 'New thread'
+										}}</span
+									>
+								</button>
+								${noteToggle(() => page().kind === 'threads' && current())}
+							</div>
+						<//>
 					</header>
 					<${System} />
 					<${Jump} />

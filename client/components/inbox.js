@@ -129,11 +129,7 @@ export function Inbox() {
 			ref=${(element) => lightboxes.set(element, openImages)}
 		>
 			<header>
-				<h2 class="title">
-					<button type="button" class="ghost thread-name">
-						<span>${inboxTitle}</span>
-					</button>
-				</h2>
+				<h2 class="inbox-title">${inboxTitle}</h2>
 				<button
 					type="button"
 					class="ghost close"

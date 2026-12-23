@@ -4692,6 +4692,18 @@ svg.ring {
 }
 
 /* Inbox (inbox.js) */
+.inbox-title {
+	margin: 0;
+	padding-inline: calc(var(--space-2) + 1px);
+	font: var(--text) / var(--text-ui-line) var(--font-ui);
+	background: Canvas;
+	pointer-events: auto;
+
+	@media (max-width: 700px) {
+		font-size: var(--text-ui);
+	}
+}
+
 .thread.inbox {
 	> ul > li.html-render {
 		margin-top: var(--space-2);
