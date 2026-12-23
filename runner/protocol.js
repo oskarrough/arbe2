@@ -451,6 +451,22 @@ function messageKey(message) {
 	return keys.get(message)
 }
 
+const omitted = { type: 'text', text: '[Picture omitted]' }
+
+/** Claude Code replays pictures inside tool errors, which Claude rejects. Omit them before they displace other pictures. */
+function textOnlyErrors(message) {
+	if (
+		message.role !== 'toolResult' ||
+		!message.isError ||
+		!message.content.some((part) => part.type === 'image')
+	)
+		return message
+	return {
+		...message,
+		content: message.content.map((part) => (part.type === 'image' ? omitted : part)),
+	}
+}
+
 /** Fit the same history on a warm connection as after a reconnect, then send only what's new. */
 function prepareStream(request, last, inputLimits) {
 	const messages = request.context.messages.slice()
@@ -468,7 +484,6 @@ function prepareStream(request, last, inputLimits) {
 	const fits = () => bytes <= maxBytes && pictures <= maxPictures
 	if (!fits()) {
 		const newest = messages.findLast((message) => message.role === 'user')
-		const omitted = { type: 'text', text: '[Picture omitted]' }
 		const omittedBytes = Buffer.byteLength(encode(omitted))
 		for (const [index, message] of messages.entries()) {
 			if (fits()) break
@@ -516,6 +531,8 @@ export function runnerProvider(runners, name, resolved = {}) {
 			...rest
 		} = options
 		let partial
+		if (resolved[model.id]?.provider === 'claude-code')
+			context = { ...context, messages: context.messages.map(textOnlyErrors) }
 		const request = { op: 'stream', model: model.id, context, options: rest }
 		runners
 			.call(name, request, {
