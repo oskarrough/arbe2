@@ -2749,7 +2749,9 @@ if (
 	process.exit(2)
 }
 const house = await import(path.join(checkout, 'examples/lib.js'))
-const { api, call, dir, runner, say, scriptedRunner, server, text, until } = house
+const { api, call, dir, runner, say, server, text, until } = house
+// Agents can target any runner by name, including the ones playing scripted roles.
+const scriptedRunner = (name, route) => house.scriptedRunner(name, route, { readOnly: true })
 const { check, done, evidence, failures, post, thread } = await import('./real-model-bench.js')
 await server(
 	{
