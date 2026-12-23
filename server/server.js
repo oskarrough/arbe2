@@ -1902,6 +1902,7 @@ const {
 	compactingAt,
 	compact,
 	archiveIn,
+	unarchiveIn,
 	archiveThread,
 	markRead,
 } = createCommands({
@@ -2105,6 +2106,7 @@ const core = {
 	/** A thread's doc inside a commit, where a snapshot would wait for the commit itself */
 	threadIn: (tx, id) => tx.doc(Thread, id),
 	archiveIn,
+	unarchiveIn,
 	busy,
 	stopRun,
 	work,

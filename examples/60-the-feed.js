@@ -297,6 +297,27 @@ check(
 	JSON.stringify([archDel, archPut]),
 )
 
+for (const { id } of [parent, branch])
+	await api('POST', `/api/threads/${id}/archive`, { archived: true })
+const target = `/api/threads/${child.id}`
+await api('GET', target)
+const rejected = await api('POST', `${target}/entries`, { body: 'reply', to: null, re: [] })
+check(
+	rejected.status === 400 &&
+		(await api('GET', '/api/threads/archived')).json.some(({ id }) => id === child.id),
+	'reading and a rejected reply leave the thread archived',
+)
+const reply = await api('POST', `${target}/entries`, { body: 'back to work', to: null })
+const restored = await reached(again.frames, 'threads', reply.json.seq, (rows) =>
+	rows.has(child.id),
+)
+check(
+	restored?.get(child.id)?.family?.length === 1 &&
+		!restored.has(parent.id) &&
+		!restored.has(branch.id),
+	'a person sending a message restores only that thread to Threads',
+)
+
 // Thread/<id> feed: shaped messages per viewer, key echo, withdrawal del, cross-thread, scheduled run, stopped
 const room = (await api('POST', '/api/threads', { title: 'room' })).json.id
 again.socket.send(JSON.stringify({ sub: `thread/${room}` }))

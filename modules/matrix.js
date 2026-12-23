@@ -545,6 +545,7 @@ export function server(core) {
 					...(house ? { link: `${house}/?thread=${thread}` } : {}),
 				}
 			}
+			if (key) await core.unarchiveIn(tx, thread)
 			bridge.threads[key || at(room, start)].used = Date.now()
 			const { entry } = await core.send(tx, thread, { author, body, to: asked }, { steer: true })
 			// What answers it goes back to this Matrix thread

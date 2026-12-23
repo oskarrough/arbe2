@@ -38,4 +38,4 @@ Search, or Cmd-K, finds messages across every thread, archived ones too.
 
 Fork a thread to try another direction without losing this one.
 
-Archive a thread when you're done with it. arbe has no delete for threads.
+Archive a thread when you're done with it. Sending a message brings just that thread back to Threads. arbe has no delete for threads.

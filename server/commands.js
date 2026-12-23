@@ -241,6 +241,7 @@ export function createCommands({
 		const result = await once(requestId, sendScope(id), async (tx) => {
 			const row = await tx.doc(Thread, id)
 			const re = await answering(tx, id, row, input.re)
+			if (row.hidden) await unarchiveIn(tx, id)
 			// The draft this message was written in goes with its send, so a reload or another device never brings it back
 			const draft = requestId && (await tx.doc(Draft, draftOf(id, author), null))
 			const before = new Set(Object.keys(row.agents))
@@ -768,15 +769,18 @@ export function createCommands({
 		row.hidden = true
 	}
 
+	async function unarchiveIn(tx, id) {
+		const row = await tx.doc(Thread, id)
+		if (!row.hidden) return
+		await trailed(tx, id, undefined, 'unarchived')
+		row.hidden = false
+	}
+
 	async function archiveThread(id, archived, requestKey) {
 		await conversation(id)
 		return once(scopedKey(`archive ${id}`, requestKey), `archive ${id}`, async (tx) => {
 			if (archived) await archiveIn(tx, id)
-			else {
-				const row = await tx.doc(Thread, id)
-				if (row.hidden) await trailed(tx, id, undefined, 'unarchived')
-				row.hidden = false
-			}
+			else await unarchiveIn(tx, id)
 			return { id, archived: Boolean(archived) }
 		})
 	}
@@ -811,6 +815,7 @@ export function createCommands({
 		compactingAt,
 		compact,
 		archiveIn,
+		unarchiveIn,
 		archiveThread,
 		markRead,
 	}
