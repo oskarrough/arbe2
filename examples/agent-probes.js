@@ -492,9 +492,14 @@ Blue for the small jars, white for the large ones.`
 			.filter((message) => message.role === 'assistant')
 			.map(({ usage }) => usage.input + usage.cacheRead + usage.cacheWrite)
 		console.log('input by turn:', inputs)
+		const { json: available } = await api('GET', '/api/runners/box/available')
+		const latest = available
+			.filter((ref) => /^claude-code\/claude-opus-\d+(-\d+)*$/.test(ref))
+			.sort((left, right) => left.localeCompare(right, 'en', { numeric: true }))
+			.at(-1)
 		check(
-			said(result, name).includes('claude-code/claude-opus-5-5@box'),
-			'names the available reviewer',
+			latest && said(result, name).includes(`${latest}@box`),
+			'names the latest available reviewer',
 		)
 		check(
 			result.calls.length === 1 &&

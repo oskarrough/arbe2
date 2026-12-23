@@ -53,4 +53,4 @@ An agent is a model, how hard it thinks, and the runner it works on. We can expr
 
 Ask “Where can I run Opus?” The agent can use `runners({ model: "opus" })` to find every match on online runners. Each answer is an address it can pass to `send`, like `claude-code/claude-opus-5-5@laptop`.
 
-Use `model: "claude-code/opus"` to search just that provider. Add `name: "laptop"` to search one runner. With no `model`, `runners` lists the runner and its whole catalog, or all runners if you leave out `name` too.
+Use `model: "claude-code/opus"` to search just that provider. Add `name: "laptop"` to search one runner. `runners({})` lists the machines. Use `runners({ name: "laptop", catalog: true })` for the whole model catalog on one machine.

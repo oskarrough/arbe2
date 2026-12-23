@@ -135,6 +135,20 @@ const lookup = async (args) => {
 	await sendEntry(id, 'look up', 'echo/echo@laptop')
 	return answers(await answered(id))[0].data.body
 }
+const before = catalogs
+const machines = await lookup({})
+const laptop = await lookup({ name: 'laptop' })
+check(
+	machines.includes('desk') &&
+		machines.includes('laptop') &&
+		!/alpha-own|beta\/same/.test(machines) &&
+		laptop.includes('laptop') &&
+		laptop.includes('echo/echo') &&
+		!/desk|beta\/same/.test(laptop) &&
+		catalogs === before,
+	'listing machines, together or by name, skips model catalogs',
+	JSON.stringify({ machines, laptop, catalogs }),
+)
 const all = await lookup({ model: 'SAM' })
 check(
 	['alpha/same@desk', 'beta/same@desk', 'relay/beta/same@laptop'].every((to) => all.includes(to)) &&
@@ -144,10 +158,10 @@ check(
 )
 const one = await lookup({ name: 'desk', model: 'beta/sam' })
 check(one.trim() === 'beta/same@desk', 'a runner and provider narrow the same lookup', one)
-const desk = await lookup({ name: 'desk' })
+const desk = await lookup({ name: 'desk', catalog: true })
 check(
 	desk.includes('alpha-own') && !desk.includes('laptop'),
-	'a runner alone lists only its catalog',
+	'a catalog can be requested for just one runner',
 	desk,
 )
 const missing = await lookup({ model: 'missing' })

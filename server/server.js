@@ -630,7 +630,7 @@ registry.install(
 			defineTool({
 				name: 'runners',
 				description:
-					"Find models to `send` to, or list the house's runners (machines agents work on). With no model, list runner details and each online runner's full catalog.",
+					"List the house's runners (machines agents work on), or find models to `send` to.",
 				parameters: obj({
 					model: opt(
 						str({
@@ -639,6 +639,12 @@ registry.install(
 						}),
 					),
 					name: opt(str({ description: 'Only this runner, by exact name' })),
+					catalog: opt(
+						bool({
+							description:
+								'Include the full model catalog for each online runner. A model search returns only matches.',
+						}),
+					),
 				}),
 				structuredOutputSchema: union([
 					arr(
@@ -653,26 +659,30 @@ registry.install(
 								dir: opt(str()),
 								readOnly: opt(bool()),
 								model: opt(str()),
-								offers: arr(str()),
-								models: arr(str()),
-								available: arr(str({ description: 'provider/model' })),
-								cached: bool({ description: 'Only the cached shortlist was available' }),
+								version: opt(str()),
+								offers: opt(arr(str())),
+								models: opt(arr(str())),
+								available: opt(arr(str({ description: 'With catalog: provider/model' }))),
+								cached: opt(
+									bool({ description: 'With catalog: only the cached shortlist was available' }),
+								),
 							},
 							{ open: true },
 						),
 					),
 				]),
 				replay: 'safe',
+				/** @param {{ name?: string, model?: string, catalog?: boolean }} args */
 				async execute(args, api, { abortSignal }) {
 					const own = api.env?.id.replace(/^runner:/, '')
 					const { rows, model } = await selectRunners(args)
-					const [{ catalogs, value }, limits] = await Promise.all([
-						runnerCatalogs(rows, model, abortSignal),
+					const [lookup, limits] = await Promise.all([
+						model || args.catalog ? runnerCatalogs(rows, model, abortSignal) : undefined,
 						model ? [] : Promise.all(rows.map(({ name }) => limitsLine?.(name, abortSignal))),
 					])
-					const lines = catalogs.map((runner, index) => {
+					const lines = (lookup?.catalogs ?? rows).map((runner, index) => {
 						const { name, online } = runner
-						const models = modelLines(runner, model)
+						const models = lookup ? modelLines(runner, model) : ''
 						if (model) return models
 						return (
 							[
@@ -682,6 +692,7 @@ registry.install(
 								`folder ${runner.dir}`,
 								runner.readOnly && 'read-only',
 								name === own && '(yours)',
+								!lookup && runner.model && `default ${runner.model}`,
 								limits[index],
 							]
 								.filter(Boolean)
@@ -691,7 +702,9 @@ registry.install(
 					const text = model && !lines.length ? `No matching models: ${model}` : lines.join('\n')
 					return {
 						output: [{ type: 'text', text }],
-						structuredOutput: value,
+						structuredOutput:
+							lookup?.value ??
+							rows.map(({ models, offers, levels, metered, free, shared, ...machine }) => machine),
 					}
 				},
 			}),

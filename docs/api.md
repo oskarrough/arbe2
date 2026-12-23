@@ -119,7 +119,7 @@ POST   /api/backup {folder}
 
 `tools.runners({model: "opus", name: "laptop"})` and the filtered API request return a list of addresses you can pass straight to `send`, or `[]` for no matches. Omit `name` to search all online runners. If a live catalog fails, only the cached shortlist is searched.
 
-Without `model`, `tools.runners({})` lists runners and their catalogs. Use `tools.runners({name: "laptop"})` or `GET /api/runners?name=laptop` for one runner. Each row has `available`, a list of `provider/model` names, and `cached`, true when only the shortlist was available.
+`tools.runners({})` lists machines without fetching model catalogs. Use `tools.runners({name: "laptop"})` for one machine. In scripts, including scheduled tasks, add `catalog: true` to get the full rows with model lists as before. `tools.runners({name: "laptop", catalog: true})` and `GET /api/runners?name=laptop` include `available`, a list of `provider/model` names, and `cached`, true when only the shortlist was available.
 
 `GET /api/usage?limits` gives a row per runner and provider. Each window has a label, the percentage `remaining` and `resetsAt` in milliseconds or `null`. The row's `status` is `current`, `stale` for an old reading, `not-shared` when the runner declined, or `unknown` when there's no reading.
 

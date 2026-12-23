@@ -78,7 +78,7 @@ check(
 	listed.includes('Weekly 93% left'),
 	'the agent reads the same remaining allowance with runners',
 )
-check(listed.includes('beyond-shortlist'), 'runners includes models outside the shortlist')
+check(!listed.includes('beyond-shortlist'), 'checking a budget leaves out the model catalog')
 laptop.close()
 await until(
 	async () => !(await api('GET', '/api/runners')).json.find((row) => row.name === 'laptop').online,

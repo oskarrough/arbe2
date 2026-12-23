@@ -20,6 +20,7 @@ const script = String.raw`
 const names = ALL_TOOLS.map((tool) => tool.name)
 const ran = await tools.bash({ command: 'echo from-bash' })
 const runners = await tools.runners({})
+const catalogs = await tools.runners({catalog: true})
 const matches = await tools.runners({model: 'ech', name: 'here'})
 const missing = await tools.runners({model: 'not-a-model'})
 const threads = await tools.threads({})
@@ -34,7 +35,7 @@ const before = await tools.threads({thread,before:message})
 const after = await tools.threads({thread,after:message})
 const all = await tools.threads({thread,all:true})
 return JSON.stringify({
- names, bash: ran.output, runners, matches, missing, title: page.title, kind: page.entries[0].kind,
+ names, bash: ran.output, runners, catalogs, matches, missing, title: page.title, kind: page.entries[0].kind,
  full: full.entry.data.body === page.entries[0].data.body && full.entry.data.body.endsWith('end'),
  step: steps[0].kind, handed: work.entries.some(one=>one.role==='user'), branch: branch.length,
  before: before.entries.length, after: after.entries.length, all: all.entries.length
@@ -63,8 +64,11 @@ check(
 		scriptable.every((name) => result.names?.includes(name)) &&
 		result.bash?.trim() === 'from-bash' &&
 		result.runners?.[0]?.name === 'here' &&
-		result.runners[0].cached === true &&
-		result.runners[0].available.includes('echo/echo') &&
+		result.runners[0].online &&
+		!('available' in result.runners[0]) &&
+		!('offers' in result.runners[0]) &&
+		result.catalogs[0].cached === true &&
+		result.catalogs[0].available.includes('echo/echo') &&
 		result.title === 'scripts',
 	'a script finds every tool its agent is offered, and calls them',
 	JSON.stringify([offered, answer]),
