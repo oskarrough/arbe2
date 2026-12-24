@@ -1634,35 +1634,92 @@ export function Lightbox(props) {
 	)
 	const entry = () => list()[at()]?.entry
 	const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-	// The browser owns a pinch (even after one finger lifts) and all pans while zoomed.
-	const zoomed = () => visualViewport?.scale > 1
-	createEffect(shown, (image) => {
-		if (!image) return
-		const update = () => dialog.classList.toggle('zoomed', zoomed())
-		update()
-		visualViewport?.addEventListener('resize', update)
-		return () => visualViewport?.removeEventListener('resize', update)
-	})
+	const fingers = new Map()
 	let swipe = null
+	let pan = null
 	let swiped = false
-	const resetSwipe = () => {
-		swipe = null
+	let scale = 1
+	const endGesture = () => {
+		fingers.clear()
+		swipe = pan = null
 		picture.classList.remove('dragging')
 		picture.style.removeProperty('--drag')
 	}
-	const cancelSwipe = () => {
+	const cancelGesture = () => {
 		swiped = true
-		if (swipe) resetSwipe()
+		endGesture()
+	}
+	// If the page was already enlarged, leave the browser in charge until it fits again.
+	const pageZoomed = () => visualViewport?.scale > 1
+	createEffect(shown, (image) => {
+		if (!image) return
+		const reset = () => {
+			if (fingers.size) cancelGesture()
+			scale = 1
+			picture.firstElementChild.style.removeProperty('transform')
+		}
+		const update = () => dialog.classList.toggle('page-zoomed', pageZoomed())
+		reset()
+		update()
+		window.addEventListener('resize', reset)
+		visualViewport?.addEventListener('resize', update)
+		return () => {
+			endGesture()
+			window.removeEventListener('resize', reset)
+			visualViewport?.removeEventListener('resize', update)
+		}
+	})
+	const point = () => {
+		const [first, second = first] = fingers.values()
+		return {
+			x: (first.clientX + second.clientX) / 2,
+			y: (first.clientY + second.clientY) / 2,
+			distance: Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY),
+		}
+	}
+	// Start from the image as it is each time a finger joins or leaves. The last finger can pan, never swipe.
+	const startPan = () => {
+		swiped = true
+		picture.style.removeProperty('--drag')
+		const start = point()
+		const image = picture.firstElementChild
+		const bounds = image.getBoundingClientRect()
+		const frame = picture.getBoundingClientRect()
+		const initial = scale
+		const anchorX = start.x - bounds.left - bounds.width / 2
+		const anchorY = start.y - bounds.top - bounds.height / 2
+		const clamp = (offset, extra) =>
+			Math.sign(offset) * Math.min(Math.abs(offset), Math.max(0, extra / 2))
+		pan = () => {
+			const next = point()
+			if (start.distance)
+				scale = Math.max(1, Math.min(8, (initial * next.distance) / start.distance))
+			// Keep the same spot under the fingers until an edge meets the frame.
+			const ratio = scale / initial
+			const x = next.x - frame.left - frame.width / 2 - anchorX * ratio
+			const y = next.y - frame.top - frame.height / 2 - anchorY * ratio
+			const left = clamp(x, bounds.width * ratio - frame.width)
+			const top = clamp(y, bounds.height * ratio - frame.height)
+			image.style.transform = scale === 1 ? '' : `translate(${left}px, ${top}px) scale(${scale})`
+		}
 	}
 	const onPointerDown = (event) => {
-		if (!event.isPrimary) return cancelSwipe()
-		swiped = false
-		if (event.pointerType === 'mouse' || !picture.contains(event.target) || zoomed()) return
-		swipe = { x: event.clientX, y: event.clientY, id: event.pointerId }
+		if (event.isPrimary) swiped = false
+		if (event.pointerType === 'mouse' || pageZoomed()) return
+		if (!picture.contains(event.target)) {
+			if (fingers.size) cancelGesture()
+			return
+		}
+		if (!event.isPrimary && !fingers.size) return cancelGesture()
+		fingers.set(event.pointerId, event)
 		picture.classList.add('dragging')
+		if (fingers.size > 1 || scale > 1) return startPan()
+		swipe = { x: event.clientX, y: event.clientY }
 	}
 	const onPointerMove = (event) => {
-		if (!swipe || event.pointerId !== swipe.id) return
+		if (!fingers.has(event.pointerId)) return
+		fingers.set(event.pointerId, event)
+		if (pan) return pan()
 		const x = event.clientX - swipe.x
 		const y = event.clientY - swipe.y
 		if (Math.max(Math.abs(x), Math.abs(y)) > 8) swiped = true
@@ -1674,10 +1731,12 @@ export function Lightbox(props) {
 		)
 	}
 	const onPointerUp = (event) => {
-		if (!swipe || event.pointerId !== swipe.id) return
+		if (!fingers.delete(event.pointerId)) return
+		if (fingers.size) return startPan()
+		if (pan) return endGesture()
 		const x = event.clientX - swipe.x
 		const y = event.clientY - swipe.y
-		resetSwipe()
+		endGesture()
 		if (Math.abs(x) > Math.abs(y)) {
 			if (Math.abs(x) > SWIPE) step(x < 0 ? 1 : -1)
 		} else if (y > SWIPE) dialog.close()
@@ -1706,7 +1765,7 @@ export function Lightbox(props) {
 		}}
 		onKeyDown=${onKeyDown}
 		onPointerDown=${onPointerDown}
-		onPointerCancel=${cancelSwipe}
+		onPointerCancel=${cancelGesture}
 		onClick=${(event) => {
 			if (swiped) return
 			if (event.target === dialog || event.target === picture) dialog.close()

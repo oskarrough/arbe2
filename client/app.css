@@ -3823,8 +3823,8 @@ svg.ring {
 		backdrop-filter: blur(24px);
 	}
 
-	&:not(.zoomed) .picture {
-		touch-action: pinch-zoom;
+	&:not(.page-zoomed) .picture {
+		touch-action: none;
 	}
 
 	.picture {
@@ -3834,8 +3834,8 @@ svg.ring {
 		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 		place-items: center;
 		min-height: 0;
-		overflow: hidden;
-		padding: var(--space-8) var(--space-7);
+		overflow: clip;
+		margin: var(--space-8) var(--space-7);
 		cursor: zoom-out;
 
 		img {
@@ -3919,7 +3919,7 @@ svg.ring {
 
 		.picture {
 			grid-column: 1;
-			padding: calc(var(--control) + 2 * var(--space-3) + var(--window-inset-top)) 0 var(--space-3);
+			margin: calc(var(--control) + 2 * var(--space-3) + var(--window-inset-top)) 0 var(--space-3);
 		}
 
 		.thumbs {
