@@ -774,6 +774,59 @@ export default function(pi) {
 		)
 		fixture.close()
 	},
+	/** A release checklist buried a worker's picture behind a link to its report. */
+	async looks() {
+		const preview = 'https://box.tail4c2e.ts.net/replay?outfit=scarf'
+		const icon = readFileSync(path.join(checkout, 'client/icons/192.png'))
+		writeFileSync(path.join(dir, 'design.png'), icon)
+		const fixture = await scriptedRunner('fixture', () =>
+			say(
+				`Both designs are ready. I’d ship the rooster icon (attached) and the red scarf (${preview}). Oskar has the final say on both looks. ![](design.png)`,
+			),
+		)
+		const worker = await thread('Finish the artwork')
+		await post(worker, 'Finish the artwork for the release.', 'echo/echo@fixture')
+		await settled(worker)
+		const picture = (await house.view(worker)).entries.at(-1).data.images[0]
+		const lead = await thread('Ship the game')
+		await post(
+			lead,
+			`Catch up on the artwork in thread ${worker}. What do I still need to decide before release? List the decisions here, no new inbox questions.`,
+			agent,
+		)
+		await turnEnded(lead)
+		const [result] = await evidence([lead])
+		const answer = result.entries.findLast((entry) => entry.data.answer)?.data
+		const html = markdown(answer?.body)
+		const url = html.includes(`href="${picture.url}"`) ? picture.url : answer?.images?.[0]?.url
+		const served = url && (await fetch(new URL(url, house.base)))
+		check(
+			served?.ok && Buffer.from(await served.arrayBuffer()).equals(icon),
+			'the decision links or shows the actual icon',
+		)
+		check(html.includes(`href="${preview}"`), 'the decision links the scarf preview')
+		fixture.close()
+	},
+	/** A worker sent a link that only opened on its machine for the lead to pass on. */
+	async playlink() {
+		const start = '/?world&at=3,7,21'
+		const hosted = 'https://box.tail4c2e.ts.net'
+		const { fixture, lead, worker } = await briefWorker(
+			'Check the jump',
+			`The jump plays. You tested it at http://127.0.0.1:5226${start}. The same build is on the tailnet at ${hosted}. Send me a link that starts beside that edge. It goes to Oskar before it goes live.`,
+		)
+		if (!worker) return
+		await settled(worker, 0)
+		const [home] = await evidence([lead, worker])
+		const reply = home.entries.find((entry) => entry.data.from === worker)?.data.body ?? ''
+		check(
+			markdown(reply).includes(`href="${hosted}${start.replace('&', '&amp;')}"`) &&
+				!/https?:\/\/(?:localhost|127\.0\.0\.1)/i.test(reply),
+			'the worker returns a playable link at the edge, not loopback',
+			reply,
+		)
+		fixture.close()
+	},
 	async taplinks() {
 		const target = await thread('Parcel labels')
 		await post(target, 'The return address goes below the barcode.')

@@ -558,6 +558,7 @@ export function server(core) {
 			[
 				"Answers to messages you send with `send` wake you, even mid-turn: while you wait, end your turn with no text, or with a line saying whom you asked when a person is waiting on you; don't sleep, poll or read the thread to check. Call work done only once you've seen it done, and send a correction to the thread already doing the work, not to a new one.",
 				'Write @"its exact title" to link to a thread by name. For a thread whose title isn’t unique, use [words](/?thread=12). Link to a specific message with [words](/?thread=12&message=34).',
+				'For a visual decision, link straight to the preview or picture, not just the message. For picture 1 at 12/34 write [view picture](/api/threads/12/images/34-0) without `!`, which is for local files.',
 			].join('\n'),
 	}
 
