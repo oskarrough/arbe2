@@ -64,13 +64,14 @@ const below = (element) => {
 
 /**
  * A `ref` that gives `element` its menu. `itemsOf(element, target)` builds the items when it opens; returning nothing
- * leaves the browser's own menu, as a message does over an image or a link.
+ * leaves the browser's own menu, as a message does over an image or a link. `longPress` leaves text to native selection.
  */
-export const withMenu = (itemsOf) => (element) => {
+export const withMenu = (itemsOf, longPress) => (element) => {
 	const items = (target) => (inField(target) ? undefined : itemsOf(element, target))
 	/** @type {ReturnType<typeof setTimeout> | undefined} */
 	let pressing
 	let pressed = false
+	let touch = false
 	let start = { x: 0, y: 0 }
 	const stop = () => {
 		clearTimeout(pressing)
@@ -99,11 +100,13 @@ export const withMenu = (itemsOf) => (element) => {
 		return true
 	}
 	element.addEventListener('pointerdown', (event) => {
-		if (event.pointerType === 'mouse' || event.button !== 0 || !event.isPrimary) return
-		pressed = false
-		start = { x: event.clientX, y: event.clientY }
-		const target = event.target
+		touch = event.pointerType !== 'mouse'
 		stop()
+		if (!touch || event.button !== 0 || !event.isPrimary) return
+		pressed = false
+		const target = event.target
+		if (longPress && !longPress(element, target)) return
+		start = { x: event.clientX, y: event.clientY }
 		pressing = setTimeout(() => opened(target, start.x, start.y), PRESS)
 	})
 	element.addEventListener('pointermove', (event) => {
@@ -112,9 +115,10 @@ export const withMenu = (itemsOf) => (element) => {
 	for (const end of ['pointerup', 'pointercancel', 'pointerleave'])
 		element.addEventListener(end, stop)
 	element.addEventListener('contextmenu', (event) => {
-		// Android's own long press: the press above already opened, or opens now
-		if (/** @type {PointerEvent} */ (event).pointerType === 'touch') {
-			if (opened(event.target, start.x, start.y)) event.preventDefault()
+		// Some browsers report a long press as a MouseEvent without a pointer type.
+		const type = /** @type {PointerEvent} */ (event).pointerType
+		if (touch || type === 'touch' || type === 'pen') {
+			if ((pressing || pressed) && opened(event.target, start.x, start.y)) event.preventDefault()
 			return
 		}
 		const list = items(event.target)
@@ -131,6 +135,7 @@ export const withMenu = (itemsOf) => (element) => {
 	element.addEventListener('keydown', (event) => {
 		if (!(event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) return
 		if (event.target !== element) return
+		touch = false
 		const list = items(event.target)
 		if (!list || !showMenu(list, below(element))) return
 		keyedAt = performance.now()

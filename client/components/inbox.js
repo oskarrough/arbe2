@@ -20,8 +20,8 @@ import {
 	threadRows,
 	titleOf,
 } from '../lists.js'
-import { current, followThread, hrefOf, openThread } from '../router.js'
-import { followMessage, Lightbox, messageHref, QuestionCard } from './thread.js'
+import { current, hrefOf, openThread } from '../router.js'
+import { followTextLink, Lightbox, messageHref, QuestionCard } from './thread.js'
 import { lightboxes } from '../images.js'
 import { Notice, report } from './notice.js'
 import { agoNow, Stamp, withinHours } from '../time.js'
@@ -184,15 +184,21 @@ function InboxRow(props) {
 		<div class="inbox-row">
 			<${Dot} state=${() => props.state} />
 			<a
-				class="thread-link"
-				href=${() => messageHref(props.thread, props.message)}
-				onClick=${followMessage}
-				>${() => titleOf(props.thread)}</a
+				draggable="false"
+				data-thread=${() => (props.message ? undefined : props.thread)}
+				href=${() => (props.message ? messageHref(props.thread, props.message) : hrefOf(props.thread))}
+				onClick=${followTextLink}
 			>
-			<${InboxWhen} data=${() => props.data} />
-			<${Show} when=${() => props.preview}>
-				<span class="preview">${() => props.preview}</span>
-			<//>
+				<span class="thread-link" style=${() => props.tint}>${() => titleOf(props.thread)}</span>
+				<${Show} when=${() => props.data}><${InboxWhen} data=${() => props.data} /><//>
+				<${Show} when=${() => props.at}><small class="when">${() => agoNow(props.at)}</small><//>
+				<${Show} when=${() => props.running}>
+					<${WorkingThread} thread=${() => props.running} />
+				<//>
+				<${Show} when=${() => !props.running && props.preview}>
+					<span class="preview" title=${() => props.preview}>${() => props.preview}</span>
+				<//>
+			</a>
 			${() => props.children}
 		</div>
 	`
@@ -246,8 +252,9 @@ function FailedRun(props) {
 							<li>
 								<a
 									class="answer-line"
+									draggable="false"
 									href=${() => messageHref(thread, answer().id)}
-									onClick=${followMessage}
+									onClick=${followTextLink}
 								>
 									<span class="preview"
 										>${() => answer().opening || (answer().failed ? 'Run failed' : 'An answer with no words')}</span
@@ -415,24 +422,16 @@ function ActivityRow(props) {
 		data-activity=${() => row().id}
 		style=${() => ({ '--depth': Math.min(3, row().depth) })}
 	>
-		<div class="inbox-row">
-			<${Dot} state=${() => (row().running ? 'working' : threadOf(row().id)?.status)} />
-			<a
-				class="thread-link"
-				style=${() => tintOf(row().id)}
-				href=${() => (row().message ? messageHref(row().id, row().message) : hrefOf(row().id))}
-				onClick=${(event) => (row().message ? followMessage(event) : followThread(event, row().id))}
-				>${() => titleOf(row().id)}</a
-			>
-			<${Show} when=${() => row().at}><small class="when">${() => agoNow(row().at)}</small><//>
-			<${Show}
-				when=${() => row().running}
-				fallback=${() => html`<span class="preview" title=${preview}>${preview}</span>`}
-			>
-				<${WorkingThread} thread=${() => row().thread} />
-			<//>
-			${() => props.children}
-		</div>
+		<${InboxRow}
+			thread=${() => row().id}
+			message=${() => row().message}
+			state=${() => (row().running ? 'working' : threadOf(row().id)?.status)}
+			tint=${() => tintOf(row().id)}
+			at=${() => row().at}
+			running=${() => row().running && row().thread}
+			preview=${preview}
+			>${() => props.children}<//
+		>
 	</li>`
 }
 

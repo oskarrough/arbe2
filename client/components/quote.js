@@ -3,13 +3,11 @@
  * by keyboard, at its focus end (the end that moved). CSS anchor positioning tethers it to a marker the selection
  * carries at that end, nudged to the pointer and kept inside the thread column, so it scrolls with the text. Clicking it sends the selection to appendQuote (composer.js) for the
  * thread the message belongs to. The button disappears when the selection collapses, moves outside a message list, or is
- * in the composer or elsewhere on the page; a touch screen never gets it, so it doesn't fight the native selection menu.
+ * in the composer or elsewhere on the page. A finger always gets the native selection menu, even on a laptop.
  */
 import html from '@solidjs/html'
 import { onSettled } from 'solid-js'
 import { appendQuote } from './composer.js'
-
-const touch = () => matchMedia('(pointer: coarse)').matches
 
 /** The `ul[aria-label="Messages"]` a node sits in, and the thread column that owns it, or neither */
 const messageListOf = (node) => {
@@ -25,6 +23,7 @@ export function QuoteButton() {
 	/** Where the mouse is while it drags, then where it let go; a keypress forgets it, so a keyboard selection uses its focus end */
 	let pointer = null
 	let pressed = false
+	let touch = matchMedia('(pointer: coarse)').matches
 	const hide = () => {
 		thread = null
 		button?.togglePopover(false)
@@ -33,7 +32,7 @@ export function QuoteButton() {
 	const onSelectionChange = () => {
 		// A page that shuts you out drops the app before it settles, and its listeners outlive the button
 		if (!button?.isConnected) return
-		if (touch()) return hide()
+		if (touch) return hide()
 		const selection = document.getSelection()
 		if (!selection || selection.isCollapsed || selection.rangeCount === 0) return hide()
 		const range = selection.getRangeAt(0)
@@ -61,7 +60,9 @@ export function QuoteButton() {
 		marker.style.top = `${y - from.top}px`
 	}
 	const onPointerDown = (event) => {
-		pressed = event.pointerType !== 'touch' && event.button === 0
+		touch = event.pointerType === 'touch' || event.pointerType === 'pen'
+		if (touch) hide()
+		pressed = !touch && event.button === 0
 		pointer = pressed ? { x: event.clientX, y: event.clientY } : null
 	}
 	const onPointerMove = (event) => {
@@ -74,6 +75,7 @@ export function QuoteButton() {
 		onSelectionChange()
 	}
 	const onKeyDown = () => {
+		touch = false
 		pointer = null
 	}
 	onSettled(() => {

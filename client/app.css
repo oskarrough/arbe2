@@ -4705,6 +4705,12 @@ svg.ring {
 }
 
 .thread.inbox {
+	/* Chromium includes field hints in a page-wide copy. */
+	input::placeholder {
+		-webkit-user-select: none;
+		user-select: none;
+	}
+
 	> ul > li.html-render {
 		margin-top: var(--space-2);
 		.html-foot {
@@ -4846,16 +4852,33 @@ svg.ring {
 			white-space: nowrap;
 		}
 
-		> .thread-link {
-			color: var(--ink);
+		> a {
+			display: grid;
+			grid-column: 2 / -1;
+			grid-template: subgrid / subgrid;
+			align-items: center;
 			text-decoration: none;
 
-			&::after {
+			&:has(> .preview) {
+				grid-row: 1 / span 2;
+			}
+
+			/* The row's padding is clickable too, without covering the text. */
+			&::before {
 				content: '';
 				position: absolute;
 				inset: 0;
 				border-radius: var(--radius-small);
 			}
+
+			> * {
+				z-index: 0;
+			}
+		}
+
+		.thread-link {
+			color: var(--ink);
+			text-decoration: none;
 		}
 
 		.when {
@@ -4866,16 +4889,18 @@ svg.ring {
 			margin: 0;
 		}
 
-		> :is(.preview, .answer-lines) {
-			grid-column: 2 / -1;
+		> a > .preview {
+			grid-column: 1 / -1;
 			color: var(--mute);
 		}
 
-		&:has(> button) > :is(.preview, .answer-lines) {
-			grid-column-end: 3;
+		&:has(> button) > a > .preview {
+			grid-column-end: 2;
 		}
 
 		.answer-lines {
+			grid-column: 2;
+			color: var(--mute);
 			margin: 0;
 			padding: 0;
 			list-style: none;
@@ -4893,6 +4918,7 @@ svg.ring {
 		}
 
 		> button {
+			grid-area: 2 / 3;
 			position: relative;
 			justify-self: end;
 		}

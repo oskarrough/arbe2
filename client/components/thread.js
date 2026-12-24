@@ -1065,9 +1065,10 @@ function Message(props) {
 		<li
 			data-message=${() => props.at}
 			data-entry=${() => entry().id}
-			ref=${withMenu((element, target) =>
-				// An image or a link keeps the browser's own menu: Copy image, Copy link
-				target.closest('img, a[href]') ? undefined : messageMenu(element),
+			ref=${withMenu(
+				(element, target) => (target.closest('img, a[href]') ? undefined : messageMenu(element)),
+				// Hold the padding or footer for the message menu, the words to select them.
+				(element, target) => target === element || target.closest('.foot'),
 			)}
 			class=${() => ({
 				sending: arriving,
@@ -1300,6 +1301,24 @@ export function showMessage(thread, message, { beside = false } = {}) {
 	setWanted((all) => ({ ...all, [thread]: message }))
 }
 
+/** A link in message or Inbox text. Dragging selects words, clicking follows the link. */
+export function followTextLink(event) {
+	const link = event.target.closest('a[href]')
+	if (!link) return
+	// Releasing a selection inside one link also fires a click on that link.
+	if (
+		event.detail &&
+		!event.ctrlKey &&
+		!event.metaKey &&
+		!event.shiftKey &&
+		!event.altKey &&
+		selectedIn(link)
+	)
+		return event.preventDefault()
+	if (link.dataset.thread) followThread(event, Number(link.dataset.thread))
+	else followMessage(event)
+}
+
 /** A click on a link to a message, `?thread=12&message=34`, in this house: that message, beside with Ctrl or Cmd */
 export function followMessage(event) {
 	const link = event.target.closest('a[href]')
@@ -1375,8 +1394,9 @@ export function QuestionCard(props) {
 				>
 					<a
 						class="question-from"
+						draggable="false"
 						href=${() => messageHref(props.thread, props.item.question.id)}
-						onClick=${followMessage}
+						onClick=${followTextLink}
 						title=${() => data().author}
 						>${asked}</a
 					>
@@ -1469,22 +1489,7 @@ export function MessageMarkdown(props) {
 			return html`<div
 				class="body markdown"
 				ref=${(body) => (draw = messageDiagrams((element = body)))}
-				onClick=${(event) => {
-					const link = event.target.closest('a[href]')
-					if (!link) return
-					// Releasing a selection inside one link also fires a click on that link.
-					if (
-						event.detail &&
-						!event.ctrlKey &&
-						!event.metaKey &&
-						!event.shiftKey &&
-						!event.altKey &&
-						selectedIn(link)
-					)
-						return event.preventDefault()
-					if (link.dataset.thread) followThread(event, Number(link.dataset.thread))
-					else followMessage(event)
-				}}
+				onClick=${followTextLink}
 			/>`
 		}}<//
 	> `
@@ -1834,8 +1839,10 @@ export function Lightbox(props) {
 export const ThreadLink = (props) => html`
 	<a
 		class="thread-link"
+		draggable="false"
+		data-thread=${() => props.id}
 		href=${() => hrefOf(props.id)}
-		onClick=${(event) => followThread(event, props.id)}
+		onClick=${followTextLink}
 		>${() => props.children}</a
 	>
 `
