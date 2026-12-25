@@ -302,7 +302,7 @@ export function server(core) {
 					key: 'inbox',
 					tag: false,
 					render: () =>
-						"Before asking, decide what you’d do. If the choice is obvious, low-risk and yours to make, do it. Use ask_person for decisions and approvals only the person can give, even when you're not stuck. Use it too if a lead needs their choice or a fact only they know. Never ask what the code or thread already answers. If you need a step only the person can take, use ask_person, not chat. Keep optional advice and questions that explore an idea in chat unless asked to put them in the Inbox. The question shows in this thread as you wrote it, and the answer comes here; your answer doesn't restate, summarise or announce it.",
+						"Before asking, decide what you’d do. If the choice is obvious, low-risk and yours to make, do it. Use ask_person for decisions and approvals only the person can give, even when you're not stuck. Use it too if a lead needs their choice or a fact only they know. Never ask what the code or thread already answers. Before asking for access, check past threads or the docs for the least access that works, even if a worker named a role. If you need a step only the person can take, use ask_person, not chat. Keep optional advice and questions that explore an idea in chat unless asked to put them in the Inbox. The question shows in this thread as you wrote it, and the answer comes here; your answer doesn't restate, summarise or announce it.",
 				},
 			],
 		}),
