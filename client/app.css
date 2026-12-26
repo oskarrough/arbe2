@@ -3352,7 +3352,6 @@ svg.ring {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
 	gap: var(--space-2);
-	margin-inline: var(--space-2);
 
 	> button {
 		display: grid;
@@ -3385,6 +3384,10 @@ svg.ring {
 
 .rows.runners {
 	grid-template-columns: minmax(0, 1fr);
+
+	> li {
+		padding-inline: 0;
+	}
 
 	.connect-runner {
 		margin-top: var(--space-2);
