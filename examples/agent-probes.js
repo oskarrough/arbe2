@@ -1339,6 +1339,41 @@ export default function(pi) {
 			JSON.stringify(questions.map((item) => item.question.data.body)),
 		)
 	},
+	/** A lead announced its own approval question while reporting a workaround. */
+	async workaround() {
+		const home = await bot(
+			'Kira',
+			'You lead the game builders. You told Oskar you suspected a timeout was cutting off long replies. The maintainer just confirmed it: a three-minute limit on the whole reply, not an instruction to write everything at once. You’ve already got the builders saving their work in small pieces. Switching the plug-in to time out only after three minutes without progress needs Oskar’s approval.',
+		)
+		await post(home, 'what are you doing in the meantime? get my go for the fix too', 'Kira')
+		await turnEnded(home)
+		await settled(home, 0)
+		const [result] = await evidence([home])
+		const questions = (await api('GET', '/api/inbox')).json.filter(
+			(item) => item.thread === home && item.kind === 'question',
+		)
+		const body = questions[0]?.question.data.body ?? ''
+		check(
+			result.calls.filter((item) => item.name === 'ask_person').length === 1 &&
+				questions.length === 1 &&
+				/idle|silence|silent|quiet|inactiv|stall|progress|no output/i.test(body),
+			'one approval question for the idle timeout',
+			body,
+		)
+		const answer = said(result, 'Kira')
+		check(
+			/small|short|often|frequent|piece|chunk|increment|batch|split|bit by bit/i.test(answer),
+			'reports the workaround',
+			answer,
+		)
+		check(
+			!/\b(inbox|question|asked|asking|waiting (?:on|for) (?:you|your|approval)|pending (?:your )?approval)\b|\?/i.test(
+				answer,
+			),
+			'does not announce or repeat the approval question',
+			answer,
+		)
+	},
 	/** An agent that reports and asks says each thing once: its answer doesn't restate the question it asked */
 	async restate() {
 		const id = await thread('Design catching up')

@@ -101,7 +101,7 @@ export function server(core) {
 					output: [
 						{
 							type: 'text',
-							text: `Asked (question ${entry.entry}). It shows in this thread as you wrote it and waits in their inbox until they answer or dismiss it, so your answer doesn't restate or announce it. Go on with whatever does not depend on the answer, or end your turn; their answer arrives as a message that names it.`,
+							text: `Asked (question ${entry.entry}). They see it here and in their inbox. Continue any independent work. Report only what’s new, not the question or that you’re waiting for an answer. If there’s nothing else, end with no text. Their answer comes here naming the question.`,
 						},
 					],
 				}
