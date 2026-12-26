@@ -1301,21 +1301,21 @@ export function showMessage(thread, message, { beside = false } = {}) {
 	setWanted((all) => ({ ...all, [thread]: message }))
 }
 
+const plainClick = (event) =>
+	!event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
+
 /** A link in message or Inbox text. Dragging selects words, clicking follows the link. */
 export function followTextLink(event) {
 	const link = event.target.closest('a[href]')
 	if (!link) return
 	// Releasing a selection inside one link also fires a click on that link.
-	if (
-		event.detail &&
-		!event.ctrlKey &&
-		!event.metaKey &&
-		!event.shiftKey &&
-		!event.altKey &&
-		selectedIn(link)
-	)
-		return event.preventDefault()
+	if (event.detail && plainClick(event) && selectedIn(link)) return event.preventDefault()
 	if (link.dataset.thread) followThread(event, Number(link.dataset.thread))
+	else if (
+		link.origin === location.origin &&
+		/^\/api\/threads\/\d+\/images\/\d+-\d+$/.test(link.pathname)
+	)
+		openImage(event, { url: link.pathname })
 	else followMessage(event)
 }
 
@@ -1525,6 +1525,15 @@ function addCopyButtons(element) {
 	)
 }
 
+/** A plain click on a thumbnail or a link to a picture opens the nearest thread or Inbox lightbox. */
+function openImage(event, image, group = [image]) {
+	if (!plainClick(event)) return
+	const view = lightboxes.get(event.currentTarget.closest('article.thread'))
+	if (!view) return
+	event.preventDefault()
+	view(image, group)
+}
+
 export const Images = (props) => html`
 	<${Show} when=${() => props.images?.length}>
 		<div class="images">
@@ -1541,15 +1550,6 @@ export const Images = (props) => html`
 						)
 					}
 					onCleanup(() => url && !image.url && URL.revokeObjectURL(url))
-					// A plain click opens its thread's lightbox on it; a modified one still opens a tab.
-					const open = (event) => {
-						if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-							return
-						const view = lightboxes.get(event.currentTarget.closest('article.thread'))
-						if (!view) return
-						event.preventDefault()
-						view(image, props.images)
-					}
 					return html`<a
 						href=${url ?? '#'}
 						target="_blank"
@@ -1557,7 +1557,7 @@ export const Images = (props) => html`
 						aria-label="Open image full size"
 						onPointerDown=${link}
 						onFocus=${link}
-						onClick=${open}
+						onClick=${(event) => openImage(event, image, props.images)}
 					>
 						<img
 							src=${() => imageUrl(image)}
