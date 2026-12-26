@@ -461,8 +461,24 @@ export const STAGES = [
 	names,
 ]
 
+/** Keep previews from tool calls, but only count the conversation for dates and names. */
+export const MESSAGE_STAGES = [
+	takenBack,
+	lasting,
+	inbox,
+	{
+		run: (rows) =>
+			rows.filter(
+				(row) =>
+					row.rendered || row.voice === 'mine' || row.voice === 'said' || row.asks || row.failed,
+			),
+	},
+	breaks,
+	names,
+]
+
 /** The rows through every stage that's on, in order */
-export function runStages(rows, ctx, stages, on) {
+export function runStages(rows, ctx, stages, on = (_stage) => true) {
 	for (const stage of stages) if (on(stage)) rows = stage.run(rows, ctx)
 	return rows
 }

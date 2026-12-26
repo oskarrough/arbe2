@@ -10,13 +10,23 @@ const saved = (() => {
 		return {}
 	}
 })()
-const [view, setView] = createStore({ stages: saved.stages ?? {} })
+const [view, setView] = createStore({
+	stages: saved.stages ?? {},
+	messagesOnly: saved.messagesOnly ?? {},
+})
 /** Whether a stage runs: its switch if flipped, else its default */
 export const stageOn = (stage) => stage.always || (view.stages[stage.name] ?? stage.on)
 export const setStages = (write) => {
 	setView(write)
 	queueMicrotask(() => localStorage.setItem(KEY, JSON.stringify(snapshot(view))))
 }
+
+export const messagesOnly = (thread) => !!view.messagesOnly[thread]
+export const setMessagesOnly = (thread, on) =>
+	setStages((all) => {
+		if (on) all.messagesOnly[thread] = true
+		else delete all.messagesOnly[thread]
+	})
 
 /** A line people read: a person's message, an answer to them, a scheduled run firing, memory's lines */
 const facing = (row) =>

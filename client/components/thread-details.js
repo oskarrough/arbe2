@@ -27,6 +27,7 @@ import { formatAgent, shortLabel } from '../agent.js'
 import { Prompt, BotSettings, botThreads, ForgetBot } from './bot.js'
 import { previewThreads, stateOf, ThreadItem, urgency } from './thread-list.js'
 import { Switch } from './dot.js'
+import { messagesOnly, setMessagesOnly } from './thread-view.js'
 import { PiSource } from './pi-sessions.js'
 import { threadSpent, ThreadUsage } from './usage.js'
 import { openTaskForm, ThreadTasks, threadTasks } from './schedule.js'
@@ -257,6 +258,14 @@ export function DetailsPage(props) {
 			<${Show} when=${() => !bot()}
 				><${Title} thread=${id()} title=${() => here()?.title ?? ''}
 			/><//>
+			<div class="hands">
+				<${Switch}
+					title="Hide tool calls and other activity for a clearer conversation."
+					on=${() => messagesOnly(id())}
+					onToggle=${(on) => setMessagesOnly(id(), on)}
+					><span>Messages only</span><//
+				>
+			</div>
 			<${Show} when=${() => members().length > 1 || removable().length}>
 				<h3>In this thread</h3>
 				<p id="members">

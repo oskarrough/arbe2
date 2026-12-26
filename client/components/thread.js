@@ -96,8 +96,8 @@ import { SideToggle, sideOf, toggleSide } from '../side.js'
 import { NotesRow, noteToggle } from '../../modules/notes/client.js'
 import { HtmlRow } from '../../modules/html/client.js'
 import { ScheduledRun, ScheduledTaskSet, ThreadTasks } from './schedule.js'
-import { PIPELINE, stageOn } from './thread-view.js'
-import { runStages, storedRows } from '../rows.js'
+import { messagesOnly as messagesOnlyIn, PIPELINE, stageOn } from './thread-view.js'
+import { MESSAGE_STAGES, runStages, storedRows } from '../rows.js'
 import { askEntry } from '../full-entry.js'
 
 /** Same items, same order, by reference: lets a `.filter`/`.map` that recomputes on an unrelated change keep the
@@ -143,7 +143,8 @@ export function Thread(props) {
 		() => threadOf(props.id) ?? archivedThreads.find((row) => row.id === props.id),
 	)
 	const messages = () => entries[props.id] ?? []
-	const forks = createMemo(() => forksIn(props.id), {
+	const messagesOnly = () => messagesOnlyIn(props.id)
+	const forks = createMemo(() => (messagesOnly() ? new Map() : forksIn(props.id)), {
 		equals: (before, after) =>
 			before.size === after.size &&
 			[...after].every(([key, ids]) => before.has(key) && sameItems(before.get(key), ids)),
@@ -153,6 +154,7 @@ export function Thread(props) {
 	/** In a bot's home, the threads others asked it in: it's their one agent, and they started outside its family. A room has more than one. */
 	const askedHere = createMemo(
 		() => {
+			if (messagesOnly()) return []
 			const bot = homeBot(props.id)
 			if (!bot) return []
 			const family = new Set(familyOf(props.id).map((member) => member.id))
@@ -278,6 +280,7 @@ export function Thread(props) {
 	}
 	/** The newest compaction's cut, once the messages on screen reach it */
 	const cut = createMemo(() => {
+		if (messagesOnly()) return null
 		const newest = newestCut(
 			(thread()?.agents ?? []).map((agent) => perConversation(agent.conversation).cut()),
 		)
@@ -286,7 +289,8 @@ export function Thread(props) {
 	/** Scrolled near the top, the rows above come, then the page before, unless what's above is folded into memory lines */
 	const nearTop = () => {
 		if (!list || scrollMode.kind === 'gliding' || list.scrollTop >= list.clientHeight) return
-		const top = rows.findIndex((row) => row.at >= effectiveFrom())
+		const first = rows.findIndex((row) => row.at >= effectiveFrom())
+		const top = first < 0 ? rows.length : first
 		if (top > 0) {
 			hold()
 			return setShownFrom(rows[Math.max(0, top - SHOWN)].at)
@@ -334,7 +338,9 @@ export function Thread(props) {
 				// Only what lies among the messages on screen; older rows come with their page
 				inPage: (row) => row.at >= from,
 			}
-			const rows = runStages(storedRows(ctx), ctx, PIPELINE, stageOn)
+			const rows = messagesOnly()
+				? runStages(storedRows(ctx), ctx, MESSAGE_STAGES)
+				: runStages(storedRows(ctx), ctx, PIPELINE, stageOn)
 			// The diff skips a row handed back as the same object, so an update costs the rows it touched
 			const next = new Map()
 			const keep = (row) => {
@@ -388,13 +394,20 @@ export function Thread(props) {
 		if (prev !== undefined || !ready()) return prev
 		// A thread shorter than that shows all it has, and a row that comes in later above, like a task's run, too
 		if (rows.length) return rows.length > SHOWN ? rows.at(-SHOWN).at : -Infinity
-		return messages().length ? undefined : -Infinity
+		return messages().length && !messagesOnly() ? undefined : -Infinity
 	})
 	const effectiveFrom = () => shownFrom() ?? initialFrom() ?? -Infinity
 	const onScreen = createMemo(
 		() => (ready() ? rows.filter((row) => row.at >= effectiveFrom()) : []),
 		// `.filter` builds a fresh array even when it holds the same rows; equal, it reruns nobody
 		{ equals: sameItems },
+	)
+	// A page with only side exchanges has no row to resize or scroll to bring in the page before it.
+	createEffect(
+		() => messagesOnly() && fed().arrived() && ready() && !onScreen().length,
+		(empty) => {
+			if (empty) requestAnimationFrame(nearTop)
+		},
 	)
 	/** Every image in the messages loaded so far, in order, each with the message it came in */
 	const images = createMemo(
@@ -960,7 +973,9 @@ export function Thread(props) {
 					<${Show} when=${() => props.id && !ready()}
 						><li class="mute asking">Asking for messages…</li><//
 					>
-					<${Show} when=${() => ready() && homeBot(props.id)?.instructions === ''}>
+					<${Show}
+						when=${() => ready() && !messagesOnly() && homeBot(props.id)?.instructions === ''}
+					>
 						<li class="mute">
 							${() =>
 								`${homeBot(props.id).name} has no instructions yet. ` +
@@ -980,7 +995,9 @@ export function Thread(props) {
 							>
 						</li>
 					<//>
-					<${Show} when=${() => ready() && !earlier[props.id] && forkedFrom(thread())}>
+					<${Show}
+						when=${() => ready() && !messagesOnly() && !earlier[props.id] && forkedFrom(thread())}
+					>
 						<li class="mute">
 							forked from${' '}<${ThreadLink} id=${() => forkedFrom(thread())}
 								>${() => titleOf(forkedFrom(thread()))}<//
@@ -988,6 +1005,11 @@ export function Thread(props) {
 						</li>
 					<//>
 					<${For} each=${onScreen} keyed=${(row) => row.key}>${renderRow}<//>
+					<${Show}
+						when=${() => messagesOnly() && thread()?.agents.some((agent) => agent.status === 'working')}
+					>
+						<li role="status"><small>Working…</small></li>
+					<//>
 					<li class="room" aria-hidden="true" ref=${(el) => (room = el)}></li>
 				</ul>
 			<//>
