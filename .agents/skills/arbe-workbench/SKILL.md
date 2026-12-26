@@ -1,6 +1,6 @@
 ---
 name: arbe-workbench
-description: Run a scratch house, check it in the browser, and measure it with real data, pnpm perf or pnpm fuzz. Load before starting a server or opening a browser.
+description: Run a scratch house, check it in the browser, and measure or fuzz when a concrete risk calls for it. Load before starting a server or opening a browser.
 ---
 
 # Arbe workbench
@@ -35,7 +35,7 @@ What a message to `echo/try@bot` makes it do:
 
 Only the model is scripted; skills, AGENTS.md and modules load as usual. To catch an agent mid-run, send `slow` to `echo/try@bot` (a named bot answers before its tool runs) and act while the tool shows as running.
 
-When a change to transcript rows, sidebar dots or reply labels warrants checking several thread shapes, pick the ones it affects: a solo worker thread, a bot home with an unread child, a group of two people and two bots, a thread with cross-thread asks and a worker report, and one with a scheduled task above its composer. For a look at new UI that shows a list (cards, sidebars, pickers), use a copy of Oskar's real data if the result depends on list size — see "Real data" below; a bot card that listed hundreds of threads looked fine on try.js and wasn't.
+Routine UI needs one look on a fresh try.js house, then stop. Check several thread shapes — such as a solo worker thread, a bot home with an unread child, a group, cross-thread asks, or a scheduled task — only when the change carries a concrete risk that differs across them. Use a copy of Oskar's real data when a list's layout depends on scale (see "Real data" below); a bot card that listed hundreds of threads looked fine on try.js and wasn't.
 
 To share a scratch house on the same tailnet without changing Serve, start `server/server.js` directly with `HOST=$(tailscale ip -4)` and share its key link at `http://<tailnet-ip>:<port>`; `try.js` binds to localhost only.
 
@@ -58,6 +58,8 @@ To share a scratch house on the same tailnet without changing Serve, start `serv
 - To fake the Arbe app, set `window.mygo = {call: () => Promise.reject(new Error('fake')), on: () => () => {}}` and the CSS vars `desktop.js` reads, `--mygo-titlebar-height: 48px; --mygo-titlebar-inset-right: 138px` (Windows values), on `:root`; put both in an `--init-script` so they're there again after a reload.
 
 ## Real data, a real model, measuring
+
+Reach for these when a concrete risk calls for them, not by default.
 
 - Real data: copy it with SQLite's `.backup`, never a plain file copy (`sqlite3 ${XDG_DATA_HOME:-~/.local/share}/arbe/arbe.sqlite ".backup <copy>"`), one at a time (each is most of a gigabyte), and delete it once the check is done, and run `PORT=<free> DB_PATH=<copy> node bin.js server run --no-runner` (without the flag it starts a runner called "oskar" that competes with the real one). `DB_PATH` doesn't move settings; point `XDG_CONFIG_HOME` at a scratch folder for that. For a UI check, default to a fresh try.js house instead; reach for real data only when the check needs its scale or shape.
 - A real model: `POST /api/runners {"name":"oskar"}` for a key, then `ARBE_KEY=<key> XDG_CONFIG_HOME=$PWD/.work/<your-name>/rcfg XDG_DATA_HOME=$PWD/.work/<your-name>/rcfg node bin.js runner --server <url> --name oskar --dir <folder>`, and use `gpt-6-luna:low@oskar`.
