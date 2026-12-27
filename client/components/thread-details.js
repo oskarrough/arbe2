@@ -343,6 +343,11 @@ export function DetailsPage(props) {
 			<//>
 			<${Show} when=${bot} keyed>${(found) => html`<${ForgetBot} bot=${() => found} />`}<//>
 		</div>`
+	// Keep Settings mounted while work in other threads changes the list of sections.
+	const settingsSection = createMemo(() => {
+		id()
+		return { id: 'settings', label: 'Settings', page: settings }
+	})
 	const sections = () =>
 		[
 			others().length && {
@@ -372,7 +377,7 @@ export function DetailsPage(props) {
 					html`<${ThreadTasks} thread=${id()} />
 						<${Show} when=${() => !tasks().length}><p class="mute">No tasks yet.</p><//>`,
 			},
-			{ id: 'settings', label: 'Settings', page: settings },
+			settingsSection(),
 			{
 				id: 'prompt',
 				parent: 'settings',

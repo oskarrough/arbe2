@@ -309,14 +309,15 @@ function NewRow(props) {
 }
 
 /** Open families stop at an archived parent. Walk both lists so its open children still count, deepest first. */
-function openDescendants(id) {
+export function openDescendants(id) {
 	const { open, archived } = threadRows()
 	const children = Map.groupBy([...open, ...archived], (row) => row.parent)
 	const descendants = []
 	const visit = (parent) => {
 		for (const child of children.get(parent) ?? []) {
+			if (homeBot(child.id)) continue
 			visit(child.id)
-			if (!child.archived && !homeBot(child.id)) descendants.push(child.id)
+			if (!child.archived) descendants.push(child.id)
 		}
 	}
 	visit(id)
@@ -324,9 +325,10 @@ function openDescendants(id) {
 }
 
 /** Stop at the first failure so a parent never goes before its children. */
-async function archiveThreads(ids) {
+export async function archiveThreads(ids, canArchive = (_id) => true) {
 	for (const [index, id] of ids.entries()) {
 		try {
+			if (!canArchive(id)) throw new Error('A subthread changed. Check the list before continuing.')
 			await archiveThread(id, true)
 		} catch (error) {
 			throw new Error(`Archived ${index} of ${ids.length}. ${error.message}`, { cause: error })

@@ -2018,8 +2018,28 @@ button.note-toggle {
 		margin-top: var(--space-4);
 	}
 
-	:is(.bot, .thread-settings) > .sure > :is(.forget, .archive) {
+	.thread-settings > .sure > .archive {
 		margin-top: var(--space-4);
+	}
+
+	.forget {
+		margin: var(--space-4) var(--space-2) 0;
+		display: grid;
+		justify-items: start;
+		gap: var(--space-2);
+		font-size: var(--text-small);
+		line-height: var(--text-small-line);
+		overflow-wrap: anywhere;
+		> span {
+			color: var(--mute);
+		}
+		> div {
+			display: flex;
+			gap: var(--space-2);
+		}
+		[data-danger] {
+			color: var(--danger);
+		}
 	}
 
 	/* A folded section of the details: its heading as the closed line, what it holds in a word after it, then the chevron. */

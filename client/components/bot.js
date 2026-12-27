@@ -11,7 +11,17 @@ import {
 } from 'solid-js'
 import { api, feedView, write } from '../feed.js'
 import { colorOf, hueOf, hues, paint } from '../hues.js'
-import { bots, familyOf, runners, saveBot, threadOf, threadRows, titleOf } from '../lists.js'
+import {
+	archivedArrived,
+	homeBot,
+	bots,
+	familyOf,
+	runners,
+	saveBot,
+	threadOf,
+	threadRows,
+	titleOf,
+} from '../lists.js'
 import { messageHref, showMessage } from './thread.js'
 import { Fold } from './run.js'
 import { LINE, linesChanged, sideKey, withoutCounts } from '../version-lines.js'
@@ -22,9 +32,14 @@ import { withMenu } from './menu.js'
 import { Dot, Switch } from './dot.js'
 import { report } from './notice.js'
 import { EditInPlace } from './edit-in-place.js'
-import { Sure } from './sure.js'
 import { Busy, busy } from '../busy.js'
-import { previewThreads, ThreadItem, threadMenu } from './thread-list.js'
+import {
+	archiveThreads,
+	openDescendants,
+	previewThreads,
+	ThreadItem,
+	threadMenu,
+} from './thread-list.js'
 import { cards, HoverCard } from './hover-card.js'
 import { agoNow } from '../time.js'
 import { openSettings } from './settings.js'
@@ -450,19 +465,105 @@ export function BotSettings(props) {
 	`
 }
 
-/** Forget: the bot's instructions go and its home is archived; every other thread stays */
+/** Forget archives the home and dreams itself. Archiving hides questions but doesn't stop a run. */
 export function ForgetBot(props) {
-	const forget = busy(() => forgetBot(props.bot.name))
-	return html`
-		<${Sure}
-			class="forget"
-			ask=${() => `Forget ${props.bot.name}?`}
-			why="Its instructions go and its home is archived; every other thread stays."
-			disabled=${() => forget.state() === 'busy'}
-			onConfirm=${(_e) => forget()}
-			><${Busy} state=${forget.state}>Forget this bot<//><//
+	const [confirming, setConfirming] = createSignal(false)
+	const [include, setInclude] = createSignal(true)
+	const home = () => props.bot.home
+	const needsAttention = (id) => {
+		const row = threadOf(id)
+		return row?.busy || row?.status === 'waiting' || row?.status === 'error'
+	}
+	const blocked = () => needsAttention(home()) || needsAttention(props.bot.dreams)
+	const canArchive = (id) => threadOf(id) && !homeBot(id) && !needsAttention(id)
+	const plan = createMemo(() => {
+		const children = confirming()
+			? openDescendants(home()).filter((id) => id !== props.bot.dreams)
+			: []
+		const archive = children.filter(canArchive)
+		return { archive, keep: children.length - archive.length }
+	})
+	const count = () => plan().archive.length
+	const forget = busy(async () => {
+		const name = props.bot.name
+		if (include()) await archiveThreads(plan().archive, canArchive)
+		if (homeBot(home())?.name !== name || blocked())
+			throw new Error('The bot changed. Check its home before trying again.')
+		await forgetBot(name)
+	})
+	const saving = () => forget.state() === 'busy'
+	return html`<div class="forget">
+		<${Show}
+			when=${confirming}
+			fallback=${html`<button
+				type="button"
+				disabled=${() => !archivedArrived()}
+				onClick=${() => {
+					setInclude(true)
+					setConfirming(true)
+				}}
+			>
+				Forget this bot
+			</button>`}
 		>
-	`
+			<strong>Forget ${() => props.bot.name}?</strong>
+			<span
+				>Its instructions and lessons are lost. Its
+				home${() => (props.bot.dreams ? ' and dreams thread are' : ' is')} archived. Work in
+				progress continues.</span
+			>
+			<${Show} when=${() => server().modules.includes('schedule')}
+				><span>Archiving a thread cancels its scheduled tasks.</span><//
+			>
+			<${Show} when=${() => plan().keep}
+				><span
+					>${() => (plan().keep === 1 ? '1 subthread stays' : `${plan().keep} subthreads stay`)}
+					open with work, questions or errors.</span
+				><//
+			>
+			<${Show} when=${() => count() > 0}
+				><label
+					><input
+						type="checkbox"
+						checked=${include}
+						disabled=${saving}
+						onChange=${(event) => setInclude(event.currentTarget.checked)}
+					/><span
+						>${() => `Archive ${count()} ${count() === 1 ? 'subthread' : 'subthreads'} too`}</span
+					></label
+				><//
+			>
+			<${Show} when=${blocked}
+				><span
+					>Finish work and check questions or errors in
+					${() => (needsAttention(home()) ? 'the home' : 'the dreams thread')} first.</span
+				><//
+			>
+			<div>
+				<button
+					type="button"
+					class="ghost"
+					disabled=${saving}
+					ref=${(element) =>
+						requestAnimationFrame(() => {
+							element.focus()
+							element.closest('.forget')?.scrollIntoView({ block: 'nearest' })
+						})}
+					onClick=${() => setConfirming(false)}
+				>
+					Cancel
+				</button>
+				<button
+					type="button"
+					data-danger
+					disabled=${() => saving() || blocked()}
+					onClick=${() => forget()}
+				>
+					<${Busy} state=${forget.state}>Forget bot<//>
+				</button>
+			</div>
+		<//>
+	</div>`
 }
 
 /** With no model picked yet, an online runner's default, else the first model it offers; its home's picker changes it */
