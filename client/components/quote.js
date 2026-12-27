@@ -24,7 +24,16 @@ export function QuoteButton() {
 	let pointer = null
 	let pressed = false
 	let touch = matchMedia('(pointer: coarse)').matches
+	// Keep following the marker even if the webview can't anchor a popover in a scrolling list.
+	const placeByHand = () => {
+		const at = marker.getBoundingClientRect()
+		const gap = Number.parseFloat(getComputedStyle(button).marginBottom)
+		const above = at.top - button.offsetHeight - gap
+		const top = above >= 0 ? above : at.bottom + gap
+		button.style.inset = `${top}px auto auto ${at.left - button.offsetWidth / 2}px`
+	}
 	const hide = () => {
+		document.removeEventListener('scroll', placeByHand, true)
 		thread = null
 		button?.togglePopover(false)
 		marker?.remove()
@@ -48,9 +57,11 @@ export function QuoteButton() {
 		end.setStart(selection.focusNode, selection.focusOffset)
 		end.insertNode(marker)
 		thread = at.thread
-		button?.togglePopover(true)
+		document.removeEventListener('scroll', placeByHand, true)
+		button.style.positionArea = button.style.inset = ''
+		if (!button.matches(':popover-open')) button.showPopover()
 		const column = at.list.closest('article.thread')?.getBoundingClientRect()
-		if (!button || !column) return
+		if (!column) return
 		const from = marker.getBoundingClientRect()
 		const half = button.offsetWidth / 2
 		const clamp = (value, low, high) => Math.min(Math.max(value, low), Math.max(low, high))
@@ -58,6 +69,15 @@ export function QuoteButton() {
 		const y = clamp(pointer?.y ?? from.top, column.top, column.bottom)
 		marker.style.left = `${x - from.left}px`
 		marker.style.top = `${y - from.top}px`
+		// Check the result, not just CSS support: an unanchored button can land in the window's corner.
+		const rect = button.getBoundingClientRect()
+		const near = Math.min(Math.abs(rect.bottom - y), Math.abs(rect.top - y)) <= rect.height
+		const visible =
+			rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= 0 && rect.right <= innerWidth
+		if (visible && near && rect.left <= x && x <= rect.right) return
+		button.style.positionArea = 'none'
+		placeByHand()
+		document.addEventListener('scroll', placeByHand, true)
 	}
 	const onPointerDown = (event) => {
 		touch = event.pointerType === 'touch' || event.pointerType === 'pen'
@@ -85,6 +105,7 @@ export function QuoteButton() {
 		document.addEventListener('pointerup', onPointerUp)
 		document.addEventListener('keydown', onKeyDown)
 		return () => {
+			document.removeEventListener('scroll', placeByHand, true)
 			document.removeEventListener('selectionchange', onSelectionChange)
 			document.removeEventListener('pointerdown', onPointerDown)
 			document.removeEventListener('pointermove', onPointerMove)

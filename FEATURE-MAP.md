@@ -282,7 +282,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     panel-toggle.js        PanelToggle, the two panels' mirrored icon; sidebarFold (per browser), the thread list's ListToggle, listShut (this device's), toggleList, its key through keys.js
     panes.js, popover.js, sure.js, notice.js, dot.js   Panes, Popover, placePopover, Sure, Notice, Dot, Switch (track and knob)
     edit-in-place.js       EditInPlace, every field that renames or sets a value where it's shown
-    quote.js               QuoteButton
+    quote.js               QuoteButton, placeByHand when the browser misses the selection anchor
 scripts/
   land.sh               `pnpm land`: check and push your finished workspace commits (or one of Oskar’s via `--from-checkout`), then bring the main checkout onto main@origin. check_working_copy stops on edits after `pnpm check` and after examples
   rebase-checkout-onto-main.sh `pnpm rebase-checkout-onto-main`: bring the main checkout onto main@origin, recovering stale edits and listing conflicts
