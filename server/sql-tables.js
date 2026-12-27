@@ -28,6 +28,7 @@
  * nothing with the code that wrote them. The check also runs a minute after start and once a day, and logs only
  * differences and failures.
  */
+import { fork } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
@@ -1404,7 +1405,7 @@ const QUIET = 1000
 /**
  * The worker: the one writer of the read model's tables, on a thread and a connection of its own, so its writes wait
  * for Pi's and never hold the server's thread. It takes, in order, `make` (the tables again from Pi's records as they
- * stand), each `publication` (one commit's records) and `check`, and tells the server each `state` and `seq`.
+ * stand) and each `publication` (one commit's records), and tells the server each `state` and `seq`.
  */
 function keep(file) {
 	const db = open(file)
@@ -1573,39 +1574,6 @@ function keep(file) {
 		}
 	}
 
-	/**
-	 * Compares the tables with Pi's records, both as one transaction sees them: `{seq, differences}`. While commits it
-	 * hasn't applied yet are in sight it tries again; `moving` when that never stopped.
-	 */
-	function check(id, tries = 0) {
-		const reader = new DatabaseSync(file, { readOnly: true })
-		const fresh = open(':memory:')
-		try {
-			apply()
-			reader.exec('begin')
-			const ours = reader.prepare('select seq, state from arbe_projection').get()
-			const at = snapshot(reader)
-			if (ours.state === 'current' && ours.seq !== at.seq) {
-				if (tries < 100) return void setTimeout(() => check(id, tries + 1), 100)
-				return tell({ id, checked: { moving: true, differences: [] } })
-			}
-			const differences =
-				ours.state === 'current'
-					? (fill(fresh, at), againstRebuild(reader, fresh))
-					: [{ check: 'rebuild', table: 'projection', id: null, differs: ours.state }]
-			const statements = FACTS.trim().split(';\n')
-			for (const sql of statements.slice(0, -1)) reader.exec(sql)
-			for (const row of reader.prepare(statements.at(-1)).all())
-				differences.push({ check: 'pi', table: row.table_name, id: row.id, differs: row.differs })
-			tell({ id, checked: { seq: at.seq, differences } })
-		} catch (error) {
-			tell({ id, checked: { error: error.message, differences: [] } })
-		} finally {
-			reader.close()
-			fresh.close()
-		}
-	}
-
 	parentPort.on('message', (message) => {
 		if (message.start) resume(message.start.at)
 		else if (message.make) make()
@@ -1624,8 +1592,7 @@ function keep(file) {
 		} else if (message.apply) {
 			clearTimeout(beat)
 			apply()
-		} else if (message.check) check(message.check)
-		else if (message.publication) {
+		} else if (message.publication) {
 			stored.push(message.publication)
 			beat ??= setTimeout(apply, BEAT)
 			quiet?.refresh()
@@ -1633,6 +1600,36 @@ function keep(file) {
 	})
 }
 
+/** A child process holds one read transaction for the whole comparison, never delaying publication of new commits. */
+function compare(file, tries = 0) {
+	const reader = new DatabaseSync(file, { readOnly: true })
+	const fresh = open(':memory:')
+	try {
+		reader.exec('begin')
+		const ours = reader.prepare('select seq, state from arbe_projection').get()
+		if (ours.state === 'current' && ours.seq !== piSeq(reader)) {
+			if (tries < 100) return void setTimeout(() => compare(file, tries + 1), 100)
+			return process.send({ moving: true, differences: [] })
+		}
+		const at = snapshot(reader)
+		const differences =
+			ours.state === 'current'
+				? (fill(fresh, at), againstRebuild(reader, fresh))
+				: [{ check: 'rebuild', table: 'projection', id: null, differs: ours.state }]
+		const statements = FACTS.trim().split(';\n')
+		for (const sql of statements.slice(0, -1)) reader.exec(sql)
+		for (const row of reader.prepare(statements.at(-1)).all())
+			differences.push({ check: 'pi', table: row.table_name, id: row.id, differs: row.differs })
+		process.send({ seq: at.seq, differences })
+	} catch (error) {
+		process.send({ error: error.message, differences: [] })
+	} finally {
+		reader.close()
+		fresh.close()
+	}
+}
+
+if (import.meta.main && process.send) compare(process.argv[2])
 if (!isMainThread && workerData?.sqlTables) keep(workerData.sqlTables.file)
 
 /** The tables' own row, or none before they're first made */
@@ -1649,8 +1646,8 @@ export function createSqlTables(file, harness) {
 	let keeper
 	let state = 'not made yet'
 	let seq = null
-	let asked = 0
-	const checks = new Map()
+	let checker
+	let checking
 	let changed = Promise.withResolvers()
 	let applying = false
 	function wake() {
@@ -1671,10 +1668,6 @@ export function createSqlTables(file, harness) {
 				seq = message.seq
 				wake()
 			}
-			if (message.checked) {
-				checks.get(message.id)?.(message.checked)
-				checks.delete(message.id)
-			}
 			if (message.flushed) flushed?.()
 		})
 		keeper.once('error', (error) => {
@@ -1692,6 +1685,8 @@ export function createSqlTables(file, harness) {
 	async function stop(close) {
 		closing = true
 		kept().postMessage({ closing: true })
+		// A native SQLite query may outlast the shutdown deadline. Flush without waiting for it.
+		checker?.kill()
 		await close()
 		return new Promise((resolve) => {
 			flushed = resolve
@@ -1734,11 +1729,34 @@ export function createSqlTables(file, harness) {
 		kept().postMessage({ publication: { seq: publication.seq, records: recordsOf(publication) } })
 	}
 
-	const check = () =>
-		new Promise((resolve) => {
-			checks.set(++asked, resolve)
-			kept().postMessage({ check: asked })
+	// Overlapping checks share one snapshot and one in-memory rebuild.
+	async function check() {
+		while (!closing && state !== 'current') {
+			if (state.startsWith('broken')) return { error: state, differences: [] }
+			await changed.promise
+		}
+		if (closing) return { moving: true, differences: [] }
+		if (checking) return checking
+		try {
+			checker = fork(import.meta.filename, [file], { execArgv: [] })
+		} catch (error) {
+			return { error: error.message, differences: [] }
+		}
+		checking = new Promise((resolve) => {
+			checker.once('message', resolve)
+			checker.once('error', (error) => resolve({ error: error.message, differences: [] }))
+			checker.once('close', (code, signal) => {
+				checker = undefined
+				checking = undefined
+				resolve(
+					closing
+						? { moving: true, differences: [] }
+						: { error: `check exited (${signal ?? code})`, differences: [] },
+				)
+			})
 		})
+		return checking
+	}
 	async function checked() {
 		const { seq: at, error, differences } = await check()
 		if (error)
