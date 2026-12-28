@@ -11,7 +11,12 @@ import {
 } from './lists.js'
 import { createEffect, createMemo, createRoot, createSignal, latest, untrack } from 'solid-js'
 
+const phone = matchMedia('(max-width: 700px)')
 export const params = new URLSearchParams(location.search)
+// Inbox sits to the left of the threads; only thread ids go to the thread feeds.
+const hasInbox = (search) => search.get('columns')?.split(',').includes('inbox') ?? false
+const [inboxColumn, setInboxColumn] = createSignal(hasInbox(params))
+export { inboxColumn }
 /** The threads side by side on screen, in their order, as an address lists them: `columns=7,12,34` */
 const columnsIn = (search) => [
 	...new Set(
@@ -64,7 +69,20 @@ function showPage(next, { closeDrawer = true, replace = false } = {}) {
 	go(address, { backTo, replace })
 }
 
-export const openInbox = () => showPage({ kind: 'inbox' })
+export function openInbox(event) {
+	if (besideKey(event) && !phone.matches) {
+		if (page().kind !== 'threads') openThread(current())
+		setInboxColumn(true)
+		return
+	}
+	setInboxColumn(false)
+	showPage({ kind: 'inbox' })
+}
+
+export function closeInbox() {
+	if (page().kind === 'inbox') openThread(current())
+	else setInboxColumn(false)
+}
 export const openUsage = () => showPage({ kind: 'usage' })
 
 /** Focus a thread already on screen, or open it alone. A fork can bring its original beside it, a new thread every pane open. */
@@ -88,17 +106,14 @@ addEventListener('popstate', (event) => {
 	const id = Number(search.get('thread')) || null
 	setCurrent(id)
 	showColumns(id, columnsIn(search))
+	setInboxColumn(hasInbox(search))
 	setPage(pageIn(search))
 	if (event.state?.list) document.body.classList.add('list')
 	else drawer(null)
 })
 
 /** A phone starts at home, the list, unless the address names a thread or a page */
-if (
-	matchMedia('(max-width: 700px)').matches &&
-	untrack(page).kind === 'threads' &&
-	!untrack(current)
-) {
+if (phone.matches && untrack(page).kind === 'threads' && !untrack(current)) {
 	history.replaceState({ list: true }, '', location.href)
 	document.body.classList.add('list')
 }
@@ -127,13 +142,12 @@ export function hrefOf(id) {
 /** On a phone the list lies over the thread, so opening it is a step that back closes */
 export function drawer(which) {
 	const open = which === 'list'
-	if (open && !listOpen() && matchMedia('(max-width: 700px)').matches)
-		history.pushState({ list: true }, '', location.href)
+	if (open && !listOpen() && phone.matches) history.pushState({ list: true }, '', location.href)
 	document.body.classList.toggle('list', open)
 }
 
-export const { family, columns, closeColumn, openBeside, showColumns, madeFromPane } = createRoot(
-	() => {
+const { family, columns, columnAddress, closeColumn, openBeside, showColumns, madeFromPane } =
+	createRoot(() => {
 		/** The open thread's family ids: one thread until the list has it, `[null]` for a new one */
 		const family = createMemo(
 			() => {
@@ -153,8 +167,13 @@ export const { family, columns, closeColumn, openBeside, showColumns, madeFromPa
 		const [beside, setBeside] = createSignal(listed)
 		/** One more column, beside the ones on screen; the thread you're in stays */
 		const openBeside = (id) => {
+			if (untrack(page).kind === 'inbox') {
+				openThread(id, { backTo: 'inbox' })
+				setInboxColumn(!phone.matches)
+				return
+			}
 			if (!untrack(current)) return openThread(id)
-			// From the inbox, search or usage, back to the threads, with this one beside
+			// From usage, back to the threads, with this one beside
 			if (untrack(page).kind !== 'threads') openThread(untrack(current))
 			if (untrack(family).includes(id)) setOpen((ids) => new Set([...ids, id]))
 			else setBeside((ids) => (ids.includes(id) ? ids : [...ids, id]))
@@ -196,15 +215,18 @@ export const { family, columns, closeColumn, openBeside, showColumns, madeFromPa
 				if (!untrack(beside).every(opens)) setBeside((ids) => ids.filter(opens))
 			},
 		)
-		// Opening or closing a column rewrites the address you're on, so a reload brings the same split back and Back
-		// still means the thread you were in before
+		// The address bar and links copied from messages share the split. A new thread has no id yet.
+		const columnAddress = createMemo(() => {
+			const kept = columns().filter((id) => id !== null)
+			if (inboxColumn()) return ['inbox', ...kept].join(',')
+			return kept.length > 1 ? kept.join(',') : ''
+		})
+		// Changing the split rewrites the address so Back still means the thread you were in before.
 		createEffect(
-			() => [columns(), current(), page()],
-			([shown]) => {
+			() => [columnAddress(), current(), page()],
+			([split]) => {
 				const address = new URL(location.href)
-				// A new thread's pane has no address of its own, so a reload leaves it out
-				const kept = shown.filter((id) => id !== null)
-				if (kept.length > 1) address.searchParams.set('columns', kept.join(','))
+				if (split) address.searchParams.set('columns', split)
 				else address.searchParams.delete('columns')
 				const next = address.pathname + address.search.replaceAll('%2C', ',')
 				if (next !== location.pathname + location.search)
@@ -215,6 +237,7 @@ export const { family, columns, closeColumn, openBeside, showColumns, madeFromPa
 		const closeColumn = (id) => {
 			if (id === current()) {
 				const shown = columns()
+				if (shown.length === 1 && inboxColumn()) return openInbox()
 				const at = shown.indexOf(id)
 				openThread(shown[at + 1] ?? shown[at - 1] ?? null)
 			}
@@ -238,9 +261,10 @@ export const { family, columns, closeColumn, openBeside, showColumns, madeFromPa
 			}
 			return true
 		}
-		return { family, columns, closeColumn, openBeside, showColumns, madeFromPane }
-	},
-)
+		return { family, columns, columnAddress, closeColumn, openBeside, showColumns, madeFromPane }
+	})
+
+export { family, columns, columnAddress, closeColumn, openBeside }
 
 /** Archives a thread or brings it back, leaving it first if you're in it */
 export const archiveThread = (id, archived) => {

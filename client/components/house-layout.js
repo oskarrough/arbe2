@@ -7,7 +7,7 @@ import { Inbox } from './inbox.js'
 import { Thread } from './thread.js'
 import { Canvas } from '../../modules/canvas/client.js'
 import { Notes } from '../../modules/notes/client.js'
-import { onPhone, sideOf } from '../side.js'
+import { inboxBeside, onPhone, sideOf } from '../side.js'
 import { isOut, pinned } from '../../modules/notes/float.js'
 import { DetailsPage } from './thread-details.js'
 import { ThreadList } from './thread-list.js'
@@ -40,8 +40,11 @@ export function System() {
 					<${ThreadList} />
 					<${ListEdge} />
 					<div class="threads">
-						<${Show} when=${() => activePage() === 'inbox'}>
+						<${Show} when=${() => activePage() === 'inbox' || inboxBeside()}>
 							<${Inbox} />
+						<//>
+						<${Show} when=${inboxBeside}>
+							<${ColumnEdge} id="inbox" />
 						<//>
 						<${Show} when=${() => activePage() === 'usage'}>
 							<${Usage} />

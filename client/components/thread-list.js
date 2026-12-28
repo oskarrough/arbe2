@@ -25,6 +25,7 @@ import {
 import {
 	archiveThread,
 	besideKey,
+	closeInbox,
 	columns,
 	current,
 	followThread,
@@ -42,7 +43,7 @@ import { report } from './notice.js'
 import { EditInPlace } from './edit-in-place.js'
 import { copyText } from '../copy-text.js'
 import { withMenu } from './menu.js'
-import { onPhone, openSide } from '../side.js'
+import { inboxBeside, onPhone, openSide } from '../side.js'
 import { openTaskForm, ScheduledButton } from './schedule.js'
 import { RunnersButton, Settings } from './settings.js'
 import { BotItem, NewBot } from './bot.js'
@@ -106,6 +107,7 @@ const startNewThread = (beside) => {
 onKey('new', () => startNewThread(false))
 
 export function ThreadList() {
+	const inboxOpen = () => page().kind === 'inbox' || inboxBeside()
 	const hasBots = () => server().modules.includes('bots')
 	const newestQuestion = createMemo(() => questionName(inboxQuestions[0]?.question.data.body))
 	const archivedTitles = createMemo(
@@ -165,16 +167,16 @@ export function ThreadList() {
 									type="button"
 									class="row"
 									aria-current=${() => (page().kind === 'inbox' ? 'page' : undefined)}
-									aria-pressed=${() => (onPhone() ? undefined : String(page().kind === 'inbox'))}
+									aria-pressed=${() => (onPhone() ? undefined : String(inboxOpen()))}
 									aria-label=${() => {
 										const waiting = inboxWaits()
 										return waiting ? `Inbox, ${waiting} waiting` : 'Inbox'
 									}}
 									aria-describedby=${() => (newestQuestion() ? 'inbox-ask' : undefined)}
-									onClick=${(_e) => {
+									onClick=${(event) => {
 										setArchivedPage(false)
-										if (!onPhone() && page().kind === 'inbox') openThread(current())
-										else openInbox()
+										if (!onPhone() && inboxOpen() && !besideKey(event)) closeInbox()
+										else openInbox(event)
 									}}
 								>
 									<span class="plus" aria-hidden="true"></span>

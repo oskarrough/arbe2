@@ -20,7 +20,7 @@ import {
 	threadRows,
 	titleOf,
 } from '../lists.js'
-import { current, hrefOf, openThread } from '../router.js'
+import { closeInbox, hrefOf, page } from '../router.js'
 import { followTextLink, Lightbox, messageHref, QuestionCard } from './thread.js'
 import { lightboxes } from '../images.js'
 import { Notice, report } from './notice.js'
@@ -124,7 +124,7 @@ export function Inbox() {
 	}
 	return html`
 		<article
-			class="thread current inbox"
+			class=${() => ['thread inbox', { current: page().kind === 'inbox' }]}
 			aria-label="Inbox"
 			ref=${(element) => lightboxes.set(element, openImages)}
 		>
@@ -133,9 +133,9 @@ export function Inbox() {
 				<button
 					type="button"
 					class="ghost close"
-					title="Back to the thread"
+					title="Close"
 					aria-label="Close"
-					onClick=${() => openThread(current())}
+					onClick=${closeInbox}
 				>
 					<${Icon} name="close" />
 				</button>

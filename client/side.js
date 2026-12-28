@@ -9,11 +9,14 @@ import { PanelToggle } from './components/panel-toggle.js'
 import { blurTyping } from './components/popover.js'
 import { server } from './server.js'
 import { onKey } from './keys.js'
-import { current, page } from './router.js'
+import { current, inboxColumn, page } from './router.js'
 
 const phone = matchMedia('(max-width: 700px)')
 export const [onPhone, setOnPhone] = createSignal(phone.matches)
 phone.addEventListener('change', () => setOnPhone(phone.matches))
+
+export const inboxBeside = () =>
+	inboxColumn() && page().kind === 'threads' && !onPhone() && server().modules.includes('inbox')
 
 const PAGES = [
 	{ key: 'details', label: 'Details' },

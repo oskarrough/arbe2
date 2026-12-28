@@ -52,6 +52,7 @@ import {
 import {
 	besideKey,
 	closeColumn,
+	columnAddress,
 	columns,
 	current,
 	followThread,
@@ -92,7 +93,7 @@ import { Busy, busy } from '../busy.js'
 import { imageKey, imageUrl, lightboxes } from '../images.js'
 import { markdown, questionLine, questionRest } from '../markdown.js'
 import { messageDiagrams } from '../mermaid.js'
-import { SideToggle, sideOf, toggleSide } from '../side.js'
+import { inboxBeside, SideToggle, sideOf, toggleSide } from '../side.js'
 import { NotesRow, noteToggle } from '../../modules/notes/client.js'
 import { HtmlRow } from '../../modules/html/client.js'
 import { ScheduledRun, ScheduledTaskSet, ThreadTasks } from './schedule.js'
@@ -935,7 +936,7 @@ export function Thread(props) {
 					</button>
 				</h2>
 				${noteToggle(() => props.id)}
-				<${Show} when=${() => columns().length > 1}>
+				<${Show} when=${() => columns().length > 1 || inboxBeside()}>
 					<button
 						type="button"
 						class="ghost round close"
@@ -1056,7 +1057,7 @@ function Message(props) {
 	const person = () => byPerson() && row().author !== me()
 	const name = () => (person() ? row().author : row().name)
 	const href = () =>
-		entry().sending ? undefined : messageHref(props.thread, entry().id, columns())
+		entry().sending ? undefined : messageHref(props.thread, entry().id, columnAddress())
 	const forkHere = busy(() => fork(props.thread, entry().id))
 	const withdraw = busy(() => api(`/api/threads/${props.thread}/withdraw`, { entry: entry().id }))
 	const retry = busy(() => retrySend(props.thread, data().key))
@@ -1354,9 +1355,9 @@ export function followMessage(event) {
 }
 
 /** A message's link, including the split when copied from a column */
-export const messageHref = (thread, message, shown = []) => {
+export const messageHref = (thread, message, split = '') => {
 	const href = new URL(`${hrefOf(thread)}&message=${message}`, location.href)
-	if (shown.length > 1 && shown.includes(thread)) href.searchParams.set('columns', shown.join(','))
+	if (split) href.searchParams.set('columns', split)
 	return href.href
 }
 
