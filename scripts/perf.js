@@ -1,5 +1,5 @@
 /** `pnpm perf`: measures arbe on a copy of Oskar's real store (or DB_PATH) in .work/perf/.
- * Flags: `--client` (client table only), `--solid` (separate Solid attribution replay), `--why` (top SQL per read).
+ * Flags: `--keep` (retain the copy for profiling), `--client` (client table only), `--solid` (separate Solid attribution replay), `--why` (top SQL per read).
  * Loaded via `--import` with ARBE_PERF_HOOK=1 in the server child to count StatementSync rows and statements over IPC. */
 import { execFile, execFileSync, fork } from 'node:child_process'
 import fs from 'node:fs'
@@ -55,7 +55,10 @@ async function main() {
 
 	const runFile = promisify(execFile)
 	const repo = path.resolve(import.meta.dirname, '..')
-	const work = path.join(repo, '.work', 'perf')
+	const root = path.join(repo, '.work', 'perf')
+	fs.mkdirSync(root, { recursive: true })
+	const work = fs.mkdtempSync(path.join(root, 'run-'))
+	if (process.argv.includes('--keep')) console.error(`Keeping benchmark files in ${work}`)
 	const copy = path.join(work, 'arbe.sqlite')
 	const config = path.join(work, 'config')
 	const folder = path.join(work, 'folder')
@@ -100,6 +103,7 @@ async function main() {
 
 	process.once('exit', () => {
 		killChildren()
+		if (!process.argv.includes('--keep')) fs.rmSync(work, { recursive: true, force: true })
 		if (!browserStarted) return
 		try {
 			execFileSync('agent-browser', ['--session', session, 'close'], { timeout: 10_000 })
@@ -169,14 +173,6 @@ async function main() {
 
 	try {
 		// Copy store and config, then prepare SQL read tables once so measured boots are clean restarts.
-		for (const name of [
-			'arbe.sqlite',
-			'arbe.sqlite-wal',
-			'arbe.sqlite-shm',
-			'arbe.sqlite.lock',
-			'arbe.log',
-		])
-			fs.rmSync(path.join(work, name), { force: true })
 		fs.mkdirSync(path.join(config, 'arbe'), { recursive: true })
 		fs.mkdirSync(folder, { recursive: true })
 
