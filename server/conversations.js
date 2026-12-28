@@ -254,7 +254,7 @@ export function createConversations({
 	 * What an agent does now, from its `pi.live`: whether it runs, the message it's writing, its tools with their
 	 * arguments, and the delivery it answers, its run's newest, a steer's once it steered
 	 */
-	async function liveOf(handle, { run, generation, tools = [] } = {}) {
+	async function liveOf(handle, { run = undefined, generation = undefined, tools = [] } = {}) {
 		const recent =
 			run || tools.length
 				? (await handle.entries({ order: 'descending' }, 20, undefined, context)).items

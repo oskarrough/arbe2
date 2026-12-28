@@ -80,6 +80,7 @@ const RUNNER_PACKAGES = [
 	'@earendil-works/pi-ai',
 	'@earendil-works/pi-coding-agent',
 	'@earendil-works/pi-durable',
+	'ws',
 ]
 export async function runnerBundle(dir) {
 	const files = Object.fromEntries(
@@ -94,9 +95,9 @@ export async function runnerBundle(dir) {
 	const dependencies = Object.fromEntries(
 		await Promise.all(
 			RUNNER_PACKAGES.map(async (packageName) => {
-				// These manifests needn't be exported. Node's search paths also work in Bun runners.
+				// Bun treats ws as built in, but still gives search paths for its manifest.
 				const file = require.resolve
-					.paths(packageName)
+					.paths(`${packageName}/package.json`)
 					.map((root) => path.join(root, packageName, 'package.json'))
 					.find(existsSync)
 				return [packageName, JSON.parse(await readFile(file, 'utf8')).version]

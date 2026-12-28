@@ -135,7 +135,7 @@ export function createCommands({
 	async function recipients(
 		id,
 		message,
-		{ explicit, fallback = () => lastAsked(id), director = true } = {},
+		{ explicit = undefined, fallback = () => lastAsked(id), director = true } = {},
 	) {
 		const joining = director ? await invited(id, message.body, message.person) : []
 		const chosen = (picked) => ({ ...picked, visitors: joining.map(agentKeyFor) })

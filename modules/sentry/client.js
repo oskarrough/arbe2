@@ -5,8 +5,8 @@
  * messages) and `thread opened` (a click until that thread's messages show; `first` says whether this page had shown
  * it before), beside Sentry's own page-load and web vitals.
  */
-const SCRIPT = 'https://browser.sentry-cdn.com/11.24.0/bundle.tracing.min.js'
-const INTEGRITY = 'sha384-iS6PaWqIirUoAX6F+8egOrd3Lpm9Yq8mB8jNE9vOsm/C342IIPFz8NuUVGUB1VMZ'
+const SCRIPT = 'https://browser.sentry-cdn.com/11.29.0/bundle.tracing.min.js'
+const INTEGRITY = 'sha384-PsY8KqwFTyh4pZT52AEsQnv+Z0tLiyzIXwxg4XrKi7H3vpX4iXc0BdiAhcDXssHg'
 
 /** Now, as Sentry takes it: milliseconds since 1970 */
 const now = () => performance.timeOrigin + performance.now()

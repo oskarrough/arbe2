@@ -339,7 +339,7 @@ export async function archiveThreads(ids, canArchive = (_id) => true) {
 }
 
 /** A thread's menu, on its row, a bot's row, the title pill and Jump. Only a row offers Open; only a thread's row renames in place. */
-export const threadMenu = (id, { open = true, onRename } = {}) => {
+export const threadMenu = (id, { open = true, onRename = undefined } = {}) => {
 	const bot = !!homeBot(id)
 	const archived = archivedThreads.some((row) => row.id === id)
 	const thread = threadOf(id)

@@ -1436,7 +1436,7 @@ async function route(
 	threadId,
 	messageId,
 	{ to, picked, pickedNobody, chose },
-	{ steer = false, pick, covers = [] } = {},
+	{ steer = false, pick = undefined, covers = [] } = {},
 ) {
 	const { data } = await tx.entry(messageId)
 	const row = await tx.doc(Thread, threadId)

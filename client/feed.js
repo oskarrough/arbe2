@@ -120,7 +120,7 @@ export const { subscribeView, viewStore, viewArrived, requestView, caughtUp, wri
 			wakeWaiters(view, reset)
 		}
 		/** `heard(rows, frame, reset)` hears each frame that changed the view, for a caller that takes its rows apart */
-		const subscribeView = (name, { sort, heard } = {}) => {
+		const subscribeView = (name, { sort = undefined, heard = undefined } = {}) => {
 			let view = views.get(name)
 			if (!view) {
 				const [rows, setRows] = createSignal(/** @type {any[]} */ ([]))

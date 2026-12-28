@@ -681,7 +681,7 @@ export function server(core) {
 
 	/** zoom is deferred: an agent is offered it once its thread has lines to open, and keeps it */
 	async function offerZoom(conversationId) {
-		const loaded = ({ modelTools } = {}) =>
+		const loaded = ({ modelTools = undefined } = {}) =>
 			(Array.isArray(modelTools) ? modelTools : (modelTools?.add ?? [])).includes('zoom')
 		if (loaded(await core.snapshot(AgentDoc, conversationId))) return
 		await core.commit(async (tx) => {

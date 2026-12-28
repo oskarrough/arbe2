@@ -167,7 +167,7 @@ export function command(file, args = [], options = {}) {
 
 export async function server(
 	env = {},
-	{ cwd, args = ['--no-runner'], file = 'server/server.js', tries = 0 } = {},
+	{ cwd = undefined, args = ['--no-runner'], file = 'server/server.js', tries = 0 } = {},
 ) {
 	const child = Object.assign(start(file, args, env, cwd), { printed: '', said: '' })
 	child.stderr.on('data', (chunk) => (child.said += chunk))
@@ -435,7 +435,14 @@ export async function localRunner(
 export async function scriptedRunner(
 	name,
 	route,
-	{ onTell, model = {}, query, readOnly, ops, tokensPerSecond = undefined } = {},
+	{
+		onTell = undefined,
+		model = {},
+		query = undefined,
+		readOnly = undefined,
+		ops = undefined,
+		tokensPerSecond = undefined,
+	} = {},
 ) {
 	const script = fauxProvider({
 		provider: 'echo',

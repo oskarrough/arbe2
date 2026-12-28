@@ -18,8 +18,8 @@ import { me } from '#client/server.js'
 import { askWhole, resultText } from '#client/full-entry.js'
 
 /** The versions tldraw.js loads; the server's @tldraw/sync-core must be the same */
-const TLDRAW = '5.6.1'
-const REACT = '19.3.0'
+const TLDRAW = '5.7.0'
+const REACT = '19.3.1'
 const deps = `deps=react@${REACT},react-dom@${REACT}`
 
 /** React, react-dom and tldraw as one set of modules, fetched once a page */
