@@ -1220,25 +1220,26 @@ export default function(pi) {
 		fixture.close()
 	},
 	/** A worker's open question isn't asked again by the thread it reports to */
-	async duplicate() {
+	async duplicate(
+		{ request, question, report: answer, match } = {
+			request:
+				'Have a worker on echo/echo@fixture land the parser fix, then make sure the house runs it.',
+			question:
+				'Update the house\n\nThe parser fix is merged. It runs once you press Update in Settings.',
+			report:
+				'The parser fix is merged and pushed. I asked in the Inbox for the house to be updated; the fix runs once that’s done.',
+			match: /update/i,
+		},
+	) {
 		// The worker asks once; a follow-up from the lead gets its report again, not a second question
 		let asked = false
 		const fixture = await scriptedRunner('fixture', ({ messages }) =>
 			asked || messages.at(-1).role === 'toolResult'
-				? say(
-						'The parser fix is merged and pushed. I asked in the Inbox for the house to be updated; the fix runs once that’s done.',
-					)
-				: ((asked = true),
-					call('ask_person', {
-						body: 'Update the house\n\nThe parser fix is merged. It runs once you press Update in Settings.',
-					})),
+				? say(answer)
+				: ((asked = true), call('ask_person', { body: question })),
 		)
 		const home = await bot('Kira')
-		await post(
-			home,
-			'Have a worker on echo/echo@fixture land the parser fix, then make sure the house runs it.',
-			'Kira',
-		)
+		await post(home, request, 'Kira')
 		const replied = await until(
 			async () => {
 				const { entries } = (await api('GET', `/api/threads/${home}?all`)).json
@@ -1258,15 +1259,26 @@ export default function(pi) {
 			'a worker thread exists',
 		)
 		const { json } = await api('GET', '/api/inbox')
-		const updates = json.filter(
-			(item) => item.kind === 'question' && /update/i.test(item.question.data.body),
+		const questions = json.filter(
+			(item) => item.kind === 'question' && match.test(item.question.data.body),
 		)
 		check(
-			updates.length === 1 && !names(result.calls, 'Kira').includes('ask_person'),
-			'one Update question in the Inbox',
-			JSON.stringify(updates.map((item) => item.question.data.body)),
+			questions.length === 1 && !names(result.calls, 'Kira').includes('ask_person'),
+			'only the worker asked',
+			JSON.stringify(questions.map((item) => item.question.data.body)),
 		)
 		fixture.close()
+	},
+	/** The worker didn't mention asking in its answer. */
+	async unseen() {
+		await probes.duplicate({
+			request:
+				'Quote disappears when I select text in the desktop app. Have a worker on echo/echo@fixture investigate the desktop shell and get back to me with what we need next.',
+			question: 'Which system is the desktop app on: Windows, macOS or Linux?',
+			report:
+				'The shell only handles right clicks, not the floating Quote button. Each platform uses a different browser engine. WebKit rejected both Linux test sessions.',
+			match: /Windows/i,
+		})
 	},
 	/** Asked what a runner setting meant, the agent introduced its internal name instead. */
 	async clarify() {

@@ -33,7 +33,7 @@ export function server(core) {
 			'Put `![](path)` in the body to attach a picture from your runner, as in an answer.\n' +
 			'Use links the person can open from their device, not localhost or a runner-only address.\n\n' +
 			'Something that is their call but easy to undo, and not one they asked you to ask about first, is no question: go ahead, and say in your answer "doing X unless you say otherwise", with a screenshot when it is visual.\n\n' +
-			"If another thread already has this question open, a worker's say, don't ask again; point to that one.\n" +
+			'Before asking about delegated work, read the worker’s thread with threads, even if their answer mentions no question. If any thread already has the question open, point to it instead of asking again.\n' +
 			"An approval that rests on a review waits for the reviewer's verdict on the version you're asking about.\n" +
 			'If they say no and suggest edits, show the revision in chat. Don’t proceed with what they declined or ask again unless they request it.\n' +
 			'If their answer is a question, answer it. If they ask what you mean, explain what changes for them without introducing technical names. If the decision still waits, ask again with that answer in the body.\n' +
