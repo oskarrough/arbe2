@@ -4566,6 +4566,7 @@ svg.ring {
 		flex: 1;
 		width: 100%;
 		min-height: 10rem;
+		max-height: none;
 		margin: 0;
 		padding: 0;
 		border: 0;
