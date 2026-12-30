@@ -6430,27 +6430,37 @@ paper and accent over one 360px column, its middle 40% down the screen */
 		font-size: var(--text-ui);
 		line-height: var(--text-ui-line);
 		font-variant-numeric: tabular-nums;
+
+		/* However wide the column, an opened step's code stays readable */
+		> * {
+			max-width: 56rem;
+		}
 	}
 
-	small,
-	.asker {
+	small {
 		color: var(--mute);
 	}
 
-	.asker {
-		margin-inline-end: var(--space-1);
-	}
-
+	/* What was asked only divides the steps: small, on their text's edge, its time right after it as theirs is */
 	.step-turn > header {
-		display: grid;
-		margin-block: var(--space-4) var(--space-2);
-		padding: 0;
+		display: flex;
+		gap: var(--space-2);
+		margin-block: var(--space-5) var(--space-3);
+		padding-inline: calc(16px + var(--space-3)) 0;
 
-		> span {
+		> .asked {
+			max-width: 60ch;
 			overflow: hidden;
 			white-space: nowrap;
 			text-overflow: ellipsis;
 		}
+		> :last-child {
+			flex: none;
+		}
+	}
+
+	.step-turn:first-of-type > header {
+		margin-top: var(--space-3);
 	}
 
 	.from-run {
@@ -6467,16 +6477,16 @@ paper and accent over one 360px column, its middle 40% down the screen */
 
 	> li {
 		position: relative;
-		padding-bottom: var(--space-2);
+		padding-bottom: var(--space-3);
 
 		/* The line from this step's icon to the next one's */
 		&:not(:last-child)::before {
 			content: '';
 			position: absolute;
 			top: calc(var(--text-ui-line) + 2px);
-			bottom: 2px;
+			bottom: 0;
 			left: 7px;
-			border-left: 1px solid var(--edge);
+			border-left: 2px solid var(--line);
 		}
 	}
 
@@ -6495,8 +6505,11 @@ paper and accent over one 360px column, its middle 40% down the screen */
 
 	summary {
 		display: grid;
-		grid-template-columns: 16px minmax(0, 1fr) auto var(--icon-small);
-		column-gap: var(--space-3);
+		/* The time and chevron follow the words, as on a turn's line in the chat; what's left over is the last column */
+		grid-template-columns:
+			calc(16px + var(--space-1)) minmax(0, auto) auto var(--icon-small)
+			minmax(0, 1fr);
+		column-gap: var(--space-2);
 		align-items: center;
 
 		> svg {
@@ -6514,10 +6527,13 @@ paper and accent over one 360px column, its middle 40% down the screen */
 		}
 
 		> .gist {
-			grid-column: 2 / 4;
+			grid-column: 2 / -1;
+			max-width: 72ch;
 		}
 
 		&::after {
+			color: var(--mute);
+			margin: 0;
 			grid-row: 1;
 			grid-column: 4;
 		}
@@ -6526,8 +6542,12 @@ paper and accent over one 360px column, its middle 40% down the screen */
 	.held {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: var(--space-2);
-		padding: var(--space-2) 0 var(--space-3) calc(16px + var(--space-3));
+		gap: var(--space-4);
+		padding: var(--space-3) 0 var(--space-4) calc(16px + var(--space-3));
+
+		> small + .step-rows {
+			margin-top: calc(-1 * var(--space-2));
+		}
 
 		> p {
 			margin: 0;
@@ -6546,11 +6566,13 @@ paper and accent over one 360px column, its middle 40% down the screen */
 		> pre {
 			max-height: 24rem;
 			margin: 0;
-			padding: var(--space-3);
+			padding: var(--space-3) var(--space-4);
+			border: 0;
 			border-radius: var(--radius-small);
-			background: var(--tint);
+			background: var(--selected-surface);
 			font-size: var(--text-small);
-			line-height: var(--text-small-line);
+			line-height: var(--text-ui-line);
+			word-break: normal;
 			white-space: pre-wrap;
 			overflow-wrap: anywhere;
 			overflow-y: auto;

@@ -64,21 +64,39 @@ const whyOf = (text = '') => {
 	)
 }
 
+/** A message as a few plain words, its links by their names */
+const words = (text = '') => excerpt(text.replace(/\[([^\]]+)\]\([^)\s]*\)/g, '$1'))
+/** An argument as words: what's in it, without the brackets and quotes around it */
+const plain = (value) =>
+	Array.isArray(value)
+		? value.map(plain).join(', ')
+		: value && typeof value === 'object'
+			? Object.values(value).map(plain).join(' ')
+			: String(value).replace(/^- (?:\[.\] )?/, '')
+
 /** What a call was about, on one line */
 function gistOf(name, args) {
-	if (typeof args === 'string') return flat(args)
+	// A long one is stored cut, so it no longer parses: its words without the JSON around them
+	if (typeof args === 'string')
+		return flat(
+			args.startsWith('{')
+				? args
+						.replace(/- \[.\] /g, '')
+						.replace(/\\n/g, ' ')
+						.replace(/[{}[\]"\\]+:?/g, ' ')
+						.replace(/ ,/g, ',')
+				: args,
+		)
 	if (name === 'send')
 		return [
 			args.thread ? titleOf(Number(args.thread) || args.thread) : args.title,
-			excerpt(args.body ?? ''),
+			words(args.body),
 		]
 			.filter(Boolean)
 			.join(': ')
 	const main = touched(args)
 	if (typeof main === 'string') return flat(main)
-	const rest = Object.entries(args ?? {}).map(
-		([key, value]) => `${key} ${typeof value === 'string' ? value : JSON.stringify(value)}`,
-	)
+	const rest = Object.entries(args ?? {}).map(([key, value]) => `${key} ${plain(value)}`)
 	return flat(rest.join(', '))
 }
 
@@ -121,7 +139,7 @@ function Row(props) {
 	const did = () => didOf(props.name)
 	return html`<li class=${() => ({ failed: props.failed, running: props.running })}>
 		<details onToggle=${(event) => setOpen(event.currentTarget.open)}>
-			<summary title=${() => props.name}>
+			<summary>
 				<${Icon} name=${() => did()[1]} />
 				<span class=${() => ({ did: true, told: props.told })}
 					>${() => (props.told ? props.gist : did()[0])}</span
@@ -143,15 +161,16 @@ function Row(props) {
 	</li>`
 }
 
+const argsIn = (call) => {
+	try {
+		return JSON.parse(call.args)
+	} catch {
+		return call.args ?? ''
+	}
+}
 /** A script's calls as it recorded them: arguments as JSON text, no output, an error when it failed */
 function Nested(props) {
-	const args = () => {
-		try {
-			return JSON.parse(props.call.args)
-		} catch {
-			return props.call.args ?? ''
-		}
-	}
+	const args = () => argsIn(props.call)
 	const failed = () => props.call.status === 'error' || !!props.call.error
 	return html`<${Row}
 		name=${() => props.call.name}
@@ -187,7 +206,14 @@ function Step(props) {
 			: ''
 	/** Why it failed, or what it was about; an exit code alone says too little, so that comes with its command */
 	const stepGist = () => {
-		const about = gistOf(step().name, step().args)
+		// A script around one call is about that call; around a command, its code says it sooner than the shell's setup
+		const only =
+			step().name === 'codemode' && nested().length === 1 && nested()[0].name !== 'bash'
+				? nested()[0]
+				: null
+		const about = only
+			? `${didOf(only.name)[0]}: ${gistOf(only.name, argsIn(only))}`
+			: gistOf(step().name, step().args)
 		const code = /^\[error\] Command exited with code (\d+)$/.exec(why())?.[1]
 		return code ? `Exit ${code}: ${about}` : why() || about
 	}
@@ -197,7 +223,7 @@ function Step(props) {
 		failed=${() => !!result()?.error}
 		running=${() => props.live && !!step().name && !result()}
 		ms=${() => result()?.ms}
-		gist=${() => (step().name ? stepGist() : excerpt(text()))}
+		gist=${() => (step().name ? stepGist() : words(text()))}
 		body=${() => () => {
 			askWhole(step())
 			return html`<div class="held">
@@ -241,29 +267,21 @@ function StepTurn(props) {
 		return held ? { who: held.data.author, text: held.data.body } : null
 	}
 	const took = () => (live() ? clock() : turn().end) - turn().start
-	const calls = () => steps().filter((step) => step.name)
-	const failures = () => calls().filter((step) => step.result?.error).length
 	const now = () =>
 		live() && !live().tools?.length ? (messageText(live().message) ? 'Writing' : 'Thinking') : ''
 	return html`<section class="step-turn">
 		<header>
-			<span
-				><${Show} when=${ask}
-					><span class="asker">${() => shortLabel(ask().who)}</span>
-					${() => excerpt(ask().text ?? '') || 'No words'}<//
-				></span
-			>
-			<small
+			<small class="asked"
 				>${() =>
 					[
 						props.name && shortLabel(props.name),
-						turn().start && clockOf(turn().start),
-						calls().length && plural(calls().length, 'call'),
-						failures() && `${failures()} failed`,
-						took() >= 1000 && duration(took()),
+						ask() && `${shortLabel(ask().who)}: ${words(ask().text ?? '') || 'no words'}`,
 					]
 						.filter(Boolean)
 						.join(' · ')}</small
+			>
+			<small
+				>${() => [turn().start && clockOf(turn().start), took() >= 1000 && duration(took())].filter(Boolean).join(' · ')}</small
 			>
 		</header>
 		<ol class="step-rows">
