@@ -761,14 +761,18 @@ function ContextSheet(props) {
 	const [memoryOpen, setMemoryOpen] = createSignal(false)
 	const contextUsage = createMemo(() => {
 		const agent = here(props.thread).find((agent) => agent.contextWindow)
-		const used = (conversations[agent?.conversation] ?? []).findLast(
-			(entry) => entry.kind === 'pi.assistant',
-		)?.model?.[0]?.usage?.totalTokens
-		if (!used) return
+		const latest = conversations[agent?.conversation]?.findLast(
+			(entry) =>
+				entry.kind === 'pi.compaction' ||
+				(entry.kind === 'pi.assistant' && entry.model?.[0]?.usage?.totalTokens),
+		)
+		if (!latest) return
+		if (latest.kind === 'pi.compaction') return { label: 'Compacted' }
+		const used = latest.model[0].usage.totalTokens
 		// Past about 400k a model answers worse, whatever its window; warmer from halfway there
 		const fill =
 			used >= 400_000 ? 'past' : used >= 300_000 ? 'due' : used >= 200_000 ? 'near' : undefined
-		return { used, window: agent.contextWindow, fill }
+		return { label: `${tokens(used)} of ${tokens(agent.contextWindow)}`, fill }
 	})
 	const compactNow = busy(() => api(`/api/threads/${props.thread}/compact`, {}))
 	return html`
@@ -784,9 +788,7 @@ function ContextSheet(props) {
 						title="How much of the agent's context window is used"
 						onClick=${(event) => props.onEnter(event)}
 					>
-						<span
-							>${() => `${tokens(contextUsage().used)} of ${tokens(contextUsage().window)}`}</span
-						>
+						<span>${() => contextUsage().label}</span>
 					</button>`}
 				ref=${(el) => (contextSheet = el)}
 				onToggle=${(event) => {
