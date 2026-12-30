@@ -1764,8 +1764,10 @@ export default function(pi) {
 		)
 		check(said(home, 'Lead').includes('14'), 'the lead passes it on')
 	},
+	/** A worker reported it was waiting for research instead of returning just the result. */
+	nested: () => probes.interrupted(false),
 	/** A new request, not a reply, interrupts a worker waiting for review. */
-	async interrupted() {
+	async interrupted(interrupt = true) {
 		const release = Promise.withResolvers()
 		const reviewer = await scriptedRunner('reviewer', async () => {
 			await release.promise
@@ -1784,6 +1786,19 @@ export default function(pi) {
 			Boolean(waiting) && (await askedRunner(worker, 'reviewer', 'echo/echo')),
 			'waiting for review',
 		)
+		if (!interrupt) {
+			release.resolve(undefined)
+			await settled(worker, 0)
+			const [home] = await evidence([lead, worker])
+			const reports = home.entries.filter((entry) => entry.data.from === worker)
+			check(
+				reports.length === 1 && /7:45/.test(reports[0].data.body),
+				'only the confirmed time reaches the lead',
+			)
+			fixture.close()
+			reviewer.close()
+			return
+		}
 		const desk = await thread('Update timetable')
 		let sent = false
 		const editor = await scriptedRunner('editor', () => {
