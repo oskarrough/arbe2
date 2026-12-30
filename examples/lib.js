@@ -20,29 +20,9 @@ import {
 } from '@earendil-works/pi-ai/providers/faux'
 import { serveRunner } from '../runner/protocol.js'
 import { messageText as text } from '../client/message-text.js'
+import { takeShellSettings } from '../scripts/shell-settings.js'
 
-/** The shell's arbe settings stay out of every server and runner an example starts: a dev shell's MODULES=+director routes posts with no `to` to nobody, and its TYPESAFE_API_KEY would send every pick to Jev. `shellEnv` keeps what was there, so a script like try.js can still layer its own MODULES on top. */
-export const shellEnv = {}
-for (const name of [
-	'MODULES',
-	'MEMORY_MODEL',
-	'SEARCH_URL',
-	'STATUS',
-	'ARBE_HOUSE',
-	'ARBE_DESKTOP_HOUSE',
-	'ARBE_OWNER_KEY',
-	'ARBE_KEY',
-	'ARBE_LENT',
-	'ARBE_LAUNCHER',
-	'ARBE_AGENT_OF',
-	'ARBE_SERVER',
-	'SERVE_PORT',
-	'TYPESAFE_API_KEY',
-	'DIRECTOR_MODEL',
-]) {
-	shellEnv[name] = process.env[name]
-	delete process.env[name]
-}
+export const shellEnv = takeShellSettings(process.env)
 
 export const repo = path.resolve(import.meta.dirname, '..')
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))

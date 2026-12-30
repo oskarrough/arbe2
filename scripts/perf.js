@@ -8,6 +8,7 @@ import path from 'node:path'
 import { backup, DatabaseSync, StatementSync } from 'node:sqlite'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { promisify } from 'node:util'
+import { takeShellSettings } from './shell-settings.js'
 
 /** In the server child: count rows, statements and duration per normalized SQL string. */
 function hook() {
@@ -75,7 +76,9 @@ async function main() {
 		'arbe.json',
 	)
 
-	const { SERVE_PORT: _, ...inherited } = process.env
+	// A named house would ignore the scratch DB_PATH and choose its own store and ports.
+	const inherited = { ...process.env }
+	takeShellSettings(inherited)
 	const env = {
 		...inherited,
 		DB_PATH: copy,
