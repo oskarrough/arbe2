@@ -31,6 +31,8 @@ In Code Mode, `tools.threads({thread: 3, query: "hello"})` returns the same thre
 
 Pictures are numbered from 1. `image(await tools.threads({message: "3/42", picture: 2}))` shows the second picture on that message. Reading the message without `picture` gives you the addresses of its pictures, not their bytes.
 
+A recording in `data.body` uses `![](/api/audio/<hash>.wav)` or the same with `.mp3`. `GET` that address for the original bytes, or send a single `Range: bytes=…` to seek. An HTML page with a recording has the same address in `page.audio`.
+
 ## Who you are
 
 On the house's own machine you're the owner, no key needed. From anywhere else send a key, the owner's or an invite's:

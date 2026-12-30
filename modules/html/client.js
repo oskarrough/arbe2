@@ -6,6 +6,7 @@
  */
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from 'solid-js'
+import { audioUrl } from '#client/audio.js'
 import { api } from '#client/feed.js'
 import { Busy, busy } from '#client/busy.js'
 import { draftText } from '#client/components/composer.js'
@@ -131,6 +132,7 @@ export function HtmlRow(props) {
 		const text = getComputedStyle(document.body)
 		const fontSize = Number.parseFloat(text.fontSize)
 		return wrapHtml(found.html, {
+			audio: !!found.audio,
 			appearance: appearanceOf(untrack(theme)),
 			fullscreen,
 			fontSize,
@@ -159,12 +161,29 @@ export function HtmlRow(props) {
 
 	// Listen for height, draft, link, shortcut and error messages from this row's iframes.
 	onSettled(() => {
+		const sentAudio = new WeakSet()
 		const onMessage = (event) => {
 			const data = event.data
 			if (!data || data.arbeHtml !== 1) return
 			const fromInline = frame && event.source === frame.contentWindow
 			const fromFull = fullFrame && event.source === fullFrame.contentWindow
 			if (!fromInline && !fromFull) return
+
+			if (data.type === 'audio') {
+				const url = page()?.audio
+				const [port] = event.ports
+				if (!port || !audioUrl.test(url) || sentAudio.has(event.source)) return
+				sentAudio.add(event.source)
+				fetch(url, { mode: 'same-origin', redirect: 'error' })
+					.then((response) => {
+						if (!response.ok) throw new Error('Couldn’t load the recording.')
+						return response.blob()
+					})
+					.then((blob) => port.postMessage(blob))
+					.catch((error) => setRuntimeError(error.message))
+					.finally(() => port.close())
+				return
+			}
 
 			if (data.type === 'drawing' && navigator.clipboard?.write && window.ClipboardItem) {
 				if (fromInline) setCanCopy(data.available === true)
@@ -262,6 +281,7 @@ export function HtmlRow(props) {
 				<div class="html-frame" style=${() => `height:${height()}px`}>
 					<iframe
 						ref=${(el) => (frame = el)}
+						loading=${() => (page()?.audio ? 'lazy' : 'eager')}
 						sandbox="allow-scripts"
 						title=${title}
 						srcdoc=${srcdoc}

@@ -5,6 +5,7 @@ import { AgentDoc } from '@earendil-works/pi-durable'
 import { DEFAULT_IMAGE_LIMITS } from '@earendil-works/pi-durable/tools'
 import { createNodePhotonImages } from '@earendil-works/pi-durable/images/node'
 import { marked } from 'marked'
+import { audioUrl } from '../client/audio.js'
 import { errorLine } from '../lib/util.js'
 import { MAX_IMAGES, remoteEnv } from '../runner/protocol.js'
 import { IMAGE_BYTES } from './http.js'
@@ -153,7 +154,7 @@ function picturePaths(body) {
 	const found = []
 	const tag = `arbe-picture-${randomUUID()}-`
 	const tagged = body.replace(SHOWN, (whole, file, index) => {
-		if (/^[a-z][\w+.-]+:/i.test(file)) return whole
+		if (/^[a-z][\w+.-]+:/i.test(file) || audioUrl.test(file)) return whole
 		const label = `${tag}${found.length}-`
 		found.push({ whole, file, index })
 		const at = whole.lastIndexOf(file)
@@ -168,12 +169,12 @@ function picturePaths(body) {
 	return found.filter((_, index) => pictures.has(index))
 }
 
-export function createShown({ harness, known, runners }) {
+export function createShown({ harness, known, runners, audio }) {
 	let photon
 
 	/**
-	 * What an agent's message shows: each `![](path)` to a file on its machine, read through its runner and shrunk to what a
-	 * model takes, becomes one of the message's images, up to 8; the words keep the rest. One it can't show says why.
+	 * Each `![](path)` reads a runner file. A picture shrinks to what a model takes; a recording stays in the words
+	 * by its house address. One the runner can't show says why.
 	 * @param {AbortSignal} [signal]
 	 */
 	return async function shown(agent, body, signal) {
@@ -185,6 +186,7 @@ export function createShown({ harness, known, runners }) {
 		const env = runner && remoteEnv(runners, runner, doc.cwd)
 		const reading = signal ? { ...context, abortSignal: signal } : context
 		const images = []
+		let recordings = 0
 		let words = ''
 		let routing = ''
 		let cursor = 0
@@ -192,9 +194,13 @@ export function createShown({ harness, known, runners }) {
 			signal?.throwIfAborted()
 			const file = home && /^~(?=\/|$)/.test(at) ? home + at.slice(1) : at
 			const mimeType = SHOWN_TYPES[path.extname(file).toLowerCase()]
-			const image = await (async () => {
+			const attachment = await (async () => {
 				if (!env) return 'its runner is unknown'
-				if (!mimeType) return 'not a png, jpeg, gif, webp or bmp'
+				if (/\.(wav|mp3)$/i.test(file)) {
+					if (++recordings > MAX_IMAGES) return `a message holds ${MAX_IMAGES} recordings`
+					return { type: 'audio', url: await audio.save(env, file, reading) }
+				}
+				if (!mimeType) return 'not a png, jpeg, gif, webp, bmp, wav or mp3'
 				if (images.length === MAX_IMAGES) return `a message holds ${MAX_IMAGES} images`
 				const info = await env.fileInfo(file, reading)
 				if (info.ok !== true) return errorLine(info.error, 'show image')
@@ -210,12 +216,13 @@ export function createShown({ harness, known, runners }) {
 							data: prepared.data,
 						}
 					: "it doesn't decode, or can't be shrunk to fit"
-			})().catch((error) => errorLine(error, 'show image'))
+			})().catch((error) => errorLine(error, 'show attachment'))
 			const around = body.slice(cursor, index)
 			words += around
 			routing += `${around} `
-			if (typeof image === 'string') words += `(couldn't show ${at}: ${image})`
-			else images.push(image)
+			if (typeof attachment === 'string') words += `(couldn't show ${at}: ${attachment})`
+			else if (attachment.type === 'audio') words += `![](${attachment.url})`
+			else images.push(attachment)
 			cursor = index + whole.length
 		}
 		return {

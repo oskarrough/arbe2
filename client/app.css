@@ -1841,7 +1841,8 @@ button.note-toggle {
 		margin-block: var(--paragraph-gap, var(--space-2)) var(--rule-after, var(--space-2));
 	}
 
-	img {
+	img,
+	audio {
 		max-width: 100%;
 	}
 

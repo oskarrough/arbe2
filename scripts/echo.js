@@ -114,8 +114,13 @@ function reply(request) {
 				'notes',
 				noted[1] === 'note' ? { add: [`- [ ] ${noted[2]}`] } : { tick: [noted[2]] },
 			)
-		const htmlPath = /^html path (.+)$/s.exec(trimmed)
-		if (htmlPath) return call('html_render', { title: 'From file', path: htmlPath[1].trim() })
+		const htmlPath = /^html path (.+?)(?:\naudio (.+))?$/s.exec(trimmed)
+		if (htmlPath)
+			return call('html_render', {
+				title: 'From file',
+				path: htmlPath[1].trim(),
+				audio: htmlPath[2]?.trim(),
+			})
 		const htmlTitle = /^html (.+)$/s.exec(trimmed)
 		if (htmlTitle)
 			return call('html_render', {

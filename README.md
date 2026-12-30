@@ -42,6 +42,8 @@ In the thread’s settings, **Remove from thread** takes a bot out without losin
 
 You can ask follow-up questions about pictures, including ones an agent opened with a tool. When arbe summarizes older messages, the agent keeps the pictures in messages it still sees in full. If the request exceeds the model’s limits or 100 MiB, the oldest pictures drop out first. Attachments stay in the thread, and the agent can reopen them by message address.
 
+An agent can put a WAV or MP3 in its answer with `![](path)` on its runner. Tap play or jump to any point in the recording. The house keeps the original file (up to 64 MiB) even if the runner goes offline. For buttons that jump to particular moments, `html_render` takes an `audio` path and loads the recording into the page’s first `<audio>` element.
+
 ## Your house
 
 There's no hosted version and no arbe account. The computer where you start arbe hosts your house. One SQLite file and one config file per house: `~/.local/share/arbe/arbe.sqlite` and `~/.config/arbe/arbe.json`. A second house keeps both in `~/.local/share/arbe/houses/<name>`.

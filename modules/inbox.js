@@ -4,6 +4,7 @@
  */
 import { num, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
+import { audioInText } from '../client/audio.js'
 import { writtenTo } from '../client/to.js'
 import { firstLine } from '../lib/messages.js'
 import { isReply } from '../client/reply.js'
@@ -76,10 +77,11 @@ export function server(core) {
 				context.abortSignal,
 			)
 			context.abortSignal.throwIfAborted()
-			if (!words.trim()) throw new Error('Not asked: ask in words, not just a picture')
-			if (words.trim().length > ASK_CAP)
+			const questionLength = words.replace(audioInText, '').trim().length
+			if (!questionLength) throw new Error('Not asked: ask in words, not just a picture')
+			if (questionLength > ASK_CAP)
 				throw new Error(
-					`Not asked: ${words.trim().length} characters, and a question holds ${ASK_CAP}, pictures aside. Keep only what they need to act or decide. Leave the detail in this thread, which their inbox links to, or attach a picture with ![](path). To approve a long command or link, put it whole in your answer and ask a short question that names it.`,
+					`Not asked: ${questionLength} characters, and a question holds ${ASK_CAP}, pictures aside. Keep only what they need to act or decide. Leave the detail in this thread, which their inbox links to, or attach a picture with ![](path). To approve a long command or link, put it whole in your answer and ask a short question that names it.`,
 				)
 			return core.once(request, 'ask_person', async (tx) => {
 				const entry = await core.send(

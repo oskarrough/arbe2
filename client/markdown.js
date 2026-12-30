@@ -4,6 +4,7 @@
  * A bot mentioned as `@name` shows in its colour when `links.botColor(name)` gives one, the style its name has everywhere else.
  */
 import { marked } from 'marked'
+import { audioInText, audioUrl } from './audio.js'
 
 /** @typedef {import('marked').MarkedOptions & { mermaid?: boolean, selectableLinks?: boolean, threadLink?: (title: string) => { href: string, id: number, title: string, label?: string }, threadLabel?: (id: number, link: import('marked').Tokens.Link) => string | undefined, botColor?: (name: string) => string }} LinkOptions */
 
@@ -94,9 +95,11 @@ marked.use({
 			return `<a${dragAttribute(this.options)}${state ? ' class="thread-link"' : ''} href="${escape(href)}"${title ? ` title="${escape(title)}"` : ''}${thread ? ` data-thread="${thread}"` : ' target="_blank" rel="noopener noreferrer"'}>${label}${state ? ` <small>${escape(state)}</small>` : ''}</a>`
 		},
 		image: ({ href, text }) =>
-			/^https?:/i.test(href.trim())
-				? `<img src="${escape(href)}" alt="${escape(text)}">`
-				: escape(text),
+			audioUrl.test(href)
+				? `<audio controls preload="none" src="${href}"></audio>`
+				: /^https?:/i.test(href.trim())
+					? `<img src="${escape(href)}" alt="${escape(text)}">`
+					: escape(text),
 	},
 })
 
@@ -121,6 +124,7 @@ const nameAt = (body) => {
 /** A message as one line of plain words for a preview: up to its first code fence, without the markdown around them */
 export const excerpt = (body = '') =>
 	(body.split(/^\s*(?:```|~~~)/m)[0].trim() || body)
+		.replace(audioInText, 'Audio')
 		.replace(/`|\*\*|^\s*(?:#+|>|[-*]|\d+\.)\s/gm, '')
 		.replace(/\s+/g, ' ')
 		.trim()

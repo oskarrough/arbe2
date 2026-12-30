@@ -32,6 +32,7 @@ const TOOL_DESCRIPTION = [
 	'Show a self-contained HTML page (chart, interactive diagram, UI mockup, explorable trade-off) inline in this thread.',
 	'Pass either inline `html` or a `.html` file `path` on your runner, plus a short `title` (and optional `height`, 80–2000px).',
 	'Self-contained only: inline `<style>` and `<script>`, data URIs or inline SVG for graphics (external scripts, stylesheets and fetches are blocked).',
+	'For sound, pass `audio` (one WAV or MP3 path on your runner); the page’s first `<audio controls></audio>` gets that recording as a blob. Use `currentTime` to seek.',
 	'Leave `html`, `body` and the outer wrapper with a transparent background and no outer card, border or banner title so it sits directly on the thread.',
 	'Use the injected `:root` CSS variables rather than fixed colours: `--ink`, `--mute`, `--line`, `--tint`, `--edge`, `--ok`, `--wait`, `--pick`, `--danger`, `--chart-1` to `--chart-6`, `--radius`, `--radius-small`, `--font-text`, `--font-mono`.',
 	'Let normal text and controls inherit the thread’s font size. Leave `font-size` and `font` unset. Use `em` or `rem` for hierarchy, not pixels.',
@@ -53,14 +54,15 @@ export function server(core) {
 		history: 'latest',
 		fork: 'current',
 		checkpointWhen: () => true,
-		/** @returns {{ next: number, pages: Record<string, { id: string, title: string, html: string, by: string, at: string, height?: number }> }} */
+		/** @returns {{ next: number, pages: Record<string, { id: string, title: string, html: string, by: string, at: string, height?: number, audio?: string }> }} */
 		initial: () => ({ next: 0, pages: {} }),
 	})
 
-	async function readRunnerHtml(conversationId, key, givenPath, signal) {
+	async function readRunnerFile(conversationId, key, givenPath, signal, kind) {
 		const rawPath = String(givenPath ?? '').trim()
-		if (!rawPath) throw new Error('Pass a path to an .html file')
-		if (!HTML_EXT.test(rawPath)) throw new Error(`${rawPath} must be an .html or .htm file`)
+		if (!rawPath) throw new Error('Pass a file path')
+		if (kind === 'html' && !HTML_EXT.test(rawPath))
+			throw new Error(`${rawPath} must be an .html or .htm file`)
 		const agent = await core.agentOf(conversationId, key)
 		if (!agent?.runner) throw new Error("This agent's runner is unknown")
 		const known = await core.known()
@@ -73,6 +75,7 @@ export function server(core) {
 		const file = path.resolve(cwd, expanded)
 		const env = remoteEnv(core.runners, agent.runner, cwd)
 		const callContext = signal ? { ...BACKGROUND_CONTEXT, abortSignal: signal } : BACKGROUND_CONTEXT
+		if (kind === 'audio') return core.saveAudio(env, file, callContext)
 		const info = await env.fileInfo(file, callContext)
 		if (info.ok !== true) throw new Error(`Couldn't read ${rawPath}: ${errorLine(info.error)}`)
 		if (info.value.size > MAX_HTML_BYTES)
@@ -92,6 +95,7 @@ export function server(core) {
 			title: str(),
 			html: opt(str()),
 			path: opt(str()),
+			audio: opt(str()),
 			height: opt(num()),
 		}),
 		replay: 'unsafe',
@@ -103,9 +107,9 @@ export function server(core) {
 			if (hasHtml && hasPath) throw new Error('Pass either html or path, not both')
 			if (!hasHtml && !hasPath) throw new Error('Pass html or path')
 
-			const source = hasPath
-				? await readRunnerHtml(api.conversationId, home.key, args.path, context?.abortSignal)
-				: String(args.html)
+			const read = (file, kind) =>
+				readRunnerFile(api.conversationId, home.key, file, context?.abortSignal, kind)
+			const source = hasPath ? await read(args.path, 'html') : String(args.html)
 			if (!source.trim()) throw new Error('HTML cannot be empty')
 			const bytes = Buffer.byteLength(source, 'utf8')
 			if (bytes > MAX_HTML_BYTES)
@@ -124,6 +128,7 @@ export function server(core) {
 			if (args.height !== undefined && !Number.isFinite(args.height))
 				throw new Error(`height must be a number between ${MIN_HEIGHT} and ${MAX_INITIAL_HEIGHT}`)
 
+			const audio = args.audio === undefined ? undefined : await read(args.audio, 'audio')
 			await core.conversation(home.thread)
 			const saved = await core.commit(async (tx) => {
 				const doc = await tx.doc(Html, home.thread)
@@ -145,6 +150,7 @@ export function server(core) {
 					id,
 					title,
 					html: source,
+					...(audio ? { audio } : {}),
 					by: home.name ?? 'an agent',
 					at: new Date().toISOString(),
 					...(height !== undefined ? { height } : {}),

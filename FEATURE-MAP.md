@@ -58,7 +58,8 @@ server/
                          with againstRebuild and FACTS; createSqlTables: told of every commit from when Pi opens, exact for rows once the worker has applied every commit the read started with, stop, serve (GET /api/read, ?check, POST {rebuild})
   feed.js                createFeed: versioned /ws views, subscriptions, row deltas, replay and eviction; `source` and `sourceMap`, state no commit carries, whose writes reread the views that list them in `sources` (a map's entry, just its row)
   images.js              addressed, serveImage, imageList (a post's images, checked): image URLs and dimensions in thread pages, cached bytes at GET /api/threads/:id/images/:entry-:n
-                         createShown: shown, picturePaths (images an answer, `send` or `ask_person` shows as `![](path)`, read through its runner and attached)
+                         createShown: shown, picturePaths (pictures and recordings an answer, `send` or `ask_person` shows as `![](path)`, read through its runner and attached)
+  audio.js               createAudio: save a runner's WAV or MP3 once in the picture store, serve byte ranges at GET /api/audio/:name
   image-store.js         openImageStorage: one payload per identical image in Pi entries; imageBytes keeps canonical base64 as bytes, convertImageStorage moves saved images, withImages restores their exact spelling for Pi's reads and replay, on first access for thread pictures
   version.js             watchVersion: the client version and whether server code changed since startup
   update.js              gitHead, fetchRelease and activateRelease (also for the CLI), createUpdate: self-update, release staging and releaseFailure, global install polling, checkout checks (POST /api/checkout/check, POST /api/update) and commit history (GET /api/changes and GET /api/changes/coming)
@@ -117,9 +118,9 @@ modules/                 one file each, or a folder with its server.js and clien
   feedback.js            Send feedback in Settings and Cmd-K
   mermaid.js             nudges agents toward Mermaid diagrams
   html/                  interactive HTML pages rendered inline in threads
-    server.js            Html doc, `html_render` tool (inline `html` or runner `path`), `afterTool` collects previews from scripts, prompt section, serve (`GET /api/threads/:id/html`)
-    document.js          MAX_HTML_BYTES, findViewportHeight, isHtmlDocument, imageBridge (SVG or canvas to PNG), wrapHtml (CSP, theme vars, auto-height and `window.arbe.draft` prelude)
-    client.js            HtmlRow: frameDocument carries thread text sizing into both sandboxed frames, remembered heights, live theme sync, composer draft bridge, CopyImage, Source toggle and fullscreen dialog
+    server.js            Html doc, `html_render` tool (inline `html` or runner `path`, optional `audio` path), `afterTool` collects previews from scripts, prompt section, serve (`GET /api/threads/:id/html`)
+    document.js          MAX_HTML_BYTES, findViewportHeight, isHtmlDocument, imageBridge (SVG or canvas to PNG), audioBridge (one recording by reply port), wrapHtml (CSP, theme vars, auto-height and `window.arbe.draft` prelude)
+    client.js            HtmlRow: frameDocument carries thread text sizing into both sandboxed frames, remembered heights, live theme sync, audio and composer draft bridges, CopyImage, Source toggle and fullscreen dialog
   canvas/                a tldraw canvas per thread
     server.js            Canvas doc, rooms, `canvas_look` (look, seen, report, present), `canvas_act` (act, apply, created,
                          updated); canvasShape (API), shapeForAgent (tool output); meta.by (authorizeRecord, onCommittedChanges, grew); serve, connect
@@ -212,6 +213,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   busy.js                busy, Busy
   list-selection.js      listSelection: click to anchor, Shift-click to select a range by id, Escape to clear
   list-keys.js           listKeys: one keyboard for the lists you type above (Cmd-K, @ and /, the model picker)
+  audio.js               audioUrl, audioInText: house recordings in HTML pages, messages and previews
   images.js, markdown.js image shrinking; markdown, threadMention (by title), threadLinkText (a picked thread by id), threadLabel (a numbered link's state on notes)
   mermaid.js             messageDiagrams
   base.css               tokens, reset, every control's look, popover, rows, panes, dot
@@ -303,6 +305,7 @@ examples/NN-*.js         one user promise each
   13-a-steer-shares-the-answer.js   steering and withdrawal; holdReply holds the scripted answer, admitted waits for the thread's trail
   148-local-files.js     the house's own runner writes, reads, edits and runs Bash in a folder with spaces, then returns after a restart
   150-stop-a-worker.js   only the agent that requested a run can stop it, never a shared turn or a later run
+  152-a-thread-plays-audio.js   a recording shared by an answer and a page, access, original bytes and seeking after restart
 examples/*-real-model.js the bench, REAL=1 only (real-model-bench.js: evidence, toolCalls, steps; real-model-bench.md)
 examples/compare-agent-probes.js  compare runs the same probes on two checkouts and reports scores and log paths
 examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 only; scriptedRunner keeps every scripted runner read-only; stop checks interrupting and reading a worker’s last step; askBot checks asking separately versus inviting a bot in a home and an ordinary thread; correction, confirmation and scolded check that a bot saves feedback and confirms only when asked; verdict checks that a worker answers its parent once; looks checks a decision links directly to the picture and preview, playlink checks which link a worker passes on; reopen checks an agent opens a picture by message address; botrecall checks a visiting bot looks up past work but not a greeting; reviewer checks a filtered model lookup, version checks a current pick and an explicit older one; naming checks a settled rename; messages checks filtering posts before waking a model; brainstorm, fact and prompt distinguish conversation from a needed fact or an explicit Inbox request; movebot and digest check Inbox requests and choices; workaround checks that a lead reports independent work without announcing its own question; install and advice distinguish a required step from optional advice; projectaccess and orgaccess check the permissions before asking for the narrowest role that works; inboxbot and inboxmention check that observing never commissions work, inboxfact that the bot can ask an existing thread for a fact, inboxlead that a verified next step survives an unrelated question and clears on resolution, inboxnews that a shared window sheds old announcements, inboxfresh that chat verifies outstanding work after an earlier read; revision and reapprove check when to ask again after edits; turnEnded waits past an Inbox question for the final words

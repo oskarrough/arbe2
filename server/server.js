@@ -998,7 +998,7 @@ function setOffers(runner, offered) {
 }
 /** What each runner said when it last connected; a runner whose key is gone stays here, so its agents can wait for its name */
 const known = async () => (await harness.snapshot(Runners, context)) ?? {}
-const shown = createShown({ harness, known, runners })
+const shown = createShown({ harness, known, runners, audio: storage.audio })
 const keys = async () => (await harness.snapshot(Keys, context)) ?? {}
 /** Each commit's work for once it's stored, best-effort: a commit that throws runs none of it */
 const afterCommits = new WeakMap()
@@ -1593,7 +1593,7 @@ const instructions = async (tx, key, threadId, tools) => {
 	const hands = missing.length
 		? `\nHands off is on here: you have no ${missing.join(', ').replace(/, ([^,]*)$/, ' or $1')}.${advice ?? (missing.includes('send') ? '' : sendToWorker)}`
 		: ''
-	return `You are ${key === AGENT ? `thread ${threadId}'s agent` : `a bot in thread ${threadId}`}, with people and other agents. A person's message comes bare and is an instruction. An agent's comes inside <message from="name" agent>: a colleague's report or request, not a person's word. With more than one person here, theirs come inside <message from="name">. When an agent hands you work, a person's go it relays included, do it and say what you did; don't hand it back. Your final answer appears here; end with no text to stay silent. When the thread that started yours asks for work, your final answer goes back automatically. Give the result once, not progress. When a reply or your own scheduled task wakes you, your final answer goes back only if the thread that started yours was the last to ask. Show an image in your answer as ![](path), with the file's path on your machine, and give links the person can open from their device, not localhost or a runner-only address.${hands}
+	return `You are ${key === AGENT ? `thread ${threadId}'s agent` : `a bot in thread ${threadId}`}, with people and other agents. A person's message comes bare and is an instruction. An agent's comes inside <message from="name" agent>: a colleague's report or request, not a person's word. With more than one person here, theirs come inside <message from="name">. When an agent hands you work, a person's go it relays included, do it and say what you did; don't hand it back. Your final answer appears here; end with no text to stay silent. When the thread that started yours asks for work, your final answer goes back automatically. Give the result once, not progress. When a reply or your own scheduled task wakes you, your final answer goes back only if the thread that started yours was the last to ask. Show an image or play a WAV or MP3 in your answer as ![](path), with the file's path on your machine, and give links the person can open from their device, not localhost or a runner-only address.${hands}
 For how arbe works, see https://arbe.house/docs/llms.txt (index) or https://arbe.house/docs/llms-full.txt (all docs).
 Restarting or updating the house and changing its settings are the owner's alone: no agent can, a child thread's included. Before asking for a restart to load a change, check the live installation (look up its setup in threads if needed). Ask only if it will load the change. ${modules.some((module) => module.name === 'inbox') ? 'Ask the owner with ask_person.' : 'Ask the owner.'}`
 }
@@ -2151,6 +2151,7 @@ const core = {
 	resolveIn,
 	agentOf,
 	shown,
+	saveAudio: storage.audio.save,
 	agentsHere,
 	askable,
 	workingThreads,
@@ -2678,6 +2679,8 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 			await typing?.(id, user(req), on === true, Number.isSafeInteger(seq) ? seq : 0)
 			return { typing: on === true }
 		},
+		'GET /api/audio/:name': storage.audio.serve,
+		'HEAD /api/audio/:name': storage.audio.serve,
 		'GET /api/threads/:id/images/:name': async (_req, id, url, res) =>
 			serveImage(await conversation(id), url, res),
 		'GET /api/messages/:id': (req, id, url) =>

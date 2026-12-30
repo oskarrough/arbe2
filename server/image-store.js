@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite'
 import { NodeSqliteDatabase } from '@earendil-works/pi-durable/storage/sqlite/node'
+import { createAudio } from './audio.js'
 
 const imageTable = `create table arbe_images (hash text primary key, data any not null check (typeof(data) in ('blob', 'text'))) strict;`
 const imageTrigger = `
@@ -79,10 +80,11 @@ export async function openImageStorage(file) {
 		// Install the function before opening Pi: the trigger deliberately stops a server that cannot read references from writing.
 		let pack
 		db.function('arbe_pack_images', (record) => (pack ??= packer(db))(record))
-		const storage = await SqliteStorage.open(new NodeSqliteDatabase(db))
+		const connection = new NodeSqliteDatabase(db)
+		const storage = await SqliteStorage.open(connection)
 		if (!has(db, 'arbe_images')) db.exec(`begin immediate; ${imageTable} ${imageTrigger} commit`)
 		else db.exec(imageTrigger)
-		return withImages(storage, db)
+		return Object.assign(withImages(storage, db), { audio: createAudio(connection) })
 	} catch (error) {
 		if (db.isOpen) db.close()
 		throw error

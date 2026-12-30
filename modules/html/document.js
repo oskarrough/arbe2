@@ -73,7 +73,7 @@ export function findViewportHeight(html) {
 }
 
 const CSP =
-	"default-src 'none'; base-uri 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none';"
+	"default-src 'none'; base-uri 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; media-src blob:; font-src data:; form-action 'none';"
 
 const THEME_VARS =
 	'--bg:Canvas;' +
@@ -197,11 +197,26 @@ function imageBridge(window, post) {
 	})
 }
 
-function preludeScript(fullscreen) {
+// Only the embedding page can authenticate to the house. A reply port keeps the recording
+// with this document even if the frame navigates away while the download is in flight.
+function audioBridge(window) {
+	const { port1, port2 } = new MessageChannel()
+	window.addEventListener('DOMContentLoaded', () => {
+		port1.onmessage = ({ data }) => {
+			port1.close()
+			const player = window.document.querySelector('audio')
+			if (player && data instanceof Blob) player.src = URL.createObjectURL(data)
+		}
+	})
+	window.parent.postMessage({ arbeHtml: 1, type: 'audio' }, '*', [port2])
+}
+
+function preludeScript(fullscreen, audio) {
 	return `(function(){
 var P=window.parent;
 var post=function(msg){if(P&&P!==window)P.postMessage(Object.assign({arbeHtml:1},msg),"*");};
 (${imageBridge})(window,post);
+${audio ? `(${audioBridge})(window);` : ''}
 var gestureAt=0;
 var markGesture=function(e){if(e.isTrusted)gestureAt=Date.now();};
 window.addEventListener("pointerdown",markGesture,true);
@@ -319,11 +334,11 @@ function blankNonMarkup(html) {
  * Only injects inside an existing `<head>` or `<html>` when nothing executable precedes it, and ensures a doctype
  * so the page always renders in standards mode.
  * @param {string} html
- * @param {{ appearance?: 'light' | 'dark' | 'light dark', fullscreen?: boolean, fontSize?: number, lineHeight?: number }} [options]
+ * @param {{ appearance?: 'light' | 'dark' | 'light dark', fullscreen?: boolean, fontSize?: number, lineHeight?: number, audio?: boolean }} [options]
  */
 export function wrapHtml(
 	html,
-	{ appearance = 'light dark', fullscreen = false, fontSize, lineHeight } = {},
+	{ appearance = 'light dark', fullscreen = false, fontSize, lineHeight, audio } = {},
 ) {
 	const scan = blankNonMarkup(html)
 	const hasCharset = /<meta\s[^<>]*charset/i.test(scan.slice(0, 4096))
@@ -333,7 +348,7 @@ export function wrapHtml(
 		hasViewport ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1">',
 		`<meta http-equiv="Content-Security-Policy" content="${CSP}">`,
 		`<style id="arbe-theme">${baseCss(appearance, fullscreen, fontSize, lineHeight)}</style>`,
-		`<script>${preludeScript(fullscreen)}</script>`,
+		`<script>${preludeScript(fullscreen, audio)}</script>`,
 	].join('')
 	const docStart = /^\s*(?:<!doctype[^>]*>\s*)?/i.exec(scan)
 	const hasDoctype = /^\s*<!doctype\b/i.test(scan)
