@@ -21,13 +21,7 @@ import {
 	retitling,
 } from '../lists.js'
 import { people } from '../messages.js'
-import {
-	archiveThread,
-	family,
-	openInsights,
-	newThreadTools,
-	setNewThreadTools,
-} from '../router.js'
+import { archiveThread, family, newThreadTools, setNewThreadTools } from '../router.js'
 import { server } from '../server.js'
 import { formatAgent, shortLabel } from '../agent.js'
 import { Prompt, BotSettings, botThreadIds, ForgetBot } from './bot.js'
@@ -35,6 +29,7 @@ import { previewThreads, stateOf, ThreadItem, urgency } from './thread-list.js'
 import { Switch } from './dot.js'
 import { messagesOnly, setMessagesOnly } from './thread-view.js'
 import { PiSource } from './pi-sessions.js'
+import { ThreadInsights } from './thread-insights.js'
 import { threadSpent } from './usage.js'
 import { openTaskForm, ThreadTasks, threadTasks } from './schedule.js'
 import { agent, folderOf, openPicker, unpickBot } from './composer.js'
@@ -353,6 +348,16 @@ export function DetailsPage(props) {
 		id()
 		return { id: 'settings', label: 'Settings', page: settings }
 	})
+	const insightsSection = createMemo(() => {
+		id()
+		return {
+			id: 'insights',
+			label: 'Insights',
+			note: spent,
+			page: () =>
+				html`<${ThreadInsights} thread=${id} tasks=${() => (scheduling() ? tasks().length : 0)} />`,
+		}
+	})
 	const sections = () =>
 		[
 			others().length && {
@@ -389,7 +394,7 @@ export function DetailsPage(props) {
 				label: bot() ? 'What the bot gets' : 'What the agent gets',
 				page: () => html`<${Prompt} bot=${bot} thread=${id} />`,
 			},
-			server().modules.includes('insights') && { id: 'insights', label: 'Insights', note: spent },
+			server().modules.includes('insights') && insightsSection(),
 		].filter(Boolean)
 	return html`
 		<aside class="side thread-details" aria-label="Thread details">
@@ -408,7 +413,7 @@ export function DetailsPage(props) {
 					title="Details"
 					sections=${sections}
 					open=${() => sideSection(id())}
-					onOpen=${(section) => (section === 'insights' ? openInsights(`tree=${id()}`) : setPage(section))}
+					onOpen=${setPage}
 					wide=${false}
 					search=${false}
 					head=${html`<${PageTabs} id=${id()} />`}

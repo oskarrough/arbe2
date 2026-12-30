@@ -94,11 +94,16 @@ import { Busy, busy } from '../busy.js'
 import { imageKey, imageUrl, lightboxes } from '../images.js'
 import { markdown, questionLine, questionRest } from '../markdown.js'
 import { messageDiagrams } from '../mermaid.js'
-import { inboxBeside, SideToggle, sideOf, toggleSide } from '../side.js'
+import { inboxBeside, onPhone, openSide, SideToggle, sideOf, toggleSide } from '../side.js'
 import { NotesRow, noteToggle } from '../../modules/notes/client.js'
 import { HtmlRow } from '../../modules/html/client.js'
 import { ScheduledRun, ScheduledTaskSet, ThreadTasks } from './schedule.js'
-import { messagesOnly as messagesOnlyIn, PIPELINE, stageOn } from './thread-view.js'
+import {
+	messagesOnly as messagesOnlyIn,
+	setMessagesOnly,
+	PIPELINE,
+	stageOn,
+} from './thread-view.js'
 import { MESSAGE_STAGES, runStages, storedRows } from '../rows.js'
 import { askEntry } from '../full-entry.js'
 
@@ -461,16 +466,37 @@ export function Thread(props) {
 		if (row) revealRow(row, row.at < effectiveFrom() && row.at, behavior)
 	}
 	/** Scrolls to a row already found; `from` is its `at` when it's above the rows shown and they have to start there first */
-	const revealRow = (row, from, behavior) => {
+	const revealRow = (row, from, behavior, result = undefined) => {
 		if (from !== false) {
 			hold()
 			setShownFrom(from)
 		}
 		let frames = 0
 		const look = () => {
-			const element = list?.querySelector(`:scope > li[data-entry="${entryOf(row)}"]`)
-			if (element) reveal(element, behavior)
-			else if (++frames < 60) requestAnimationFrame(look)
+			if (result) {
+				const turn = resultTurn(row, result)
+				if (!turn || !list) return
+				if (row.activity) {
+					const first = row.activity[0]
+					const group = list?.querySelector(
+						`[data-activity-turn="${CSS.escape(String(first.turn?.delivery ?? first.key))}"] > details`,
+					)
+					if (group) group.open = true
+				}
+				const fold = list?.querySelector(`[data-turn="${turn.delivery}"] > details`)
+				if (fold) fold.open = true
+				const call = fold?.querySelector(`[data-result="${result}"] > details`)
+				if (call) call.open = true
+				if (call || fold?.querySelector(':scope > :not(summary, ol)')) {
+					unfollow.get(list)?.()
+					return reveal((call ?? fold).querySelector('summary'), behavior)
+				}
+			} else {
+				const element = list?.querySelector(`:scope > li[data-entry="${entryOf(row)}"]`)
+				if (element) return reveal(element, behavior)
+			}
+			if (++frames < 60) requestAnimationFrame(look)
+			else if (result) report(new Error('Could not open this tool call'))
 		}
 		requestAnimationFrame(look)
 	}
@@ -587,15 +613,19 @@ export function Thread(props) {
 	// unfolded, then its row, or a notice why there's none
 	createEffect(
 		() => {
-			const message = wanted()[props.id]
+			const target = wanted()[props.id]
+			const result = typeof target === 'object' ? target.result : null
+			const message = typeof target === 'number' ? target : null
 			// Once the feed's first page replaced any kept from before, and the rows on screen have their first window, so
 			// a jump above it moves the window, not the other way round
 			// Its row and whether there's more above are read too, so unfolding or a page that brought nothing goes on
-			if (!(message && fed().arrived() && ready() && initialFrom() !== undefined)) return null
-			const row = rowOf(message)
+			if (!((message || result) && fed().arrived() && ready() && initialFrom() !== undefined))
+				return null
+			const row = result ? rows.find((row) => resultTurn(row, result)) : rowOf(message)
 			return {
 				message,
-				loaded: messages().some((entry) => entry.id === message),
+				result,
+				loaded: result ? !!row : messages().some((entry) => entry.id === message),
 				row,
 				from: !!row && row.at < effectiveFrom() && row.at,
 				folded: cut() && !unfolded(),
@@ -605,9 +635,11 @@ export function Thread(props) {
 		(asked) => {
 			if (!asked) return
 			const { message, loaded, row, from, folded, earlier: more } = asked
+			if (asked.result && !row && folded) return void setUnfolded(true)
 			if (!loaded && more) return void loadEarlier(props.id, true)
 			if (!loaded) {
 				shown(props.id)
+				if (asked.result) return report(new Error('This tool call is not shown in the thread'))
 				api(`/api/messages/${message}?thread=${props.id}`).then(
 					({ entry }) =>
 						report(
@@ -624,7 +656,7 @@ export function Thread(props) {
 			if (!row && folded) return void setUnfolded(true)
 			shown(props.id)
 			if (!row) return report(new Error('That message has no row of its own here to show'))
-			revealRow(row, from, 'instant')
+			revealRow(row, from, 'instant', asked.result)
 		},
 	)
 	// What you send keeps some of the view free under it, so the answer fills that without moving anything, and what came before stays in sight
@@ -1318,7 +1350,16 @@ function reveal(row, behavior = /** @type {ScrollBehavior} */ ('smooth')) {
 }
 
 /** The message each thread is asked to show, by thread id, until its column has shown it or said why it can't */
-const [wanted, setWanted] = createSignal(/** @type {Record<number, number>} */ ({}))
+const [wanted, setWanted] = createSignal(/** @type {Record<number, number|{result:number}>} */ ({}))
+const resultTurn = (row, result) =>
+	(row.activity ?? [row]).find((item) =>
+		item.turn?.steps.some((step) => step.result?.at === result),
+	)?.turn
+export function showResult(thread, result) {
+	if (onPhone()) openSide(thread, null)
+	if (messagesOnlyIn(thread)) setMessagesOnly(thread, false)
+	setWanted((all) => ({ ...all, [thread]: { result } }))
+}
 /** Shown once: the address lets go of the message too, so a later reload opens the thread at its newest */
 const shown = (thread) => {
 	setWanted((all) => {

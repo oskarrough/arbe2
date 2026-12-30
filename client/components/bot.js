@@ -753,11 +753,14 @@ const sectionLabel = (section) =>
  * own conversation at that answer: each section in order, read-only, labelled by who adds it, then its tools
  */
 export function Prompt(props) {
-	/** The bot's agent here, or else the thread's own */
+	const tokens = (text) => Math.ceil((text?.length ?? 0) / 4)
+	const estimate = (count) => `≈${count.toLocaleString()} tokens`
+	const agents = () => threadOf(props.thread)?.agents ?? []
+	const [selected, setSelected] = createSignal(null)
 	const agentHere = () =>
-		threadOf(props.thread)?.agents.find((agent) =>
-			props.bot ? agent.name === props.bot.name : !agent.to?.home,
-		)
+		agents().find((agent) => agent.conversation === selected()) ??
+		agents().find((agent) => (props.bot ? agent.name === props.bot.name : !agent.to?.home)) ??
+		agents()[0]
 	const told = createMemo(() => {
 		// Read again as its status moves, so after each of its turns
 		const { conversation, status: _status } = agentHere() ?? {}
@@ -765,13 +768,28 @@ export function Prompt(props) {
 			? { at: null, sections: [], tools: [] }
 			: api(`/api/conversations/${conversation}/prompt`)
 	})
+	const sections = createMemo(() => shownSections(told().sections, homeBot(agentHere()?.to?.home)))
+	const descriptions = () => told().tools.reduce((sum, tool) => sum + tokens(tool.description), 0)
+	const subtotal = () =>
+		sections().reduce((sum, section) => sum + tokens(section.text), descriptions())
 	return html`
 		<div class="prompt">
+			<${Show} when=${() => agents().length > 1}>
+				<select aria-label="Agent" onChange=${(event) => setSelected(Number(event.target.value))}>
+					<${For} each=${agents}
+						>${(agent) => html`<option value=${() => agent.conversation} selected=${() => agentHere() === agent}>${() => agent.name}</option>`}<//
+					>
+				</select><//
+			>
 			<${Loading} fallback=${html`<p class="mute">Reading what it got…</p>`}>
 				<${Show}
 					when=${() => told().at}
 					fallback=${html`<p class="mute">Nothing yet. It shows here after the first answer.</p>`}
 				>
+					<p>
+						${() => estimate(subtotal())} for instructions and tool descriptions, not the whole
+						context.
+					</p>
 					<p class="mute">
 						From its last turn, ${() => when(told().at)}. Agent instructions are in
 						<a
@@ -783,16 +801,15 @@ export function Prompt(props) {
 							>Settings</a
 						>.
 					</p>
-					<${For} each=${() => shownSections(told().sections, props.bot)}
+					<${For} each=${sections}
 						>${(section) => html`
 							<details class="fold" open=${section.open}>
 								<summary>
 									<h3>${sectionLabel(section)}</h3>
 									<small
 										>${() =>
-											section.updated
-												? `updated ${when(section.updated)}`
-												: `${section.text.length.toLocaleString()} characters`}</small
+											estimate(tokens(section.text)) +
+											(section.updated ? ` · updated ${when(section.updated)}` : '')}</small
 									>
 								</summary>
 								<pre>${section.text}</pre>
@@ -802,7 +819,10 @@ export function Prompt(props) {
 					<details class="fold">
 						<summary>
 							<h3>Tools</h3>
-							<small>${() => told().tools.length}</small>
+							<small
+								>${() =>
+									`${told().tools.length} · ${estimate(descriptions())} in descriptions`}</small
+							>
 						</summary>
 						<ul class="rows">
 							<${For} each=${() => told().tools}
@@ -810,7 +830,8 @@ export function Prompt(props) {
 									html`<li>
 										<div>
 											<span>${tool.name}</span>
-											<small>${tool.description}</small>
+											<small>${tool.description}</small
+											><small>Description · ${estimate(tokens(tool.description))}</small>
 										</div>
 									</li>`}<//
 							>

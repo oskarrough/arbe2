@@ -87,7 +87,10 @@ export function Turn(props) {
 	/** A closed turn of one step opens straight to what that step holds, with no row naming it again */
 	const single = () => (!props.live && steps().length === 1 ? steps()[0] : null)
 	return html`
-		<li class=${() => ({ turn: true, live: !!props.live, same: !props.name })}>
+		<li
+			data-turn=${() => props.turn?.delivery}
+			class=${() => ({ turn: true, live: !!props.live, same: !props.name })}
+		>
 			<${Show} when=${() => props.name}
 				><${Name} author=${() => props.name} home=${() => props.agent?.to?.home}
 			/><//>
@@ -156,7 +159,10 @@ export function Activity(props) {
 		return elapsed >= 1000 ? `${words} · ${seconds(elapsed)}` : words
 	}
 	return html`
-		<li class=${() => ({ turn: true, activity: true, same: !props.name })}>
+		<li
+			data-activity-turn=${() => props.rows[0]?.turn?.delivery ?? props.rows[0]?.key}
+			class=${() => ({ turn: true, activity: true, same: !props.name })}
+		>
 			<${Show} when=${() => props.name}>
 				<${Name} author=${() => props.name} home=${() => props.agent?.to?.home} />
 			<//>
@@ -342,6 +348,7 @@ function Call(props) {
 	onSettled(() => () => shown && light(null, shown))
 	return html`
 		<li
+			data-result=${() => result()?.at}
 			class=${() =>
 				props.step.name
 					? { call: true, failed: result()?.error, running: !result() }
@@ -471,7 +478,7 @@ const tick = () => {
  */
 const [conversations, setConversations] = createStore({}, { shallow: true })
 
-export { conversations }
+export { conversations, clock, tick }
 
 /** Each agent's newest compaction cut, as the socket sends it with the first batch and after each compaction: `null` for none */
 const [compactions, setCompactions] = createStore({}, { shallow: true })

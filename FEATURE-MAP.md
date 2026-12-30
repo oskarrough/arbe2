@@ -193,6 +193,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   lists.js               the lists and their actions: threads, archivedThreads, threadRows, bots, inboxBotPage and inboxHome (the Inbox composer replaces that home in Bots and Activity), runners, inboxQuestions (`inbox` feed), inboxUnread (`threads` feed, split into replies, failures and Finished), inboxWaits (badge count),
                          `archiveRow`, `renameThread`, `setMentionsOnly`, `dismissQuestion`, `markRead`, `saveBot`, `forgetBotRow`, `revokeRunner`; threadOf, homeOf, homeBot, familyOf, forksIn, titleOf
   hues.js                hues, paint, hueOf, colorOf, tintOf
+  thread-insights.js     runSQL, callsSQL: one thread’s runs with spend outside runs, one run’s calls in order
   insights.js            selection, period, insightsSQL: the filters in the address and the two periods in one grouped read of the house
   router.js              router and columns: current, page, openThread, followThread, hrefOf, Back and Forward, family, columns, columnAddress, openBeside, openInbox, closeInbox and openInsights; archiveThread and forgetBot (leave the thread first), createThread, fork
   request-key.js         requestKey, a random UUID for writes and draft pages, including over plain HTTP
@@ -274,6 +275,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     insights.js            Insights, comparison, findings, breakdowns, ask: exploring runs, Inbox questions and spend, and drafting a question about them
     inbox.js               Inbox, brief, Activity (with insights: animateActivity follows threads between sections, ActivityRow shows a WorkingThread or the latest message, active children keep their parent out of RecentThreads, time.js withinHours divides Last hour from Earlier), InboxQuestion (the QuestionCard from thread.js, its line starting with the thread's title), FailedRun (a failure, with up to three linked lines and Dismiss), FinishedThread (one line per thread under the folded Finished), InboxRow, InboxWhen
     checkouts.js           CheckoutChoice (the picker's main or its own), CheckoutDetails (a thread's details); newThreadCheckout is in router.js
+    thread-insights.js     ThreadInsights, Active, Run and Calls: live work, child threads, questions, schedules and the calls behind a run; thread.js showResult opens a tool result in the conversation
     thread-details.js      DetailsPage: a Sections list of pages (Threads, Scheduled tasks, Settings with What the agent gets under it, Insights), each row with its count or total (schedule.js threadTasks, usage.js threadSpent); above it up to five live threads (thread-list.js previewThreads); memberOf gives each its status and note, the Threads page holds the pieces (pieces, PieceItem); Settings has Messages only and removable lists bots you can remove; a phone's bar ‹ steps back a page through side.js sideBack
     pi-sessions.js         PiSessionList, ImportPiSession (a new thread's Import a pi session), PiSource
     agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)

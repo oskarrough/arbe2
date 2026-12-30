@@ -5849,3 +5849,67 @@ paper and accent over one 360px column, its middle 40% down the screen */
 		}
 	}
 }
+.thread-insights {
+	padding-inline: var(--space-2);
+	font-size: var(--text-ui);
+	font-variant-numeric: tabular-nums;
+	h3 {
+		padding-inline: 0;
+	}
+	> .pair {
+		min-height: 1.55em;
+	}
+	select {
+		max-width: 60%;
+	}
+	.pair {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--space-2);
+		min-width: 0;
+	}
+	.pair > span:first-child {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.pair > span:last-child {
+		flex: none;
+	}
+	button.pair {
+		width: 100%;
+	}
+	small {
+		display: block;
+		color: var(--mute);
+	}
+	details {
+		border-top: 1px solid var(--line);
+		padding-block: var(--space-2);
+	}
+	summary {
+		position: relative;
+		padding-right: calc(var(--icon-small) + var(--space-1));
+		&::after {
+			position: absolute;
+			right: 0;
+			top: 0;
+		}
+	}
+	summary:hover,
+	details[open] summary {
+		color: var(--pick);
+	}
+	.calls {
+		padding-inline-start: var(--space-2);
+		border-inline-start: 2px solid var(--line);
+		margin-block: var(--space-2);
+	}
+	.calls > .pair {
+		margin-top: var(--space-2);
+	}
+	.calls > button.pair {
+		color: var(--pick);
+	}
+}

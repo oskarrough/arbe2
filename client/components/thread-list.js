@@ -374,7 +374,10 @@ export const threadMenu = (id, { open = true, onRename = undefined, jump = false
 		insights &&
 			(!bot || jump) && {
 				label: jump ? 'Insights for this thread' : 'Insights',
-				run: () => openInsights(`tree=${id}`),
+				run: () => {
+					openThread(id)
+					openSide(id, 'details', 'insights')
+				},
 			},
 		{ label: 'Rename…', run: onRename ?? renameInDetails },
 		!bot &&
