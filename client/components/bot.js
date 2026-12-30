@@ -428,7 +428,7 @@ function Learned(props) {
 	const read = (lines) =>
 		lines.map(lessonOf).map((lesson) => ({ quote: '', seen: 0, last: '', ...lesson }))
 	const order = createMemo(() => {
-		const { loads, waits } = loadOrder(props.bot.learned ?? '')
+		const { loads, waits } = props.lessons
 		return { loads: read(loads), waits: read(waits) }
 	})
 	const most = () => Math.max(1, ...[...order().loads, ...order().waits].map(({ seen }) => seen))
@@ -503,6 +503,8 @@ function BotDreams(props) {
 }
 
 export function BotSettings(props) {
+	const [showLearned, setShowLearned] = createSignal(false)
+	const lessons = createMemo(() => loadOrder(props.bot.learned ?? ''))
 	/** A new name keeps everything else; the old one stays in messages already written */
 	const rename = async (next) => {
 		if (bots.some((bot) => bot.name === next)) throw new Error(`${next} is another bot`)
@@ -575,8 +577,14 @@ export function BotSettings(props) {
 				label="Bot instructions"
 				placeholder="Who it is, in its words or yours"
 			/>
-			<h3>Learned</h3>
-			<${Learned} bot=${() => props.bot} />
+			<details class="fold bot" onToggle=${(event) => setShowLearned(event.currentTarget.open)}>
+				<summary>
+					<h3>Learned (${() => lessons().loads.length + lessons().waits.length})</h3>
+				</summary>
+				<${Show} when=${showLearned}>
+					<${Learned} bot=${() => props.bot} lessons=${lessons} />
+				<//>
+			</details>
 			<button
 				type="button"
 				class="ghost small prompt-link"
