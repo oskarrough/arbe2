@@ -112,10 +112,11 @@ DELETE /api/runners/:name
 GET    /api/invites
 POST   /api/invites {name}
 DELETE /api/invites/:name
-GET    /api/usage?since=ms&until=ms              tokens and cost
-GET    /api/usage?limits                         subscription limits by runner and provider (403 when sharing is off)
-GET    /api/house                                {views}: tables and columns (`house` module)
-GET    /api/house?sql=select&limit=20            {columns, rows, more}; `sql=schema` lists the tables
+GET    /api/insights?since=ms&until=ms           tokens and cost
+GET    /api/threads/:id/insights                 usage for this thread and its subthreads
+GET    /api/insights?limits                      subscription limits by runner and provider (403 when sharing is off)
+GET    /api/insights?schema                      {views}: tables and columns
+GET    /api/insights?sql=select&limit=20         {columns, rows, more}; `sql=schema` lists the tables
 POST   /api/backup {folder}
 ```
 
@@ -123,9 +124,9 @@ POST   /api/backup {folder}
 
 `tools.runners({})` lists machines without fetching model catalogs. Use `tools.runners({name: "laptop"})` for one machine. In scripts, including scheduled tasks, add `catalog: true` to get the full rows with model lists as before. `tools.runners({name: "laptop", catalog: true})` and `GET /api/runners?name=laptop` include `available`, a list of `provider/model` names, and `cached`, true when only the shortlist was available.
 
-`GET /api/usage?limits` gives a row per runner and provider. Each window has a label, the percentage `remaining` and `resetsAt` in milliseconds or `null`. The row's `status` is `current`, `stale` for an old reading, `not-shared` when the runner declined, or `unknown` when there's no reading.
+`GET /api/insights?limits` gives a row per runner and provider. Each window has a label, the percentage `remaining` and `resetsAt` in milliseconds or `null`. The row's `status` is `current`, `stale` for an old reading, `not-shared` when the runner declined, or `unknown` when there's no reading.
 
-`tools.house({sql, limit})` and the API accept one read-only SQLite query. `limit` defaults to 200 rows. Values below 1 become 1 and values above 200 become 200. `more` is true if the query found another row.
+`tools.insights({sql, limit})` and the API accept one read-only SQLite query. `limit` defaults to 200 rows. Values below 1 become 1 and values above 200 become 200. `more` is true if the query found another row.
 
 That's most of it, not all. Every route is one line in the table near the end of [server/server.js](../server/server.js), and a module's own are in its file in [modules/](../modules). For the exact fields, make the request and look at what comes back, or have your agent read the code.
 

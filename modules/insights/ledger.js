@@ -1,7 +1,7 @@
 /**
- * GET /api/usage returns {total, models, days, threads, by, threadCount}. `by` groups spend by bot, a thread's own
+ * GET /api/insights returns {total, models, days, threads, by, threadCount}. `by` groups spend by bot, a thread's own
  * agent, module purpose or compaction. Days start at midnight in `timeZone` (default: the server's zone).
- * GET /api/threads/:id/usage returns {total, models}, with model rows by agent or purpose. `withChildren` includes
+ * GET /api/threads/:id/insights returns {total, models}, with model rows by agent or purpose. `withChildren` includes
  * all descendants, archived too, and is absent on a leaf. Both routes take `since` (inclusive) and `until` (exclusive)
  * in epoch milliseconds. Each sum has calls, input, output, cacheRead, cacheWrite, cost and billed. Cost is list price
  * in dollars; billed counts that price for metered models, otherwise only cost the provider itself reported.
@@ -17,6 +17,7 @@ const HOUR = 3_600_000
 
 /** A thread's module calls, an hour's calls of one purpose and model in each bucket */
 const Spent = defineDoc({
+	// The document kind is part of the stored ledger, independent of the module name.
 	kind: 'arbe.usage',
 	version: 1,
 	scope: 'conversation',
@@ -187,7 +188,8 @@ export function ledger(core) {
 	}
 
 	async function serve(threadId, query, body) {
-		if (body !== undefined) throw new Error('Usage is GET /api/usage or /api/threads/:id/usage')
+		if (body !== undefined)
+			throw new Error('Usage is GET /api/insights or /api/threads/:id/insights')
 		return threadId === undefined ? house(query) : thread(threadId, query)
 	}
 
@@ -196,16 +198,16 @@ export function ledger(core) {
 		(change.type === 'entry' && ['pi.assistant', 'pi.compaction'].includes(change.value.kind)) ||
 		(change.type === 'document' &&
 			[UsageDoc.definition.kind, Spent.definition.kind].includes(change.record.kind))
-	core.feed.define('usage', {
-		keyOf: () => 'usage',
-		all: async (_viewer, _param, query) => [{ key: 'usage', ...(await house(query)) }],
+	core.feed.define('insights', {
+		keyOf: () => 'insights',
+		all: async (_viewer, _param, query) => [{ key: 'insights', ...(await house(query)) }],
 		match: (change) =>
 			spendChanged(change) || (change.type === 'document' && change.record.kind === 'arbe.thread'),
 	})
-	core.feed.define('usage/', {
-		keyOf: () => 'usage',
+	core.feed.define('insights/', {
+		keyOf: () => 'insights',
 		all: async (_viewer, param, query) => [
-			{ key: 'usage', ...(await thread(Number(param), query)) },
+			{ key: 'insights', ...(await thread(Number(param), query)) },
 		],
 		match: spendChanged,
 	})

@@ -21,7 +21,13 @@ import {
 	retitling,
 } from '../lists.js'
 import { people } from '../messages.js'
-import { archiveThread, family, newThreadTools, setNewThreadTools } from '../router.js'
+import {
+	archiveThread,
+	family,
+	openInsights,
+	newThreadTools,
+	setNewThreadTools,
+} from '../router.js'
 import { server } from '../server.js'
 import { formatAgent, shortLabel } from '../agent.js'
 import { Prompt, BotSettings, botThreadIds, ForgetBot } from './bot.js'
@@ -29,7 +35,7 @@ import { previewThreads, stateOf, ThreadItem, urgency } from './thread-list.js'
 import { Switch } from './dot.js'
 import { messagesOnly, setMessagesOnly } from './thread-view.js'
 import { PiSource } from './pi-sessions.js'
-import { threadSpent, ThreadUsage } from './usage.js'
+import { threadSpent } from './usage.js'
 import { openTaskForm, ThreadTasks, threadTasks } from './schedule.js'
 import { agent, folderOf, openPicker, unpickBot } from './composer.js'
 import { EditInPlace } from './edit-in-place.js'
@@ -73,7 +79,7 @@ function PieceItem(props) {
 
 /**
  * A thread's details as a page of the side column, the same list for a thread and a bot's home, built as Settings is:
- * its threads, its scheduled tasks, its settings and its usage, each a row with its count or total that opens its own
+ * its threads, its scheduled tasks, its settings and Insights, each a row with its count or total that opens its own
  * page in the column, with ‹ back. Above the rows, up to five live threads. A bot's settings add the bot's own.
  */
 export function DetailsPage(props) {
@@ -248,7 +254,7 @@ export function DetailsPage(props) {
 			return scheduling() ? id() : null
 		},
 	})
-	const spent = threadSpent(() => (server().modules.includes('usage') ? id() : null))
+	const spent = threadSpent(() => (server().modules.includes('insights') ? id() : null))
 	const settings = () =>
 		html`<div class="thread-settings" data-thread=${id()}>
 			<${Show} when=${() => server().modules.includes('pi-sessions')}>
@@ -383,12 +389,7 @@ export function DetailsPage(props) {
 				label: bot() ? 'What the bot gets' : 'What the agent gets',
 				page: () => html`<${Prompt} bot=${bot} thread=${id} />`,
 			},
-			server().modules.includes('usage') && {
-				id: 'usage',
-				label: 'Usage',
-				note: spent,
-				page: () => html`<${ThreadUsage} thread=${id()} />`,
-			},
+			server().modules.includes('insights') && { id: 'insights', label: 'Insights', note: spent },
 		].filter(Boolean)
 	return html`
 		<aside class="side thread-details" aria-label="Thread details">
@@ -407,7 +408,7 @@ export function DetailsPage(props) {
 					title="Details"
 					sections=${sections}
 					open=${() => sideSection(id())}
-					onOpen=${setPage}
+					onOpen=${(section) => (section === 'insights' ? openInsights(`tree=${id()}`) : setPage(section))}
 					wide=${false}
 					search=${false}
 					head=${html`<${PageTabs} id=${id()} />`}

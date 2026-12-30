@@ -264,7 +264,13 @@ export async function readConfig() {
 }
 
 /** Built-in modules that took a new name: old → new */
-const RENAMED = { sql: 'house', talk: 'send', status: 'terminal-status' }
+const RENAMED = {
+	sql: 'insights',
+	house: 'insights',
+	usage: 'insights',
+	talk: 'send',
+	status: 'terminal-status',
+}
 /** Modules that became part of arbe itself, so a list naming them, on or off, names nothing */
 const CORE = ['jump']
 
@@ -285,8 +291,9 @@ export function convertModuleList() {
 		return undefined
 	}
 	// A list the house would refuse anyway is left for its error to explain
-	if (!Array.isArray(config?.modules) || config.modules.some((name) => typeof name !== 'string'))
-		return undefined
+	const list = config?.modules ?? []
+	if (!Array.isArray(list) || list.some((name) => typeof name !== 'string')) return undefined
+	const usage = Object.hasOwn(config ?? {}, 'usage')
 	const signOf = (name) => (/^[+-]/.test(name) ? name[0] : '')
 	const bareOf = (name) => name.slice(signOf(name).length)
 	const core = (name) => CORE.includes(bareOf(name))
@@ -294,10 +301,11 @@ export function convertModuleList() {
 		const bare = bareOf(name)
 		return Object.hasOwn(RENAMED, bare) ? signOf(name) + RENAMED[bare] : name
 	}
-	const renamed = config.modules.filter((name) => rename(name) !== name)
-	const dropped = config.modules.filter(core)
-	if (!renamed.length && !dropped.length) return undefined
+	const renamed = list.filter((name) => rename(name) !== name)
+	const dropped = list.filter(core)
+	if (!renamed.length && !dropped.length && !usage) return undefined
 	const change = [
+		usage && `${file} had usage settings, now insights`,
 		renamed.length && `${file} named ${renamed.join(', ')}, now ${renamed.map(rename).join(', ')}`,
 		dropped.length && `${file} named ${dropped.join(', ')}, now always on, so no longer listed`,
 	]
@@ -316,13 +324,16 @@ export function convertModuleList() {
 			backup += `-${unique}`
 			writeFileSync(backup, text, options)
 		}
-		const modules = config.modules.filter((name) => !core(name)).map(rename)
-		// If both the old and new names were listed bare, keep that module on just once.
-		const signed = config.modules.some((name) => /^[+-]/.test(name))
+		const modules = list.filter((name) => !core(name)).map(rename)
+		const signed = list.some((name) => /^[+-]/.test(name))
+		if (usage) {
+			config.insights = { ...config.usage, ...config.insights }
+			delete config.usage
+		}
 		// Switches change the defaults and an empty list turns them all off, so losing the last switch means no list
 		const { modules: _, ...rest } = config
 		const converted =
-			signed && !modules.length
+			!config.modules || (signed && !modules.length)
 				? rest
 				: { ...config, modules: signed ? modules : [...new Set(modules)] }
 		writeFileSync(next, `${JSON.stringify(converted, null, '\t')}\n`, options)

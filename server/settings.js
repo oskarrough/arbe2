@@ -72,7 +72,7 @@ export function createHouseSettings({
 	async function saveSettings({ house, ...others }) {
 		const {
 			modules: wanted = {},
-			usage,
+			insights,
 			memory,
 			director,
 			sharedInstructions: shared,
@@ -90,7 +90,7 @@ export function createHouseSettings({
 		const live = { ...settings.config }
 		const needsRestart = []
 		// The rest are modules' own settings, which each module checks and completes, the Matrix bot signing in
-		const handled = ['modules', 'usage', 'memory', 'director', 'sharedInstructions', 'owner']
+		const handled = ['modules', 'insights', 'memory', 'director', 'sharedInstructions', 'owner']
 		for (const [name, given] of Object.entries(others)) {
 			if (handled.includes(name) || !Object.hasOwn(defaults, name)) continue
 			next[name] = await configureModule(name, given, onDisk[name])
@@ -139,9 +139,10 @@ export function createHouseSettings({
 			if (!now) needsRestart.push(section)
 		}
 		const trimmed = (value) => (typeof value === 'string' ? value.trim() : '')
-		if (usage?.limits !== undefined) {
-			if (typeof usage.limits !== 'boolean') throw new Error('usage.limits must be true or false')
-			put('usage', 'limits', true, !usage.limits)
+		if (insights?.limits !== undefined) {
+			if (typeof insights.limits !== 'boolean')
+				throw new Error('insights.limits must be true or false')
+			put('insights', 'limits', true, !insights.limits)
 		}
 		if (memory?.model !== undefined) {
 			const model = trimmed(memory.model)

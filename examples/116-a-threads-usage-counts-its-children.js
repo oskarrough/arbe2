@@ -1,8 +1,8 @@
-/** MODULES=+usage: a thread's usage adds up what every thread under it spent, its children's children and archived
+/** MODULES=+insights: a thread's usage adds up what every thread under it spent, its children's children and archived
  * ones too, each once, beside its own; a thread with none under it has only its own */
 import { answered, api, check, done, say, scriptedRunner, server, until } from './lib.js'
 
-await server({ MODULES: '+usage' })
+await server({ MODULES: '+insights' })
 await scriptedRunner('laptop', () => say('on it'))
 const to = { runner: 'laptop', model: 'echo/echo' }
 
@@ -11,7 +11,7 @@ const start = async (title, parent) => {
 	await answered(id)
 	return id
 }
-const usage = async (id) => (await api('GET', `/api/threads/${id}/usage`)).json
+const usage = async (id) => (await api('GET', `/api/threads/${id}/insights`)).json
 /** A thread's usage once its own answer is counted */
 const counted = (id) =>
 	until(async () => {
@@ -61,7 +61,7 @@ const last = (await answered(grandchild)).entries.at(-1)
 const fork = (
 	await api('POST', `/api/threads/${grandchild}/fork`, { at: last.id, title: 'another way' })
 ).json
-const house = (await api('GET', '/api/usage?timeZone=UTC')).json
+const house = (await api('GET', '/api/insights?timeZone=UTC')).json
 check(
 	(await usage(fork.id)).total.calls === 0 &&
 		house.threadCount === 4 &&

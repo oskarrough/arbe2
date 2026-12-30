@@ -2205,7 +2205,7 @@ const core = {
 	/** A document's value as stored, read without a commit: a thread's or an agent's by `id`, the house's without */
 	snapshot: (doc, id) =>
 		id === undefined ? harness.snapshot(doc, context) : harness.snapshot(doc, id, context),
-	/** What a module's own model call spent, for the usage module to record; without it, nothing */
+	/** What a module's own model call spent, for Insights to record; without it, nothing */
 	spent: async (thread, purpose, reply) => {
 		for (const hook of spentHooks)
 			await hook(thread, purpose, reply).catch((error) => console.error(error))

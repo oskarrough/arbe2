@@ -99,7 +99,7 @@ function Client() {
 									<//>
 									<span
 										>${() => {
-											if (page().kind === 'usage') return 'Usage'
+											if (page().kind === 'insights') return 'Insights'
 											return current() ? titleOf(current()) : 'New thread'
 										}}</span
 									>

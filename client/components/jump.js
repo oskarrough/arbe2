@@ -18,8 +18,8 @@ import {
 	page,
 	openBeside,
 	openInbox,
+	openInsights,
 	openThread,
-	openUsage,
 } from '../router.js'
 import { isOwner, server } from '../server.js'
 import { matches } from '../matches.js'
@@ -227,7 +227,8 @@ export function Jump() {
 			},
 			joinHouse && { label: 'Join another house…', run: joinHouse },
 			houseControls && { label: 'Quit Arbe', run: houseControls.quit },
-			on('usage') && { label: 'Open usage', run: openUsage },
+			on('insights') && { label: 'Open insights', run: () => openInsights() },
+			on('insights') && { label: 'Open usage', run: () => openInsights('measure=usage') },
 		]
 			.filter(Boolean)
 			.map((action) => ({ key: `action ${action.label}`, ...action }))

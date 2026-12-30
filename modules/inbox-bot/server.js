@@ -89,7 +89,7 @@ async function snapshot(core, home = undefined) {
 	const [open, questions, rows] = await Promise.all([
 		core.threadList(core.owner),
 		core.listQuestions(),
-		core.modulesOn.includes('house') ? core.exact((all) => all(recent)) : null,
+		core.modulesOn.includes('insights') ? core.exact((all) => all(recent)) : null,
 	])
 	const { failures, replies, finished } = unreadGroups(open)
 	const now = Date.now()

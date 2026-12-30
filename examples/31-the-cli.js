@@ -59,7 +59,7 @@ for (const [folder, what] of [
 // Auto-title would rename the threads this lists by name
 const address = 'https://house.tail1.ts.net'
 writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({ address }))
-await server({ MODULES: '-auto-title' })
+await server({ MODULES: '-auto-title,-insights' })
 mkdirSync(`${dir}/review`)
 /** `arbe thread new` from a folder, as typed in a shell there; `arbe new` is the same command */
 const launch = (folder, ...words) =>
@@ -602,11 +602,11 @@ check(
 	(await cli('thread', 'ls', '-q')).trim().split('\n').includes(String(kept.thread)),
 	'arbe thread unarchive brings it back',
 )
-// `arbe house sql` goes to the running house, not to the houses on this machine; here its module is off
-const houseSql = await output('house', 'sql', 'select 1 as one').catch((error) => error)
+// `arbe insights` goes to the running house, not to the houses on this machine; here its module is off
+const insights = await output('insights', 'select 1 as one').catch((error) => error)
 check(
-	houseSql.code === 1 && /house module is off/.test(houseSql.stderr),
-	'arbe house sql asks the running house, which says when its module is off',
-	JSON.stringify([houseSql.stdout, houseSql.stderr]),
+	insights.code === 1 && /insights module is off/.test(insights.stderr),
+	'arbe insights asks the running house, which says when its module is off',
+	JSON.stringify([insights.stdout, insights.stderr]),
 )
 done()

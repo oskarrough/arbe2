@@ -46,7 +46,7 @@ export function limits({ runners, known, feed, presence, houseAddress }) {
 			const timeout = AbortSignal.timeout(10_000)
 			const signal = abortSignal ? AbortSignal.any([abortSignal, timeout]) : timeout
 			const result = await runners
-				.call(runner, { op: 'usage', proofs }, { signal })
+				.call(runner, { op: 'insights', proofs }, { signal })
 				.catch(() => null)
 			abortSignal?.throwIfAborted()
 			// Each reader can cancel its own call. An older reply cannot overwrite a newer check.
@@ -92,7 +92,7 @@ export function limits({ runners, known, feed, presence, houseAddress }) {
 	/** A window's reset passing turns it stale */
 	const minute = feed.source(0)
 	setInterval(() => (minute.value = Date.now()), 60_000).unref()
-	feed.define('usage-limits', {
+	feed.define('insights-limits', {
 		keyOf: (row) => `${row.runner}:${row.provider}`,
 		all,
 		sources: [presence, minute, cache],

@@ -2,7 +2,7 @@ import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, createStore, For, onSettled, Show } from 'solid-js'
 import { api, restarting, saveSettings } from '../feed.js'
 import { bots, runners, threadOf } from '../lists.js'
-import { followThread, hrefOf, openUsage } from '../router.js'
+import { followThread, hrefOf, openInsights } from '../router.js'
 import { isOwner, server } from '../server.js'
 import { forgetLinks, houseAddress, loadInvites, otherInvites, People } from './people.js'
 import { ModelPicker } from './model-picker.js'
@@ -70,8 +70,10 @@ export function Settings() {
 	const [open, setOpen] = createSignal('')
 	const [fromModules, setFromModules] = createSignal('')
 	const openModule = (name) => {
-		setFromModules(name)
-		setOpen(name)
+		const id = ownPage(name)?.id
+		if (!id) return
+		setFromModules(id)
+		setOpen(id)
 	}
 	const [settingsOpen, setSettingsOpen] = createSignal(false)
 	const [openedOnce, setOpenedOnce] = createSignal(false)
@@ -789,13 +791,17 @@ export function Settings() {
 			page: sentryPage,
 		},
 		{
-			id: 'usage',
+			id: 'insights',
 			group: 'Modules',
-			label: 'Usage',
-			also: 'tokens cost spend limits',
-			module: 'usage',
+			label: 'Insights',
+			also: 'usage runs failures tokens cost spend limits',
+			module: 'insights',
 			find: () => [
-				{ id: 'usage', label: 'Open usage', text: 'tokens cost spend subscription limits' },
+				{
+					id: 'insights',
+					label: 'Open insights',
+					text: 'usage runs failures tokens cost spend subscription limits',
+				},
 			],
 			page: rowsPage(
 				() => html`
@@ -804,25 +810,25 @@ export function Settings() {
 						'Share subscription limits',
 						'Everyone here, including guests and agents, can see limits and reset times on your local runners. Other runners opt in separately.',
 						html`<${Switch}
-							on=${() => setting('usage', 'limits')}
+							on=${() => setting('insights', 'limits')}
 							title="Share subscription limits"
 							disabled=${() => !editable()}
-							onToggle=${(value) => setDraftField('usage', 'limits', value)}
+							onToggle=${(value) => setDraftField('insights', 'limits', value)}
 						/>`,
 					)}
 					${settingRow(
-						'usage',
-						'Open usage',
-						'Tokens and cost at list price, by day, thread and model.',
+						'insights',
+						'Open insights',
+						'Explore runs, questions and spending across the house.',
 						html`<button
 							type="button"
 							class="small"
 							onClick=${(_event) => {
 								panel.hidePopover()
-								openUsage()
+								openInsights()
 							}}
 						>
-							Open usage
+							Open insights
 						</button>`,
 					)}
 				`,
@@ -916,7 +922,7 @@ export function Settings() {
 		},
 	]
 	const ownPage = (name) =>
-		shownSettingsSections().some(
+		shownSettingsSections().find(
 			(section) => section.group === 'Modules' && section.module === name,
 		)
 	onSettled(() => {
@@ -1013,7 +1019,7 @@ const modelLabel = (text) => {
 
 /** Each section Settings can edit, with each field's value while the server has none: a new section goes here alone */
 const DEFAULTS = {
-	usage: { limits: false },
+	insights: { limits: false },
 	memory: { model: '', compactAt: 100000 },
 	director: {},
 	matrix: { user: '', password: '', users: '', bot: 'Arbe', homeserver: '' },

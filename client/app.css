@@ -2194,102 +2194,6 @@ button.note-toggle {
 			white-space: pre-line;
 		}
 	}
-
-	/* A thread's usage: its cost on the closed line, then the split, its models by cost and a muted foot, all at
-	   the pane's own size. A model is one line, its share of the cost a faint bar under it. */
-	.thread-usage {
-		font-size: var(--text-ui);
-		line-height: var(--text-ui-line);
-		font-variant-numeric: tabular-nums;
-
-		> dl {
-			margin: var(--space-2) 0 0;
-
-			> div {
-				display: flex;
-				justify-content: space-between;
-				gap: var(--space-2);
-				padding-inline: var(--space-2);
-			}
-
-			dt {
-				color: var(--mute);
-			}
-
-			dd {
-				margin: 0;
-			}
-		}
-
-		> h3 {
-			margin-inline: var(--space-2);
-		}
-
-		> .usage-models {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto auto;
-			column-gap: var(--space-2);
-			margin: var(--space-2) 0 0;
-			padding: 0;
-			list-style: none;
-
-			> li {
-				position: relative;
-				display: grid;
-				grid-column: 1 / -1;
-				grid-template-columns: subgrid;
-				align-items: baseline;
-				padding: 2px var(--space-2) 5px;
-
-				> span {
-					grid-column: 1;
-					overflow: hidden;
-					text-overflow: ellipsis;
-					white-space: nowrap;
-				}
-
-				> small {
-					grid-column: 2;
-					color: var(--mute);
-					font-size: var(--text-small);
-					text-align: end;
-				}
-
-				> b {
-					grid-column: 3;
-					font-weight: normal;
-					text-align: end;
-				}
-
-				> i {
-					position: absolute;
-					bottom: 2px;
-					inset-inline-start: var(--space-2);
-					width: calc(var(--share) * (100% - 2 * var(--space-2)));
-					height: 2px;
-					border-radius: 1px;
-					background: var(--line);
-				}
-
-				> button {
-					grid-column: 1 / -1;
-					justify-self: start;
-					padding-inline: 0;
-					border: 0;
-					color: var(--mute);
-					font-size: var(--text-ui);
-				}
-			}
-		}
-
-		> .foot {
-			display: block;
-			margin: var(--space-2) var(--space-2) 0;
-			color: var(--mute);
-			font-size: var(--text-small);
-			line-height: var(--text-small-line);
-		}
-	}
 }
 
 .thread-details .instructions,
@@ -5760,4 +5664,188 @@ paper and accent over one 360px column, its middle 40% down the screen */
 /* A thread's title chip, on a phone too: its dot on the middle of the capitals beside it, not of the line */
 .thread-name > .dot::before {
 	vertical-align: calc(0.5cap - var(--dot) / 2);
+}
+
+/* Insights */
+/* A thread's usage: its cost on the closed line, then the split, its models by cost and a muted foot, all at
+	   the pane's own size. A model is one line, its share of the cost a faint bar under it. */
+.thread-usage {
+	font-size: var(--text-ui);
+	line-height: var(--text-ui-line);
+	font-variant-numeric: tabular-nums;
+
+	> dl {
+		margin: var(--space-2) 0 0;
+
+		> div {
+			display: flex;
+			justify-content: space-between;
+			gap: var(--space-2);
+			padding-inline: var(--space-2);
+		}
+
+		dt {
+			color: var(--mute);
+		}
+
+		dd {
+			margin: 0;
+		}
+	}
+
+	> h3 {
+		margin-inline: var(--space-2);
+	}
+
+	> .usage-models {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto auto;
+		column-gap: var(--space-2);
+		margin: var(--space-2) 0 0;
+		padding: 0;
+		list-style: none;
+
+		> li {
+			position: relative;
+			display: grid;
+			grid-column: 1 / -1;
+			grid-template-columns: subgrid;
+			align-items: baseline;
+			padding: 2px var(--space-2) 5px;
+
+			> span {
+				grid-column: 1;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+
+			> small {
+				grid-column: 2;
+				color: var(--mute);
+				font-size: var(--text-small);
+				text-align: end;
+			}
+
+			> b {
+				grid-column: 3;
+				font-weight: normal;
+				text-align: end;
+			}
+
+			> i {
+				position: absolute;
+				bottom: 2px;
+				inset-inline-start: var(--space-2);
+				width: calc(var(--share) * (100% - 2 * var(--space-2)));
+				height: 2px;
+				border-radius: 1px;
+				background: var(--line);
+			}
+
+			> button {
+				grid-column: 1 / -1;
+				justify-self: start;
+				padding-inline: 0;
+				border: 0;
+				color: var(--mute);
+				font-size: var(--text-ui);
+			}
+		}
+	}
+
+	> .foot {
+		display: block;
+		margin: var(--space-2) var(--space-2) 0;
+		color: var(--mute);
+		font-size: var(--text-small);
+		line-height: var(--text-small-line);
+	}
+}
+
+.thread.usage.insights {
+	> ul > li {
+		white-space: normal;
+		margin-top: var(--space-2);
+		padding-bottom: var(--space-1);
+	}
+	> ul > li.usage-total small,
+	> ul > li .breakdowns .row small {
+		white-space: normal;
+		margin: 0;
+	}
+	.usage-total {
+		margin-bottom: var(--space-4);
+	}
+	.rows {
+		gap: var(--space-1);
+	}
+	.rows > li > .row {
+		padding-block: var(--space-1);
+	}
+	button.row {
+		background: linear-gradient(
+			to right,
+			color-mix(in srgb, var(--pick) 9%, transparent) var(--share),
+			transparent var(--share)
+		);
+	}
+
+	nav {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-1);
+		&:not(:empty) {
+			margin-bottom: var(--space-2);
+		}
+		select {
+			margin-left: auto;
+		}
+		button {
+			max-width: 100%;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+	}
+	.findings .row {
+		justify-content: space-between;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.findings .row:hover {
+		background: var(--tint);
+	}
+	.breakdowns {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+		gap: var(--space-5);
+		font-size: var(--text-ui);
+		font-variant-numeric: tabular-nums;
+		section {
+			min-width: 0;
+		}
+		section:last-child {
+			grid-column: 1/-1;
+		}
+		h3 {
+			font-size: inherit;
+			margin: 0 0 var(--space-1);
+		}
+		.row {
+			white-space: normal;
+			overflow-wrap: anywhere;
+		}
+		.row:hover {
+			background: var(--tint);
+		}
+		.row > .amount {
+			text-align: end;
+			min-width: max-content;
+			flex: none;
+		}
+		.row small {
+			display: block;
+		}
+	}
 }

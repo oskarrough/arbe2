@@ -1,38 +1,30 @@
 /**
- * Usage: the tokens agents spent and their cost at list price. The house's as a page in the threads' place, opened from
- * settings: its totals, what the tokens were, each day, then threads, who spent it and models. A thread's in its details.
+ * Usage: the tokens agents spent and their cost at list price. The house's as a page in the threads' place, on the
+ * Usage tab in Insights: its totals, what the tokens were, each day, then threads, who spent it and models. A thread's on that same tab.
  */
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show } from 'solid-js'
+import { RANGES } from '../insights.js'
 import { feedItem } from '../feed.js'
 import { threadOf, titleOf } from '../lists.js'
-import { current, openThread } from '../router.js'
+import { openThread } from '../router.js'
 import { server } from '../server.js'
 import { shortLabel } from '../agent.js'
-import { Limits } from '../../modules/usage/client.js'
-import { Icon } from './icons.js'
+import { Limits } from '../../modules/insights/client.js'
 
 /** How far back a view counts, from local midnight `days - 1` days ago */
-const RANGES = [
-	{ key: 'today', label: 'Today', days: 1 },
-	{ key: 'week', label: 'Last 7 days', days: 7 },
-	{ key: 'fortnight', label: 'Last 14 days', days: 14 },
-	{ key: 'month', label: 'Last 30 days', days: 30 },
-	{ key: 'quarter', label: 'Last 90 days', days: 90 },
-	{ key: 'all', label: 'All time' },
-]
 const midnight = (back = 0) => new Date().setHours(-24 * back, 0, 0, 0)
-const sinceOf = (key) => {
+export const sinceOf = (key) => {
 	const { days } = RANGES.find((range) => range.key === key) ?? {}
 	return days ? midnight(days - 1) : 0
 }
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
-const number = new Intl.NumberFormat(undefined, {
+export const number = new Intl.NumberFormat(undefined, {
 	notation: 'compact',
 	maximumFractionDigits: 1,
 })
-const dollars = (value) =>
+export const dollars = (value) =>
 	`$${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const tokensOf = (count) => count.input + count.output + count.cacheRead + count.cacheWrite
 const cachedOf = (count) => {
@@ -54,10 +46,10 @@ const LIST_PRICE =
 	'List price is what the tokens would cost on an API key; a subscription login bills none of it.'
 
 /** The range picker both views share; each keeps its own pick */
-const Range = (props) => html`
+export const Range = (props) => html`
 	<select
 		class="small"
-		aria-label="Usage over"
+		aria-label="Time range"
 		onChange=${(event) => props.onPick(event.currentTarget.value)}
 	>
 		<${For} each=${RANGES}
@@ -165,119 +157,91 @@ const ModelRows = (props) => html`
 `
 
 /** The house's usage in the threads' place: totals, the token mix, each day, then threads, who spent it and models */
-export function Usage() {
-	const [range, setRange] = createSignal('fortnight')
+export function Usage(props) {
 	const [measure, setMeasure] = createSignal('cost')
-	const since = () => sinceOf(range())
-	const usage = feedItem(() => `usage?since=${since()}&timeZone=${timeZone}`)
+	const since = () => sinceOf(props.range)
+	const usage = feedItem(() => `insights?since=${since()}&timeZone=${timeZone}`)
 	return html`
-		<article class="thread current inbox usage" aria-label="Usage">
-			<header>
-				<h2 class="title">
-					<button type="button" class="ghost thread-name">
-						<span>Usage</span>
-					</button>
-				</h2>
-				<button
-					type="button"
-					class="ghost close"
-					title="Back to the thread"
-					aria-label="Close"
-					onClick=${() => openThread(current())}
+		<${Show} when=${() => server().settings?.insights?.limits}><${Limits} /><//>
+		<${Show} when=${usage} fallback=${html`<li class="mute">Counting…</li>`}
+			>${(found) => html`
+				<${Show}
+					when=${() => found().total.calls}
+					fallback=${html`<li class="mute">No model calls in this time.</li>`}
 				>
-					<${Icon} name="close" />
-				</button>
-			</header>
-			<ul>
-				<${Show} when=${() => server().settings?.usage?.limits}><${Limits} /><//>
-				<li class="usage-range">
-					<${Range} range=${range} onPick=${setRange} />
-				</li>
-				<${Show} when=${usage} fallback=${html`<li class="mute">Counting…</li>`}
-					>${(found) => html`
-						<${Show}
-							when=${() => found().total.calls}
-							fallback=${html`<li class="mute">No model calls in this time.</li>`}
+					<li class="usage-total" title=${LIST_PRICE}>
+						<span>${() => `${cost(found().total)} at list price`}</span>
+						<small
+							>${() =>
+								`${number.format(tokensOf(found().total))} tokens, ${calls(found().total)}, ${found().threadCount} ${found().threadCount === 1 ? 'thread' : 'threads'}`}</small
 						>
-							<li class="usage-total" title=${LIST_PRICE}>
-								<span>${() => `${cost(found().total)} at list price`}</span>
-								<small
-									>${() =>
-										`${number.format(tokensOf(found().total))} tokens, ${calls(found().total)}, ${found().threadCount} ${found().threadCount === 1 ? 'thread' : 'threads'}`}</small
-								>
-							</li>
-							<li><${Mix} count=${() => found().total} /></li>
-							<li>
-								<nav class="tabs" aria-label="Days by">
-									<${For} each=${['cost', 'tokens']}
-										>${(key) =>
-											html`<button
-												type="button"
-												class="ghost small"
-												aria-pressed=${() => String(measure() === key)}
-												onClick=${(_event) => setMeasure(key)}
-											>
-												${key === 'cost' ? 'Cost' : 'Tokens'}
-											</button>`}<//
+					</li>
+					<li><${Mix} count=${() => found().total} /></li>
+					<li>
+						<nav class="tabs" aria-label="Days by">
+							<${For} each=${['cost', 'tokens']}
+								>${(key) =>
+									html`<button
+										type="button"
+										class="ghost small"
+										aria-pressed=${() => String(measure() === key)}
+										onClick=${(_event) => setMeasure(key)}
 									>
-								</nav>
-								<${Days} days=${() => found().days} since=${since} measure=${measure} />
-							</li>
-							<li>
-								<h3>Threads</h3>
-								<ul class="rows usage">
-									<${For} each=${() => found().threads}
-										>${(row) => html`
-											<li>
-												<button
-													type="button"
-													class="row"
-													onClick=${(_event) => openThread(row.thread)}
+										${key === 'cost' ? 'Cost' : 'Tokens'}
+									</button>`}<//
+							>
+						</nav>
+						<${Days} days=${() => found().days} since=${since} measure=${measure} />
+					</li>
+					<li>
+						<h3>Threads</h3>
+						<ul class="rows usage">
+							<${For} each=${() => found().threads}
+								>${(row) => html`
+									<li>
+										<button type="button" class="row" onClick=${(_event) => openThread(row.thread)}>
+											<div>
+												<span
+													>${() => (threadOf(row.thread) ? titleOf(row.thread) : row.title)}</span
 												>
-													<div>
-														<span
-															>${() => (threadOf(row.thread) ? titleOf(row.thread) : row.title)}</span
-														>
-														<small
-															>${() =>
-																`${percent(row.cost, found().total.cost)}, ${cost(row)}, ${calls(row)}, ${tokens(row)}${row.archived ? ', archived' : ''}`}</small
-														>
-													</div>
-												</button>
-											</li>
-										`}<//
-									>
-								</ul>
-							</li>
-							<li>
-								<h3>Spent by</h3>
-								<ul class="rows usage">
-									<${For} each=${() => found().by}
-										>${(row) => html`
-											<li>
-												<div>
-													<span>${() => byName(row.by)}</span>
-													<small
-														>${() =>
-															`${percent(row.cost, found().total.cost)}, ${cost(row)}, ${calls(row)}, ${tokens(row)}`}</small
-													>
-												</div>
-											</li>
-										`}<//
-									>
-								</ul>
-							</li>
-							<li>
-								<h3>Models</h3>
-								<ul class="rows usage">
-									<${ModelRows} models=${() => found().models} />
-								</ul>
-							</li>
-						<//>
-					`}<//
-				>
-			</ul>
-		</article>
+												<small
+													>${() =>
+														`${percent(row.cost, found().total.cost)}, ${cost(row)}, ${calls(row)}, ${tokens(row)}${row.archived ? ', archived' : ''}`}</small
+												>
+											</div>
+										</button>
+									</li>
+								`}<//
+							>
+						</ul>
+					</li>
+					<li>
+						<h3>Spent by</h3>
+						<ul class="rows usage">
+							<${For} each=${() => found().by}
+								>${(row) => html`
+									<li>
+										<div>
+											<span>${() => byName(row.by)}</span>
+											<small
+												>${() =>
+													`${percent(row.cost, found().total.cost)}, ${cost(row)}, ${calls(row)}, ${tokens(row)}`}</small
+											>
+										</div>
+									</li>
+								`}<//
+							>
+						</ul>
+					</li>
+					<li>
+						<h3>Models</h3>
+						<ul class="rows usage">
+							<${ModelRows} models=${() => found().models} />
+						</ul>
+					</li>
+				<//>
+			`}<//
+		>
 	`
 }
 
@@ -285,18 +249,19 @@ export function Usage() {
 const SHOWN_SHARE = 0.9
 const SHOWN_MOST = 4
 
-/** A thread's usage in its details: what it cost, with child threads, and which models drove it */
+/** A thread's usage in Insights: what it cost, with child threads, and which models drove it */
 export function ThreadUsage(props) {
-	const [range, setRange] = createSignal('all')
 	const [unfoldedIn, setUnfoldedIn] = createSignal()
 	const unfolded = () => unfoldedIn() === props.thread
 	const usage = feedItem(() =>
-		props.thread ? `usage/${props.thread}?since=${sinceOf(range())}` : null,
+		props.thread ? `insights/${props.thread}?since=${sinceOf(props.range)}` : null,
 	)
 	const over = () =>
-		range() === 'all' ? '' : ` ${RANGES.find((one) => one.key === range())?.label.toLowerCase()}`
-	const headline = (found) => found.withChildren ?? found.total
-	const spent = (found) => found.total.calls || found.withChildren?.calls
+		props.range === 'all'
+			? ''
+			: ` ${RANGES.find((one) => one.key === props.range)?.label.toLowerCase()}`
+	const headline = (found) => (props.only ? found.total : (found.withChildren ?? found.total))
+	const spent = (found) => headline(found).calls
 	const models = createMemo(() => [...(usage()?.models ?? [])].sort((a, b) => b.cost - a.cost))
 	const agents = () => new Set(models().map((row) => row.agent)).size > 1
 	/** How many rows show folded: each while those above it cover less than SHOWN_SHARE, a lone leftover too */
@@ -315,7 +280,6 @@ export function ThreadUsage(props) {
 	const rest = () => models().slice(shownCount())
 	return html`
 		<div class="thread-usage">
-			<${Range} range=${range} onPick=${setRange} />
 			<${Show} when=${usage} fallback=${html`<p class="mute">Counting…</p>`}
 				>${(found) => html`
 					<${Show}
@@ -327,7 +291,7 @@ export function ThreadUsage(props) {
 								<dt>${() => `Total${over()}`}</dt>
 								<dd>${() => dollars(headline(found()).cost)}</dd>
 							</div>
-							<${Show} when=${() => found().withChildren}>
+							<${Show} when=${() => !props.only && found().withChildren}>
 								<div>
 									<dt>This thread</dt>
 									<dd>${() => dollars(found().total.cost)}</dd>
@@ -345,7 +309,9 @@ export function ThreadUsage(props) {
 							<//>
 						</dl>
 						<${Show} when=${() => models().length > 1}>
-							<${Show} when=${() => found().withChildren}><h3>This thread's models</h3><//>
+							<${Show} when=${() => !props.only && found().withChildren}
+								><h3>This thread's models</h3><//
+							>
 							<ul class="usage-models">
 								<${For} each=${shown}
 									>${(row) => html`
@@ -398,9 +364,9 @@ export function ThreadUsage(props) {
 	`
 }
 
-/** What a thread has cost in all, its child threads' too, for Details' Usage row; nothing before its first model call */
+/** What a thread has cost in all, its child threads' too, for Details' Insights row; nothing before its first model call */
 export function threadSpent(thread) {
-	const usage = feedItem(() => (thread() ? `usage/${thread()}?since=${sinceOf('all')}` : null))
+	const usage = feedItem(() => (thread() ? `insights/${thread()}?since=${sinceOf('all')}` : null))
 	return () => {
 		const found = usage()
 		if (!found || !(found.total.calls || found.withChildren?.calls)) return ''

@@ -1,15 +1,10 @@
-/** MODULES=+house: an agent asks the house about itself in SQL, how many tool calls a thread made and which, and so
- * does a person through the API; it reads only arbe's own tables, never Pi's records, and writes nothing; and a query
- * that runs too long is stopped while the house goes on answering. An arbe.json from when it was briefly called `sql`
- * is converted when the house starts, a copy of it kept beside it */
-import { readFileSync, writeFileSync } from 'node:fs'
-import path from 'node:path'
+/** Insights is on by default. Agents and people can query arbe's tables, never Pi's records.
+ * Queries are read-only and a slow one stops without holding up the house. */
 import {
 	answered,
 	api,
 	call,
 	check,
-	configDir,
 	createThread,
 	done,
 	sendEntry,
@@ -20,33 +15,27 @@ import {
 	until,
 } from './lib.js'
 
-const settings = path.join(configDir, 'arbe.json')
-writeFileSync(settings, JSON.stringify({ modules: ['+sql', '+bots'] }))
 await server({ MODULES: '' })
 check(
-	(await api('GET', '/api/server')).json.modules.includes('house') &&
-		JSON.parse(readFileSync(settings, 'utf8')).modules.join() === '+house,+bots' &&
-		JSON.parse(readFileSync(`${settings}.before-module-list`, 'utf8')).modules.join() ===
-			'+sql,+bots',
-	'an arbe.json that turned on the sql module turns on house instead, and keeps the old file beside it',
-	readFileSync(settings, 'utf8'),
+	(await api('GET', '/api/server')).json.modules.includes('insights'),
+	'Insights is on by default',
 )
 const sql = `select 1 as n, 'a' || char(10) || 'b' as body, null as missing union all select 2, '', null`
 await scriptedRunner('laptop', (request) => {
 	const last = request.messages.findLast((m) => m.role !== 'system')
 	if (last.role === 'user' && text(last).includes('script'))
 		return call('codemode', {
-			code: `return JSON.stringify(await tools.house({sql: ${JSON.stringify(sql)}, limit: 1}))`,
+			code: `return JSON.stringify(await tools.insights({sql: ${JSON.stringify(sql)}, limit: 1}))`,
 		})
 	const thread = /thread (\d+)/.exec(JSON.stringify(request.messages))?.[1]
 	if (last.role !== 'toolResult') return call('bash', { command: 'true' })
 	if (last.toolName === 'bash')
-		return call('house', {
-			sql: `select tool_calls, tool_errors from house_threads where id = ${thread}`,
+		return call('insights', {
+			sql: `select tool_calls, tool_errors from insights_threads where id = ${thread}`,
 		})
 	return say(text(last))
 })
-const house = async (sql) => api('GET', `/api/house?sql=${encodeURIComponent(sql)}`)
+const insights = async (sql) => api('GET', `/api/insights?sql=${encodeURIComponent(sql)}`)
 
 const id = await createThread('counting')
 await sendEntry(id, `how many tool calls has thread ${id} made?`, {
@@ -56,26 +45,26 @@ await sendEntry(id, `how many tool calls has thread ${id} made?`, {
 const answer = (await answered(id)).entries.at(-1).data.body
 check(
 	answer.split('\n')[0] === 'tool_calls\ttool_errors' && answer.split('\n')[1] === '1\t0',
-	"an agent's house tool counts the thread's tool calls so far, as a table",
+	"an agent's insights tool counts the thread's tool calls so far, as a table",
 	answer,
 )
 
 const tools = await until(async () => {
-	const { json } = await house(
-		`select tool, error from house_tool_calls where thread_id = ${id} order by id`,
+	const { json } = await insights(
+		`select tool, error from insights_tool_calls where thread_id = ${id} order by id`,
 	)
 	return json.rows?.length === 2 && json
 })
 check(
 	JSON.stringify(tools?.columns) === '["tool","error"]' &&
-		JSON.stringify(tools?.rows) === '[["bash",0],["house",0]]',
-	'a person asks the same through the API, and every tool call is there, the house one too',
+		JSON.stringify(tools?.rows) === '[["bash",0],["insights",0]]',
+	'a person asks the same through the API, and every tool call is there, the insights one too',
 	JSON.stringify(tools),
 )
 
 const runs = (
-	await house(
-		`select status, model, tool_calls, model_calls from house_runs where thread_id = ${id}`,
+	await insights(
+		`select status, model, tool_calls, model_calls from insights_runs where thread_id = ${id}`,
 	)
 ).json
 check(
@@ -84,29 +73,34 @@ check(
 	JSON.stringify(runs),
 )
 
-const { views } = (await api('GET', '/api/house')).json
+const { views } = (await api('GET', '/api/insights?schema')).json
 const listed = views.map(([name]) => name)
 check(
-	['house_threads', 'house_runs', 'house_questions', 'house_tool_calls', 'house_days'].every(
-		(name) => listed.includes(name),
-	) && listed.includes('arbe_tool_calls'),
-	'GET /api/house lists the views and tables it can ask',
+	[
+		'insights_threads',
+		'insights_runs',
+		'insights_questions',
+		'insights_tool_calls',
+		'insights_days',
+	].every((name) => listed.includes(name)) && listed.includes('arbe_tool_calls'),
+	'GET /api/insights?schema lists the views and tables it can ask',
 	JSON.stringify(listed),
 )
 
-const schema = (await house('schema')).json
+const schema = (await insights('schema')).json
 check(
 	schema.columns?.join() === 'name,columns' &&
 		JSON.stringify(schema.rows) === JSON.stringify(views) &&
 		listed.includes('arbe_steps') &&
 		listed.includes('arbe_trail') &&
-		(await house('select id from arbe_steps join arbe_trail using (id) limit 1')).json.rows?.length,
-	'house SQL lists and reads steps alongside the stored table',
+		(await insights('select id from arbe_steps join arbe_trail using (id) limit 1')).json.rows
+			?.length,
+	'Insights lists and reads steps alongside the stored table',
 )
 const script = await createThread('SQL rows')
 await sendEntry(script, 'run a script', 'echo/echo@laptop')
 const result = (await answered(script)).entries.at(-1).data.body
-const limited = (await api('GET', `/api/house?sql=${encodeURIComponent(sql)}&limit=1`)).json
+const limited = (await api('GET', `/api/insights?sql=${encodeURIComponent(sql)}&limit=1`)).json
 check(
 	limited.more &&
 		JSON.stringify(limited.rows) === JSON.stringify([[1, 'a\nb', null]]) &&
@@ -115,12 +109,12 @@ check(
 	JSON.stringify({ result, limited }),
 )
 
-const pi = await house('select record from entries limit 1')
-const keys = await house(`select record from documents where kind = 'arbe.keys'`)
-const counted = await house('select count(*) from entries')
-const index = await house('select block from arbe_messages_fts_data')
-const write = await house(`delete from arbe_threads where id = ${id}`)
-const attach = await house(`attach '/tmp/elsewhere.sqlite' as elsewhere`)
+const pi = await insights('select record from entries limit 1')
+const keys = await insights(`select record from documents where kind = 'arbe.keys'`)
+const counted = await insights('select count(*) from entries')
+const index = await insights('select block from arbe_messages_fts_data')
+const write = await insights(`delete from arbe_threads where id = ${id}`)
+const attach = await insights(`attach '/tmp/elsewhere.sqlite' as elsewhere`)
 check(
 	[pi, keys, counted, index, write, attach].every(
 		({ status, json }) => status === 400 && json.error,
@@ -130,7 +124,7 @@ check(
 )
 
 const started = Date.now()
-const slow = house(
+const slow = insights(
 	'with recursive n(x) as (select 1 union all select x + 1 from n) select count(*) from n',
 )
 const meanwhile = await api('GET', `/api/threads/${id}`)
@@ -145,7 +139,7 @@ check(
 	JSON.stringify(stopped.json),
 )
 check(
-	(await house('select count(*) from house_threads')).json.rows?.[0]?.[0] >= 1,
+	(await insights('select count(*) from insights_threads')).json.rows?.[0]?.[0] >= 1,
 	'the next query is answered as usual',
 )
 

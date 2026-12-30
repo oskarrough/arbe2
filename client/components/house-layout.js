@@ -13,7 +13,7 @@ import { DetailsPage } from './thread-details.js'
 import { ThreadList } from './thread-list.js'
 import { ListToggle } from './panel-toggle.js'
 import { QuoteButton } from './quote.js'
-import { Usage } from './usage.js'
+import { Insights } from './insights.js'
 
 const SIDE_PAGES = {
 	canvas: Canvas,
@@ -46,9 +46,7 @@ export function System() {
 						<${Show} when=${inboxBeside}>
 							<${ColumnEdge} id="inbox" />
 						<//>
-						<${Show} when=${() => activePage() === 'usage'}>
-							<${Usage} />
-						<//>
+						<${Show} when=${() => activePage() === 'insights'}><${Insights} /><//>
 						<${For} each=${() => (activePage() === 'threads' ? columns() : [])}
 							>${(id, index) => html`
 								<${Show} when=${() => index() > 0 && !sideOf(columns()[index() - 1])}>

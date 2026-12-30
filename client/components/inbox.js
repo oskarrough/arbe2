@@ -108,7 +108,7 @@ export function Inbox() {
 	let list
 	onSettled(() => animateActivity(list))
 	const idle = idleLines()
-	const activity = () => server().modules.includes('house')
+	const activity = () => server().modules.includes('insights')
 	const finished = () => [...inboxUnread().replies, ...inboxUnread().finished]
 	createEffect(
 		() => finished().length,
@@ -324,7 +324,7 @@ function Activity() {
 	const latest = createMemo(() => open().reduce((last, row) => Math.max(last, row.latest), 0))
 	createEffect(latest, (through) => {
 		let gone = false
-		api(`/api/house?sql=${encodeURIComponent(recent)}`).then(
+		api(`/api/insights?sql=${encodeURIComponent(recent)}`).then(
 			({ rows }) => {
 				if (!gone)
 					setMessages({

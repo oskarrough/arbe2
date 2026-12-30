@@ -123,12 +123,12 @@ export const providers = Object.keys(sources)
  * cannot reuse one: it names both the destination and this runner process, not a hostname it claims. */
 export function limitsProof(key, instance, server) {
 	return createHmac('sha256', key)
-		.update(JSON.stringify(['usage.limits', configDir(), instance, server]))
+		.update(JSON.stringify(['insights.limits', configDir(), instance, server]))
 		.digest('base64url')
 }
 
 export function runner({ readOnly, config, lent, server, instance }) {
-	const { limits, limitsFor } = config.usage ?? {}
+	const { limits, limitsFor } = config.insights ?? {}
 	async function shares(proofs) {
 		if (readOnly) return false
 		if (lent) return limits === true
@@ -137,7 +137,7 @@ export function runner({ readOnly, config, lent, server, instance }) {
 		const key = ownerKeyHere()
 		if (!key || !proofs.includes(limitsProof(key, instance, server))) return false
 		// A separate runner can outlive a change of the house's switch.
-		return (await readConfig()).config.usage?.limits === true
+		return (await readConfig()).config.insights?.limits === true
 	}
 	return {
 		call: async ({ proofs }, { abortSignal }) => {

@@ -10,7 +10,7 @@ function reading(row) {
 }
 
 export function Limits() {
-	const limits = feedView(() => 'usage-limits')
+	const limits = feedView(() => 'insights-limits')
 	const names = createMemo(() => [...new Set(limits().map((row) => row.runner))])
 	const [pick, setPick] = createSignal('')
 	const runner = () =>

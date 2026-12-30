@@ -29,11 +29,11 @@ const columnsIn = (search) => [
 const [current, setCurrent] = createSignal(Number(params.get('thread')) || null)
 export { current }
 
-/** What takes the threads' place: threads, inbox or usage. */
-const PAGE_PARAMS = ['inbox', 'usage']
+/** What takes the threads' place: threads, inbox or insights. */
+const PAGE_PARAMS = ['inbox', 'insights']
 const pageIn = (search) => {
 	if (search.has('inbox')) return { kind: 'inbox' }
-	if (search.has('usage')) return { kind: 'usage' }
+	if (search.has('insights')) return { kind: 'insights', selection: search.get('insights') }
 	return { kind: 'threads' }
 }
 const [page, setPage] = createSignal(pageIn(params))
@@ -65,7 +65,7 @@ function showPage(next, { closeDrawer = true, replace = false } = {}) {
 	if (closeDrawer) drawer(null)
 	const address = new URL(location.href)
 	for (const key of PAGE_PARAMS) address.searchParams.delete(key)
-	if (next.kind !== 'threads') address.searchParams.set(next.kind, '')
+	if (next.kind !== 'threads') address.searchParams.set(next.kind, next.selection ?? '')
 	go(address, { backTo, replace })
 }
 
@@ -83,7 +83,7 @@ export function closeInbox() {
 	if (page().kind === 'inbox') openThread(current())
 	else setInboxColumn(false)
 }
-export const openUsage = () => showPage({ kind: 'usage' })
+export const openInsights = (selection = '') => showPage({ kind: 'insights', selection })
 
 /** Focus a thread already on screen, or open it alone. A fork can bring its original beside it, a new thread every pane open. */
 export function openThread(id, { beside = null, backTo = null } = {}) {
@@ -173,7 +173,7 @@ const { family, columns, columnAddress, closeColumn, openBeside, showColumns, ma
 				return
 			}
 			if (!untrack(current)) return openThread(id)
-			// From usage, back to the threads, with this one beside
+			// From Insights, back to the threads, with this one beside
 			if (untrack(page).kind !== 'threads') openThread(untrack(current))
 			if (untrack(family).includes(id)) setOpen((ids) => new Set([...ids, id]))
 			else setBeside((ids) => (ids.includes(id) ? ids : [...ids, id]))

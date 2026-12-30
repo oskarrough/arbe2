@@ -761,17 +761,15 @@ const commands = {
 	send,
 	thread,
 	schedule,
-	/** `arbe house sql`: the house asked about itself; bin.js keeps the other `house` verbs for cli/house.js */
-	async house() {
-		const sql = rest.slice(1).join(' ')
+	/** Ask the running house about itself. */
+	async insights() {
+		const sql = rest.join(' ')
 		if (!sql.trim())
-			throw new Error(
-				'arbe house sql "select …": ask what? arbe house sql schema lists the tables.',
-			)
+			throw new Error('arbe insights "select …": ask what? arbe insights schema lists the tables.')
 		const { columns, rows, more } = await moduleApi(
-			'house',
+			'insights',
 			'GET',
-			`/api/house?${new URLSearchParams({ sql })}`,
+			`/api/insights?${new URLSearchParams({ sql })}`,
 		)
 		if (flags.json)
 			for (const row of rows)

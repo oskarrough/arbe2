@@ -71,8 +71,8 @@ const RUNNER_FILES = [
 	'server/modules.js',
 	'modules/terminal-status.js',
 	'modules/context.js',
-	'modules/usage.js',
-	'modules/usage/sources.js',
+	'modules/insights/server.js',
+	'modules/insights/sources.js',
 	'modules/pi-sessions.js',
 ]
 const RUNNER_PACKAGES = [

@@ -18,7 +18,7 @@ import {
 } from './lib.js'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 
-await server({ MODULES: '+inbox,+bots,+house' })
+await server({ MODULES: '+inbox,+bots,+insights' })
 await scriptedRunner('laptop', (request) => {
 	const last = request.messages.findLast((m) => m.role !== 'system')
 	if (last.role === 'toolResult')
@@ -445,10 +445,10 @@ const branches = [
 	beforeDismissal,
 	inheritedDismissal,
 ]
-const counts = `select id, open_questions from house_threads where id in (${branches.join()})`
-const stats = `select thread_id, outcome from house_questions where id = ${asked.question.id}`
+const counts = `select id, open_questions from insights_threads where id in (${branches.join()})`
+const stats = `select thread_id, outcome from insights_questions where id = ${asked.question.id}`
 const house = async (sql) =>
-	(await api('GET', `/api/house?sql=${encodeURIComponent(sql)}`)).json.rows
+	(await api('GET', `/api/insights?sql=${encodeURIComponent(sql)}`)).json.rows
 const dismissals = await house(
 	`select thread_id from arbe_dismissed where message_id = ${asked.question.id} order by thread_id`,
 )

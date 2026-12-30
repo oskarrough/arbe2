@@ -222,9 +222,7 @@ async function main() {
 		)
 		return void (await import(background ? './cli/house.js' : './server/server.js'))
 	}
-	// `arbe house sql` asks the running house, so it is the CLI's; the other verbs manage houses on this machine
-	if ((args[0] === 'house' && args[1] !== 'sql') || args[0] === 'server')
-		return void (await import('./cli/house.js'))
+	if (args[0] === 'house' || args[0] === 'server') return void (await import('./cli/house.js'))
 	// \`arbe runner\` alone or with flags is the runner; with a verb, the CLI's \`runner ls\`, \`key\`, \`revoke\` or \`rename\`
 	if (args[0] === 'runner' && (args[1] === undefined || args[1].startsWith('-'))) {
 		process.argv.splice(2, 1)

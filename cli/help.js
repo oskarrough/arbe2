@@ -280,11 +280,11 @@ const commands = {
 			['--json', 'run in the background and print the house as in house ls --json'],
 		],
 	},
-	'house sql': {
+	insights: {
 		summary: 'Ask the running house about itself in SQL',
-		usage: 'arbe house sql SELECT [flags]',
+		usage: 'arbe insights SELECT [flags]',
 		about:
-			"With the house module on. One read-only SQLite select over the house's threads, runs, questions, tool calls and costs, at most 200 rows, tab-separated under a line of column names. `arbe house sql schema` lists the views and tables with their columns.",
+			"With Insights on. One read-only SQLite select over the house's threads, runs, questions, tool calls and costs, at most 200 rows, tab-separated under a line of column names. `arbe insights schema` lists the views and tables with their columns.",
 		options: [['--json', 'print each row as a JSON line, keyed by column']],
 	},
 	'house ls': {
@@ -380,7 +380,7 @@ commands['thread read'] = { ...commands.read, aliases: [] }
 const groups = [
 	['Common commands', ['new', 'send', 'thread', 'read', 'wait', 'server', 'invite']],
 	['Threads', ['search', 'inbox', 'schedule', 'steps', 'events', 'import']],
-	['House', ['house', 'runner', 'update', 'backup', 'checkouts']],
+	['House', ['house', 'insights', 'runner', 'update', 'backup', 'checkouts']],
 	['Other', ['help']],
 ]
 

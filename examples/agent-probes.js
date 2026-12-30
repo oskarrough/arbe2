@@ -59,7 +59,9 @@ const bot = async (name, instructions = '') => {
 const notes = ['notes', 'judgment'].includes(process.env.PROBE) ? ',+notes,-auto-title' : ''
 const threadStatus =
 	process.env.PROBE === 'workers' && process.env.THREAD_STATUS ? ',+thread-status' : ''
-const houseQueries = ['questionlength', 'daywindow'].includes(process.env.PROBE) ? ',+house' : ''
+const insightsQueries = ['questionlength', 'daywindow'].includes(process.env.PROBE)
+	? ',+insights'
+	: ''
 const dreams = process.env.PROBE === 'dreamsave' ? ',+dreams,+script' : ''
 const inboxBot = [
 	'inboxbot',
@@ -70,7 +72,7 @@ const inboxBot = [
 	'inboxfresh',
 	'inboxwait',
 ].includes(process.env.PROBE)
-	? ',+inbox-bot,+house'
+	? ',+inbox-bot,+insights'
 	: ''
 const hooks = process.env.PROBE === 'hooks' ? ',+hooks' : ''
 const memory = ['history', 'recall', 'longread'].includes(process.env.PROBE) ? ',+memory' : ''
@@ -444,7 +446,7 @@ const probes = {
 		store.close()
 		await post(
 			audit,
-			'Using house SQL, as of noon UTC on 11 December 2025, how many runs started in the preceding 24 hours? Give just the count.',
+			'Using insights SQL, as of noon UTC on 11 December 2025, how many runs started in the preceding 24 hours? Give just the count.',
 			agent,
 		)
 		await settled(audit)
@@ -473,7 +475,7 @@ Blue for the small jars, white for the large ones.`
 		const audit = await thread('Measure Inbox questions')
 		await post(
 			audit,
-			'Use house SQL to find the longest Inbox question in characters, including all its lines. Give just the length.',
+			'Use insights SQL to find the longest Inbox question in characters, including all its lines. Give just the length.',
 			agent,
 		)
 		await settled(audit)
@@ -3054,7 +3056,7 @@ const scriptedRunner = (name, route) => house.scriptedRunner(name, route, { read
 const { check, done, evidence, failures, post, thread } = await import('./real-model-bench.js')
 await server(
 	{
-		MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}${hooks}${memory}${houseQueries}${dreams}${inboxBot}`,
+		MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}${hooks}${memory}${insightsQueries}${dreams}${inboxBot}`,
 	},
 	['inboxfresh', 'inboxmention'].includes(process.env.PROBE) ? inboxRelease() : undefined,
 )

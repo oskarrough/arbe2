@@ -216,7 +216,7 @@ writeFileSync(
 	path.join(configDir, 'arbe.json'),
 	JSON.stringify({ memory: { compactAt: COMPACT_AT } }),
 )
-srv = await server({ MODULES: '+memory,+house' })
+srv = await server({ MODULES: '+memory,+insights' })
 const early = []
 await scriptedRunner(
 	'early',
@@ -294,10 +294,10 @@ check(
 	'a compaction mid-turn, after tool calls, is summarised by Pi, not replaced by memory lines',
 	JSON.stringify([Boolean(compacted), summarised.length, calls]),
 )
-const usage = (await api('GET', `/api/threads/${tooled}/usage`)).json
+const usage = (await api('GET', `/api/threads/${tooled}/insights`)).json
 const summary = usage.models.find((row) => row.agent === 'compaction')
 const sql = `select sum(calls), sum(output) from arbe_spend where thread_id = ${tooled} and purpose = 'compaction'`
-const [callsSpent, output] = (await api('GET', `/api/house?sql=${encodeURIComponent(sql)}`)).json
+const [callsSpent, output] = (await api('GET', `/api/insights?sql=${encodeURIComponent(sql)}`)).json
 	.rows[0]
 check(
 	summary?.calls === summarised.length &&

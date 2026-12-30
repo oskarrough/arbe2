@@ -19,7 +19,7 @@ import {
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import { getCurrentSystemPrompt } from '@earendil-works/pi-ai/utils/transcript'
 
-const modules = { MODULES: '+inbox,+bots,+house,+inbox-bot' }
+const modules = { MODULES: '+inbox,+bots,+insights,+inbox-bot' }
 const first = await server(modules)
 let checks = 0
 let read

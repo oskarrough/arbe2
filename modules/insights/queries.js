@@ -1,12 +1,12 @@
 /**
  * The house answers questions about itself: how long threads take, where they waited, what failed, what it cost, how
- * many tool calls a thread made. Off by default; MODULES=+house turns it on.
+ * many tool calls a thread made.
  *
  * It adds nothing to the store. It reads the read model's `arbe_` tables (server/sql-tables.js), the house as SQL, through
- * a few `house_` views that name what people ask about: threads with their start, reports and end, runs with their
+ * a few `insights_` views that name what people ask about: threads with their start, reports and end, runs with their
  * wait, model, cost and outcome, Inbox questions with how long they waited, tool calls, and days. Agents ask with the
- * `house` tool; `GET /api/house?sql=<select>&limit=20` answers `{columns, rows, more}` the same way, at most 200 rows.
- * `sql=schema` lists the views and tables with their columns. `GET /api/house` gives just those rows as `views`.
+ * `insights` tool; `GET /api/insights?sql=<select>&limit=20` answers `{columns, rows, more}` the same way, at most 200 rows.
+ * `sql=schema` lists the views and tables with their columns. `GET /api/insights?schema` gives just those rows as `views`.
  *
  * A query runs in a process of its own, on a read-only connection, and sees only arbe's own tables and views,
  * never Pi's records, which hold whole transcripts and the runners' keys. It sees every thread, as search does. One
@@ -16,9 +16,7 @@
 import { arr, bool, nullable, num, obj, opt, str, union } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { spawn } from 'node:child_process'
-import { OPEN_QUESTIONS, THREAD_QUESTIONS } from './inbox.js'
-
-export const on = false
+import { OPEN_QUESTIONS, THREAD_QUESTIONS } from '../inbox.js'
 
 const queryError = (message, status = 400) => Object.assign(new Error(message), { status })
 
@@ -33,7 +31,9 @@ const TABLES = [
 	...'threads ancestry thread_messages bots agents messages asks replies dismissed reads turns runs run_messages model_calls spend_buckets spend tool_calls steps trail schedules projection'
 		.split(' ')
 		.map((name) => `arbe_${name}`),
-	...'run_calls runs threads questions tool_calls days'.split(' ').map((name) => `house_${name}`),
+	...'run_calls runs threads questions tool_calls days'
+		.split(' ')
+		.map((name) => `insights_${name}`),
 ]
 
 /** Each run with where the next run in its conversation begins, so its calls are the entries in between */
@@ -44,7 +44,7 @@ const RUN_SPANS = String.raw`(select *, (select min(n.first_entry_id) from arbe_
 const VIEWS = String.raw`
 create temp view arbe_steps as select * from arbe_trail;
 
-create temp view house_run_calls as
+create temp view insights_run_calls as
 select r.id as run_id, count(s.entry_id) as n, sum(s.ms) as ms, round(sum(s.cost), 4) as cost,
 	sum(s.input + s.output + s.cache_read + s.cache_write) as tokens, max(s.model) as model, max(s.runner) as runner
 from ${RUN_SPANS} r
@@ -52,7 +52,7 @@ join arbe_model_calls s on s.conversation_id = r.conversation_id and s.entry_id 
 	and s.entry_id < coalesce(r.next_entry_id, 1e18)
 group by r.id;
 
-create temp view house_runs as
+create temp view insights_runs as
 select r.id, r.thread_id, t.title, r.status,
 	(select agent from arbe_trail where run_id = r.id and kind = 'started' limit 1) as agent,
 	coalesce(calls.model, a.model) as model, coalesce(calls.runner, a.runner) as runner,
@@ -71,9 +71,9 @@ join arbe_threads t on t.id = r.thread_id
 left join arbe_agents a on a.conversation_id = r.conversation_id
 left join (select rm.run_id, min(m.at) as at from arbe_run_messages rm join arbe_messages m on m.id = rm.message_id group by 1) asked
 	on asked.run_id = r.id
-left join house_run_calls calls on calls.run_id = r.id;
+left join insights_run_calls calls on calls.run_id = r.id;
 
-create temp view house_threads as
+create temp view insights_threads as
 select t.id, t.title, t.parent_id, b.name as bot, t.archived,
 	coalesce((select min(at) from arbe_messages where thread_id = t.id), t.created_at) as started_at,
 	(select max(at) from arbe_messages where thread_id = t.id) as last_at,
@@ -91,7 +91,7 @@ select t.id, t.title, t.parent_id, b.name as bot, t.archived,
 	(select coalesce(sum(input + output + cache_read + cache_write), 0) from arbe_spend where thread_id = t.id) as tokens
 from arbe_threads t left join arbe_bots b on b.home_id = t.id;
 
-create temp view house_questions as
+create temp view insights_questions as
 with questions as (
 select q.id, q.thread_id, t.title, q.author as asker, q.at as asked_at,
 	trim(substr(ltrim(q.body, '*# '), 1, instr(ltrim(q.body, '*# ') || char(10), char(10)) - 1), '* ') as name,
@@ -107,11 +107,11 @@ where shown.thread_id = shown.source_id)
 select *, cast((julianday(case when outcome = 'open' then strftime('%Y-%m-%dT%H:%M:%fZ', 'now') else closed_at end)
 	- julianday(asked_at)) * 86400000 as integer) as wait_ms from questions;
 
-create temp view house_tool_calls as
+create temp view insights_tool_calls as
 select c.entry_id as id, c.thread_id, c.conversation_id, c.at, c.tool, c.error, c.ms, s.model, s.runner
 from arbe_tool_calls c left join arbe_model_calls s on s.entry_id = c.call_id;
 
-create temp view house_days as
+create temp view insights_days as
 with messages as (
 	select substr(at, 1, 10) as day, sum(kind = 'said') as said, sum(kind = 'question') as questions
 	from arbe_messages where at is not null group by day
@@ -139,7 +139,7 @@ const SCHEMA = `select m.name, group_concat(p.name, ', ') as columns
 		union all select name from sqlite_master where type in ('table', 'view')) m,
 		pragma_table_info(m.name) p
 	where m.name in (${TABLES.map((name) => `'${name}'`).join(', ')}) group by m.name
-	order by m.name like 'house_%' desc, m.name`
+	order by m.name like 'insights_%' desc, m.name`
 
 /** The process a query runs in: the views made once, then read-only, each statement allowed only what reading needs */
 const CHILD = String.raw`
@@ -181,7 +181,7 @@ process.on('message', ({ id, sql, limit }) => {
 })
 `
 
-export function server(core) {
+export function queries(core) {
 	let child
 	let asked = 0
 	/** Each query waiting on an answer, with the process it was sent to */
@@ -243,7 +243,7 @@ export function server(core) {
 
 	async function serve(threadId, params, body) {
 		if (threadId !== undefined || body !== undefined)
-			throw new Error('Ask with GET /api/house?sql=<select>')
+			throw new Error('Ask with GET /api/insights?sql=<select>')
 		if (!params.has('sql')) return { views: (await query('schema')).rows }
 		return query(params.get('sql'), Number(params.get('limit') ?? ROWS))
 	}
@@ -253,16 +253,16 @@ export function server(core) {
 		return (text.length > 160 ? `${text.slice(0, 160)}…` : text).replace(/\s+/g, ' ')
 	}
 
-	const houseTool = defineTool({
-		name: 'house',
+	const insightsTool = defineTool({
+		name: 'insights',
 		description: [
 			`Ask the house about itself in SQL (SQLite, read-only): how long threads took, where they waited, which runs failed, what they cost, how many tool calls a thread made. Answers up to ${ROWS} rows as tab-separated text. Times are ISO text in UTC, durations in ms. For time windows, compare \`julianday(at)\` with \`julianday('now','-1 day')\` (or your cutoff), since \`datetime()\` uses a space where stored timestamps have a T. Views:`,
-			'- house_threads: id, title, parent_id, bot, archived, started_at, last_at, first_report_at and last_report_at (its messages reaching the thread that started it), archived_at, runs, failed_runs, live_runs, open_questions, model_calls, tool_calls, tool_errors, cost, tokens. A thread has no "done"; for one started from another, its last report is the nearest thing.',
-			'- house_runs: one agent answering what it was handed. id, thread_id, title, status (waiting, running, answered, failed, stopped, silent), agent, model, runner, asked_at, started_at, ended_at, queued_ms, ms, model_calls, model_ms, cost, tokens, tool_calls, tool_errors, error.',
-			'- house_questions: Inbox questions. id, thread_id, title, asker, asked_at, name (its first line), outcome (open, answered, withdrawn, dismissed), closed_at, closed_by, wait_ms.',
-			'- arbe_messages: id, thread_id, at, author, kind, body (full text). A house_questions id is its message id.',
-			'- house_tool_calls: id, thread_id, conversation_id, at, tool, error, ms, model, runner.',
-			'- house_days: day, said, threads_made, runs, failed_runs, model_calls, tool_calls, tool_errors, cost, questions.',
+			'- insights_threads: id, title, parent_id, bot, archived, started_at, last_at, first_report_at and last_report_at (its messages reaching the thread that started it), archived_at, runs, failed_runs, live_runs, open_questions, model_calls, tool_calls, tool_errors, cost, tokens. A thread has no "done"; for one started from another, its last report is the nearest thing.',
+			'- insights_runs: one agent answering what it was handed. id, thread_id, title, status (waiting, running, answered, failed, stopped, silent), agent, model, runner, asked_at, started_at, ended_at, queued_ms, ms, model_calls, model_ms, cost, tokens, tool_calls, tool_errors, error.',
+			'- insights_questions: Inbox questions. id, thread_id, title, asker, asked_at, name (its first line), outcome (open, answered, withdrawn, dismissed), closed_at, closed_by, wait_ms.',
+			'- arbe_messages: id, thread_id, at, author, kind, body (full text). An insights_questions id is its message id.',
+			'- insights_tool_calls: id, thread_id, conversation_id, at, tool, error, ms, model, runner.',
+			'- insights_days: day, said, threads_made, runs, failed_runs, model_calls, tool_calls, tool_errors, cost, questions.',
 			'Use sql: "schema" for the readable tables and their exact columns. Underneath are the arbe_ tables (threads, messages, runs, turns, spend, tool_calls, schedules, agents, bots). The arbe_steps view lists every step that happened, by kind. Cost is list price in dollars, not what a subscription bills. Older houses have messages and spend from before they recorded runs and steps.',
 		].join('\n'),
 		parameters: obj({
@@ -292,7 +292,7 @@ export function server(core) {
 	})
 
 	return {
-		extension: defineExtension({ name: 'arbe.house', tools: [houseTool] }),
+		extension: defineExtension({ name: 'arbe.insights', tools: [insightsTool] }),
 		serve,
 	}
 }

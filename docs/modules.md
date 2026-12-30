@@ -18,7 +18,7 @@ Another cool thing about this is that you can ask your agent to help change or b
 - `search`: find where something was said, across every thread
 - `auto-title`: threads name themselves
 - `context`: agents get their folder's AGENTS.md and skills, like in pi
-- `usage`: the tokens each thread and the whole house spent
+- `insights`: [explore runs, Inbox questions and usage](observability.md) and let agents query every thread with read-only SQL
 - `mermaid` and `html`: diagrams and small interactive pages, right in the thread
 - `thread-status` and `terminal-status`: see what's working, waiting or done
 
@@ -32,6 +32,5 @@ Off until you turn them on:
 - `canvas`: a canvas per thread that people and agents draw on together
 - `matrix`: ask your bots from a Matrix room
 - `pi-sessions`: move threads to and from pi
-- `house`: ask the house about itself, in SQL
 
 Each one is a file in [modules/](../modules), and the top of the file says what it does and which settings it has.

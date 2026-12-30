@@ -25,14 +25,14 @@ import {
 	text,
 } from './lib.js'
 
-const noSharing = await server({ MODULES: '+usage' })
+const noSharing = await server({ MODULES: '+insights' })
 check(
-	(await api('GET', '/api/usage?limits')).status === 403,
-	'enabling usage alone does not share limits',
+	(await api('GET', '/api/insights?limits')).status === 403,
+	'enabling Insights alone does not share limits',
 )
 await kill(noSharing)
-writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({ usage: { limits: true } }))
-await server({ MODULES: '+usage' })
+writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({ insights: { limits: true } }))
+await server({ MODULES: '+insights' })
 const resetsAt = Date.now() + 86_400_000
 const laptop = await scriptedRunner(
 	'laptop',
@@ -43,13 +43,13 @@ const laptop = await scriptedRunner(
 	{
 		ops: {
 			available: async () => ({ available: ['echo/echo', 'echo/beyond-shortlist'] }),
-			usage: async () => ({
+			insights: async () => ({
 				Codex: [{ label: 'Weekly', remaining: 93, resetsAt, privateField: true }],
 			}),
 		},
 	},
 )
-const budgets = async () => (await api('GET', '/api/usage?limits')).json
+const budgets = async () => (await api('GET', '/api/insights?limits')).json
 const rows = await budgets()
 check(Array.isArray(rows), 'the house can read subscription windows independently of spend')
 const codex = rows.find((row) => row.provider === 'Codex')
@@ -101,7 +101,7 @@ const fake = { command: { data: { groups: [{ name: 'Gemini', buckets }] } } }
 writeFileSync(path.join(dir, 'agy'), `#!/bin/sh\nprintf '%s' '${JSON.stringify(fake)}'`, {
 	mode: 0o700,
 })
-const env = { PATH: dir, MODULES: '+usage', CLAUDE_CONFIG_DIR: home, CODEX_HOME: home }
+const env = { PATH: dir, MODULES: '+insights', CLAUDE_CONFIG_DIR: home, CODEX_HOME: home }
 await runner('office', { env })
 const office = (await budgets()).filter((row) => row.runner === 'office')
 const windows = office.find((row) => row.provider === 'Antigravity').windows
@@ -133,7 +133,7 @@ check(
 await kill(guestRunner)
 writeFileSync(
 	path.join(configDir, 'arbe.json'),
-	JSON.stringify({ usage: { limits: true, limitsFor: [base] } }),
+	JSON.stringify({ insights: { limits: true, limitsFor: [base] } }),
 )
 await runner('remote', { env: remoteEnv })
 check(
@@ -147,7 +147,7 @@ check(
 	'even an explicitly named house gets no limits from a read-only runner',
 )
 mkdirSync(path.join(home, 'arbe'))
-writeFileSync(path.join(home, 'arbe/arbe.json'), JSON.stringify({ usage: { limits: true } }))
+writeFileSync(path.join(home, 'arbe/arbe.json'), JSON.stringify({ insights: { limits: true } }))
 await runner('separate', { env: { ...env, XDG_CONFIG_HOME: home } })
 check(
 	(await budgets()).find((row) => row.runner === 'separate').status === 'not-shared',
@@ -163,7 +163,7 @@ await localRunner('codex', {
 	models,
 	resolve: () => ({ model: subscription.getModel() }),
 	echo: subscription,
-	ops: { usage: async () => ({ Codex: [{ label: 'Weekly', remaining: 0, resetsAt }] }) },
+	ops: { insights: async () => ({ Codex: [{ label: 'Weekly', remaining: 0, resetsAt }] }) },
 })
 let sent = false
 await scriptedRunner('asker', (request) =>

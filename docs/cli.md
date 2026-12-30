@@ -38,7 +38,7 @@ Ctrl+C stops waiting for answers. The agents keep working.
 
 `arbe search "the Moon"` finds where something was said in any thread, and `arbe read` takes the address it prints. `arbe inbox` lists the questions agents left open for you. `arbe schedule` (or `arbe schedule ls`) lists scheduled tasks, and `arbe schedule pause`, `resume`, `run` and `cancel` take a task's id.
 
-With the `house` module on, `arbe house sql "select title, cost from house_threads order by cost desc limit 5"` asks the house about itself, and `arbe house sql schema` lists what's there. [Observability](observability.md) has more to ask.
+With Insights on, `arbe insights "select title, cost from insights_threads order by cost desc limit 5"` asks the house about itself, and `arbe insights schema` lists what's there. [Observability](observability.md) has more to ask.
 
 ## In scripts
 
