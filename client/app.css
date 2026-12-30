@@ -3352,6 +3352,15 @@ svg.ring {
 
 	> :first-child {
 		flex: 1;
+		min-width: 0;
+		> span {
+			white-space: normal;
+			overflow-wrap: anywhere;
+		}
+		small {
+			display: block;
+			line-height: var(--text-small-line);
+		}
 	}
 
 	&:has(> [aria-checked='false']) > :first-child {

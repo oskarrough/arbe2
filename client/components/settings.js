@@ -264,14 +264,52 @@ export function Settings() {
 			: typesafe()
 				? 'TypeSafe’s Jev decides who answers, better than a model does.'
 				: 'TypeSafe’s Jev decides who answers, better than a model does. To use it, put TYPESAFE_API_KEY in ~/.config/arbe/.env and restart.'
-	const MODULE_ABOUT = {
-		bots: 'Agents with a name and a home thread, called into any thread with @.',
-		memory: 'One short line per message, so an agent reads the lines instead of every word.',
-		director: 'Picks who answers a group message that names no one.',
-		matrix: 'Invite its bot to a Matrix room and mention it to ask a bot here.',
-		sentry:
-			'Sends errors from the house, its runners and its pages, and how fast the pages feel, to your Sentry project.',
+	const moduleGroups = {
+		Threads: {
+			'auto-title': 'Names a new thread after the first answer unless you’ve named it yourself.',
+			'thread-status': 'See what a thread is doing or what it last answered without opening it.',
+			search: 'Find messages across all threads, including archived ones.',
+			notes: 'Keep a shared scratchpad with your agent in each thread.',
+			inbox: 'Collects questions that need your answer in one place.',
+			'inbox-bot': 'Adds a Hands off bot to Inbox to follow up on loose ends across threads.',
+		},
+		'Bots and agents': {
+			bots: 'Give an agent a name and a home thread, then invite it anywhere with @.',
+			director: 'Picks who answers a group message when you don’t name anyone.',
+			send: 'Lets agents ask other threads for help and get the answers back.',
+			context: 'Gives agents the instructions and skills in their working folder.',
+			memory: 'Lets agents read summaries of earlier messages and look up the originals.',
+			dreams: 'Bots review conversations at night and remember what they learned.',
+			'web-search': 'Lets agents look things up on the web.',
+		},
+		'Scheduled tasks': {
+			schedule: 'Lets agents come back later or repeat work on a schedule.',
+			script: 'Runs a script first to decide whether a task needs to wake an agent.',
+			hooks: 'Starts a task when another service sends an event, like a push to GitHub.',
+		},
+		'In messages': {
+			canvas: 'Draw with agents and other people on a shared canvas in each thread.',
+			html: 'Shows interactive pages and widgets right in the conversation.',
+			mermaid: 'Turns Mermaid code in messages into diagrams.',
+		},
+		'Working with code': {
+			checkouts:
+				'Lets each thread edit its own copy of a repository without disturbing other threads.',
+			'pi-sessions': 'Continue a thread in pi or start a thread from a pi session.',
+			'terminal-status': 'See what agents are doing in your runner’s terminal.',
+		},
+		House: {
+			insights:
+				'See what agents did, how long they took and what they cost. Agents can query every thread with SQL.',
+			matrix: 'Ask your bots questions from a Matrix room.',
+			sentry: 'Sends errors and performance data from this house to your Sentry project.',
+			feedback: 'Send a bug report or an idea to the arbe team from Settings.',
+		},
 	}
+	const MODULE_ABOUT = Object.assign({}, ...Object.values(moduleGroups))
+	const moduleAbout = (name) => MODULE_ABOUT[name] ?? server().about?.[name]
+	const moduleText = (name) =>
+		html`<span>${moduleLabel(name)}<small>${() => moduleAbout(name)}</small></span>`
 	const moduleFinds = (name, label, rows) => () => [
 		{ id: name, label, text: MODULE_ABOUT[name] },
 		...(moduleOn(name) ? rows() : []),
@@ -844,29 +882,33 @@ export function Settings() {
 				...listedModules().map((module) => ({
 					id: `module-${module}`,
 					label: moduleLabel(module),
-					text: server().about?.[module],
+					text: [MODULE_ABOUT[module], server().about?.[module]].join(' '),
 				})),
 			],
 			page: () => html`
 				<${Show} when=${() => overridden('MODULES')}>
 					<p class="mute">${lockNote('MODULES')}</p>
 				<//>
-				<ul class="rows modules">
-					<${For} each=${listedModules}>
-						${(module) =>
-							html`<li data-find=${`module-${module}`}>
-								<${Show}
-									when=${() => ownPage(module)}
-									fallback=${html`<span class="row">${moduleLabel(module)}</span>`}
-								>
-									<button type="button" class="row" onClick=${(_e) => openModule(module)}>
-										<span>${moduleLabel(module)}</span><${Icon} name="next" />
-									</button>
+				<${For} each=${groupedModules}
+					>${(group) =>
+						html`<h3>${group.label}</h3>
+							<ul class="rows modules">
+								<${For} each=${() => group.names}>
+									${(module) =>
+										html`<li data-find=${`module-${module}`}>
+											<${Show}
+												when=${() => ownPage(module)}
+												fallback=${html`<span class="row">${moduleText(module)}</span>`}
+											>
+												<button type="button" class="row" onClick=${(_e) => openModule(module)}>
+													${moduleText(module)}<${Icon} name="next" />
+												</button>
+											<//>
+											${moduleSwitch(module)}
+										</li>`}
 								<//>
-								${moduleSwitch(module)}
-							</li>`}
-					<//>
-				</ul>
+							</ul>`}<//
+				>
 			`,
 		},
 		{
@@ -921,6 +963,17 @@ export function Settings() {
 			page: () => html`<${Feedback} />`,
 		},
 	]
+	const groupedModules = createMemo(() => {
+		const remaining = new Set(listedModules())
+		const groups = Object.entries(moduleGroups).map(([label, descriptions]) => ({
+			label,
+			names: Object.keys(descriptions).filter((name) => remaining.delete(name)),
+		}))
+		if (remaining.size) groups.push({ label: 'Other', names: [...remaining] })
+		for (const group of groups)
+			group.names.sort((left, right) => moduleLabel(left).localeCompare(moduleLabel(right)))
+		return groups.filter((group) => group.names.length)
+	})
 	const ownPage = (name) =>
 		shownSettingsSections().find(
 			(section) => section.group === 'Modules' && section.module === name,
