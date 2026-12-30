@@ -22,6 +22,7 @@ import {
 	snapshot,
 	untrack,
 } from 'solid-js'
+import { widgetLink, widgetPath } from '../address.js'
 import { api, subscribeView, url } from '../feed.js'
 import { colorOf } from '../hues.js'
 import {
@@ -303,7 +304,9 @@ export function Composer(props) {
 		)
 		if (!toDirector && !whom().length) return
 		if (!draft().text.trim() && !draft().images.length) return
-		const body = draft().text,
+		// A shared link belongs to the house, not the device's hostname.
+		const widget = server().modules.includes('html') && widgetLink(draft().text, url)
+		const body = widget ? widgetPath(widget.thread, widget.name) : draft().text,
 			images = snapshot(draft().images),
 			// Only a model chosen for this draft (or needed for its own checkout) goes along with opening @s.
 			model =

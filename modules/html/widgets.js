@@ -45,6 +45,34 @@ export function widgets(core) {
 	const state = async (thread, id) =>
 		(await core.snapshot(State, thread, id)) ?? State.definition.initial(null)
 	const list = async (thread) => Object.values(await index(thread))
+	// Only threads with a widget index. Read through Pi so forks and deltas work too.
+	async function find(query) {
+		const term = query.toLowerCase().trim()
+		const words = term.split(/\s+/)
+		const owners = await core.exact((all) =>
+			all(
+				`select threads.id as thread, threads.title as threadTitle
+ from documents join arbe_threads threads on threads.id = documents.owner_id
+ where documents.kind = ? and documents.retired_at is null
+ order by threads.archived, threads.id desc`,
+				Widgets.definition.kind,
+			),
+		)
+		const found = []
+		for (const { thread, threadTitle } of owners) {
+			for (const { name, title } of await list(thread)) {
+				const text = `${name} ${title} ${threadTitle}`.toLowerCase()
+				if (words.every((word) => text.includes(word)))
+					found.push({ thread, threadTitle, name, title })
+			}
+		}
+		return found
+			.sort(
+				(left, right) =>
+					Number(right.name.toLowerCase() === term) - Number(left.name.toLowerCase() === term),
+			)
+			.slice(0, 50)
+	}
 	async function read(thread, id, version) {
 		const latest = (await index(thread))[id]
 		if (!latest) throw notFound()
@@ -113,7 +141,7 @@ export function widgets(core) {
 			)
 		},
 	})
-	return { list, read, write, change }
+	return { find, list, read, write, change }
 }
 
 // A Pi draft records assignments, not Delta.apply's defineProperty. Walk only own keys and

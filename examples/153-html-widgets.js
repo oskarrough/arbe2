@@ -27,14 +27,14 @@ const calls = {
 	list: {},
 	read: { name },
 	write: { name, ops: [['s', ['next'], 'Encore']] },
-	edit: { name, html: second },
+	edit: { name, title: 'Jukebox', html: second },
 	original: { name, version: 1 },
 }
 await scriptedRunner('laptop', (request) => {
 	const last = request.messages.at(-1)
 	return last.role === 'toolResult' ? say(text(last)) : call('html_render', calls[text(last)])
 })
-const thread = await createThread('Listen')
+const thread = await createThread('Music room')
 let count = 0
 async function ask(body) {
 	await sendEntry(thread, body, 'echo/echo@laptop')
@@ -77,6 +77,48 @@ for (const [what, ops, version] of /** @type {const} */ ([
 	['oversize state', [['s', ['extra'], 'x'.repeat(1024 * 1024)]], 2],
 ]))
 	check((await save(ops, version)).status >= 400, `refused: ${what}`)
+const directory = (await api('GET', '/api/html?query=JUKE')).json
+check(
+	directory.length === 1 &&
+		directory[0].thread === thread &&
+		directory[0].threadTitle === 'Music room' &&
+		directory[0].name === name &&
+		directory[0].title === 'Jukebox' &&
+		!('value' in directory[0]) &&
+		!('html' in directory[0]),
+	'house search returns widget metadata only',
+	directory,
+)
+const other = await createThread('Elsewhere')
+Object.assign(calls, {
+	find: { query: 'music ROOM' },
+	byName: { query: 'board' },
+	remote: { thread, name },
+	source: { thread, ...calls.original },
+	change: { thread, name, version: 2, ops: [['s', ['next'], 'Replay']] },
+	forbidden: { thread, ...calls.make },
+})
+let replies = 0
+async function elsewhere(body) {
+	await sendEntry(other, body, 'echo/echo@laptop')
+	return answers(await answered(other, ++replies)).at(-1).data.body
+}
+check(
+	(await elsewhere('find')) === JSON.stringify(directory) &&
+		(await elsewhere('byName')) === JSON.stringify(directory),
+	'agents find widgets by thread title or name',
+)
+check((await elsewhere('source')).includes('Keep'), 'another thread reads an old version')
+await elsewhere('change')
+check(
+	(await elsewhere('remote')).includes('Replay'),
+	'another thread changes and reads the saved state',
+)
+await elsewhere('forbidden')
+check(
+	(await elsewhere('list')) === '[]' && (await api('GET', path(thread))).json.page.version === 2,
+	'a remote render writes to neither thread',
+)
 await kill(house)
 await server(env)
 const latest = (await api('GET', path(thread))).json
@@ -86,7 +128,7 @@ check(
 	'both versions survive restart',
 )
 check(
-	latest.revision === 2 && latest.value?.keep && latest.value.next === 'Encore',
+	latest.revision === 3 && latest.value?.keep && latest.value.next === 'Replay',
 	'the edit and refused changes leave both ratings intact',
 	latest,
 )
@@ -103,7 +145,7 @@ await save(
 )
 const merged = (await api('GET', path(thread))).json
 check(
-	merged.revision === 5 &&
+	merged.revision === 6 &&
 		merged.value?.track?.rating === 5 &&
 		merged.value?.songs?.join(',') === 'Alpha,Gamma',
 	'changes to separate keys survive concurrent writes and nested edits',
@@ -115,7 +157,7 @@ await api('POST', path(fork.id), { version: 2, ops: [['d', ['keep']]] })
 const copy = (await api('GET', path(fork.id))).json
 check(
 	copy.page?.html === second &&
-		copy.value?.next === 'Encore' &&
+		copy.value?.next === 'Replay' &&
 		!copy.value.keep &&
 		(await api('GET', path(thread))).json.value?.keep,
 	'a fork keeps its own copy of the widget and its data',

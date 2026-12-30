@@ -8,7 +8,7 @@
  */
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js'
-import { restart } from '../feed.js'
+import { api, restart } from '../feed.js'
 import { colorOf } from '../hues.js'
 import { archivedThreads, bots, inboxWaits, threadOf, threadRows } from '../lists.js'
 import {
@@ -138,6 +138,7 @@ export function Jump() {
 	let input, panel, list
 	const [typed, setTyped] = createSignal('')
 	const search = () => typed().trim()
+	const [widgets, setWidgets] = createSignal({ for: '', rows: [] })
 	const [hits, setHits] = createSignal({ for: '', rows: [] })
 	// Closed, it builds no rows, so it tracks none of the threads it would list
 	const [open, setOpen] = createSignal(false)
@@ -166,6 +167,22 @@ export function Jump() {
 				(rows) => search() === text && setHits({ for: text, rows }),
 				() => {},
 			)
+		},
+	)
+
+	createEffect(
+		() => (on('html') ? search() : ''),
+		(text) => {
+			if (!text) return void setWidgets({ for: '', rows: [] })
+			const timer = setTimeout(
+				() =>
+					api(`/api/html?query=${encodeURIComponent(text)}`).then(
+						(rows) => search() === text && setWidgets({ for: text, rows }),
+						() => {},
+					),
+				120,
+			)
+			return () => clearTimeout(timer)
 		},
 	)
 
@@ -339,6 +356,21 @@ export function Jump() {
 				options: fittingActions(text, actions()),
 			},
 			{
+				title: 'Widgets',
+				options:
+					widgets().for === text
+						? widgets()
+								.rows.map(({ thread, threadTitle, name, title }) => ({
+									key: `widget ${thread} ${name}`,
+									label: title,
+									note: `${threadTitle || 'Untitled'} · #${thread}`,
+									fit: Math.min(fit(text, title), fit(text, name)),
+									run: () => openThread(thread, { widget: name }),
+								}))
+								.sort((a, b) => a.fit - b.fit)
+						: [],
+			},
+			{
 				title: 'Messages',
 				options: on('search')
 					? shown.map((hit) => ({
@@ -363,7 +395,7 @@ export function Jump() {
 	const keys = listKeys({
 		field: () => input,
 		list: () => list,
-		fresh: () => `${step()} ${typed()}`,
+		fresh: () => `${step()} ${typed()} ${widgets().for === search() && widgets().rows.length > 0}`,
 		escape: () => (step() ? toStep(null) : close()),
 	})
 

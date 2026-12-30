@@ -1,4 +1,5 @@
 /** Where the page is: the thread you're in, the page in the threads' place, the columns beside it, and the address that says so */
+import { widgetAddress } from './address.js'
 import { api } from './feed.js'
 import {
 	archiveRow,
@@ -30,11 +31,11 @@ const [current, setCurrent] = createSignal(Number(params.get('thread')) || null)
 export { current }
 
 /** What takes the threads' place: threads, inbox or insights. */
-const PAGE_PARAMS = ['inbox', 'insights']
+const PAGE_PARAMS = ['inbox', 'insights', 'widget']
 const pageIn = (search) => {
 	if (search.has('inbox')) return { kind: 'inbox' }
 	if (search.has('insights')) return { kind: 'insights', selection: search.get('insights') }
-	return { kind: 'threads' }
+	return { kind: 'threads', widget: widgetAddress(search)?.name }
 }
 const [page, setPage] = createSignal(pageIn(params))
 export { page }
@@ -86,12 +87,21 @@ export function closeInbox() {
 export const openInsights = (selection = '') => showPage({ kind: 'insights', selection })
 
 /** Focus a thread already on screen, or open it alone. A fork can bring its original beside it, a new thread every pane open. */
-export function openThread(id, { beside = null, backTo = null } = {}) {
+export function openThread(id, { beside = null, backTo = null, widget = null } = {}) {
 	showColumns(id, beside ? [beside, id].flat() : untrack(columns))
-	setPage({ kind: 'threads' })
+	setPage({ kind: 'threads', widget })
 	setCurrent(id)
-	go(hrefOf(id), { backTo: listOpen() ? 'list' : backTo })
+	go(widget ? `${hrefOf(id)}&widget=${encodeURIComponent(widget)}` : hrefOf(id), {
+		backTo: listOpen() ? 'list' : backTo,
+	})
 	drawer(null)
+}
+
+export function closeWidget(_event) {
+	const here = new URL(location.href)
+	here.searchParams.delete('widget')
+	history.replaceState(history.state, '', here)
+	setPage(pageIn(here.searchParams))
 }
 
 /** The phone bar's back: return to the list this was picked from, or open the thread list anew */

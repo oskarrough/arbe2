@@ -18,3 +18,33 @@ export function addressOf(text) {
 	const id = Number(search.get('thread'))
 	return Number.isInteger(at) && at > 0 ? { ...(id > 0 && { thread: id }), message: at } : null
 }
+
+export const widgetPath = (thread, name) => `/?thread=${thread}&widget=${encodeURIComponent(name)}`
+
+/** Only a standalone link to this house embeds a live widget. */
+export function widgetLink(text, base) {
+	const link = text?.trim()
+	if (!link || !/^(?:https?:\/\/|\/\?)[^\s]+$/.test(link) || !URL.canParse(link, base)) return null
+	const url = new URL(link, base)
+	if (
+		url.origin !== new URL(base).origin ||
+		url.pathname !== '/' ||
+		url.hash ||
+		url.searchParams.size !== 2
+	)
+		return null
+	return widgetAddress(url.searchParams)
+}
+
+export function widgetAddress(params) {
+	const thread = Number(params.get('thread'))
+	const name = params.get('widget')
+	return Number.isSafeInteger(thread) &&
+		thread > 0 &&
+		name &&
+		name.trim() === name &&
+		name.length <= 100 &&
+		!name.includes('\0')
+		? { thread, name }
+		: null
+}

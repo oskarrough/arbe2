@@ -18,7 +18,7 @@ import {
 	Match,
 	untrack,
 } from 'solid-js'
-import { api, caughtUp, feedView, subscribeView } from '../feed.js'
+import { api, caughtUp, feedView, subscribeView, url as houseUrl } from '../feed.js'
 import { colorOf, tintOf } from '../hues.js'
 import {
 	archivedThreads,
@@ -51,6 +51,7 @@ import {
 } from '../messages.js'
 import {
 	besideKey,
+	closeWidget,
 	closeColumn,
 	columnAddress,
 	columns,
@@ -64,7 +65,7 @@ import {
 	page,
 } from '../router.js'
 import { isPerson, me, server } from '../server.js'
-import { addressOf } from '../address.js'
+import { addressOf, widgetLink } from '../address.js'
 import { authorLabel, doing, setDoing, shortLabel, unmarked } from '../agent.js'
 import {
 	Activity,
@@ -1005,6 +1006,12 @@ export function Thread(props) {
 							>
 						</li>
 					<//>
+					<${Show}
+						when=${() => current() === props.id && server().modules.includes('html') && page().widget}
+						keyed
+					>
+						${(name) => html`<${HtmlRow} thread=${() => props.id} widget=${() => ({ thread: props.id, name })} onDismiss=${closeWidget} />`}
+					<//>
 					<${For} each=${onScreen} keyed=${(row) => row.key}>${renderRow}<//>
 					<${Show}
 						when=${() => messagesOnly() && thread()?.agents.some((agent) => agent.status === 'working')}
@@ -1083,6 +1090,9 @@ function Message(props) {
 				: false,
 		]
 	}
+	const embed = createMemo(
+		() => server().modules.includes('html') && !data().error && widgetLink(data().body, houseUrl),
+	)
 	const crossed = () => ['sent', 'received'].includes(row().voice)
 	return html`
 		<li
@@ -1129,11 +1139,21 @@ function Message(props) {
 							></small
 						>
 					<//>
-					<${Show}
-						when=${() => row().clamp}
-						fallback=${() => html`<${Body} data=${() => data()} />`}
-					>
-						<${Clamp}><${Body} data=${() => data()} /><//>
+					<${Switch} fallback=${() => html`<${Body} data=${() => data()} />`}>
+						<${Match} when=${embed}>
+							<a
+								href=${() => data().body.trim()}
+								onClick=${(event) => {
+									if (event.shiftKey || event.altKey || besideKey(event)) return
+									event.preventDefault()
+									openThread(embed().thread, { widget: embed().name })
+								}}
+								>${() => `${embed().name} · ${titleOf(embed().thread)}`}</a
+							>
+						<//>
+						<${Match} when=${() => row().clamp}
+							><${Clamp}><${Body} data=${() => data()} /><//
+						><//>
 					<//>
 					<${Images} images=${() => data().images} />
 					<${Show} when=${() => row().answering?.length}>
@@ -1222,6 +1242,9 @@ function Message(props) {
 				<//>
 			</div>
 		</li>
+		<${Show} when=${embed}>
+			<${HtmlRow} thread=${() => props.thread} widget=${embed} />
+		<//>
 	`
 }
 

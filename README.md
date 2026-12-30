@@ -44,7 +44,9 @@ You can ask follow-up questions about pictures, including ones an agent opened w
 
 An agent can put a WAV or MP3 in its answer with `![](path)` on its runner. Tap play or jump to any point in the recording. The house keeps the original file (up to 64 MiB) even if the runner goes offline. For buttons that jump to particular moments, `html_render` takes an `audio` path and loads the recording into the page’s first `<audio>` element.
 
-Ask for an HTML widget when you want a page to remember something: “Make a listening board here and keep my ratings.” You and the agent share the ratings. The agent can change the board in place or bring back an earlier design without losing them. The house keeps the data even when the runner is offline. A fork gets its own copy.
+Ask for an HTML widget when you want a page to remember something: “Make a listening board here and keep my ratings.” You and the agent share the ratings. The agent can change the board in place or bring back an earlier design without losing them. The house keeps the data even when the runner is offline. A fork gets its own copy of widgets made there.
+
+Find a widget by name in Jump. Choose Copy link and send the link on its own in another thread. Both threads now show the same board. Change a rating in either one and it changes in both. Redesign the board in the original thread. Agents can find and update ratings from any thread, even without the link.
 
 ## Your house
 

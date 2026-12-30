@@ -7,7 +7,9 @@
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from 'solid-js'
 import { audioUrl } from '#client/audio.js'
-import { api, feedItem } from '#client/feed.js'
+import { api, feedItem, viewArrived, url } from '#client/feed.js'
+import { copyText } from '#client/copy-text.js'
+import { widgetPath } from '#client/address.js'
 import { requestKey } from '#client/request-key.js'
 import { Busy, busy } from '#client/busy.js'
 import { draftText } from '#client/components/composer.js'
@@ -85,26 +87,30 @@ function connectWidget(port, path, version) {
 /** One rendered HTML page inline in the thread. */
 export function HtmlRow(props) {
 	const details = createMemo(() => props.step?.result?.details ?? {})
-	const pageId = createMemo(() => (details().id !== undefined ? String(details().id) : ''))
-	const name = createMemo(() => details().name)
-	const feed = feedItem(() =>
-		name() ? `html-widget/${props.thread}?name=${encodeURIComponent(name())}` : null,
+	const owner = () => props.widget?.thread ?? props.thread
+	const pageId = createMemo(() =>
+		props.widget
+			? `widget:${props.widget.name}`
+			: details().id !== undefined
+				? String(details().id)
+				: '',
 	)
+	const name = createMemo(() => props.widget?.name ?? details().name)
+	const view = () => (name() ? `html-widget/${owner()}?name=${encodeURIComponent(name())}` : null)
+	const feed = feedItem(view)
 	const widget = createMemo(() =>
-		feed()?.thread === props.thread && feed()?.name === name() ? feed() : null,
+		feed()?.thread === owner() && feed()?.name === name() ? feed() : null,
 	)
 	const version = createMemo(() => widget()?.version)
 	const path = createMemo(
 		() =>
-			`/api/threads/${props.thread}/html?` +
+			`/api/threads/${owner()}/html?` +
 			(name() ? `name=${encodeURIComponent(name())}` : `id=${encodeURIComponent(pageId())}`),
 	)
 	const title = createMemo(
 		() => widget()?.title || details().title || props.title || props.step?.args?.title || 'HTML',
 	)
-	const cacheKey = createMemo(() =>
-		pageId() ? `${props.thread}:${pageId()}:${version() ?? ''}` : '',
-	)
+	const cacheKey = createMemo(() => (pageId() ? `${owner()}:${pageId()}:${version() ?? ''}` : ''))
 	const initialHeight = createMemo(() => {
 		const remembered = cacheKey() ? heights.get(cacheKey()) : undefined
 		if (remembered !== undefined) return remembered
@@ -114,10 +120,19 @@ export function HtmlRow(props) {
 
 	const [saved, setPage] = createSignal(null)
 	const page = createMemo(() => props.page ?? saved())
-	const [failed, setFailed] = createSignal('')
+	const [failure, setFailed] = createSignal('')
+	const failed = () =>
+		failure() || (view() && !feed() && viewArrived(view()) ? 'Widget not found' : '')
 	const [runtimeError, setRuntimeError] = createSignal('')
 	const [height, setHeight] = createSignal(() => initialHeight())
-	const [expanded, setExpanded] = createSignal(false)
+	const [expanded, setExpanded] = createSignal(!!props.onDismiss)
+	const copyLink = busy(() => copyText(new URL(widgetPath(owner(), name()), url).href), {
+		instant: true,
+	})
+	const linkButton = () =>
+		html`<button class="ghost small" onClick=${() => copyLink()}>
+			<${Busy} state=${copyLink.state}>Copy link<//>
+		</button>`
 	const [canCopy, setCanCopy] = createSignal(false)
 	const [canCopyFull, setCanCopyFull] = createSignal(false)
 
@@ -351,7 +366,7 @@ export function HtmlRow(props) {
 			<${Show} when=${() => failed()}>
 				<p class="mute">${failed}</p>
 			<//>
-			<${Show} when=${() => !failed() && srcdoc()}>
+			<${Show} when=${() => !props.onDismiss && !failed() && srcdoc()}>
 				<div class="html-frame" style=${() => `height:${height()}px`}>
 					<iframe
 						ref=${(el) => (frame = el)}
@@ -375,6 +390,7 @@ export function HtmlRow(props) {
 					</div>
 				</div>
 				<div class="html-foot">
+					<${Show} when=${() => !!name()}>${linkButton}<//>
 					<details class="html-source">
 						<summary>${() => (version() ? `Source · ${name()} v${version()}` : 'Source')}</summary>
 						<pre><code>${() => page()?.html ?? ''}</code></pre>
@@ -388,12 +404,16 @@ export function HtmlRow(props) {
 				class="html-dialog"
 				ref=${(el) => (dialog = el)}
 				aria-label=${title}
-				onClose=${() => setExpanded(false)}
+				onClose=${() => {
+					setExpanded(false)
+					props.onDismiss?.()
+				}}
 				onClick=${(event) => event.target === dialog && setExpanded(false)}
 			>
-				<${Show} when=${() => expanded() && fullSrcdoc()}>
+				<${Show} when=${expanded}>
 					<header>
 						<h2>${title}</h2>
+						<${Show} when=${() => !!name()}>${linkButton}<//>
 						<${Show} when=${canCopyFull}><${CopyImage} frame=${() => fullFrame} /><//>
 						<button
 							type="button"
@@ -404,13 +424,18 @@ export function HtmlRow(props) {
 							<${Icon} name="close" />
 						</button>
 					</header>
-					<iframe
-						ref=${(el) => (fullFrame = el)}
-						sandbox="allow-scripts"
-						title=${title}
-						srcdoc=${fullSrcdoc}
-						onLoad=${(event) => syncTheme(event.currentTarget)}
-					></iframe>
+					<${Show}
+						when=${fullSrcdoc}
+						fallback=${html`<p>${() => failed() || 'Waiting for widget…'}</p>`}
+					>
+						<iframe
+							ref=${(el) => (fullFrame = el)}
+							sandbox="allow-scripts"
+							title=${title}
+							srcdoc=${fullSrcdoc}
+							onLoad=${(event) => syncTheme(event.currentTarget)}
+						></iframe
+					><//>
 				<//>
 			</dialog>
 		</li>
