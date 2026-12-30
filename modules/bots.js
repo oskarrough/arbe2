@@ -4,7 +4,7 @@ import { arr, bool, num, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineDoc, defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { AGENT, exactTo, writtenTo } from '../client/to.js'
-import { LINE, linesChanged } from '../client/version-lines.js'
+import { LINE, LOADED_LINES, linesChanged, loadOrder } from '../client/version-lines.js'
 
 export const on = true
 
@@ -29,7 +29,7 @@ const Versions = defineDoc({
 const VERSION_LIMIT = 30
 export const DOCS = ['instructions', 'learned']
 export { LINE }
-export const LEARNED = { lines: 10, characters: 1000 }
+export const LEARNED = { lines: LOADED_LINES, characters: 1000 }
 const LEARNED_CHARACTERS = 8000
 const nonblankLines = (text) => text.split('\n').filter((line) => line.trim())
 
@@ -47,29 +47,13 @@ export function learnedParts(text = '') {
 	}
 }
 
-/** In the week replay, ranking candidates by count then date covered 30% of later corrections, versus 18% with only
- * lines above the divider. Ties keep document order; a person's longer edit still loads every line above the divider. */
-export function loadedOf(text = '') {
-	const { loaded, candidates } = learnedParts(text)
-	const pinned = nonblankLines(loaded)
-	const ranked = nonblankLines(candidates)
-		.map((line) => ({
-			line,
-			seen: Number(/seen (\d+)×/.exec(line)?.[1] ?? 1),
-			last: /last (\d\d-\d\d)/.exec(line)?.[1] ?? '',
-		}))
-		.sort((left, right) => right.seen - left.seen || right.last.localeCompare(left.last))
-	return pinned
-		.concat(ranked.slice(0, Math.max(0, LEARNED.lines - pinned.length)).map(({ line }) => line))
-		.join('\n')
-}
+/** What of `learned` is sent in every thread */
+export const loadedOf = (text) => loadOrder(text).loads.join('\n')
 
 export function fill(text) {
-	const { loaded, candidates } = learnedParts(text)
-	const pinned = nonblankLines(loaded).length
-	const loads =
-		pinned + Math.min(Math.max(0, LEARNED.lines - pinned), nonblankLines(candidates).length)
-	return `${pinned}/${LEARNED.lines} lines, ${loaded.length.toLocaleString('en')}/${LEARNED.characters.toLocaleString('en')} characters above the line; ${loads} lines load`
+	const { loaded } = learnedParts(text)
+	const { pinned, loads } = loadOrder(text)
+	return `${pinned}/${LEARNED.lines} lines, ${loaded.length.toLocaleString('en')}/${LEARNED.characters.toLocaleString('en')} characters above the line; ${loads.length} lines load`
 }
 
 /** `text` with each `{oldText, newText}` made, each old text found exactly once in `text` as it was */

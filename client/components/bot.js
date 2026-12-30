@@ -25,9 +25,9 @@ import {
 import { messageHref, showMessage } from './thread.js'
 import { conversations, Fold } from './run.js'
 import { number } from './usage.js'
-import { LINE, linesChanged, sideKey, withoutCounts } from '../version-lines.js'
+import { LINE, linesChanged, loadOrder, sideKey, withoutCounts } from '../version-lines.js'
 import { current, followThread, forgetBot, hrefOf, openThread, page } from '../router.js'
-import { formatAgent, liveOf } from '../agent.js'
+import { formatAgent, liveOf, unmarked } from '../agent.js'
 import { agent, openPicker } from './composer.js'
 import { withMenu } from './menu.js'
 import { Dot, Switch } from './dot.js'
@@ -195,63 +195,163 @@ const shownLine = (doc) => (line) => {
 	return lesson.kind === 'lesson' ? lesson.text : line
 }
 
-/** A document's earlier saves, read when opened, each with what changed in the save after it, and each can be put back */
-function Versions(props) {
-	const [versions, setVersions] = createSignal([])
-	const read = () =>
-		api(`/api/bots?versions=${encodeURIComponent(props.bot.name)}&doc=${props.doc}`)
-			.then(setVersions)
-			.catch(report)
-	const restore = (n) =>
-		api('/api/bots', { name: props.bot.name, doc: props.doc, restore: n }).then(read).catch(report)
-	const rows = createMemo(() => {
-		const list = versions()
-		return list.slice(1).map((version, at) => ({
-			...version,
-			...lineDiff(version.text, list[at].text, shownLine(props.doc)),
-		}))
-	})
-	return html`<details
-		class="fold versions"
-		onToggle=${(event) => event.currentTarget.open && read()}
-	>
-		<summary><h3>Earlier versions</h3></summary>
-		<ul>
-			<${For} each=${rows} keyed=${(version) => version.n}
-				>${(version) => html`<${VersionRow} version=${version} onRestore=${(n) => restore(n)} />`}<//
-			>
-		</ul>
-	</details>`
+/** Where `text` stops reading like the one of `others` it starts most like, from the word that differs on */
+function newPart(text, others) {
+	const shared = Math.max(
+		0,
+		...others.map((other) => {
+			let at = 0
+			while (at < text.length && text[at] === other[at]) at++
+			return at
+		}),
+	)
+	const from = text.lastIndexOf(' ', shared) + 1
+	return from > 20 && from < text.length ? `…${text.slice(from)}` : text
 }
 
+/** What a save did in a few words: the first line it wrote or took away, or which lessons it only counted again */
+function changeOf(doc, before, after) {
+	const show = shownLine(doc)
+	const { lines, added, removed, countsOnly } = lineDiff(before, after)
+	const fresh = lines.find((line) => line.kind === 'added')
+	const gone = lines.find((line) => line.kind === 'removed')
+	if (countsOnly) {
+		const had = new Set(before.split('\n'))
+		const counted = after
+			.split('\n')
+			.filter((line) => !had.has(line) && line.trim() !== withoutCounts(line).trim())
+			.map(show)
+		return {
+			verb: counted.length ? 'Counted' : 'Moved lines',
+			gist: counted.join('; '),
+			lines: [],
+			added,
+			removed,
+		}
+	}
+	// A lesson whose quote or source alone changed reads the same both ways, so it shows whole
+	const texts = (kind) =>
+		new Set(lines.filter((line) => line.kind === kind).map((line) => show(line.text)))
+	const [is, was] = [texts('added'), texts('removed')]
+	const whole = (line) => {
+		const text = show(line.text)
+		return is.has(text) && was.has(text) ? line.text : text
+	}
+	return {
+		verb: fresh && gone ? 'Changed' : fresh ? 'Added' : 'Removed',
+		gist: newPart(
+			fresh ? whole(fresh) : show(gone?.text ?? ''),
+			fresh ? lines.filter((line) => line.kind === 'removed').map(whole) : [],
+		),
+		lines: lines
+			.filter((line) => line.text.trim())
+			.map((line) => ({
+				...line,
+				text:
+					line.kind === 'fold'
+						? line.text.split('\n').map(show).join('\n')
+						: line.kind === 'same'
+							? show(line.text)
+							: whole(line),
+			})),
+		added,
+		removed,
+	}
+}
+
+/** A document's saves, newest first: when, by whom and what each one changed, and any but the newest can be put back */
+function Versions(props) {
+	const [versions, setVersions] = createSignal([])
+	const read = ({ name, doc }) =>
+		api(`/api/bots?versions=${encodeURIComponent(name)}&doc=${doc}`)
+			.then(setVersions)
+			.catch(report)
+	createEffect(
+		() => ({ name: props.bot.name, doc: props.doc, text: props.bot[props.doc] }),
+		(saved) => void read(saved),
+	)
+	const restore = (n) =>
+		api('/api/bots', { name: props.bot.name, doc: props.doc, restore: n }).catch(report)
+	const rows = createMemo(() =>
+		versions().map((version, at, all) => ({
+			...version,
+			now: at === 0,
+			...(all[at + 1]
+				? changeOf(props.doc, all[at + 1].text, version.text)
+				: { verb: 'Oldest kept', gist: '', lines: [], added: 0, removed: 0 }),
+		})),
+	)
+	const [open, setOpen] = createSignal(false)
+	const earlier = () => rows().length - 1
+	return html`<div class="document-head">
+			<${Show}
+				when=${() => props.lead}
+				fallback=${() =>
+					html`<small
+						>${() => (rows().length ? `Changed ${savedAt(rows()[0])}${rows()[0].by ? ` by ${unmarked(rows()[0].by)}` : ''}` : '')}</small
+					>`}
+				><span>${() => props.lead}</span><//
+			>
+			<${Show} when=${() => earlier() > 0}
+				><button
+					type="button"
+					class="ghost small"
+					aria-expanded=${() => String(open())}
+					onClick=${(_e) => setOpen(!open())}
+				>
+					${() => (earlier() === 1 ? '1 earlier version' : `${earlier()} earlier versions`)}
+				</button><//
+			>
+			<${Show} when=${() => props.onEdit}
+				><button type="button" class="ghost small" onClick=${(_e) => props.onEdit()}>
+					Edit
+				</button><//
+			>
+		</div>
+		<${Show} when=${open}
+			><ul class="versions">
+				<${For} each=${rows} keyed=${(version) => version.n}
+					>${(version) =>
+						html`<${VersionRow} version=${version} onRestore=${(n) => restore(n)} />`}<//
+				>
+			</ul><//
+		>`
+}
+const savedAt = (version) => (version.at ? when(Date.parse(version.at)) : 'before versions')
+
 function VersionRow(props) {
+	const version = () => props.version
 	const [open, setOpen] = createSignal(false)
 	return html`<li>
 		<div class="version">
 			<button
 				type="button"
 				class="ghost"
-				aria-expanded=${() => (props.version.countsOnly ? undefined : String(open()))}
-				disabled=${() => props.version.countsOnly}
-				title="What changed in the save after it"
+				aria-expanded=${() => (version().lines.length ? String(open()) : undefined)}
+				disabled=${() => !version().lines.length}
 				onClick=${(_e) => setOpen(!open())}
 			>
-				${() =>
-					`${props.version.n} · ${props.version.by || 'from before versions'}${props.version.at ? ` · ${agoNow(Date.parse(props.version.at))}` : ''}`}
 				<small
-					>${() =>
-						props.version.countsOnly
-							? 'counts only'
-							: `+${props.version.added} −${props.version.removed}`}</small
+					>${() => (version().at ? agoNow(Date.parse(version().at)) : '')}
+					<span>${() => unmarked(version().by)}</span></small
+				>
+				<span class="gist"><span>${() => version().verb}</span> ${() => version().gist}</span>
+				<small class="counts"
+					><span class="added">${() => (version().added ? `+${version().added}` : '')}</span
+					><span class="removed"
+						>${() => (version().removed ? `−${version().removed}` : '')}</span
+					></small
 				>
 			</button>
-			<button type="button" class="ghost small" onClick=${(_e) => props.onRestore(props.version.n)}>
-				Put back
-			</button>
+			<${Show} when=${() => !version().now} fallback=${html`<small>Now</small>`}
+				><button type="button" class="ghost small" onClick=${(_e) => props.onRestore(version().n)}>
+					Put back
+				</button><//
+			>
 		</div>
-		<${Show} when=${() => open() && !props.version.countsOnly}>
+		<${Show} when=${open}>
 			<div class="line-diff">
-				<${For} each=${() => props.version.lines}
+				<${For} each=${() => version().lines}
 					>${(line) =>
 						line.kind === 'fold'
 							? html`<${Fold} text=${() => line.text} />`
@@ -292,64 +392,89 @@ export function lessonOf(line) {
 	return found
 }
 
-/** What a bot learned as a list to read, each lesson with how often, when and where it came from; edit swaps in the raw text */
+/** One lesson: the words that taught it under it, then how often it came up, when last and where from */
+function Lesson(props) {
+	const lesson = () => props.lesson
+	return html`<li>
+		<span class="lesson"
+			>${() => lesson().text}<${Show} when=${() => lesson().quote}
+				><small title=${() => lesson().quote}>${() => lesson().quote}</small><//
+			></span
+		>
+		<span class="seen"
+			><i style=${() => ({ '--share': lesson().seen / props.most })}></i
+			><small>${() => (lesson().seen ? `${lesson().seen}×` : '')}</small></span
+		>
+		<small>${() => lesson().last}</small>
+		<small
+			><${Show} when=${() => lesson().source}
+				><a
+					class="thread-link"
+					href=${() => messageHref(lesson().source.thread, lesson().source.message)}
+					onClick=${(event) => {
+						event.preventDefault()
+						showMessage(lesson().source.thread, lesson().source.message)
+					}}
+					>${() => titleOf(lesson().source.thread)}</a
+				><//
+			></small
+		>
+	</li>`
+}
+
+/** What a bot learned, split by what it's handed in every thread and what only waits; Edit swaps in the raw text */
 function Learned(props) {
 	const [editing, setEditing] = createSignal(false)
-	const lessons = createMemo(() =>
-		(props.bot.learned ?? '')
-			.split('\n')
-			.filter((line) => line.trim())
-			.map(lessonOf),
-	)
-	return html`<${Show}
-		when=${() => !editing() && lessons().length}
-		fallback=${() =>
-			html`<${BotDocument}
-				bot=${() => props.bot}
-				doc="learned"
-				rows=${8}
-				focused=${editing()}
-				label="What the bot learned"
-				placeholder="Lines above a --- line load in every thread, then the candidates below it seen most, 10 in all"
-				onBlur=${(_e) => setEditing(false)}
-			/>`}
-	>
-		<ul class="learned">
+	const read = (lines) =>
+		lines.map(lessonOf).map((lesson) => ({ quote: '', seen: 0, last: '', ...lesson }))
+	const order = createMemo(() => {
+		const { loads, waits } = loadOrder(props.bot.learned ?? '')
+		return { loads: read(loads), waits: read(waits) }
+	})
+	const most = () => Math.max(1, ...[...order().loads, ...order().waits].map(({ seen }) => seen))
+	const list = (lessons) =>
+		html`<ul class="learned">
 			<${For} each=${lessons}
-				>${(lesson) =>
-					lesson.kind === 'line'
-						? html`<li
-								class="line"
-								title="Lessons above load in every thread; below, the ones seen most"
-							>
-								<hr />
-							</li>`
-						: lesson.kind === 'plain'
-							? html`<li>${() => lesson.text}</li>`
-							: html`<li>
-									<span>${() => lesson.text}</span>
-									<small
-										>${() =>
-											[lesson.seen && `seen ${lesson.seen}×`, lesson.last && `last ${lesson.last}`]
-												.filter(Boolean)
-												.join(', ')}<${Show} when=${() => lesson.source}
-											>${() => (lesson.seen || lesson.last ? ' · ' : '')}<a
-												class="thread-link"
-												href=${() => messageHref(lesson.source.thread, lesson.source.message)}
-												title=${() => lesson.quote || undefined}
-												onClick=${(event) => {
-													event.preventDefault()
-													showMessage(lesson.source.thread, lesson.source.message)
-												}}
-												>${() => titleOf(lesson.source.thread)}</a
-											><//
-										></small
-									>
-								</li>`}<//
+				>${(lesson) => html`<${Lesson} lesson=${() => lesson} most=${most} />`}<//
 			>
-		</ul>
-		<button type="button" class="ghost small" onClick=${(_e) => setEditing(true)}>edit</button>
-	<//>`
+		</ul>`
+	const listed = () => !editing() && order().loads.length > 0
+	const lead = () => {
+		const count = order().loads.length
+		return count
+			? `${count} ${count === 1 ? 'lesson reaches' : 'lessons reach'} ${props.bot.name} in every thread`
+			: ''
+	}
+	return html`<${Versions}
+			bot=${() => props.bot}
+			doc="learned"
+			lead=${lead}
+			onEdit=${() => (listed() ? () => setEditing(true) : undefined)}
+		/>
+		<${Show}
+			when=${listed}
+			fallback=${() =>
+				html`<${BotDocument}
+					bot=${() => props.bot}
+					doc="learned"
+					rows=${8}
+					focused=${editing()}
+					label="What the bot learned"
+					placeholder="Lines above a --- line load in every thread, then the candidates below it seen most, 10 in all"
+					onBlur=${(_e) => setEditing(false)}
+				/>`}
+		>
+			${list(() => order().loads)}
+			<${Show} when=${() => order().waits.length}
+				><details class="fold waits">
+					<summary>
+						<span>${() => order().waits.length} kept but not sent</span
+						><small>The ones seen most move up</small>
+					</summary>
+					${list(() => order().waits)}
+				</details><//
+			>
+		<//>`
 }
 
 /** Dreams: a link to the bot's dreams thread and its nightly task there, or a button that starts them */
@@ -398,28 +523,6 @@ export function BotSettings(props) {
 				value=${() => props.bot.name}
 				onSave=${rename}
 			/>
-			<h3>Instructions</h3>
-			<${BotDocument}
-				bot=${() => props.bot}
-				doc="instructions"
-				rows=${8}
-				label="Bot instructions"
-				placeholder="Who it is, in its words or yours"
-			/>
-			<${Versions} bot=${() => props.bot} doc="instructions" />
-			<h3>Learned</h3>
-			<${Learned} bot=${() => props.bot} />
-			<${Versions} bot=${() => props.bot} doc="learned" />
-			<${Show} when=${() => server().modules.includes('dreams')}>
-				<${BotDreams} bot=${() => props.bot} />
-			<//>
-			<button
-				type="button"
-				class="ghost small prompt-link"
-				onClick=${(event) => props.onPrompt(event)}
-			>
-				See what the bot gets
-			</button>
 			<h3>Model</h3>
 			<button
 				type="button"
@@ -437,6 +540,7 @@ export function BotSettings(props) {
 					><span>AGENTS.md</span><//
 				>
 			</div>
+			${props.place}
 			<h3>Colour</h3>
 			<div class="colors">
 				<button
@@ -462,6 +566,27 @@ export function BotSettings(props) {
 						</button>`}<//
 				>
 			</div>
+			<h3>Instructions</h3>
+			<${Versions} bot=${() => props.bot} doc="instructions" />
+			<${BotDocument}
+				bot=${() => props.bot}
+				doc="instructions"
+				rows=${8}
+				label="Bot instructions"
+				placeholder="Who it is, in its words or yours"
+			/>
+			<h3>Learned</h3>
+			<${Learned} bot=${() => props.bot} />
+			<button
+				type="button"
+				class="ghost small prompt-link"
+				onClick=${(event) => props.onPrompt(event)}
+			>
+				See what the bot gets
+			</button>
+			<${Show} when=${() => server().modules.includes('dreams')}>
+				<${BotDreams} bot=${() => props.bot} />
+			<//>
 		</div>
 	`
 }

@@ -250,6 +250,18 @@ export function DetailsPage(props) {
 		},
 	})
 	const spent = threadSpent(() => (server().modules.includes('insights') ? id() : null))
+	/** Where its agent works and what it may use */
+	const place = () => html`
+		<h3>Folder</h3>
+		<p class="folder" title="The model picker moves it">
+			${() => folderOf(id()) ?? 'Its runner’s own'}
+		</p>
+		<${Show} when=${() => server().modules.includes('checkouts')}>
+			<${CheckoutDetails} thread=${id()} />
+		<//>
+		<h3>Tools</h3>
+		<${Tools} thread=${id()} />
+	`
 	const settings = () =>
 		html`<div class="thread-settings" data-thread=${id()}>
 			<${Show} when=${() => server().modules.includes('pi-sessions')}>
@@ -317,19 +329,15 @@ export function DetailsPage(props) {
 						onClick=${(_event) => setPage('prompt')}
 					>
 						See what the agent gets
-					</button>`}
+					</button>
+					${place()}`}
 				>${(found) =>
-					html`<${BotSettings} bot=${() => found} onPrompt=${(_event) => setPage('prompt')} />`}<//
+					html`<${BotSettings}
+						bot=${() => found}
+						place=${() => place()}
+						onPrompt=${(_event) => setPage('prompt')}
+					/>`}<//
 			>
-			<h3>Folder</h3>
-			<p class="folder" title="The model picker moves it">
-				${() => folderOf(id()) ?? 'Its runner’s own'}
-			</p>
-			<${Show} when=${() => server().modules.includes('checkouts')}>
-				<${CheckoutDetails} thread=${id()} />
-			<//>
-			<h3>Tools</h3>
-			<${Tools} thread=${id()} />
 			<${Show} when=${() => !bot()}>
 				<${Sure}
 					class="archive"
