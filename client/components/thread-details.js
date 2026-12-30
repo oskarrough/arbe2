@@ -24,7 +24,7 @@ import { people } from '../messages.js'
 import { archiveThread, family, newThreadTools, setNewThreadTools } from '../router.js'
 import { server } from '../server.js'
 import { formatAgent, shortLabel } from '../agent.js'
-import { Prompt, BotSettings, botThreads, ForgetBot } from './bot.js'
+import { Prompt, BotSettings, botThreadIds, ForgetBot } from './bot.js'
 import { previewThreads, stateOf, ThreadItem, urgency } from './thread-list.js'
 import { Switch } from './dot.js'
 import { messagesOnly, setMessagesOnly } from './thread-view.js'
@@ -132,11 +132,10 @@ export function DetailsPage(props) {
 	/** Every thread around this one: the bot's, or the thread's own line without itself */
 	const others = createMemo(() =>
 		bot()
-			? botThreads(bot())
+			? botThreadIds(bot())
 			: lineage()
 					.filter((member) => member !== id())
-					.map(threadOf)
-					.filter(Boolean),
+					.filter(threadOf),
 	)
 	const statusRows = feedView(
 		() =>
@@ -190,7 +189,7 @@ export function DetailsPage(props) {
 	 * member visible, even when the thread that asked it has gone quiet.
 	 */
 	const pieces = () => {
-		const list = others()
+		const list = others().map(threadOf)
 		const ids = new Set(list.map((thread) => thread.id))
 		const children = Map.groupBy(
 			list.filter((thread) => ids.has(parentOf(thread.id))),

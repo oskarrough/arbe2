@@ -49,7 +49,7 @@ import { ThreadTasks } from './schedule.js'
 const botFamily = (bot) => new Set(familyOf(bot.home).map((member) => member.id))
 
 /** Its own threads without the home, and the unarchived threads it's a member of elsewhere, not those it answered once as a visitor */
-export function botThreads(bot) {
+export function botThreadIds(bot) {
 	const family = botFamily(bot)
 	const own = [...family].filter((id) => id !== bot.home).sort((a, b) => b - a)
 	const elsewhere = threadRows()
@@ -60,7 +60,7 @@ export function botThreads(bot) {
 				row.agents.some((agent) => agent.name === bot.name && !agent.visiting),
 		)
 		.map((row) => row.id)
-	return [...own, ...elsewhere].map(threadOf).filter(Boolean)
+	return [...own, ...elsewhere].filter(threadOf)
 }
 
 export function BotItem(props) {
@@ -652,7 +652,7 @@ const doing = (thread) =>
 
 /** The bot's instructions, its live threads, and a line to all of them in its home */
 function BotCard(props) {
-	const threads = createMemo(() => botThreads(props.bot))
+	const threads = createMemo(() => botThreadIds(props.bot))
 	return html`
 		<${Show} when=${() => props.bot.instructions}>
 			<small>${() => props.bot.instructions.split('\n')[0]}</small>

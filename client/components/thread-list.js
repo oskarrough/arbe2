@@ -18,6 +18,7 @@ import {
 	runners,
 	sidebarReady,
 	threadOf,
+	threadRecords,
 	threadRows,
 	regenerateTitle,
 	shownTitle,
@@ -418,13 +419,18 @@ export const urgency = (state) => {
 }
 
 /** Details and the bot card show the same five, most urgent first, newest within a state. */
-export const previewThreads = (threads) =>
-	threads
-		.filter((thread) => live.includes(stateOf(thread)))
+export const previewThreads = (ids) => {
+	// Rank plain feed rows; only the five shown need live store fields.
+	const records = threadRecords()
+	return ids
+		.map((id) => records.get(id))
+		.filter((thread) => thread && live.includes(stateOf(thread)))
 		.sort(
 			(left, right) => urgency(left.status) - urgency(right.status) || right.latest - left.latest,
 		)
 		.slice(0, 5)
+		.map((thread) => threadOf(thread.id))
+}
 
 export function ThreadItem(props) {
 	const [editing, setEditing] = createSignal(false)
