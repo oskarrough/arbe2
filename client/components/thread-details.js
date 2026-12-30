@@ -25,7 +25,15 @@ import { archiveThread, family, newThreadTools, openThread, setNewThreadTools } 
 import { server } from '../server.js'
 import { formatAgent, shortLabel } from '../agent.js'
 import { Prompt, BotSettings, botThreadIds, ForgetBot } from './bot.js'
-import { previewThreads, stateOf, ThreadItem, urgency } from './thread-list.js'
+import { sidebarFold } from './panel-toggle.js'
+import {
+	SectionToggle,
+	ThreadListLink,
+	previewThreads,
+	stateOf,
+	ThreadItem,
+	urgency,
+} from './thread-list.js'
 import { Switch } from './dot.js'
 import { messagesOnly, setMessagesOnly } from './thread-view.js'
 import { PiSource } from './pi-sessions.js'
@@ -37,6 +45,8 @@ import { EditInPlace } from './edit-in-place.js'
 import { Sure } from './sure.js'
 import { Busy, busy } from '../busy.js'
 import { CheckoutDetails } from './checkouts.js'
+
+const threadsFold = sidebarFold('arbe.details-threads-shut')
 
 /** A reason's line without the word its dot already says: how long it's been working, what it answered, why it failed */
 const withoutStatus = (reason, line) =>
@@ -374,7 +384,7 @@ export function DetailsPage(props) {
 			others().length && {
 				id: 'threads',
 				label: 'Threads',
-				note: () => String(others().length),
+				listed: false,
 				page: () =>
 					html`<ul class="thread-family">
 						<${For} each=${pieces}>${pieceItem}<//>
@@ -453,20 +463,17 @@ export function DetailsPage(props) {
 					head=${html`<${PageTabs} id=${id()} />`}
 					closer=${(_) => html`<${SideToggle} id=${id()} />`}
 					onClose=${(_event) => openSide(id(), null)}
-					above=${html`<${Show} when=${() => preview().length}>
-						<ul class="thread-family">
+					above=${html`<${Show} when=${() => others().length}>
+						<h2 class="thread-heading"><${SectionToggle} label="Threads" fold=${threadsFold} /></h2>
+						<ul class="thread-family" hidden=${threadsFold.shut}>
 							<${For} each=${preview}
-								>${(thread) => {
-									const member = createMemo(() => memberOf(thread, 0))
-									return html`<${ThreadItem}
-										thread=${() => thread}
-										state=${() => member().state}
-										statusLabel=${() => member().label}
-										note=${() => member().note}
-										address=${() => member().address}
-									/>`
-								}}<//
+								>${(thread) => html`<${ThreadItem} thread=${() => thread} address=${() => reasons().get(thread.id)?.address} />`}<//
 							>
+							<${ThreadListLink}
+								label="All threads"
+								count=${() => others().length}
+								onOpen=${(_event) => setPage('threads')}
+							/>
 						</ul>
 					<//>`}
 				/>

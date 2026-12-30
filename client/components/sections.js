@@ -6,7 +6,7 @@
  *
  * `sections` is a list of `{id, label, page, find?, parent?, foot?, icon?, actions?, note?}`, `actions` ending its page's header and `note` (a count, a total)
  * standing before its row's arrow: one with a `parent` is a page opened from that
- * section, not listed; a `group` one is listed under that heading, and a `foot` one sits at the list's end. `open` is the one open, '' for the list, and `onOpen`
+ * section, not listed; `listed: false` leaves the link to `above`; a `group` one is listed under that heading, and a `foot` one sits at the list's end. `open` is the one open, '' for the list, and `onOpen`
  * picks another, told when it's the back arrow; `backTo` lets a phone go back to the page that linked here instead
  * of the usual parent. On a wide screen nothing open shows `start`. `wide` overrides the screen's width, `search` false drops
  * the search, and `head`, `closer` and `sheet` are Panes'; `above` sits over the list.
@@ -34,7 +34,8 @@ export function Sections(props) {
 	const sectionOf = (id) => props.sections.find((section) => section.id === id)
 	const section = createMemo(() => sectionOf(shown()))
 	const parent = () => (!beside() && props.backTo) || section()?.parent
-	const listed = () => props.sections.filter((section) => !section.parent && !section.foot)
+	const listed = () =>
+		props.sections.filter((section) => !section.parent && !section.foot && section.listed !== false)
 	/** The listed sections under their `group` headings, in the order the groups first come */
 	const groups = () => {
 		const byGroup = new Map()

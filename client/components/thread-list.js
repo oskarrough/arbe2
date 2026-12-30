@@ -84,7 +84,17 @@ export function startNewBot() {
 	})
 }
 
-function SectionToggle(props) {
+export function ThreadListLink(props) {
+	return html`<li>
+		<button type="button" class="row" onClick=${(event) => props.onOpen(event)}>
+			<span class="plus" aria-hidden="true"></span>${() => props.label}<small aria-hidden="true"
+				>${() => props.count}</small
+			>
+		</button>
+	</li>`
+}
+
+export function SectionToggle(props) {
 	return html`
 		<button
 			type="button"
@@ -231,20 +241,12 @@ export function ThreadList() {
 								/>`}
 						<//>
 						<${Show} when=${() => archivedThreads.length}>
-							<li>
-								<button
-									type="button"
-									class="row"
-									onClick=${() => {
-										selection.clear()
-										setArchivedPage(true)
-									}}
-								>
-									<span class="plus" aria-hidden="true"></span>
-									Archived
-									<small aria-hidden="true">${() => archivedThreads.length}</small>
-								</button>
-							</li>
+							<${ThreadListLink} label="Archived" count=${() => archivedThreads.length} onOpen=${(
+								_event,
+							) => {
+								selection.clear()
+								setArchivedPage(true)
+							}} />
 						<//>
 					</ul>
 				<//>

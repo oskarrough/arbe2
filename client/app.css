@@ -138,7 +138,7 @@ button.list-toggle {
 	width: var(--dot);
 }
 
-.thread-list > ul > li > button.row {
+:is(.thread-list > ul, .thread-family) > li > button.row {
 	color: var(--mute);
 }
 
@@ -219,7 +219,8 @@ button.list-toggle {
 }
 
 /* Bots' heading carries New bot's + at its end, quiet like the heading */
-.thread-list > h2:has(> button) {
+.thread-list > h2:has(> button),
+.thread-heading {
 	display: flex;
 	align-items: center;
 
@@ -3252,7 +3253,7 @@ svg.ring {
 		display: flex;
 		flex-direction: column;
 
-		.row {
+		.rows .row {
 			justify-content: space-between;
 		}
 
