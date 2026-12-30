@@ -2555,13 +2555,14 @@ svg.ring {
 		align-items: center;
 		gap: var(--space-2);
 		width: 100%;
-		padding: var(--space-1) var(--space-2);
+		padding: var(--space-2);
 		border-radius: var(--radius-small);
 		text-align: start;
 		font-size: var(--text-ui);
 
 		> svg.ring {
 			flex: none;
+			margin-top: 0;
 		}
 
 		> .when {
@@ -2576,7 +2577,6 @@ svg.ring {
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
-			color: var(--mute);
 		}
 	}
 
@@ -2622,11 +2622,7 @@ svg.ring {
 
 .schedule-list .rows.tasks {
 	> li > .row {
-		padding-block: var(--space-2) 0;
-
-		> .words {
-			color: inherit;
-		}
+		padding-bottom: 0;
 	}
 
 	.task-thread {
