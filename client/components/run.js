@@ -559,9 +559,10 @@ export function cutOf(conversation) {
 }
 
 /** A conversation cut into turns: each begins with a delivery and holds the calls, results and words that follow it */
-export function turnsOf(conversation) {
+export const turnsOf = (conversation) => turnsIn(conversation, conversations[conversation] ?? [])
+export function turnsIn(conversation, list) {
 	const turns = []
-	for (const entry of conversations[conversation] ?? []) {
+	for (const entry of list) {
 		const message = entry.model?.[0]
 		if (entry.kind === 'arbe.delivery') {
 			const held = entry.data?.held ?? []
@@ -617,6 +618,7 @@ export function turnsOf(conversation) {
 					at: entry.id,
 					agent: conversation,
 					time: message.timestamp,
+					ms: message.durationMs,
 					text: messageText(message),
 					length: message.length,
 					error: message.isError,

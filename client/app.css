@@ -6422,3 +6422,138 @@ paper and accent over one 360px column, its middle 40% down the screen */
 		--bar: var(--wait);
 	}
 }
+
+/* Steps (steps.js): a turn's ask, then a row a step on one line down the side, opened to its input and output */
+.steps-pane {
+	.panes > section > div {
+		padding-inline: var(--space-4);
+		font-size: var(--text-ui);
+		line-height: var(--text-ui-line);
+		font-variant-numeric: tabular-nums;
+	}
+
+	small,
+	.asker {
+		color: var(--mute);
+	}
+
+	.asker {
+		margin-inline-end: var(--space-1);
+	}
+
+	.step-turn > header {
+		display: grid;
+		margin-block: var(--space-4) var(--space-2);
+		padding: 0;
+
+		> span {
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+	}
+
+	.from-run {
+		display: flex;
+		justify-content: space-between;
+		margin-inline: calc(-1 * var(--space-2));
+	}
+}
+
+.step-rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+
+	> li {
+		position: relative;
+		padding-bottom: var(--space-2);
+
+		/* The line from this step's icon to the next one's */
+		&:not(:last-child)::before {
+			content: '';
+			position: absolute;
+			top: calc(var(--text-ui-line) + 2px);
+			bottom: 2px;
+			left: 7px;
+			border-left: 1px solid var(--edge);
+		}
+	}
+
+	> .now {
+		padding-inline-start: calc(16px + var(--space-3));
+	}
+
+	> .running > details > summary > .took,
+	> .now > small {
+		color: var(--ink);
+	}
+
+	> .failed > details > summary > :is(svg, .took) {
+		color: var(--danger);
+	}
+
+	summary {
+		display: grid;
+		grid-template-columns: 16px minmax(0, 1fr) auto var(--icon-small);
+		column-gap: var(--space-3);
+		align-items: center;
+
+		> svg {
+			color: var(--mute);
+		}
+
+		> .told {
+			color: var(--mute);
+		}
+
+		> :is(.told, .gist) {
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+
+		> .gist {
+			grid-column: 2 / 4;
+		}
+
+		&::after {
+			grid-row: 1;
+			grid-column: 4;
+		}
+	}
+
+	.held {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-2);
+		padding: var(--space-2) 0 var(--space-3) calc(16px + var(--space-3));
+
+		> p {
+			margin: 0;
+			white-space: pre-wrap;
+			overflow-wrap: anywhere;
+		}
+	}
+
+	.copied {
+		> div {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+		}
+
+		> pre {
+			max-height: 24rem;
+			margin: 0;
+			padding: var(--space-3);
+			border-radius: var(--radius-small);
+			background: var(--tint);
+			font-size: var(--text-small);
+			line-height: var(--text-small-line);
+			white-space: pre-wrap;
+			overflow-wrap: anywhere;
+			overflow-y: auto;
+		}
+	}
+}

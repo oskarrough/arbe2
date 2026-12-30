@@ -10,6 +10,7 @@ import { Notes } from '../../modules/notes/client.js'
 import { inboxBeside, onPhone, sideOf } from '../side.js'
 import { isOut, pinned } from '../../modules/notes/float.js'
 import { DetailsPage } from './thread-details.js'
+import { Steps } from './steps.js'
 import { ThreadList } from './thread-list.js'
 import { ListToggle } from './panel-toggle.js'
 import { QuoteButton } from './quote.js'
@@ -17,6 +18,7 @@ import { Insights } from './insights.js'
 
 const SIDE_PAGES = {
 	canvas: Canvas,
+	steps: Steps,
 }
 
 export function System() {

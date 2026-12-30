@@ -30,6 +30,9 @@ const paths = {
 	pin: 'M9 4h6M10 4v5l-3 4h10l-3-4V4M12 13v7',
 	// A sticky note with its corner turned up
 	note: 'M4 4h16v10l-6 6H4zM14 20v-6h6',
+	code: 'M8 7l-5 5 5 5M16 7l5 5-5 5',
+	terminal: 'M5 7l5 5-5 5M12 18h7',
+	file: 'M6 3h8l4 4v14H6zM14 3v4h4',
 	search: 'M20 20l-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0',
 	feedback: 'M6 4h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
 	// A screen on its stand, a machine that runs agents

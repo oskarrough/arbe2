@@ -21,7 +21,7 @@ const when = (time) =>
 	time ? `${dayLabel(Date.parse(time), Date.now())} ${clockOf(time)}` : 'Waiting'
 
 /** A new entry or a change in spend refreshes the open page, not every streamed word. */
-function readRows(sql, revision) {
+export function readRows(sql, revision) {
 	const [rows, setRows] = createSignal([])
 	const [error, setError] = createSignal('')
 	const query = createMemo(sql)
@@ -124,6 +124,14 @@ function Calls(props) {
 			more=${() => rows().length > 100}
 		/>
 		<div class="links">
+			<${Show} when=${() => props.run.models + props.run.tools > 0}
+				><button
+					class="ghost small"
+					onClick=${() => openSide(props.thread, 'steps', `run/${props.run.id}`)}
+				>
+					Show steps
+				</button><//
+			>
 			<${Show} when=${() => props.run.ask_id}
 				><button class="ghost small" onClick=${() => jump(props.thread, props.run.ask_id)}>
 					Show message

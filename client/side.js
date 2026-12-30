@@ -1,6 +1,6 @@
 /**
- * The side column beside a thread: one page at a time, its siblings as tabs (the thread's details, and Canvas
- * when its module is on). The thread's name opens it on Details; its tabs do the rest, on a phone too. The toggle
+ * The side column beside a thread: one page at a time, its siblings as tabs (the thread's details, its
+ * agents' steps, and Canvas when its module is on). The thread's name opens it on Details; its tabs do the rest, on a phone too. The toggle
  * opens it on the page last used in that thread.
  */
 import html from '@solidjs/html'
@@ -20,11 +20,16 @@ export const inboxBeside = () =>
 
 const PAGES = [
 	{ key: 'details', label: 'Details' },
+	{ key: 'steps', label: 'Steps', title: 'What its agents did, call by call' },
 	{ key: 'canvas', label: 'Canvas', title: "This thread's canvas" },
 ]
 /** A thread's pages: its details always, the rest once it exists and their modules are on */
 const pagesOf = (id) =>
-	PAGES.filter((page) => page.key === 'details' || (id && server().modules.includes(page.key)))
+	PAGES.filter(
+		(page) =>
+			page.key === 'details' ||
+			(id && (page.key === 'steps' || server().modules.includes(page.key))),
+	)
 
 /** The page each thread's column shows; a thread with none has it closed */
 const [shown, setShown] = createSignal(new Map())
@@ -66,7 +71,11 @@ export const sideSection = (id) => shown().get(id)?.section ?? ''
 export const sideBack = (id) => {
 	const section = sideSection(id)
 	if (!section) return openSide(id, null)
-	openSide(id, 'details', section === 'prompt' ? 'settings' : '')
+	openSide(
+		id,
+		'details',
+		section === 'prompt' ? 'settings' : section.startsWith('run/') ? 'insights' : '',
+	)
 }
 export const toggleSide = (id, key) => openSide(id, sideOf(id)?.key === key ? null : key)
 /** Opens the column on the page last used, or shuts it */

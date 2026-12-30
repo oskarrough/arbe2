@@ -44,3 +44,15 @@ select entry_id, model, ms, at,cost,input+cache_read+cache_write as context,cach
 from span r join arbe_model_calls c on ${within}
 union all select entry_id,null,ms,at,null,null,null,null,tool,c.error from span r join arbe_tool_calls c on ${within}
 order by entry_id limit 101 offset ${offset}`
+
+/** One run's entries in order, a hundred and one at a time, each row with what the run was asked and where it ends */
+export const stepsSQL = (
+	thread,
+	run,
+	offset,
+) => `with span as (select * from (${spans(thread)}) where id=${run})
+select r.conversation_id,r.first_entry_id,r.next,r.started_at,r.status,c.entry_id,m.author as asker,substr(m.body,1,300) as ask
+from span r left join (select entry_id,conversation_id from arbe_model_calls union all
+select entry_id,conversation_id from arbe_tool_calls) c on ${within}
+left join arbe_messages m on m.id=(select max(message_id) from arbe_run_messages where run_id=r.id)
+order by c.entry_id limit 101 offset ${offset}`
