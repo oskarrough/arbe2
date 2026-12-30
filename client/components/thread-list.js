@@ -49,6 +49,8 @@ import { inboxBeside, onPhone, openSide } from '../side.js'
 import { openTaskForm, ScheduledButton } from './schedule.js'
 import { RunnersButton, Settings } from './settings.js'
 import { BotItem, NewBot } from './bot.js'
+import { WidgetPin } from '../../modules/html/client.js'
+import { followWidget } from './thread.js'
 import { openJump } from './jump.js'
 import { listShut, sidebarFold, toggleList } from './panel-toggle.js'
 import { cards, HoverCard, HoverFrame } from './hover-card.js'
@@ -153,7 +155,8 @@ export function ThreadList() {
 						<span>Search</span>
 					</button>
 				</li>
-				<${NewRow}
+				<${Show} when=${() => server().modules.includes('html')}><${WidgetPin} onThread=${followWidget}/><//>
+ <${NewRow}
 					label="New"
 					title="New thread"
 					// Ctrl or Cmd puts the new thread beside every pane open now, as it does a thread

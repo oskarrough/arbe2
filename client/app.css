@@ -532,6 +532,7 @@ button.list-toggle {
 	.popover button.ghost.small.close,
 	button.panel-toggle,
 	button.settings-gear,
+	button.widget-pin,
 	button.note-toggle,
 	.app-bar > button:not(.thread-name),
 	.lightbox button.close
@@ -3587,7 +3588,46 @@ svg.ring {
 }
 
 /* HTML render (modules/html/client.js) */
-.thread > ul > li.html-render {
+.widget-pin {
+	color: var(--mute);
+}
+.thread-list > menu:first-of-type:has(.widget-pin) > li.search > button.row > span:not(.plus) {
+	@container (width < 13rem) {
+		display: none;
+	}
+}
+.pin-choice.small {
+	white-space: normal;
+	overflow-wrap: anywhere;
+	.busy > span {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+	}
+}
+.widget-panel {
+	> header {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		margin-bottom: var(--space-2);
+		button:first-child {
+			display: flex;
+			align-items: center;
+			gap: var(--space-1);
+			white-space: normal;
+			margin-right: auto;
+			overflow-wrap: anywhere;
+			min-width: 0;
+		}
+	}
+	> ul {
+		margin: 0;
+		padding: 0 var(--space-2);
+		list-style: none;
+	}
+}
+:is(.thread, .widget-panel) > ul > li.html-render {
 	width: 100%;
 
 	.html-frame {

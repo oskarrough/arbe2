@@ -659,6 +659,7 @@ const LASTING = {
 	bot: (step) => step.result.details?.before && changedOf(step).length,
 	canvas_act: () => true,
 	html_render: (step) => Boolean(step.result.details?.id),
+	place: (step) => Boolean(step.result.details?.pin),
 	notes: () => true,
 	schedule: () => true,
 }
@@ -668,9 +669,9 @@ export const lastingOf = (steps) =>
 		if (!step.result) return []
 		// A later script error doesn't undo pages already shown.
 		if (step.name === 'codemode')
-			return (step.result.details?.pages ?? []).map((details) => ({
-				name: 'html_render',
-				key: `${step.key}:${details.id}`,
+			return (step.result.details?.pages ?? []).map((details, index) => ({
+				name: details.pin ? 'place' : 'html_render',
+				key: `${step.key}:${details.id ?? 'pin'}:${index}`,
 				result: { at: step.result.at, time: step.result.time, details },
 			}))
 		if (step.result.error) return []

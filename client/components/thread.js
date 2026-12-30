@@ -96,7 +96,7 @@ import { markdown, questionLine, questionRest } from '../markdown.js'
 import { messageDiagrams } from '../mermaid.js'
 import { inboxBeside, onPhone, openSide, SideToggle, sideOf, toggleSide } from '../side.js'
 import { NotesRow, noteToggle } from '../../modules/notes/client.js'
-import { HtmlRow } from '../../modules/html/client.js'
+import { HtmlRow, PinButton } from '../../modules/html/client.js'
 import { ScheduledRun, ScheduledTaskSet, ThreadTasks } from './schedule.js'
 import {
 	messagesOnly as messagesOnlyIn,
@@ -902,8 +902,11 @@ export function Thread(props) {
 					thread=${() => props.id}
 				/>
 			<//>
-			<${Match} when=${() => row().rendered}>
-				<${HtmlRow} step=${() => row().rendered} thread=${() => props.id} />
+			<${Match} when=${() => row().placement}>
+ <li><${PinButton} offer=${() => row().placement.result.details.pin}/></li>
+ <//>
+ <${Match} when=${() => row().rendered}>
+				<${HtmlRow} onThread=${followWidget} step=${() => row().rendered} thread=${() => props.id} />
 			<//>
 			<${Match} when=${() => row().voice === 'run'}>
 				<${ScheduledRun} data=${() => row().entry.data} entry=${() => row().entry.id} />
@@ -1042,7 +1045,7 @@ export function Thread(props) {
 						when=${() => current() === props.id && server().modules.includes('html') && page().widget}
 						keyed
 					>
-						${(name) => html`<${HtmlRow} thread=${() => props.id} widget=${() => ({ thread: props.id, name })} onDismiss=${closeWidget} />`}
+						${(name) => html`<${HtmlRow} onThread=${followWidget} thread=${() => props.id} widget=${() => ({ thread: props.id, name })} onDismiss=${closeWidget} />`}
 					<//>
 					<${For} each=${onScreen} keyed=${(row) => row.key}>${renderRow}<//>
 					<${Show}
@@ -1275,7 +1278,7 @@ function Message(props) {
 			</div>
 		</li>
 		<${Show} when=${embed}>
-			<${HtmlRow} thread=${() => props.thread} widget=${embed} />
+			<${HtmlRow} onThread=${followWidget} thread=${() => props.thread} widget=${embed} />
 		<//>
 	`
 }
@@ -1386,6 +1389,11 @@ export function showMessage(thread, message, { beside = false } = {}) {
 		history.replaceState(history.state, '', here)
 	}
 	setWanted((all) => ({ ...all, [thread]: message }))
+}
+
+export function followWidget(thread, message) {
+	if (message) showMessage(thread, message)
+	else openThread(thread)
 }
 
 const plainClick = (event) =>

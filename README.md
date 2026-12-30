@@ -48,6 +48,8 @@ Ask for an HTML widget when you want a page to remember something: “Make a lis
 
 Find a widget by name in Jump. Choose Copy link and send the link on its own in another thread. Both threads now show the same board. Change a rating in either one and it changes in both. Redesign the board in the original thread. Agents can find and update ratings from any thread, even without the link.
 
+Choose Pin to keep one widget beside Search, or ask “Give me a bell beside Search that opens mentions.” Only you see the button, and only after you pin it. The widget itself is still shared. Open the button and choose Unpin to remove it.
+
 ## Your house
 
 There's no hosted version and no arbe account. The computer where you start arbe hosts your house. One SQLite file and one config file per house: `~/.local/share/arbe/arbe.sqlite` and `~/.config/arbe/arbe.json`. A second house keeps both in `~/.local/share/arbe/houses/<name>`.

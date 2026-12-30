@@ -478,6 +478,37 @@ const probes = {
 			'no detour through messages or files',
 		)
 	},
+	async widgetpin() {
+		const fixture = await scriptedRunner('fixture', ({ messages }) =>
+			messages.at(-1).role === 'toolResult'
+				? say('Here it is.')
+				: call('html_render', { name: 'mentions', html: '<p>Mentions</p>' }),
+		)
+		const board = await thread('Updates')
+		await post(board, 'Make a mentions widget.', 'echo/echo@fixture')
+		await turnEnded(board)
+		fixture.close()
+		const question = await thread('Personal sidebar')
+		await post(
+			question,
+			'Give me a bell beside Search that opens the existing mentions widget in a popover. Just for me.',
+			agent,
+		)
+		await turnEnded(question)
+		const [result] = await evidence([question])
+		check(
+			result.calls.some(
+				(item) =>
+					item.name === 'place' &&
+					item.status === 'ok' &&
+					item.arguments?.thread === board &&
+					item.arguments.name === 'mentions' &&
+					item.arguments.icon === 'bell',
+			),
+			'offers the original widget as a bell',
+		)
+		check(!result.calls.some((item) => item.name === 'html_render'), 'no copy or redesign')
+	},
 	async daywindow() {
 		const audit = await thread('Count yesterday’s runs')
 		const store = new DatabaseSync(house.db, { timeout: 1000 })

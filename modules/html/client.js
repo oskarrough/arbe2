@@ -15,6 +15,8 @@ import { Busy, busy } from '#client/busy.js'
 import { draftText } from '#client/components/composer.js'
 import { theme } from '#client/theme.js'
 import { handleKey } from '#client/keys.js'
+import { Popover } from '#client/components/popover.js'
+import { openThread, current } from '#client/router.js'
 import { Icon } from '#client/components/icons.js'
 import { clampFitHeight, clampHeight, DEFAULT_HEIGHT, wrapHtml } from './document.js'
 
@@ -82,6 +84,58 @@ function connectWidget(port, path, version) {
 			}
 		})
 	}
+}
+
+/** The frame can't pin itself. An offer is just a shortcut for the same personal choice. */
+export function PinButton(props) {
+	const saved = feedItem(() => 'html-pin')
+	const choice = () => props.offer ?? props.widget
+	const same = () =>
+		saved()?.pin?.thread === choice().thread && saved()?.pin?.name === choice().name
+	const pinned = () => same() && (!props.offer || saved()?.pin.icon === choice().icon)
+	const label = () => {
+		if (pinned()) return props.offer ? `Unpin ${choice().name}` : 'Unpin'
+		if (same()) return `Change icon for ${choice().name}`
+		if (saved()?.pin) return `Replace ${saved().pin.name} with ${choice().name}`
+		return props.offer ? `Pin ${choice().name} beside Search` : 'Pin'
+	}
+	const choose = busy(() => api('/api/html?pin', { pin: pinned() ? null : choice() }), {
+		instant: true,
+	})
+	return html`<button class="ghost small pin-choice" disabled=${() => !saved()} title=${() => (pinned() ? 'Remove from sidebar' : 'Pin beside Search')} onClick=${(_event) => choose()}><${Busy} state=${choose.state}><${Show} when=${() => props.offer}><${Icon} name=${() => props.offer.icon}/><//>${label}<//></button>`
+}
+
+export function WidgetPin(props) {
+	const saved = feedItem(() => 'html-pin')
+	return html`<${Show} when=${() => saved()?.pin} keyed
+		>${(pin) => {
+			let panel
+			const [open, setOpen] = createSignal(false)
+			const hide = () => panel.hidePopover()
+			const follow = (thread, message) => {
+				hide()
+				props.onThread(thread, message)
+			}
+			const button = html`<button class="ghost round widget-pin" title=${pin.name} aria-label=${pin.name}><${Icon} name=${pin.icon}/></button>`
+			const expand = () => {
+				hide()
+				openThread(pin.thread, { widget: pin.name })
+			}
+			return html`
+ <li>
+ <${Popover} button=${button} class="widget-panel" ref=${(el) => (panel = el)} onToggle=${(event) => setOpen(event.newState === 'open')}>
+ <header>
+ <button class="ghost small" onClick=${expand}>${pin.name}<${Icon} name="expand"/></button>
+ <${PinButton} widget=${pin}/>
+ <button class="ghost small close" aria-label="Close" onClick=${hide}><${Icon} name="close"/></button>
+ </header>
+ <${Show} when=${open}>
+ <ul><${HtmlRow} compact=${true} widget=${pin} thread=${() => current() ?? pin.thread} onThread=${follow} onHide=${(_event) => hide()} /></ul>
+ <//>
+ <//>
+ </li>`
+		}}<//
+	>`
 }
 
 /** One rendered HTML page inline in the thread. */
@@ -298,12 +352,16 @@ export function HtmlRow(props) {
 				if (props.onDraft) props.onDraft(data.text, Boolean(data.replace))
 				else draftText(props.thread, data.text, { replace: Boolean(data.replace) })
 				if (fromFull) setExpanded(false)
+				props.onHide?.()
 				return
 			}
 
 			if (data.type === 'thread' && activated && typeof data.url === 'string') {
 				const match = /^\/\?thread=(\d+)(?:&message=(\d+))?$/.exec(data.url)
-				if (match) props.onThread?.(Number(match[1]), Number(match[2]) || undefined)
+				if (match && props.onThread) {
+					if (fromFull) setExpanded(false)
+					props.onThread(Number(match[1]), Number(match[2]) || undefined)
+				}
 				return
 			}
 
@@ -319,6 +377,10 @@ export function HtmlRow(props) {
 
 			if (data.type === 'keydown' && typeof data.key === 'string') {
 				if (!activated) return
+				if (data.key === 'Escape' && props.onHide) {
+					props.onHide()
+					return
+				}
 				if (data.key === 'Escape' && fromFull) {
 					setExpanded(false)
 					return
@@ -376,7 +438,7 @@ export function HtmlRow(props) {
 						srcdoc=${srcdoc}
 						onLoad=${(event) => syncTheme(event.currentTarget)}
 					></iframe>
-					<div class="html-actions">
+					<${Show} when=${() => !props.compact}><div class="html-actions">
 						<${Show} when=${canCopy}><${CopyImage} frame=${() => frame} /><//>
 						<button
 							type="button"
@@ -387,10 +449,10 @@ export function HtmlRow(props) {
 						>
 							<${Icon} name="expand" />
 						</button>
-					</div>
+					</div><//>
 				</div>
-				<div class="html-foot">
-					<${Show} when=${() => !!name()}>${linkButton}<//>
+				<${Show} when=${() => !props.compact}><div class="html-foot">
+					<${Show} when=${() => !!name()}>${linkButton}<${PinButton} widget=${() => ({ name: name(), thread: owner(), icon: 'pin' })}/><//>
 					<details class="html-source">
 						<summary>${() => (version() ? `Source · ${name()} v${version()}` : 'Source')}</summary>
 						<pre><code>${() => page()?.html ?? ''}</code></pre>
@@ -398,7 +460,7 @@ export function HtmlRow(props) {
 					<${Show} when=${() => runtimeError()}>
 						<small class="html-error">${runtimeError}</small>
 					<//>
-				</div>
+				</div><//>
 			<//>
 			<dialog
 				class="html-dialog"
@@ -413,7 +475,7 @@ export function HtmlRow(props) {
 				<${Show} when=${expanded}>
 					<header>
 						<h2>${title}</h2>
-						<${Show} when=${() => !!name()}>${linkButton}<//>
+						<${Show} when=${() => !!name()}>${linkButton}<${PinButton} widget=${() => ({ name: name(), thread: owner(), icon: 'pin' })}/><//>
 						<${Show} when=${canCopyFull}><${CopyImage} frame=${() => fullFrame} /><//>
 						<button
 							type="button"

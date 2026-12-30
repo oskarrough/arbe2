@@ -58,6 +58,8 @@ An agent gives `html_render` a `name` to make a widget. Rendering again with tha
 - `widget_change({thread: 3, name: "Playlist", version: 1, ops: [["s", ["keep"], true]]})` edits the live data. The optional `version` rejects changes if the design has changed since the read. Only thread 3 can render a new design. Sending `/?thread=3&widget=Playlist` as a message by itself embeds the live widget. URL-encode the name. Drafts go to the thread showing the widget.
 - `GET /api/threads/3/html` lists `pages` and `widgets`. Add `?name=Playlist` for the latest `page`, `value` and `revision`. Add `&version=1` for just that version's `page`.
 - `POST /api/threads/3/html?name=Playlist` with `{"version":1,"ops":[["s",["keep"],true],["d",["later"]]]}` sets one key and deletes another. A stale page version, invalid operation or result over 1 MiB refuses the whole change. A successful write returns the new state `revision`.
+- `place({thread: 3, name: "Playlist", icon: "note"})` offers a button beside Search. Omit `thread` for this thread. Icons: `pin` (default), `bell`, `clock`, `note`. Only the viewer who accepts gets the button. A widget link like `/?thread=3&message=42` opens that message on click.
+- `GET /api/html?pin` returns `{pin}` for the current viewer. `POST` to the same address with `{pin: {thread: 3, name: "Playlist", icon: "note"}}` to set or replace it, `{pin: null}` to remove it. Subscribe to `html-pin` for changes.
 - Subscribe to `html-widget/3?name=Playlist` for the latest version number and shared state.
 
 ## Who you are

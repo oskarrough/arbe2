@@ -91,6 +91,7 @@ check(
 )
 const other = await createThread('Elsewhere')
 Object.assign(calls, {
+	offer: call('place', { thread, name, icon: 'bell' }),
 	find: call('widgets', { query: 'music ROOM' }),
 	byName: call('widgets', { query: 'board' }),
 	remote: call('widget_state', { thread, name }),
@@ -119,8 +120,34 @@ check(
 	(await elsewhere('list')) === '[]' && (await api('GET', path(thread))).json.page.version === 2,
 	'a remote render writes to neither thread',
 )
+const pinPath = '/api/html?pin'
+const pinOf = async (person = undefined) => (await api('GET', pinPath, undefined, person)).json.pin
+const pin = { thread, name, icon: 'bell' }
+await elsewhere('offer')
+const offer = (await conversationOf(await view(other), 'echo/echo@laptop')).entries
+	.flatMap((entry) => entry.model ?? [])
+	.findLast((message) => message.role === 'toolResult')
+check(
+	offer.details?.pin?.thread === thread &&
+		offer.details.pin.icon === 'bell' &&
+		(await pinOf()) === null,
+	'place offers the original widget without changing anyone’s sidebar',
+)
+check(
+	(await api('POST', pinPath, { pin: { ...pin, name: 'Missing' } })).status >= 400 &&
+		(await api('POST', pinPath, { pin: { ...pin, icon: 'bogus' } })).status >= 400,
+	'a pin must name a real widget and a known icon',
+)
+await api('POST', pinPath, { pin })
+check(
+	(await pinOf())?.name === name && (await pinOf('sam')) === null,
+	'the pin belongs only to the viewer who accepted',
+)
 await kill(house)
 await server(env)
+check((await pinOf())?.icon === 'bell', 'the sidebar pin survives a restart')
+await api('POST', pinPath, { pin: null })
+check((await pinOf()) === null, 'unpinning leaves the original widget alone')
 const latest = (await api('GET', path(thread))).json
 const old = (await api('GET', path(thread) + '&version=1')).json
 check(

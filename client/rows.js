@@ -117,6 +117,7 @@ const lasting = {
 							[{
 								canvas_act: 'drew',
 								html_render: 'rendered',
+								place: 'placement',
 								notes: 'noted',
 								schedule: 'scheduled',
 							}[step.name] ?? 'changed']: step,
@@ -470,7 +471,12 @@ export const MESSAGE_STAGES = [
 		run: (rows) =>
 			rows.filter(
 				(row) =>
-					row.rendered || row.voice === 'mine' || row.voice === 'said' || row.asks || row.failed,
+					row.rendered ||
+					row.placement ||
+					row.voice === 'mine' ||
+					row.voice === 'said' ||
+					row.asks ||
+					row.failed,
 			),
 	},
 	breaks,

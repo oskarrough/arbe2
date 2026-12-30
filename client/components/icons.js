@@ -25,6 +25,7 @@ const paths = {
 	menu: 'M12 5v.01M12 12v.01M12 19v.01',
 	// Two sheets, the copy on top
 	copy: 'M10 9h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM15 9V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h4',
+	bell: 'M5 10a7 7 0 0 1 14 0c0 5 2 5 2 7H3c0-2 2-2 2-7M10 20a2.5 2.5 0 0 0 4 0',
 	// A pushpin, head up, point down
 	pin: 'M9 4h6M10 4v5l-3 4h10l-3-4V4M12 13v7',
 	// A sticky note with its corner turned up

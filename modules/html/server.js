@@ -1,9 +1,10 @@
 /** Agents render interactive HTML pages inline in threads. */
 import path from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
-import { arr, int, num, obj, opt, str, unknown } from '@earendil-works/pi-schema'
+import { arr, int, num, obj, opt, str, unknown, oneOf } from '@earendil-works/pi-schema'
 import {
 	defineDoc,
+	defineDocFamily,
 	defineExtension,
 	defineTool,
 	hook,
@@ -138,6 +139,54 @@ export function server(core) {
 			return answer(await widget.change(await owner(api, thread), widgetId(name), ops, version))
 		},
 	})
+	// The agent offers a placement. Only the person pressing Pin changes their sidebar.
+	const Pin = defineDocFamily({
+		kind: 'arbe.html-pin',
+		version: 1,
+		scope: 'session',
+		family: true,
+		checkpointWhen: () => true,
+		initial: () => ({ pin: null }),
+	})
+	const icons = ['bell', 'pin', 'clock', 'note']
+	const pinOf = async (viewer) => (await core.snapshot(Pin, viewer))?.pin ?? null
+	core.feed.define('html-pin', {
+		perViewer: true,
+		keyOf: () => 'pin',
+		all: async (viewer) => [{ pin: await pinOf(viewer) }],
+		match: (change, _param, view) =>
+			change.type === 'document' &&
+			change.record.kind === Pin.definition.kind &&
+			change.record.key === view.viewer,
+	})
+	async function placement(thread, name, icon) {
+		if (!Number.isSafeInteger(thread) || thread < 1 || !icons.includes(icon))
+			throw httpError(400, 'Choose a widget and a sidebar icon')
+		const id = widgetId(name)
+		if (!(await widget.list(thread)).some((item) => item.id === id))
+			throw httpError(404, 'Widget not found')
+		return { thread, name, icon }
+	}
+	const place = defineTool({
+		name: 'place',
+		description:
+			'Offer a button beside Search that opens a named widget in a popover. Use name and its original thread from widgets (default this thread). Only the person clicking Pin changes their sidebar. One pin per person. Do not claim it is pinned yet.',
+		parameters: obj({
+			name: str(),
+			thread: address.thread,
+			icon: opt(oneOf(icons)),
+		}),
+		replay: 'safe',
+		async execute({ name, thread, icon = 'pin' }, api) {
+			const pin = await placement(await owner(api, thread), name, icon)
+			return {
+				output: [
+					{ type: 'text', text: `Offered ${name} beside Search. The person can pin it here.` },
+				],
+				details: { pin },
+			}
+		},
+	})
 	const fields = {
 		title: opt(str()),
 		name: opt(str()),
@@ -245,7 +294,18 @@ export function server(core) {
 		render: () => SECTION_TEXT,
 	}
 
-	async function serve(threadId, params, body) {
+	async function serve(threadId, params, body, viewer) {
+		if (!threadId && params.has('pin')) {
+			if (body === undefined) return { pin: await pinOf(viewer) }
+			const choice = body?.pin
+			const pin =
+				choice === null ? null : await placement(choice?.thread, choice?.name, choice?.icon)
+			await core.commit(async (tx) => {
+				const doc = await tx.doc(Pin, viewer, null)
+				doc.pin = pin
+			})
+			return { pin }
+		}
 		if (!threadId && params.has('query') && body === undefined)
 			return widget.find(params.get('query'))
 		if (!threadId) throw httpError(400, 'A thread is required')
@@ -283,7 +343,7 @@ export function server(core) {
 	return {
 		extension: defineExtension({
 			name: 'arbe.html',
-			tools: [render, directory, state, change],
+			tools: [render, directory, state, change, place],
 			hooks: [
 				hook(ToolTask, {
 					async afterTool(call, result, api, context) {
@@ -292,7 +352,8 @@ export function server(core) {
 						const pages = []
 						// Code Mode lists calls in issue order and stores each result under c<call id>.
 						for (const nested of details?.calls ?? []) {
-							if (nested.name !== 'html_render' || nested.status !== 'ok') continue
+							if (!['html_render', 'place'].includes(nested.name) || nested.status !== 'ok')
+								continue
 							const saved = await api.snapshot(NestedCallDoc, api.taskId, `c${nested.id}`, context)
 							if (saved?.result?.details) pages.push(saved.result.details)
 						}

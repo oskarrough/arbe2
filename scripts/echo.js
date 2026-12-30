@@ -64,6 +64,7 @@ const TOOL_REPLIES = {
 	notes: (body) => body,
 	search: (body) => body,
 	bot: () => 'Instructions changed.',
+	place: (body, isError) => (isError ? body : 'Offered.'),
 	html_render: (body, isError) => (isError ? `failed: ${body}` : 'Rendered.'),
 	schedule: (body, isError) =>
 		body.includes('/hooks/') ? body : isError ? `failed: ${body}` : 'Scheduled.',
@@ -114,6 +115,8 @@ function reply(request) {
 				'notes',
 				noted[1] === 'note' ? { add: [`- [ ] ${noted[2]}`] } : { tick: [noted[2]] },
 			)
+		const place = /^place (bell|clock|pin|note) (.+)$/.exec(trimmed)
+		if (place) return call('place', { icon: place[1], name: place[2] })
 		const widget = /^widget (.+?)\n([\s\S]+)$/.exec(trimmed)
 		if (widget) return call('html_render', { name: widget[1], html: widget[2] })
 		const htmlPath = /^html path (.+?)(?:\naudio (.+))?$/s.exec(trimmed)
