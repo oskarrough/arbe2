@@ -118,7 +118,7 @@ modules/                 one file each, or a folder with its server.js and clien
   feedback.js            Send feedback in Settings and Cmd-K
   mermaid.js             nudges agents toward Mermaid diagrams
   html/                  interactive HTML pages rendered inline in threads
-    server.js            Html doc, `html_render` tool (inline `html` or runner `path`, optional `audio` path), `afterTool` collects previews from scripts, prompt section, serve (`GET/POST /api/threads/:id/html`, `name` for widgets)
+    server.js            Html doc, `html_render` tool (inline `html` or runner `path`, optional `audio` path), `widgets`, `widget_state`, `widget_change`, `afterTool` collects previews from scripts, prompt section, serve (`GET/POST /api/threads/:id/html`, `name` for widgets)
     widgets.js           Widgets index, immutable Version and shared State docs, widgets (find across the house via GET /api/html?query=, list, read, write, change), html-widget/ feed; applied adapts Chord Delta ops to Pi drafts
     state-bridge.generated.js   Roam’s stateBridge and Chord Delta, loaded only for widgets. From [pi 6549fef](https://github.com/earendil-works/pi/tree/6549fef836a13f6e9e8a073761c809616e5dd19a/apps/roam/plugins/html-widgets), copy state-bridge.generated.ts as JS below the MIT notice
     document.js          widgetBridge (window.arbe.state), MAX_HTML_BYTES, findViewportHeight, isHtmlDocument, imageBridge (SVG or canvas to PNG), audioBridge (one recording by reply port), wrapHtml (CSP, theme vars, auto-height and `window.arbe.draft` prelude)

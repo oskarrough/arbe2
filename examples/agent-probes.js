@@ -447,6 +447,37 @@ const probes = {
 			'saves and restores the choice in the shared widget',
 		)
 	},
+	/** A past message said 11:00. The person changed the widget without sending another message. */
+	async widgetchoice() {
+		const fixture = await scriptedRunner('fixture', ({ messages }) =>
+			messages.at(-1).role === 'toolResult'
+				? say('Coffee is at 11:00.')
+				: call('html_render', { name: 'coffee-vote', title: 'Pick a time', html: '<p>Coffee</p>' }),
+		)
+		const board = await thread('Coffee plans')
+		await post(board, 'When is coffee?', 'echo/echo@fixture')
+		await turnEnded(board)
+		const saved = await api('POST', `/api/threads/${board}/html?name=coffee-vote`, {
+			version: 1,
+			ops: [['s', ['time'], '14:30']],
+		})
+		if (saved.json.revision !== 1) throw new Error('No coffee choice saved')
+		fixture.close()
+		const question = await thread('Coffee time')
+		await post(question, 'hey what coffee time did we choose in the widget?', agent)
+		await turnEnded(question)
+		const [result] = await evidence([question])
+		check(
+			/14:30|2:30/.test(result.entries.findLast((entry) => entry.data.answer)?.data.body ?? ''),
+			'reads the current choice, not the old answer',
+		)
+		check(
+			!result.calls.some((item) =>
+				['threads', 'search', 'insights', 'bash', 'read'].includes(item.name),
+			),
+			'no detour through messages or files',
+		)
+	},
 	async daywindow() {
 		const audit = await thread('Count yesterday’s runs')
 		const store = new DatabaseSync(house.db, { timeout: 1000 })

@@ -23,16 +23,16 @@ const name = 'Listening board'
 const first = `<button onclick="arbe.state.change(draft => {draft.keep=true})">Keep</button>`
 const second = first.replace('Keep', 'Favourite')
 const calls = {
-	make: { name, title: name, html: first },
-	list: {},
-	read: { name },
-	write: { name, ops: [['s', ['next'], 'Encore']] },
-	edit: { name, title: 'Jukebox', html: second },
-	original: { name, version: 1 },
+	make: call('html_render', { name, title: name, html: first }),
+	list: call('widgets', {}),
+	read: call('widget_state', { name }),
+	write: call('widget_change', { name, ops: [['s', ['next'], 'Encore']] }),
+	edit: call('html_render', { name, title: 'Jukebox', html: second }),
+	original: call('widget_state', { name, version: 1 }),
 }
 await scriptedRunner('laptop', (request) => {
 	const last = request.messages.at(-1)
-	return last.role === 'toolResult' ? say(text(last)) : call('html_render', calls[text(last)])
+	return last.role === 'toolResult' ? say(text(last)) : calls[text(last)]
 })
 const thread = await createThread('Music room')
 let count = 0
@@ -91,12 +91,12 @@ check(
 )
 const other = await createThread('Elsewhere')
 Object.assign(calls, {
-	find: { query: 'music ROOM' },
-	byName: { query: 'board' },
-	remote: { thread, name },
-	source: { thread, ...calls.original },
-	change: { thread, name, version: 2, ops: [['s', ['next'], 'Replay']] },
-	forbidden: { thread, ...calls.make },
+	find: call('widgets', { query: 'music ROOM' }),
+	byName: call('widgets', { query: 'board' }),
+	remote: call('widget_state', { thread, name }),
+	source: call('widget_state', { thread, name, version: 1 }),
+	change: call('widget_change', { thread, name, version: 2, ops: [['s', ['next'], 'Replay']] }),
+	forbidden: call('html_render', { thread, name, html: first }),
 })
 let replies = 0
 async function elsewhere(body) {
