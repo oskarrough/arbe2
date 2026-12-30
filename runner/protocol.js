@@ -120,6 +120,26 @@ const RUNNER_BYTES = 100 * 1024 * 1024
 export const MAX_IMAGES = 8
 const TOO_LARGE = 'request_too_large: runner request exceeds 100 MiB'
 
+/** Reserve room for the call id before it is assigned. A lone oversized entry still fails at packet(). */
+export function* piSessionBatches(request, entries) {
+	const envelope = Buffer.byteLength(
+		encode({ id: Number.MAX_SAFE_INTEGER, ...request, entries: [] }),
+	)
+	let bytes = envelope
+	let batch = []
+	for (const entry of entries) {
+		const size = Buffer.byteLength(encode(entry))
+		if (batch.length && bytes + 1 + size > RUNNER_BYTES) {
+			yield batch
+			batch = []
+			bytes = envelope
+		}
+		bytes += size + (batch.length ? 1 : 0)
+		batch.push(entry)
+	}
+	if (batch.length) yield batch
+}
+
 function packet(value) {
 	const text = encode(value)
 	if (Buffer.byteLength(text) > RUNNER_BYTES)

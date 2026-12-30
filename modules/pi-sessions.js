@@ -20,6 +20,7 @@ const loadPi = () => (piAgent ??= import('@earendil-works/pi-coding-agent'))
 export const on = false
 
 export async function server(core) {
+	const { piSessionBatches } = await import('../runner/protocol.js')
 	// Server-only files, which a runner doesn't have
 	const { writtenTo } = await import('../client/to.js')
 	const { defaultTitle } = await import('../client/title.js')
@@ -64,8 +65,8 @@ export async function server(core) {
 			async (tx) => (await tx.doc(ProviderDoc, conversation)).sessionId,
 		)
 		const { session } = state
-		const send = (entries) =>
-			core.runners.call(to.runner, { op: 'pi-session', session, cwd, entries, title }, {})
+		const request = { op: 'pi-session', session, cwd, title }
+		const send = (entries) => core.runners.call(to.runner, { ...request, entries }, {})
 		let sent = false
 		// A new runner or folder starts from what its own file holds
 		if (state.where !== where) {
@@ -95,15 +96,12 @@ export async function server(core) {
 						])
 					: [],
 			)
-			if (entries.length) {
-				state.last = (
-					await send(
-						entries.map((entry) => {
-							const { id, kind, model, head } = typed(entry, said)
-							return { id, kind, model, head }
-						}),
-					)
-				).last
+			const messages = entries.map((entry) => {
+				const { id, kind, model, head } = typed(entry, said)
+				return { id, kind, model, head }
+			})
+			for (const batch of piSessionBatches(request, messages)) {
+				state.last = (await send(batch)).last
 				sent = true
 			}
 			if (page.items.length) state.seen = page.items.at(-1).id
