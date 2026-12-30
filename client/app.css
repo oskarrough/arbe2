@@ -5889,67 +5889,389 @@ paper and accent over one 360px column, its middle 40% down the screen */
 		}
 	}
 }
-.thread-insights {
-	padding-inline: var(--space-2);
+.thread-insights,
+.prompt-weights {
+	/* The parts of a whole, in order */
+	--part-1: color-mix(in srgb, var(--pick) 80%, Canvas);
+	--part-2: var(--wait);
+	--part-3: color-mix(in srgb, var(--ok) 80%, Canvas);
+	--part-4: color-mix(in srgb, var(--danger) 70%, Canvas);
+	--part-5: var(--edge);
 	font-size: var(--text-ui);
+	line-height: var(--text-ui-line);
 	font-variant-numeric: tabular-nums;
-	h3 {
+
+	.split {
+		display: flex;
+		gap: 2px;
+		height: 12px;
+		margin-block: var(--space-2);
+		border-radius: 3px;
+		overflow: hidden;
+
+		> i {
+			min-width: 2px;
+			background: var(--part);
+		}
+	}
+
+	.split > i,
+	.legend > span {
+		--part: var(--part-5);
+		&:nth-child(1) {
+			--part: var(--part-1);
+		}
+		&:nth-child(2) {
+			--part: var(--part-2);
+		}
+		&:nth-child(3) {
+			--part: var(--part-3);
+		}
+		&:nth-child(4) {
+			--part: var(--part-4);
+		}
+	}
+
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-4);
+		color: var(--mute);
+
+		> span > span {
+			margin-inline-start: var(--space-1);
+			color: var(--ink);
+		}
+
+		> span::before {
+			content: '';
+			display: inline-block;
+			width: 8px;
+			height: 8px;
+			margin-right: var(--space-1);
+			border-radius: 2px;
+			background: var(--part);
+		}
+	}
+}
+
+.thread-insights {
+	container-type: inline-size;
+	padding-inline: var(--space-2);
+
+	.sections & h3 {
+		margin-inline: 0;
 		padding-inline: 0;
 	}
-	> .pair {
-		min-height: 1.55em;
+	/* A quiet button's words, not its padding, sit on the edge */
+	> .pair:not(.head):has(> button),
+	> button.ghost:first-of-type {
+		margin-inline: calc(-1 * var(--space-2));
 	}
-	select {
-		max-width: 60%;
+
+	small {
+		color: var(--mute);
 	}
+	:not(dt) > span + small,
+	span > small,
+	button > small {
+		margin-inline-start: var(--space-1);
+	}
+
 	.pair {
 		display: flex;
 		align-items: baseline;
 		justify-content: space-between;
 		gap: var(--space-2);
 		min-width: 0;
-	}
-	.pair > span:first-child {
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	.pair > span:last-child {
-		flex: none;
-	}
-	button.pair {
-		width: 100%;
-	}
-	small {
-		display: block;
-		color: var(--mute);
-	}
-	details {
-		border-top: 1px solid var(--line);
-		padding-block: var(--space-2);
-	}
-	summary {
-		position: relative;
-		padding-right: calc(var(--icon-small) + var(--space-1));
-		&::after {
-			position: absolute;
-			right: 0;
-			top: 0;
+
+		> :last-child {
+			flex: none;
 		}
 	}
-	summary:hover,
-	details[open] summary {
-		color: var(--pick);
+
+	.head {
+		align-items: center;
+		margin-top: var(--space-5);
+		margin-bottom: var(--space-1);
+		> button {
+			margin-inline-end: calc(-1 * var(--space-2));
+		}
 	}
-	.calls {
-		padding-inline-start: var(--space-2);
-		border-inline-start: 2px solid var(--line);
+
+	.failed {
+		color: var(--danger);
+	}
+
+	.stats {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-3) var(--space-6);
+		margin: var(--space-2) 0 var(--space-3);
+
+		dd {
+			margin: 0;
+		}
+		button {
+			padding: 0;
+			border: 0;
+			min-height: 0;
+			color: inherit;
+		}
+	}
+
+	.context {
+		margin-bottom: var(--space-4);
+
+		/* What it read anew is what costs, so that's the bright part */
+		--cache: color-mix(in srgb, var(--pick) 45%, Canvas);
+		--new: var(--wait);
+		.legend > .cached {
+			--part: var(--cache);
+		}
+		.legend > .fresh {
+			--part: var(--new);
+		}
+	}
+
+	.columns {
+		display: flex;
+		align-items: flex-end;
+		gap: 1px;
+		height: 5rem;
 		margin-block: var(--space-2);
+		border-bottom: 1px solid var(--line);
+
+		> i {
+			flex: 1;
+			max-width: 2.5rem;
+			height: calc(var(--share) * 100%);
+			min-height: 1px;
+			background: linear-gradient(to top, var(--cache) calc(var(--cached) * 100%), var(--new) 0);
+			&:hover {
+				filter: brightness(1.25);
+			}
+		}
 	}
-	.calls > .pair {
-		margin-top: var(--space-2);
+
+	/* A bar as long as its share of the longest, on a line that starts and ends the same for every row */
+	.track {
+		position: relative;
+		display: block;
+		height: 8px;
+
+		&::before {
+			content: '';
+			position: absolute;
+			inset-block: 0;
+			left: calc(var(--from, 0) * 100%);
+			width: max(2px, calc(var(--share) * 100%));
+			border-radius: 2px;
+			background: var(--bar, var(--part-1));
+		}
 	}
-	.calls > button.pair {
-		color: var(--pick);
+
+	.meter {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 3.6rem;
+		align-items: center;
+		gap: var(--space-2);
+		> span {
+			white-space: nowrap;
+			text-align: end;
+		}
+		&.cost {
+			--bar: var(--part-3);
+		}
+	}
+
+	.names {
+		display: none;
+	}
+
+	.run {
+		border-top: 1px solid var(--line);
+
+		> summary {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: var(--space-1) var(--space-3);
+			align-items: center;
+			padding-block: var(--space-2);
+
+			/* The whole row opens it */
+			&::after {
+				display: none;
+			}
+		}
+
+		.ask {
+			grid-column: 1 / -1;
+			grid-row: 1;
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			overflow: hidden;
+			overflow-wrap: anywhere;
+		}
+
+		.asker,
+		.count {
+			color: var(--mute);
+		}
+		.asker {
+			margin-inline-end: var(--space-1);
+		}
+		.state {
+			text-align: end;
+		}
+		.nothing {
+			grid-column: 1 / -1;
+		}
+		.count {
+			display: none;
+		}
+
+		&.failed {
+			color: inherit;
+			.state {
+				color: var(--danger);
+			}
+		}
+		&.running .state {
+			color: var(--ink);
+		}
+		&.stopped :is(.state, .nothing) {
+			color: var(--wait);
+		}
+		&.idle .ask {
+			color: var(--mute);
+		}
+		&[open] > summary .ask {
+			-webkit-line-clamp: none;
+		}
+		@media (hover: hover) {
+			> summary:hover {
+				background: var(--tint);
+			}
+		}
+	}
+
+	.calls {
+		margin-bottom: var(--space-3);
+		padding: var(--space-2);
+		border-radius: var(--radius-small, 6px);
+		background: var(--tint);
+
+		> p {
+			margin: 0 0 var(--space-2);
+			overflow-wrap: anywhere;
+		}
+		.links {
+			display: flex;
+			margin: var(--space-1) calc(-1 * var(--space-2)) calc(-1 * var(--space-1));
+		}
+	}
+
+	.call {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 3rem 3rem;
+		align-items: center;
+		gap: var(--space-2);
+		width: 100%;
+		min-height: 0;
+		padding: 2px 0;
+		border: 0;
+		text-align: start;
+		color: var(--ink);
+
+		&.tool {
+			--bar: var(--part-2);
+		}
+		> span {
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+		> :nth-last-child(-n + 2) {
+			text-align: end;
+		}
+	}
+
+	@container (min-width: 44rem) {
+		.runs {
+			--row: 6.5rem minmax(0, 1fr) 3.5rem minmax(7rem, 11rem) minmax(7rem, 11rem) 2.5rem 2.5rem
+				3.5rem;
+		}
+		.names,
+		.run > summary {
+			display: grid;
+			grid-template-columns: var(--row);
+			column-gap: var(--space-3);
+			align-items: center;
+		}
+		.names {
+			align-items: end;
+			padding-bottom: var(--space-1);
+			> :nth-child(n + 6) {
+				text-align: end;
+			}
+		}
+		.run {
+			.ask {
+				grid-column: 2;
+				-webkit-line-clamp: 1;
+			}
+			.count {
+				display: block;
+				text-align: end;
+			}
+			.nothing {
+				grid-column: 4 / -1;
+			}
+		}
+		.call {
+			grid-template-columns: 16rem minmax(0, 1fr) 3.4rem 3.4rem;
+		}
+		.columns {
+			height: 7rem;
+		}
+	}
+}
+
+/* What the agent gets, by weight: the whole request as one bar, then each part's own share of what it lists */
+.prompt-weights {
+	margin: 0 var(--space-2) var(--space-4);
+}
+
+.prompt details.weight {
+	border-top: 1px solid var(--line);
+
+	> summary {
+		display: grid;
+		grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 4rem var(--icon-small);
+		align-items: center;
+		gap: var(--space-3);
+		padding: var(--space-2);
+		font-size: var(--text-ui);
+		line-height: var(--text-ui-line);
+		font-variant-numeric: tabular-nums;
+
+		> :nth-child(3) {
+			text-align: end;
+		}
+		> .track {
+			height: 8px;
+			border-radius: 2px;
+			background: linear-gradient(to right, var(--bar) calc(var(--share) * 100%), transparent 0);
+		}
+		small {
+			margin-inline-start: var(--space-1);
+			color: var(--mute);
+		}
+	}
+	--bar: color-mix(in srgb, var(--pick) 80%, Canvas);
+	&.tool {
+		--bar: var(--wait);
 	}
 }

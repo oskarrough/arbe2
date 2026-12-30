@@ -23,7 +23,8 @@ import {
 	titleOf,
 } from '../lists.js'
 import { messageHref, showMessage } from './thread.js'
-import { Fold } from './run.js'
+import { conversations, Fold } from './run.js'
+import { number } from './usage.js'
 import { LINE, linesChanged, sideKey, withoutCounts } from '../version-lines.js'
 import { current, followThread, forgetBot, hrefOf, openThread, page } from '../router.js'
 import { formatAgent, liveOf } from '../agent.js'
@@ -754,7 +755,7 @@ const sectionLabel = (section) =>
  */
 export function Prompt(props) {
 	const tokens = (text) => Math.ceil((text?.length ?? 0) / 4)
-	const estimate = (count) => `≈${count.toLocaleString()} tokens`
+	const about = (count) => `≈${number.format(count)}`
 	const agents = () => threadOf(props.thread)?.agents ?? []
 	const [selected, setSelected] = createSignal(null)
 	const agentHere = () =>
@@ -769,9 +770,31 @@ export function Prompt(props) {
 			: api(`/api/conversations/${conversation}/prompt`)
 	})
 	const sections = createMemo(() => shownSections(told().sections, homeBot(agentHere()?.to?.home)))
-	const descriptions = () => told().tools.reduce((sum, tool) => sum + tokens(tool.description), 0)
-	const subtotal = () =>
-		sections().reduce((sum, section) => sum + tokens(section.text), descriptions())
+	const tools = createMemo(() =>
+		told().tools.toSorted((one, other) => tokens(other.description) - tokens(one.description)),
+	)
+	const descriptions = () => tools().reduce((sum, tool) => sum + tokens(tool.description), 0)
+	const instructions = () => sections().reduce((sum, section) => sum + tokens(section.text), 0)
+	const heaviest = () =>
+		Math.max(
+			1,
+			...sections().map((section) => tokens(section.text)),
+			...tools().map((tool) => tokens(tool.description)),
+		)
+	/** What the provider counted for that same turn, when its conversation is here to read */
+	const context = () =>
+		conversations[agentHere()?.conversation]?.findLast(
+			(entry) => entry.kind === 'pi.assistant' && entry.model[0].timestamp === told().at,
+		)?.model[0].usage?.totalTokens ?? 0
+	const parts = () =>
+		[
+			{ label: 'Instructions', count: instructions() },
+			{ label: 'Tool descriptions', count: descriptions() },
+			{
+				label: 'Conversation and the rest',
+				count: Math.max(0, context() - instructions() - descriptions()),
+			},
+		].filter((part) => part.count)
 	return html`
 		<div class="prompt">
 			<${Show} when=${() => agents().length > 1}>
@@ -786,10 +809,24 @@ export function Prompt(props) {
 					when=${() => told().at}
 					fallback=${html`<p class="mute">Nothing yet. It shows here after the first answer.</p>`}
 				>
-					<p>
-						${() => estimate(subtotal())} for instructions and tool descriptions, not the whole
-						context.
-					</p>
+					<div class="prompt-weights">
+						<div>
+							${() =>
+								context()
+									? `${number.format(context())} ${agentHere()?.contextWindow ? `of ${number.format(agentHere().contextWindow)} ` : ''}tokens in context`
+									: `${about(instructions() + descriptions())} tokens before the conversation`}
+						</div>
+						<div class="split" aria-hidden="true">
+							<${For} each=${parts}
+								>${(part) => html`<i style=${{ 'flex-grow': part.count }}></i>`}<//
+							>
+						</div>
+						<small class="legend">
+							<${For} each=${parts}
+								>${(part) => html`<span>${part.label} <span>${about(part.count)}</span></span>`}<//
+							>
+						</small>
+					</div>
 					<p class="mute">
 						From its last turn, ${() => when(told().at)}. Agent instructions are in
 						<a
@@ -801,42 +838,43 @@ export function Prompt(props) {
 							>Settings</a
 						>.
 					</p>
+					<h3>Instructions</h3>
 					<${For} each=${sections}
 						>${(section) => html`
-							<details class="fold" open=${section.open}>
+							<details class="weight">
 								<summary>
-									<h3>${sectionLabel(section)}</h3>
-									<small
-										>${() =>
-											estimate(tokens(section.text)) +
-											(section.updated ? ` · updated ${when(section.updated)}` : '')}</small
+									<span
+										>${sectionLabel(section)}
+										<small
+											>${() => (section.updated ? `updated ${when(section.updated)}` : '')}</small
+										></span
 									>
+									<i
+										class="track"
+										style=${() => ({ '--share': tokens(section.text) / heaviest() })}
+									></i>
+									<span>${about(tokens(section.text))}</span>
 								</summary>
 								<pre>${section.text}</pre>
 							</details>
 						`}<//
 					>
-					<details class="fold">
-						<summary>
-							<h3>Tools</h3>
-							<small
-								>${() =>
-									`${told().tools.length} · ${estimate(descriptions())} in descriptions`}</small
-							>
-						</summary>
-						<ul class="rows">
-							<${For} each=${() => told().tools}
-								>${(tool) =>
-									html`<li>
-										<div>
-											<span>${tool.name}</span>
-											<small>${tool.description}</small
-											><small>Description · ${estimate(tokens(tool.description))}</small>
-										</div>
-									</li>`}<//
-							>
-						</ul>
-					</details>
+					<h3>Tools</h3>
+					<${For} each=${tools}
+						>${(tool) => html`
+							<details class="weight tool">
+								<summary>
+									<span>${tool.name}</span>
+									<i
+										class="track"
+										style=${() => ({ '--share': tokens(tool.description) / heaviest() })}
+									></i>
+									<span>${about(tokens(tool.description))}</span>
+								</summary>
+								<pre>${tool.description}</pre>
+							</details>
+						`}<//
+					>
 					<p class="mute">Its model’s provider may add text of its own, which arbe can’t see.</p>
 				<//>
 			<//>

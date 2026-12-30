@@ -2,13 +2,14 @@ import html from '@solidjs/html'
 import { createEffect, createSignal, createMemo, For, Show } from 'solid-js'
 import { api, feedItem, feedView } from '../feed.js'
 import { shortLabel, doing } from '../agent.js'
+import { excerpt } from '../markdown.js'
 import { messageText } from '../message-text.js'
 import { threadOf, inboxQuestions } from '../lists.js'
 import { openInsights } from '../router.js'
 import { openSide, onPhone } from '../side.js'
 import { clockOf, dayLabel } from '../time.js'
 import { span } from '../clock.js'
-import { runSQL, callsSQL } from '../thread-insights.js'
+import { runSQL, callsSQL, contextSQL } from '../thread-insights.js'
 import { conversations, clock, tick, plural } from './run.js'
 import { showMessage, showResult, ThreadLink } from './thread.js'
 import { dollars, number } from './usage.js'
@@ -69,33 +70,52 @@ function Pages(props) {
 		</div><//
 	>`
 }
+/** A run's calls on one clock: when each started, how long it took, and what waited for what */
 function Calls(props) {
 	const [offset, setOffset] = createSignal(0)
 	const { rows, error } = readRows(
 		() => callsSQL(props.thread, props.run.id, offset()),
 		() => props.run.models + props.run.tools,
 	)
+	const calls = createMemo(() =>
+		rows()
+			.slice(0, 100)
+			.map((call) => {
+				const at = Date.parse(call.at)
+				return { ...call, from: call.tool ? at - (call.ms ?? 0) : at }
+			}),
+	)
+	const first = () => Math.min(...calls().map((call) => call.from))
+	const whole = () =>
+		Math.max(1, Math.max(...calls().map((call) => call.from + (call.ms ?? 0))) - first())
+	const place = (call) => ({
+		'--from': (call.from - first()) / whole(),
+		'--share': (call.ms ?? 0) / whole(),
+	})
 	return html`<div class="calls">
 		<${Show} when=${error}><p>${error}</p><//>
-		<${For} each=${() => rows().slice(0, 100)}
+		<${Show} when=${() => props.run.error}><p class="failed">${() => props.run.error}</p><//>
+		<${For} each=${calls}
 			>${(call) =>
 				html`<${Show}
 					when=${call.tool}
 					fallback=${() =>
-						html`<div class="pair">
-								<span>${call.model}${call.error ? ' · failed' : ''}</span
-								><span>${duration(call.ms)} · ${price(call.cost)}</span>
-							</div>
-							<small
-								>${number.format(call.context)} in · ${number.format(call.cache_read)} cached ·
-								${number.format(call.output)} out</small
-							>`}
+						html`<div class="call">
+							<span
+								>${shortLabel(call.model)}
+								<small
+									>${call.error ? 'failed' : `${number.format(call.context)} in, ${number.format(call.output)} out`}</small
+								></span
+							>
+							<i class="track" style=${() => place(call)}></i>
+							<span>${duration(call.ms)}</span><span>${price(call.cost)}</span>
+						</div>`}
 				>
-					<button class="ghost pair" onClick=${() => showResult(props.thread, call.entry_id)}>
-						<span>↳ ${call.tool}${call.error ? ' · failed' : ''}</span
-						><span>${duration(call.ms)}</span>
-					</button><//
-				>`}<//
+					<button class="ghost call tool" onClick=${() => showResult(props.thread, call.entry_id)}>
+						<span>${call.tool} <small class="failed">${call.error ? 'failed' : ''}</small></span>
+						<i class="track" style=${() => place(call)}></i>
+						<span>${duration(call.ms)}</span><span></span></button
+				><//>`}<//
 		>
 		<${Pages}
 			size=${100}
@@ -103,39 +123,130 @@ function Calls(props) {
 			move=${(delta) => setOffset((value) => value + delta)}
 			more=${() => rows().length > 100}
 		/>
-		<${Show} when=${() => props.run.answer_id}
-			><button class="ghost small" onClick=${() => jump(props.thread, props.run.answer_id)}>
-				Show answer
-			</button><//
-		>
+		<div class="links">
+			<${Show} when=${() => props.run.ask_id}
+				><button class="ghost small" onClick=${() => jump(props.thread, props.run.ask_id)}>
+					Show message
+				</button><//
+			>
+			<${Show} when=${() => props.run.answer_id}
+				><button class="ghost small" onClick=${() => jump(props.thread, props.run.answer_id)}>
+					Show answer
+				</button><//
+			>
+		</div>
 	</div>`
 }
 function jump(thread, message) {
 	showMessage(thread, message)
 	if (onPhone()) openSide(thread, null)
 }
+const elapsedOf = (run) =>
+	run.started_at
+		? (run.ended_at ? Date.parse(run.ended_at) : clock()) - Date.parse(run.started_at)
+		: 0
+/** Without a single call its time is waiting, not work */
+const idle = (run) => run.status !== 'running' && !run.models && !run.tools
+const askerOf = (run) =>
+	run.ask_kind === 'scheduled'
+		? 'Scheduled'
+		: (threadOf(run.ask_from)?.title ?? (run.asker ? shortLabel(run.asker) : ''))
+const askOf = (run) =>
+	excerpt(run.ask ?? '') || (run.images ? plural(run.images, 'picture') : 'No message')
+const STATES = {
+	running: 'Running',
+	waiting: 'Waiting',
+	failed: 'Failed',
+	stopped: 'Stopped',
+	silent: 'No reply',
+}
+function Meter(props) {
+	return html`<span class=${() => `meter ${props.kind}`} style=${() => ({ '--share': props.share })}
+		><i class="track"></i><span>${() => props.value}</span></span
+	>`
+}
 function Run(props) {
 	const run = () => props.run
 	const [open, setOpen] = createSignal(false)
-	const elapsed = () =>
-		run().started_at
-			? duration(
-					(run().ended_at ? Date.parse(run().ended_at) : clock()) - Date.parse(run().started_at),
-				)
-			: 'Waiting'
-	return html`<details onToggle=${(event) => setOpen(event.currentTarget.open)}>
+	const time = () => {
+		const at = run().started_at
+		if (!at) return ''
+		const day = dayLabel(Date.parse(at), Date.now())
+		return `${day === 'Today' ? '' : day} ${clockOf(at)}`
+	}
+	return html`<details
+		class=${() => ({ run: true, idle: idle(run()), [run().status]: true })}
+		onToggle=${(event) => setOpen(event.currentTarget.open)}
+	>
 		<summary>
-			<span class="pair"
-				><span>${() => shortLabel(run().agent || run().model || 'Agent')}</span
-				><span>${elapsed} · ${() => price(run().cost)}</span></span
+			<small>${time}</small>
+			<span class="ask"
+				><span class="asker">${() => askerOf(run())}</span> ${() => askOf(run())}<${Show}
+					when=${() => props.agent}
+					><small> → ${() => shortLabel(run().agent ?? '')}</small><//
+				></span
 			>
-			<small>${() => when(run().started_at)} · ${() => run().status}</small>
-			<small
-				>${() => [plural(run().models, 'model call'), plural(run().tools, 'tool call'), run().context && `${number.format(run().context)} last input`].filter(Boolean).join(' · ')}</small
+			<small class="state">${() => (idle(run()) ? '' : (STATES[run().status] ?? ''))}</small>
+			<${Show}
+				when=${() => !idle(run())}
+				fallback=${() =>
+					html`<small class="nothing"
+						>${() => STATES[run().status] ?? 'Ended'}${() => (run().ended_at ? ` after ${duration(elapsedOf(run()))}, no calls made` : ` for ${duration(elapsedOf(run()))}`)}</small
+					>`}
 			>
+				<${Meter}
+					kind="time"
+					share=${() => elapsedOf(run()) / props.longest}
+					value=${() => duration(elapsedOf(run()))}
+				/>
+				<${Meter}
+					kind="cost"
+					share=${() => run().cost / props.dearest}
+					value=${() => price(run().cost)}
+				/>
+				<span class="count">${() => run().models}</span>
+				<span class="count">${() => run().tools}</span>
+				<span class="count">${() => (run().context ? number.format(run().context) : '')}</span>
+			<//>
 		</summary>
 		<${Show} when=${open}><${Calls} thread=${() => props.thread} run=${run} /><//>
 	</details>`
+}
+/** One agent's latest calls side by side: how much it read each time, the dimmer part from the provider's cache */
+function Context(props) {
+	const calls = createMemo(() =>
+		props.calls.filter((call) => call.conversation_id === props.agent.conversation),
+	)
+	const most = () => Math.max(1, ...calls().map((call) => call.context))
+	const last = () => calls().at(-1)
+	const compacted = () =>
+		conversations[props.agent.conversation]?.findLast(
+			(entry) => entry.kind === 'pi.compaction' || entry.model?.[0]?.usage?.totalTokens,
+		)?.kind === 'pi.compaction'
+	return html`<${Show} when=${last}>
+		<div class="context">
+			<div class="pair">
+				<span
+					>${() => (props.named ? `${shortLabel(props.agent.name)} · ` : '')}${() => number.format(last().context)}${() => (props.agent.contextWindow ? ` of ${number.format(props.agent.contextWindow)}` : '')}
+					tokens${() => (compacted() ? ', compacted since' : '')}</span
+				><small
+					>${() => `Last ${plural(calls().length, 'model call')}, peak ${number.format(most())}`}</small
+				>
+			</div>
+			<div class="columns" role="img" aria-label="Context per model call">
+				<${For} each=${calls}
+					>${(call) =>
+						html`<i
+							title=${`${when(call.at)} · ${number.format(call.context)} tokens, ${Math.round((call.cache_read / call.context) * 100)}% cached`}
+							style=${() => ({ '--share': call.context / most(), '--cached': call.cache_read / call.context })}
+						></i>`}<//
+				>
+			</div>
+			<small class="legend"
+				><span class="cached">From cache</span><span class="fresh">New</span></small
+			>
+		</div>
+	<//>`
 }
 function Active(props) {
 	const thread = () => threadOf(props.id)
@@ -207,6 +318,22 @@ export function ThreadInsights(props) {
 		usage()?.total.cost -
 		(runs()[0]?.spent ?? 0) -
 		outside().reduce((sum, item) => sum + item.cost, 0)
+	const parts = createMemo(() =>
+		[
+			runs().length && { label: 'Runs', cost: runs()[0].spent },
+			...outside().map((row) => ({
+				label: row.status[0].toUpperCase() + row.status.slice(1),
+				cost: row.cost,
+			})),
+			rows().length && rest() > 0.000001 && { label: 'Other calls', cost: rest() },
+		].filter(Boolean),
+	)
+	const agents = () => threadOf(id())?.agents ?? []
+	const { rows: contexts } = readRows(() => contextSQL(id(), agents().length), revision)
+	const worked = () => runs().filter((run) => !idle(run))
+	const longest = createMemo(() => Math.max(1, ...worked().map(elapsedOf)))
+	const dearest = createMemo(() => Math.max(0.000001, ...worked().map((run) => run.cost)))
+	const several = createMemo(() => new Set(runs().map((run) => run.agent)).size > 1)
 	const children = createMemo(() => openDescendants(id()))
 	const active = createMemo(() =>
 		[id(), ...children()].filter((thread) =>
@@ -227,39 +354,64 @@ export function ThreadInsights(props) {
 				>${(thread) => html`<${Active} id=${thread} child=${() => thread !== id()} />`}<//
 			><//
 		>
-		<div class="pair">
-			<h3>This thread</h3>
-			<span>${() => usage() && dollars(usage().total.cost)}</span>
-		</div>
-		<${Show} when=${() => runs().length}
-			><div class="pair">
-				<span>${() => plural(runs()[0].total, 'run')}</span
-				><span>${() => dollars(runs()[0].spent)}</span>
-			</div><//
+		<dl class="stats">
+			<div>
+				<dt><small>This thread</small></dt>
+				<dd>${() => usage() && dollars(usage().total.cost)}</dd>
+			</div>
+			<${Show} when=${() => usage()?.withChildren}
+				><div>
+					<dt><small>With child threads</small></dt>
+					<dd>${() => dollars(usage().withChildren.cost)}</dd>
+				</div><//
+			>
+			<${Show} when=${() => runs().length}
+				><div>
+					<dt><small>Runs</small></dt>
+					<dd>${() => runs()[0].total.toLocaleString()}</dd>
+				</div><//
+			>
+			<${Show} when=${slowest}
+				><div>
+					<dt><small>Longest tool call</small></dt>
+					<dd>
+						<button class="ghost" onClick=${() => showResult(id(), slowest().tool_id)}>
+							${() => duration(slowest().ms)} <small>${() => slowest().tool}</small>
+						</button>
+					</dd>
+				</div><//
+			>
+		</dl>
+		<${Show} when=${() => parts().length > 1}>
+			<div class="split" aria-hidden="true">
+				<${For} each=${parts}>${(part) => html`<i style=${{ 'flex-grow': part.cost }}></i>`}<//>
+			</div>
+			<small class="legend">
+				<${For} each=${parts}
+					>${(part) => html`<span>${part.label} <span>${price(part.cost)}</span></span>`}<//
+				>
+			</small>
+		<//>
+		<${Show} when=${() => contexts().length}
+			><div class="pair head">
+				<h3>Context</h3>
+				<button class="ghost small" onClick=${() => openSide(id(), 'details', 'prompt')}>
+					What the agent gets
+				</button>
+			</div>
+			<${For} each=${agents}
+				>${(agent) =>
+					html`<${Context}
+						agent=${() => agent}
+						calls=${contexts}
+						named=${() => agents().length > 1}
+					/>`}<//
+			><//
 		>
-		<${For} each=${outside}
-			>${(row) => html`<div class="pair"><span>${row.status[0].toUpperCase() + row.status.slice(1)}</span><span>${price(row.cost)}</span></div>`}<//
-		>
-		<${Show} when=${() => rows().length && rest() > 0.000001}
-			><div class="pair">Other calls<span>${() => price(rest())}</span></div><//
-		>
-		<${Show} when=${() => usage()?.withChildren}
-			><div class="pair">
-				Including children<span>${() => dollars(usage().withChildren.cost)}</span>
-			</div><//
-		>
-		<${Show} when=${slowest}
-			><button class="ghost pair" onClick=${() => showResult(id(), slowest().tool_id)}>
-				<span>Longest tool call · ${() => slowest().tool}</span
-				><span>${() => duration(slowest().ms)}</span>
-			</button><//
-		>
-		<button class="ghost small" onClick=${() => openInsights(`tree=${id()}`)}>
-			Explore in Insights ↗
-		</button>
-		<div class="pair">
+		<div class="pair head">
 			<h3>Runs</h3>
 			<select
+				class="small"
 				aria-label="Order runs"
 				onChange=${(event) => {
 					setOrder(event.target.value)
@@ -272,43 +424,28 @@ export function ThreadInsights(props) {
 			</select>
 		</div>
 		<${Show} when=${error}><p>${error}</p><//>
-		<${For} each=${runs} keyed=${(row) => row.id}
-			>${(run) => html`<${Run} thread=${id} run=${run} />`}<//
-		>
+		<div class="runs">
+			<small class="names" aria-hidden="true">
+				<span>Started</span><span>Asked</span><span></span><span>Time</span><span>Cost</span
+				><span>Model</span><span>Tools</span><span>Context</span>
+			</small>
+			<${For} each=${runs} keyed=${(row) => row.id}
+				>${(run) =>
+					html`<${Run}
+						thread=${id}
+						run=${run}
+						longest=${longest}
+						dearest=${dearest}
+						agent=${several}
+					/>`}<//
+			>
+		</div>
 		<${Pages}
 			size=${10}
 			offset=${offset}
 			move=${(delta) => setOffset((value) => value + delta)}
 			more=${() => runs()[0]?.total > offset() + 10}
 		/>
-		<${Show} when=${() => threadOf(id())?.agents.length}
-			><h3>Context</h3>
-			<${For} each=${() => threadOf(id())?.agents ?? []}
-				>${(agent) => {
-					const latest = createMemo(() =>
-						conversations[agent.conversation]?.findLast(
-							(entry) => entry.kind === 'pi.compaction' || entry.model?.[0]?.usage?.totalTokens,
-						),
-					)
-					return html`<${Show} when=${latest}
-						><div class="pair">
-							${() => shortLabel(agent.name)}<span
-								>${() =>
-									latest().kind === 'pi.compaction'
-										? 'Compacted'
-										: [latest().model[0].usage.totalTokens, agent.contextWindow]
-												.filter(Boolean)
-												.map((value) => number.format(value))
-												.join(' of ')}</span
-							>
-						</div><//
-					>`
-				}}<//
-			>
-			<button class="ghost small" onClick=${() => openSide(id(), 'details', 'prompt')}>
-				What the agent gets
-			</button><//
-		>
 		<${Show} when=${() => children().length || props.tasks || questions().length}
 			><h3>Related work</h3>
 			<${For} each=${questions}
@@ -325,5 +462,8 @@ export function ThreadInsights(props) {
 				</button><//
 			><//
 		>
+		<button class="ghost small" onClick=${() => openInsights(`tree=${id()}`)}>
+			Explore in Insights ↗
+		</button>
 	</div>`
 }
