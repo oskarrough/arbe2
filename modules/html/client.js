@@ -7,7 +7,8 @@
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from 'solid-js'
 import { audioUrl } from '#client/audio.js'
-import { api } from '#client/feed.js'
+import { api, feedItem } from '#client/feed.js'
+import { requestKey } from '#client/request-key.js'
 import { Busy, busy } from '#client/busy.js'
 import { draftText } from '#client/components/composer.js'
 import { theme } from '#client/theme.js'
@@ -63,18 +64,51 @@ function CopyImage(props) {
 	</button>`
 }
 
+// A frame can only edit its own widget. Neither the destination nor the version comes from it.
+function connectWidget(port, path, version) {
+	let queue = Promise.resolve()
+	port.onmessage = ({ data }) => {
+		const { id, ops } = data ?? {}
+		if (typeof id !== 'string' || !id || id.length > 64 || typeof ops !== 'string') return
+		queue = queue.then(async () => {
+			try {
+				if (ops.length > 2 * 1024 * 1024) throw new Error('Widget change too large')
+				const { revision } = await api(path, { version, ops: JSON.parse(ops) })
+				port.postMessage({ kind: 'changed', id, ok: true, revision })
+			} catch (error) {
+				port.postMessage({ kind: 'changed', id, ok: false, error: error.message })
+			}
+		})
+	}
+}
+
 /** One rendered HTML page inline in the thread. */
 export function HtmlRow(props) {
 	const details = createMemo(() => props.step?.result?.details ?? {})
 	const pageId = createMemo(() => (details().id !== undefined ? String(details().id) : ''))
-	const title = createMemo(
-		() => details().title || props.title || props.step?.args?.title || 'HTML',
+	const name = createMemo(() => details().name)
+	const feed = feedItem(() =>
+		name() ? `html-widget/${props.thread}?name=${encodeURIComponent(name())}` : null,
 	)
-	const cacheKey = createMemo(() => (pageId() ? `${props.thread}:${pageId()}` : ''))
+	const widget = createMemo(() =>
+		feed()?.thread === props.thread && feed()?.name === name() ? feed() : null,
+	)
+	const version = createMemo(() => widget()?.version)
+	const path = createMemo(
+		() =>
+			`/api/threads/${props.thread}/html?` +
+			(name() ? `name=${encodeURIComponent(name())}` : `id=${encodeURIComponent(pageId())}`),
+	)
+	const title = createMemo(
+		() => widget()?.title || details().title || props.title || props.step?.args?.title || 'HTML',
+	)
+	const cacheKey = createMemo(() =>
+		pageId() ? `${props.thread}:${pageId()}:${version() ?? ''}` : '',
+	)
 	const initialHeight = createMemo(() => {
 		const remembered = cacheKey() ? heights.get(cacheKey()) : undefined
 		if (remembered !== undefined) return remembered
-		const given = details().height
+		const given = widget()?.height ?? details().height
 		return typeof given === 'number' && Number.isFinite(given) ? clampHeight(given) : DEFAULT_HEIGHT
 	})
 
@@ -90,14 +124,22 @@ export function HtmlRow(props) {
 	let frame
 	let dialog
 	let fullFrame
+	const ports = new Map()
+	const pushState = (port, { value, revision }) =>
+		port.postMessage({ kind: 'state', value, revision })
+	// A feed can switch before its frame does. Never send new data to the previous document.
+	const activeWidget = createMemo(() => (page()?.widgetKey === cacheKey() ? widget() : null))
+	createEffect(activeWidget, (state) => {
+		if (state) for (const port of ports.values()) pushState(port, state)
+	})
 
 	// Fetch the saved page once for this thread/page id (or reuse the in-memory cache).
 	createEffect(
-		() => ({ thread: props.thread, id: pageId(), key: cacheKey() }),
-		({ thread, id, key }) => {
+		() => ({ id: pageId(), key: cacheKey(), url: path(), named: !!name(), current: version() }),
+		({ id, key, url, named, current }) => {
 			setFailed('')
 			setRuntimeError('')
-			if (!id) {
+			if (!id || (named && !current)) {
 				setPage(null)
 				return
 			}
@@ -108,9 +150,13 @@ export function HtmlRow(props) {
 			}
 			setPage(null)
 			let alive = true
-			api(`/api/threads/${thread}/html?id=${encodeURIComponent(id)}`)
-				.then(({ page: found }) => {
+			Promise.all([
+				api(named ? `${url}&version=${current}` : url),
+				named ? import('./state-bridge.generated.js') : null,
+			])
+				.then(([{ page: found }, bridge]) => {
 					if (!alive) return
+					if (bridge) Object.assign(found, { script: bridge.STATE_SCRIPT, widgetKey: key })
 					cachePage(key, found)
 					setPage(found)
 				})
@@ -125,6 +171,11 @@ export function HtmlRow(props) {
 	)
 
 	// Build srcdoc once per fetched page so live theme toggles update via postMessage instead of reloading the iframe.
+	const token = createMemo(() => (page()?.script ? requestKey() : null))
+	createEffect(token, () => () => {
+		for (const port of ports.values()) port.close()
+		ports.clear()
+	})
 	const frameDocument = (fullscreen) => {
 		const found = page()
 		if (!found) return ''
@@ -133,6 +184,7 @@ export function HtmlRow(props) {
 		const fontSize = Number.parseFloat(text.fontSize)
 		return wrapHtml(found.html, {
 			audio: !!found.audio,
+			widget: token() ? { script: found.script, token: token() } : undefined,
 			appearance: appearanceOf(untrack(theme)),
 			fullscreen,
 			fontSize,
@@ -154,6 +206,10 @@ export function HtmlRow(props) {
 
 	// Open and close the native fullscreen dialog with `expanded`.
 	createEffect(expanded, (open) => {
+		if (!open) {
+			ports.get('full')?.close()
+			ports.delete('full')
+		}
 		if (!dialog) return
 		if (open && !dialog.open) dialog.showModal()
 		else if (!open && dialog.open) dialog.close()
@@ -161,7 +217,7 @@ export function HtmlRow(props) {
 
 	// Listen for height, draft, link, shortcut and error messages from this row's iframes.
 	onSettled(() => {
-		const sentAudio = new WeakSet()
+		const sentAudio = new WeakMap()
 		const onMessage = (event) => {
 			const data = event.data
 			if (!data || data.arbeHtml !== 1) return
@@ -169,11 +225,29 @@ export function HtmlRow(props) {
 			const fromFull = fullFrame && event.source === fullFrame.contentWindow
 			if (!fromInline && !fromFull) return
 
+			if (data.type === 'widget') {
+				const [port] = event.ports
+				const state = activeWidget()
+				if (!port || !state || !token() || data.token !== token()) return
+				const key = fromInline ? 'inline' : 'full'
+				ports.get(key)?.close()
+				ports.set(key, port)
+				connectWidget(port, path(), state.version)
+				pushState(port, state)
+				return
+			}
+
 			if (data.type === 'audio') {
 				const url = page()?.audio
 				const [port] = event.ports
-				if (!port || !audioUrl.test(url) || sentAudio.has(event.source)) return
-				sentAudio.add(event.source)
+				if (
+					!port ||
+					!audioUrl.test(url) ||
+					data.token !== token() ||
+					sentAudio.get(event.source) === token()
+				)
+					return
+				sentAudio.set(event.source, token())
 				fetch(url, { mode: 'same-origin', redirect: 'error' })
 					.then((response) => {
 						if (!response.ok) throw new Error('Couldn’t load the recording.')
@@ -302,7 +376,7 @@ export function HtmlRow(props) {
 				</div>
 				<div class="html-foot">
 					<details class="html-source">
-						<summary>Source</summary>
+						<summary>${() => (version() ? `Source · ${name()} v${version()}` : 'Source')}</summary>
 						<pre><code>${() => page()?.html ?? ''}</code></pre>
 					</details>
 					<${Show} when=${() => runtimeError()}>
@@ -317,7 +391,7 @@ export function HtmlRow(props) {
 				onClose=${() => setExpanded(false)}
 				onClick=${(event) => event.target === dialog && setExpanded(false)}
 			>
-				<${Show} when=${expanded}>
+				<${Show} when=${() => expanded() && fullSrcdoc()}>
 					<header>
 						<h2>${title}</h2>
 						<${Show} when=${canCopyFull}><${CopyImage} frame=${() => fullFrame} /><//>

@@ -26,5 +26,6 @@
 - **Module**: a feature you switch on or off in Settings. [docs/modules.md](docs/modules.md) lists them.
 - **Scheduled task**: instructions that arrive in a thread later, on a time or an event. [docs/modules.md](docs/modules.md)
 - **Director**: picks who answers a message in a group, or nobody. [docs/modules.md](docs/modules.md)
+- **HTML widget**: a named page in a thread. Its design can change while the people and agents in the thread keep using the same saved data. [docs/api.md](docs/api.md#html-widgets)
 - **Notes**: a thread's one scratchpad, kept by its people and agents together; free text, where a `- [ ]` line ticks. [docs/modules.md](docs/modules.md)
 - **Inbox**: every open question an agent has left for you and every failed run; below them, unread answers fold under Finished, one line per thread. [docs/modules.md](docs/modules.md)

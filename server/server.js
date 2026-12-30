@@ -2203,8 +2203,12 @@ const core = {
 	opening,
 	latestMessage,
 	/** A document's value as stored, read without a commit: a thread's or an agent's by `id`, the house's without */
-	snapshot: (doc, id) =>
-		id === undefined ? harness.snapshot(doc, context) : harness.snapshot(doc, id, context),
+	snapshot: (doc, id, key = undefined) =>
+		key !== undefined
+			? harness.snapshot(doc, id, key, context)
+			: id === undefined
+				? harness.snapshot(doc, context)
+				: harness.snapshot(doc, id, context),
 	/** What a module's own model call spent, for Insights to record; without it, nothing */
 	spent: async (thread, purpose, reply) => {
 		for (const hook of spentHooks)

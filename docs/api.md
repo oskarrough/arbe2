@@ -33,6 +33,30 @@ Pictures are numbered from 1. `image(await tools.threads({message: "3/42", pictu
 
 A recording in `data.body` uses `![](/api/audio/<hash>.wav)` or the same with `.mp3`. `GET` that address for the original bytes, or send a single `Range: bytes=…` to seek. An HTML page with a recording has the same address in `page.audio`.
 
+## HTML widgets
+
+An agent gives `html_render` a `name` to make a widget. Rendering again with that name in the same thread replaces the page in its original spot. Unnamed pages stay separate. The agent can read any version and render it again. The data belongs to the widget, not the version.
+
+```html
+<button id="keep">Keep</button>
+<script>
+	const button = document.querySelector('#keep')
+	arbe.state.watch((state) => {
+		button.textContent = state.keep ? 'Kept' : 'Keep'
+	})
+	button.onclick = () =>
+		arbe.state.change((draft) => {
+			draft.keep = !draft.keep
+		})
+</script>
+```
+
+`watch` runs on load and on every change, including the agent's. It returns a function that stops watching. `await arbe.state.get()` reads the shared object (initially `{}`). `change` takes a synchronous edit, shows it immediately, then resolves when saved or rejects and rolls back if refused. Give each item its own key: for the same key the last write wins. The frame runs inline scripts but can't fetch resources or access the house directly.
+
+- `GET /api/threads/3/html` lists `pages` and `widgets`. Add `?name=Playlist` for the latest `page`, `value` and `revision`. Add `&version=1` for just that version's `page`.
+- `POST /api/threads/3/html?name=Playlist` with `{"version":1,"ops":[["s",["keep"],true],["d",["later"]]]}` sets one key and deletes another. A stale page version, invalid operation or result over 1 MiB refuses the whole change. A successful write returns the new state `revision`.
+- Subscribe to `html-widget/3?name=Playlist` for the latest version number and shared state.
+
 ## Who you are
 
 On the house's own machine you're the owner, no key needed. From anywhere else send a key, the owner's or an invite's:

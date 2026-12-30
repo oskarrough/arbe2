@@ -199,7 +199,7 @@ function imageBridge(window, post) {
 
 // Only the embedding page can authenticate to the house. A reply port keeps the recording
 // with this document even if the frame navigates away while the download is in flight.
-function audioBridge(window) {
+function audioBridge(window, token) {
 	const { port1, port2 } = new MessageChannel()
 	window.addEventListener('DOMContentLoaded', () => {
 		port1.onmessage = ({ data }) => {
@@ -208,21 +208,37 @@ function audioBridge(window) {
 			if (player && data instanceof Blob) player.src = URL.createObjectURL(data)
 		}
 	})
-	window.parent.postMessage({ arbeHtml: 1, type: 'audio' }, '*', [port2])
+	window.parent.postMessage({ arbeHtml: 1, type: 'audio', token }, '*', [port2])
 }
 
-function preludeScript(fullscreen, audio) {
+// Inside the frame, Roam's stateBridge owns optimistic drafts, pending changes and rollback.
+// A transferred port only reaches the document that opened it, never a later navigation.
+function widgetBridge(window, make, token) {
+	const { port1, port2 } = new MessageChannel()
+	const state = make({
+		post: ({ id, ops }) => port1.postMessage({ id, ops: JSON.stringify(ops) }),
+		listen: (heard) => {
+			port1.onmessage = ({ data }) => heard(data)
+		},
+	})
+	window.parent.postMessage({ arbeHtml: 1, type: 'widget', token }, '*', [port2])
+	return Object.freeze(state)
+}
+
+function preludeScript(fullscreen, audio, widget) {
 	return `(function(){
 var P=window.parent;
 var post=function(msg){if(P&&P!==window)P.postMessage(Object.assign({arbeHtml:1},msg),"*");};
 (${imageBridge})(window,post);
-${audio ? `(${audioBridge})(window);` : ''}
+${audio ? `(${audioBridge})(window,${JSON.stringify(widget?.token ?? null)});` : ''}
 var gestureAt=0;
 var markGesture=function(e){if(e.isTrusted)gestureAt=Date.now();};
 window.addEventListener("pointerdown",markGesture,true);
 window.addEventListener("click",markGesture,true);
 window.addEventListener("keydown",markGesture,true);
+${widget ? widget.script : ''}
 window.arbe=Object.freeze({
+ ${widget ? `state:(${widgetBridge})(window,globalThis.__piWidgetState,${JSON.stringify(widget.token)}),` : ''}
 	draft:function(text,options){
 		var active=(navigator.userActivation&&navigator.userActivation.isActive)||Date.now()-gestureAt<1500;
 		if(!active)return false;
@@ -334,11 +350,11 @@ function blankNonMarkup(html) {
  * Only injects inside an existing `<head>` or `<html>` when nothing executable precedes it, and ensures a doctype
  * so the page always renders in standards mode.
  * @param {string} html
- * @param {{ appearance?: 'light' | 'dark' | 'light dark', fullscreen?: boolean, fontSize?: number, lineHeight?: number, audio?: boolean }} [options]
+ * @param {{ appearance?: 'light' | 'dark' | 'light dark', fullscreen?: boolean, fontSize?: number, lineHeight?: number, audio?: boolean, widget?: {script:string, token:string} }} [options]
  */
 export function wrapHtml(
 	html,
-	{ appearance = 'light dark', fullscreen = false, fontSize, lineHeight, audio } = {},
+	{ appearance = 'light dark', fullscreen = false, fontSize, lineHeight, audio, widget } = {},
 ) {
 	const scan = blankNonMarkup(html)
 	const hasCharset = /<meta\s[^<>]*charset/i.test(scan.slice(0, 4096))
@@ -348,8 +364,10 @@ export function wrapHtml(
 		hasViewport ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1">',
 		`<meta http-equiv="Content-Security-Policy" content="${CSP}">`,
 		`<style id="arbe-theme">${baseCss(appearance, fullscreen, fontSize, lineHeight)}</style>`,
-		`<script>${preludeScript(fullscreen, audio)}</script>`,
+		`<script>${preludeScript(fullscreen, audio, widget)}</script>`,
 	].join('')
+	// No widget markup, including scripts or malformed head tags, may run ahead of the policy.
+	if (widget) return `<!doctype html>${head}${html}`
 	const docStart = /^\s*(?:<!doctype[^>]*>\s*)?/i.exec(scan)
 	const hasDoctype = /^\s*<!doctype\b/i.test(scan)
 	const afterDoctype = docStart ? docStart[0].length : 0

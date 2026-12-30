@@ -431,6 +431,22 @@ const probes = {
 			'lets the mockup scale with the thread’s text',
 		)
 	},
+	/** A button in an ordinary preview forgets the click on reload. */
+	async widget() {
+		const board = await thread('Listening board')
+		await post(
+			board,
+			'Make a tiny HTML widget here in chat called Playlist with a Keep checkbox for the song After rain. Remember my choice across reloads, on my phone too. No files.',
+			agent,
+		)
+		await turnEnded(board)
+		await evidence([board])
+		const { page } = (await api('GET', `/api/threads/${board}/html?name=Playlist`)).json
+		check(
+			page && /\bstate\.change\(/.test(page.html) && /\bstate\.(watch|get)\(/.test(page.html),
+			'saves and restores the choice in the shared widget',
+		)
+	},
 	async daywindow() {
 		const audit = await thread('Count yesterday’s runs')
 		const store = new DatabaseSync(house.db, { timeout: 1000 })

@@ -1,0 +1,124 @@
+/** A named HTML widget has one place in its thread. Its data belongs to every version. */
+import {
+	answered,
+	answers,
+	api,
+	call,
+	check,
+	conversationOf,
+	createThread,
+	done,
+	kill,
+	say,
+	scriptedRunner,
+	sendEntry,
+	server,
+	text,
+	view,
+} from './lib.js'
+
+const env = { MODULES: '+html,-auto-title' }
+const house = await server(env)
+const name = 'Listening board'
+const first = `<button onclick="arbe.state.change(draft => {draft.keep=true})">Keep</button>`
+const second = first.replace('Keep', 'Favourite')
+const calls = {
+	make: { name, title: name, html: first },
+	list: {},
+	read: { name },
+	write: { name, ops: [['s', ['next'], 'Encore']] },
+	edit: { name, html: second },
+	original: { name, version: 1 },
+}
+await scriptedRunner('laptop', (request) => {
+	const last = request.messages.at(-1)
+	return last.role === 'toolResult' ? say(text(last)) : call('html_render', calls[text(last)])
+})
+const thread = await createThread('Listen')
+let count = 0
+async function ask(body) {
+	await sendEntry(thread, body, 'echo/echo@laptop')
+	return answers(await answered(thread, ++count)).at(-1).data.body
+}
+const path = (id) => `/api/threads/${id}/html?name=${encodeURIComponent(name)}`
+const save = (ops, version = 1) => api('POST', path(thread), { version, ops })
+await ask('make')
+const saved = await save([['s', ['keep'], true]])
+check(saved.json.revision === 1, 'the page saves a rating', saved.json)
+if (!saved.json.revision) done()
+check((await ask('read')).includes('"keep":true'), 'the agent reads it')
+await ask('write')
+await ask('edit')
+check(
+	(await ask('list')).includes('"version":2'),
+	'the agent finds the latest version by listing widgets',
+)
+check((await ask('original')).includes('Keep'), 'the agent can recover the original HTML')
+const conversation = await conversationOf(await view(thread), 'echo/echo@laptop')
+const rows = conversation.entries
+	.flatMap((entry) => entry.model ?? [])
+	.filter((message) => message.role === 'toolResult' && message.details?.id)
+check(
+	rows.length === 1 && rows[0].details.name === name,
+	'only the first version adds an inline page',
+)
+for (const [what, ops, version] of /** @type {const} */ ([
+	['old frame', [['s', ['keep'], false]], 1],
+	[
+		'missing parent',
+		[
+			['s', ['keep'], false],
+			['s', ['missing', 'child'], true],
+		],
+		2,
+	],
+	['prototype path', [['s', ['__proto__', 'bad'], true]], 2],
+	['replacement', [['r', {}]], 2],
+	['oversize state', [['s', ['extra'], 'x'.repeat(1024 * 1024)]], 2],
+]))
+	check((await save(ops, version)).status >= 400, `refused: ${what}`)
+await kill(house)
+await server(env)
+const latest = (await api('GET', path(thread))).json
+const old = (await api('GET', path(thread) + '&version=1')).json
+check(
+	latest.page?.version === 2 && latest.page.html === second && old.page?.html === first,
+	'both versions survive restart',
+)
+check(
+	latest.revision === 2 && latest.value?.keep && latest.value.next === 'Encore',
+	'the edit and refused changes leave both ratings intact',
+	latest,
+)
+await Promise.all([
+	save([['s', ['track'], { rating: 4 }]], 2),
+	save([['s', ['songs'], ['Alpha', 'Beta']]], 2),
+])
+await save(
+	[
+		['s', ['track', 'rating'], 5],
+		['p', ['songs'], 1, 1, ['Gamma']],
+	],
+	2,
+)
+const merged = (await api('GET', path(thread))).json
+check(
+	merged.revision === 5 &&
+		merged.value?.track?.rating === 5 &&
+		merged.value?.songs?.join(',') === 'Alpha,Gamma',
+	'changes to separate keys survive concurrent writes and nested edits',
+	merged,
+)
+const at = answers(await view(thread)).at(-1).id
+const fork = (await api('POST', `/api/threads/${thread}/fork`, { at })).json
+await api('POST', path(fork.id), { version: 2, ops: [['d', ['keep']]] })
+const copy = (await api('GET', path(fork.id))).json
+check(
+	copy.page?.html === second &&
+		copy.value?.next === 'Encore' &&
+		!copy.value.keep &&
+		(await api('GET', path(thread))).json.value?.keep,
+	'a fork keeps its own copy of the widget and its data',
+	copy,
+)
+done()

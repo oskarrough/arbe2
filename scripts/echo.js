@@ -114,6 +114,8 @@ function reply(request) {
 				'notes',
 				noted[1] === 'note' ? { add: [`- [ ] ${noted[2]}`] } : { tick: [noted[2]] },
 			)
+		const widget = /^widget (.+?)\n([\s\S]+)$/.exec(trimmed)
+		if (widget) return call('html_render', { name: widget[1], html: widget[2] })
 		const htmlPath = /^html path (.+?)(?:\naudio (.+))?$/s.exec(trimmed)
 		if (htmlPath)
 			return call('html_render', {

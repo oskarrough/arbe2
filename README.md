@@ -44,6 +44,8 @@ You can ask follow-up questions about pictures, including ones an agent opened w
 
 An agent can put a WAV or MP3 in its answer with `![](path)` on its runner. Tap play or jump to any point in the recording. The house keeps the original file (up to 64 MiB) even if the runner goes offline. For buttons that jump to particular moments, `html_render` takes an `audio` path and loads the recording into the page’s first `<audio>` element.
 
+Ask for an HTML widget when you want a page to remember something: “Make a listening board here and keep my ratings.” You and the agent share the ratings. The agent can change the board in place or bring back an earlier design without losing them. The house keeps the data even when the runner is offline. A fork gets its own copy.
+
 ## Your house
 
 There's no hosted version and no arbe account. The computer where you start arbe hosts your house. One SQLite file and one config file per house: `~/.local/share/arbe/arbe.sqlite` and `~/.config/arbe/arbe.json`. A second house keeps both in `~/.local/share/arbe/houses/<name>`.
