@@ -122,6 +122,18 @@ export function widgets(core) {
 			return { revision: ++current.revision }
 		})
 	}
+	core.feed.define('html-widgets/', {
+		async all(_viewer, param, _query, view) {
+			const seq = core.feed.seq()
+			const rows = await list(Number(param))
+			if (!view.ready && core.feed.seq() !== seq) view.touch(true)
+			return rows
+		},
+		match: (change, param) =>
+			change.type === 'document' &&
+			change.conversationId === Number(param) &&
+			change.record.kind === Widgets.definition.kind,
+	})
 	core.feed.define('html-widget/', {
 		async all(_viewer, param, query, view) {
 			const seq = core.feed.seq()

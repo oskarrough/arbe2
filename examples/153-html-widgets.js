@@ -1,5 +1,8 @@
 /** A named HTML widget has one place in its thread. Its data belongs to every version. */
+import WebSocket from 'ws'
 import {
+	base,
+	until,
 	answered,
 	answers,
 	api,
@@ -42,6 +45,15 @@ async function ask(body) {
 }
 const path = (id) => `/api/threads/${id}/html?name=${encodeURIComponent(name)}`
 const save = (ops, version = 1) => api('POST', path(thread), { version, ops })
+const widgetRows = []
+const socket = new WebSocket(`${base.replace('http', 'ws')}/ws`)
+socket.on('message', (data) => {
+	const frame = JSON.parse(data.toString())
+	if (frame.view === `html-widgets/${thread}`)
+		for (const { row } of frame.put ?? []) widgetRows.push(row)
+})
+await new Promise((resolve) => socket.once('open', resolve))
+socket.send(JSON.stringify({ sub: `html-widgets/${thread}` }))
 await ask('make')
 const saved = await save([['s', ['keep'], true]])
 check(saved.json.revision === 1, 'the page saves a rating', saved.json)
@@ -49,6 +61,16 @@ if (!saved.json.revision) done()
 check((await ask('read')).includes('"keep":true'), 'the agent reads it')
 await ask('write')
 await ask('edit')
+check(
+	await until(async () =>
+		widgetRows.some(
+			(row) =>
+				row.name === name && row.title === 'Jukebox' && !('value' in row) && !('html' in row),
+		),
+	),
+	'the thread’s widget list follows a redesign without sending state or source',
+)
+socket.close()
 check(
 	(await ask('list')).includes('"version":2'),
 	'the agent finds the latest version by listing widgets',

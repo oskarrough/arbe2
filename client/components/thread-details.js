@@ -21,7 +21,7 @@ import {
 	retitling,
 } from '../lists.js'
 import { people } from '../messages.js'
-import { archiveThread, family, newThreadTools, setNewThreadTools } from '../router.js'
+import { archiveThread, family, newThreadTools, openThread, setNewThreadTools } from '../router.js'
 import { server } from '../server.js'
 import { formatAgent, shortLabel } from '../agent.js'
 import { Prompt, BotSettings, botThreadIds, ForgetBot } from './bot.js'
@@ -74,7 +74,7 @@ function PieceItem(props) {
 
 /**
  * A thread's details as a page of the side column, the same list for a thread and a bot's home, built as Settings is:
- * its threads, its scheduled tasks, its settings and Insights, each a row with its count or total that opens its own
+ * its threads, its scheduled tasks, widgets, settings and Insights, each a row with its count or total that opens its own
  * page in the column, with ‹ back. Above the rows, up to five live threads. A bot's settings add the bot's own.
  */
 export function DetailsPage(props) {
@@ -366,6 +366,9 @@ export function DetailsPage(props) {
 				html`<${ThreadInsights} thread=${id} tasks=${() => (scheduling() ? tasks().length : 0)} />`,
 		}
 	})
+	const widgets = feedView(
+		() => id() && server().modules.includes('html') && `html-widgets/${id()}`,
+	)
 	const sections = () =>
 		[
 			others().length && {
@@ -394,6 +397,29 @@ export function DetailsPage(props) {
 				page: () =>
 					html`<${ThreadTasks} thread=${id()} />
 						<${Show} when=${() => !tasks().length}><p class="mute">No tasks yet.</p><//>`,
+			},
+			widgets().length && {
+				id: 'widgets',
+				label: 'Widgets',
+				note: () => String(widgets().length),
+				page: () =>
+					html`<ul class="rows">
+						<${For} each=${widgets}
+							>${({ name, title }) =>
+								html`<li>
+									<button
+										type="button"
+										class="row"
+										onClick=${() => openThread(id(), { widget: name })}
+									>
+										<div>
+											<span>${title}</span>${title !== name && html`<small>${name}</small>`}
+										</div>
+										<${Icon} name="expand" />
+									</button>
+								</li>`}<//
+						>
+					</ul>`,
 			},
 			settingsSection(),
 			{
