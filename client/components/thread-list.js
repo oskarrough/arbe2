@@ -33,6 +33,7 @@ import {
 	fork,
 	hrefOf,
 	openInbox,
+	openInsights,
 	openThread,
 	page,
 } from '../router.js'
@@ -340,8 +341,9 @@ export async function archiveThreads(ids, canArchive = (_id) => true) {
 }
 
 /** A thread's menu, on its row, a bot's row, the title pill and Jump. Only a row offers Open; only a thread's row renames in place. */
-export const threadMenu = (id, { open = true, onRename = undefined } = {}) => {
-	const bot = !!homeBot(id)
+export const threadMenu = (id, { open = true, onRename = undefined, jump = false } = {}) => {
+	const bot = homeBot(id)
+	const insights = server().modules.includes('insights')
 	const archived = archivedThreads.some((row) => row.id === id)
 	const thread = threadOf(id)
 	const descendants = !bot && thread && archivedArrived() ? openDescendants(id) : []
@@ -364,6 +366,16 @@ export const threadMenu = (id, { open = true, onRename = undefined } = {}) => {
 	return [
 		open && { label: 'Open', run: () => openThread(id) },
 		bot && { label: 'Settings', run: openSettings },
+		insights &&
+			bot && {
+				label: jump ? 'Insights for this bot' : 'Insights',
+				run: () => openInsights(new URLSearchParams({ who: bot.name }).toString()),
+			},
+		insights &&
+			(!bot || jump) && {
+				label: jump ? 'Insights for this thread' : 'Insights',
+				run: () => openInsights(`tree=${id}`),
+			},
 		{ label: 'Rename…', run: onRename ?? renameInDetails },
 		!bot &&
 			server().modules.includes('auto-title') && {

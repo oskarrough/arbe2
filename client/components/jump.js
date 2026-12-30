@@ -242,7 +242,7 @@ export function Jump() {
 		return {
 			key: 'thread',
 			title: row?.title || `thread ${id}`,
-			options: threadMenu(id, { open: false })
+			options: threadMenu(id, { open: false, jump: true })
 				.filter(Boolean)
 				.map((action) => ({ ...action, key: `thread action ${action.label}` })),
 		}
