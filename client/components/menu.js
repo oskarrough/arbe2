@@ -56,6 +56,8 @@ function showMenu(items, { x, y, right = x, opener }) {
 	return true
 }
 
+export const menuBelow = (element, items) => showMenu(items, below(element))
+
 const inField = (target) => target.closest?.('input, textarea, [contenteditable]')
 const below = (element) => {
 	const rect = element.getBoundingClientRect()
@@ -137,7 +139,7 @@ export const withMenu = (itemsOf, longPress) => (element) => {
 		if (event.target !== element) return
 		touch = false
 		const list = items(event.target)
-		if (!list || !showMenu(list, below(element))) return
+		if (!list || !menuBelow(element, list)) return
 		keyedAt = performance.now()
 		event.preventDefault()
 	})

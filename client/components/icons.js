@@ -2,6 +2,7 @@
 import html from '@solidjs/html'
 
 const paths = {
+	widgets: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
 	up: 'M12 19V5M6 11l6-6 6 6',
 	back: 'M15 6l-6 6 6 6',
 	plus: 'M12 5v14M5 12h14',

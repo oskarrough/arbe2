@@ -84,7 +84,7 @@ import { agoNow, Break, Stamp } from '../time.js'
 import { appendQuote, Composer } from './composer.js'
 import { selectedIn } from '../desktop.js'
 import { copyText } from '../copy-text.js'
-import { withMenu } from './menu.js'
+import { menuBelow, withMenu } from './menu.js'
 import { threadMenu } from './thread-list.js'
 import { Dot } from './dot.js'
 import { ImportPiSession } from './pi-sessions.js'
@@ -218,6 +218,18 @@ export function Thread(props) {
 				: threadRows().open.filter((other) => other.parent === props.id),
 		{ equals: sameItems },
 	)
+	const widgets = feedView(
+		() => props.id && server().modules.includes('html') && `html-widgets/${props.id}`,
+	)
+	const pickWidget = (event) => {
+		const id = props.id
+		const items = widgets().map(({ name, title }) => ({
+			label: title,
+			run: () => openThread(id, { widget: name }),
+		}))
+		if (items.length === 1) items[0].run()
+		else menuBelow(event.currentTarget, items)
+	}
 	/** Its tasks, while it has no agent of its own to write to, as a task's thread that starts a new thread each run doesn't */
 	const tasksHere = feedView(() =>
 		props.id &&
@@ -971,7 +983,20 @@ export function Thread(props) {
 						<${Show} when=${() => props.id}><${Dot} state=${() => thread()?.status} /><//>
 					</button>
 				</h2>
-				${noteToggle(() => props.id)}
+				<div class="thread-tools">
+					<${Show} when=${() => widgets().length > 0}>
+						<button
+							type="button"
+							class="ghost widget-toggle"
+							title="Widgets"
+							aria-label="Widgets"
+							onClick=${pickWidget}
+						>
+							<${Icon} name="widgets" />
+						</button>
+					<//>
+					${noteToggle(() => props.id)}
+				</div>
 				<${Show} when=${() => columns().length > 1 || inboxBeside()}>
 					<button
 						type="button"

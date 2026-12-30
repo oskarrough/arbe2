@@ -544,6 +544,7 @@ button.list-toggle {
 
 /* A plain icon at the header's end, out of the title's way, a round button's size; a post-it's yellow once the thread
    has notes or they float */
+button.widget-toggle,
 button.note-toggle {
 	--round: max(2rem, 32px);
 	flex: none;
@@ -649,31 +650,38 @@ button.note-toggle {
 			flex: none;
 		}
 
+		> .thread-tools {
+			display: flex;
+			gap: var(--space-1);
+		}
+		&:has(.widget-toggle + .note-toggle) {
+			--extra-tool: calc(var(--control) + var(--space-1));
+		}
 		> button.side-toggle,
-		> button.note-toggle {
+		> .thread-tools {
 			position: absolute;
 			top: 50%;
 			right: calc(var(--space-4) + var(--under-controls, 0px));
 			translate: 0 -50%;
 		}
 
-		&:has(> .side-toggle) > button.note-toggle {
+		&:has(> .side-toggle) > .thread-tools {
 			right: calc(var(--space-4) + var(--under-controls, 0px) + var(--control) + var(--space-1));
 		}
 
 		/* Leave the panel toggle's square free when the title and note fill a narrow column. */
-		&:has(.note-toggle) {
+		&:has(.thread-tools button) {
 			&::before,
 			&::after {
 				content: '';
-				flex: 0 0 var(--control);
+				flex: 0 0 calc(var(--control) + var(--extra-tool, 0px));
 			}
 		}
 
-		&:has(.note-toggle):has(.side-toggle) {
+		&:has(.thread-tools button):has(.side-toggle) {
 			&::before,
 			&::after {
-				flex-basis: calc(2 * var(--control) + var(--space-1));
+				flex-basis: calc(2 * var(--control) + var(--space-1) + var(--extra-tool, 0px));
 			}
 		}
 
@@ -5736,12 +5744,12 @@ paper and accent over one 360px column, its middle 40% down the screen */
 			);
 		}
 
-		.thread > header > :is(button.side-toggle, button.note-toggle),
+		.thread > header > :is(button.side-toggle, .thread-tools),
 		.side .panes > section > header > button.side-toggle {
 			right: calc(var(--corner) - var(--card-top) + var(--under-controls, 0px));
 		}
 
-		.thread > header:has(> .side-toggle) > button.note-toggle {
+		.thread > header:has(> .side-toggle) > .thread-tools {
 			right: calc(
 				var(--corner) - var(--card-top) + var(--under-controls, 0px) + var(--control) +
 					var(--space-1)
