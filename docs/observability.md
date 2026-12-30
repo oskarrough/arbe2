@@ -1,6 +1,6 @@
 # Observability
 
-With a dozen agents working at once it gets hard to say what took so long, what failed and what it all cost. arbe writes everything down, so you can ask. Insights is on by default.
+With a dozen agents working at once it gets hard to say what took so long, what failed and what it all cost. arbe writes everything down, so you can ask. The Insights [module](modules.md) is on by default.
 
 ## Explore the house
 
@@ -16,6 +16,12 @@ Runs count when they start. A silent run posted no answer of its own, often beca
 
 Tokens and list price count each call when it happened, including module calls and compaction. Clear any outcome filter to see them. List price isn’t your bill, and a question mark means some tokens have no recorded price.
 
+## Check usage
+
+Choose **Usage** in Insights or search for **Open usage** with Cmd-K or Ctrl-K. Compare daily totals or see which threads and models used the most tokens. To separate a thread’s own cost from work it handed off, open Insights from its details, choose Usage and turn off **Include subthreads**.
+
+To see how much of a subscription is left, turn on **Share subscription limits** in Settings → Insights. The house’s Usage tab shows percentages and reset times by runner and provider. Everyone in the house can see them, including guests and agents. Sharing is off by default. Remote runners opt in separately: add the house’s exact address to `insights.limitsFor` in the runner’s `arbe.json` and restart the runner.
+
 ## Ask an agent
 
 The `insights` tool lets any agent run read-only SQL across all threads:
@@ -24,18 +30,18 @@ The `insights` tool lets any agent run read-only SQL across all threads:
 
 > What did yesterday cost, and which thread spent the most?
 
-It reads the house's own tables, read-only: threads, runs, tool calls, questions and spend.
-
 ## Look yourself
 
-- Usage, in Insights: tokens and cost per thread, model and day.
-- `arbe steps 3`: what happened in thread 3, step by step.
-- The same tables with plain SQL:
+In the [CLI](cli.md), list the available tables and views, then find the five tools called most often:
 
 ```sh
-sqlite3 -readonly ~/.local/share/arbe/arbe.sqlite \
-  'select tool, count(*) as calls from arbe_tool_calls group by tool order by calls desc;'
+arbe insights schema
+arbe insights "select tool, count(*) as calls from insights_tool_calls group by tool order by calls desc limit 5"
 ```
+
+The CLI, the `insights` tool and the [API](api.md) share the same views: `insights_threads`, `insights_runs`, `insights_run_calls`, `insights_questions`, `insights_tool_calls` and `insights_days`. These views exist only during Insights queries. If you open the database directly, use the underlying `arbe_` tables.
+
+To follow one thread step by step, run `arbe steps 3` with its thread number.
 
 ## What it can't tell you yet
 
