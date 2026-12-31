@@ -104,10 +104,11 @@ export const {
 	const dismissQuestion = action(function* (item) {
 		const key = inboxQuestionKey(item)
 		setInboxQuestions((rows) => rows.filter((row) => inboxQuestionKey(row) !== key))
-		const { seq, boot } = yield write(`/api/threads/${item.thread}/inbox`, {
+		const { seq, boot, dismissed } = yield write(`/api/threads/${item.thread}/inbox`, {
 			dismiss: item.question.id,
 		})
 		yield caughtUp('inbox', seq, boot)
+		return dismissed
 	})
 	const bothLists = ({ seq, boot }) =>
 		Promise.all([caughtUp('threads', seq, boot), caughtUp('archived', seq, boot)])

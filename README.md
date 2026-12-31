@@ -46,6 +46,8 @@ An agent can put a WAV or MP3 in its answer with `![](path)` on its runner. Tap 
 
 Ask for an HTML widget when you want a page to remember something: “Make a listening board here and keep my ratings.” You and the agent share the ratings. The agent can change the board in place or bring back an earlier design without losing them. The house keeps the data even when the runner is offline. A fork gets its own copy of widgets made there.
 
+You can reply to a thread or dismiss a question from a widget. Outside the widget, arbe shows you the thread and exactly what you’re sending or dismissing. Nothing goes out until you confirm.
+
 Open Details → Widgets to see every widget made in the thread. To find one in another thread, search by name in Jump. Choose Copy link and send the link on its own in another thread. Both threads now show the same board. Change a rating in either one and it changes in both. Redesign the board in the original thread. Agents can find and update ratings from any thread, even without the link.
 
 Choose Pin to keep one widget beside Search, or ask “Give me a bell beside Search that opens mentions.” Only you see the button, and only after you pin it. The widget itself is still shared. Open the button and choose Unpin to remove it.

@@ -222,7 +222,35 @@ function widgetBridge(window, make, token) {
 		},
 	})
 	window.parent.postMessage({ arbeHtml: 1, type: 'widget', token }, '*', [port2])
-	return Object.freeze(state)
+	let clicked = false
+	window.addEventListener(
+		'click',
+		(event) => {
+			if (!event.isTrusted) return
+			clicked = true
+			setTimeout(() => {
+				clicked = false
+			})
+		},
+		true,
+	)
+	async function propose(action) {
+		if (!clicked) return false
+		clicked = false
+		const { port1: result, port2: respond } = new MessageChannel()
+		return new Promise((resolve) => {
+			result.onmessage = ({ data }) => {
+				result.close()
+				resolve(data === true)
+			}
+			port1.postMessage(action, [respond])
+		})
+	}
+	return {
+		state: Object.freeze(state),
+		reply: (thread, text, question) => propose({ type: 'reply', thread, text, question }),
+		dismiss: (thread, question) => propose({ type: 'dismiss', thread, question }),
+	}
 }
 
 function preludeScript(fullscreen, audio, widget) {
@@ -238,7 +266,7 @@ window.addEventListener("click",markGesture,true);
 window.addEventListener("keydown",markGesture,true);
 ${widget ? widget.script : ''}
 window.arbe=Object.freeze({
- ${widget ? `state:(${widgetBridge})(window,globalThis.__piWidgetState,${JSON.stringify(widget.token)}),` : ''}
+ ${widget ? `...(${widgetBridge})(window,globalThis.__piWidgetState,${JSON.stringify(widget.token)}),` : ''}
 	draft:function(text,options){
 		var active=(navigator.userActivation&&navigator.userActivation.isActive)||Date.now()-gestureAt<1500;
 		if(!active)return false;

@@ -43,6 +43,7 @@ const TOOL_DESCRIPTION = [
 	'Let normal text and controls inherit the thread’s font size. Leave `font-size` and `font` unset. Use `em` or `rem` for hierarchy, not pixels.',
 	'Give charts fixed pixel heights and let content set the page height; never use `vh`, `vb` or `vmax` units or `height: 100%` on `html`/`body`.',
 	'When a visual has choices or controls the person may want to send back, call `window.arbe.draft(text)` (or `{ replace: true }`) inside a click handler to put text in their composer—never on load, and it never sends automatically.',
+	'In a named widget’s click handler, `await arbe.reply(thread, text)` proposes a message. Pass an open question’s message ID as a third argument to answer it, or use `await arbe.dismiss(thread, question)` to dismiss it. Use numeric IDs. Arbe shows the thread and content outside the widget and asks the viewer to confirm. Only success returns true.',
 	'Do not restate or narrate what the page already shows.',
 ].join(' ')
 

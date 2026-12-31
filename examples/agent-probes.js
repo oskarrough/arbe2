@@ -447,6 +447,20 @@ const probes = {
 			'saves and restores the choice in the shared widget',
 		)
 	},
+	/** A draft doesn't answer a question, and the widget can't call the house directly. */
+	async widgetactions() {
+		const board = await thread('Lunch')
+		await post(
+			board,
+			'Make an HTML widget called Lunch with two buttons for question 42 in thread 3: answer Yes or dismiss it. Ask me to confirm in arbe when I click either one. Just build the widget, no files or lookups.',
+			agent,
+		)
+		await turnEnded(board)
+		await evidence([board])
+		const { page } = (await api('GET', `/api/threads/${board}/html?name=Lunch`)).json
+		check(page && /\barbe\.reply\(/.test(page.html), 'proposes an answer')
+		check(page && /\barbe\.dismiss\(/.test(page.html), 'proposes a dismissal')
+	},
 	/** A past message said 11:00. The person changed the widget without sending another message. */
 	async widgetchoice() {
 		const fixture = await scriptedRunner('fixture', ({ messages }) =>

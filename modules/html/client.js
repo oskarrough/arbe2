@@ -5,12 +5,23 @@
  * back into the thread's composer via `window.arbe.draft(text)` on user click.
  */
 import html from '@solidjs/html'
-import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from 'solid-js'
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	For,
+	onSettled,
+	Show,
+	snapshot,
+	untrack,
+} from 'solid-js'
 import { audioUrl } from '#client/audio.js'
 import { api, feedItem, viewArrived, url } from '#client/feed.js'
 import { copyText } from '#client/copy-text.js'
 import { widgetPath } from '#client/address.js'
 import { requestKey } from '#client/request-key.js'
+import { askerOf, dismissQuestion, inboxQuestions, threadOf } from '#client/lists.js'
+import { sendMessage } from '#client/messages.js'
 import { Busy, busy } from '#client/busy.js'
 import { draftText } from '#client/components/composer.js'
 import { theme } from '#client/theme.js'
@@ -18,7 +29,13 @@ import { handleKey } from '#client/keys.js'
 import { Popover } from '#client/components/popover.js'
 import { openThread, current } from '#client/router.js'
 import { Icon } from '#client/components/icons.js'
-import { clampFitHeight, clampHeight, DEFAULT_HEIGHT, wrapHtml } from './document.js'
+import {
+	clampFitHeight,
+	clampHeight,
+	DEFAULT_HEIGHT,
+	MAX_DRAFT_LENGTH,
+	wrapHtml,
+} from './document.js'
 
 const MAX_CACHED_HEIGHTS = 200
 const MAX_CACHED_PAGES = 50
@@ -69,9 +86,10 @@ function CopyImage(props) {
 }
 
 // A frame can only edit its own widget. Neither the destination nor the version comes from it.
-function connectWidget(port, path, version) {
+function connectWidget(port, path, version, propose) {
 	let queue = Promise.resolve()
-	port.onmessage = ({ data }) => {
+	port.onmessage = ({ data, ports: [respond] }) => {
+		if (respond) return propose(data, respond)
 		const { id, ops } = data ?? {}
 		if (typeof id !== 'string' || !id || id.length > 64 || typeof ops !== 'string') return
 		queue = queue.then(async () => {
@@ -154,6 +172,119 @@ export function WidgetPin(props) {
 	>`
 }
 
+// Take only IDs and plain text from the frame. The house supplies the title, question and asker.
+function widgetAction({ type, thread, text, question }) {
+	if (!Number.isSafeInteger(thread) || thread <= 0 || !threadOf(thread)) return
+	const title = threadOf(thread).title
+	const open = () =>
+		question === undefined
+			? undefined
+			: inboxQuestions.find((item) => item.thread === thread && item.question.id === question)
+	const asked = open()?.question.data
+	if (question !== undefined && (!Number.isSafeInteger(question) || !asked)) return
+	let body
+	if (type === 'reply') {
+		if (typeof text !== 'string' || text.length > MAX_DRAFT_LENGTH) return
+		body = text.trim()
+		// Don't sign invisible text. A recognised emoji may itself contain joiners and tags.
+		const hidden = /[\p{Default_Ignorable_Code_Point}\p{Cs}]|[^\P{Cc}\n\t]/u
+		if (!body || hidden.test(body.replace(/\p{RGI_Emoji}/gv, ''))) return
+	} else if (type !== 'dismiss' || !asked) return
+	return {
+		thread,
+		title,
+		question,
+		asked: asked && snapshot(asked),
+		body,
+		async confirm() {
+			const item = open()
+			if (threadOf(thread)?.title !== title || (asked && !item))
+				throw new Error('The thread or question changed. Try again.')
+			if (type === 'dismiss') {
+				if ((await dismissQuestion(snapshot(item))) !== question)
+					throw new Error('This question is no longer open.')
+				return
+			}
+			const message = { body, key: requestKey() }
+			const to = item && askerOf(item)
+			if (item && !to) throw new Error('The agent who asked is no longer here.')
+			await sendMessage(thread, message, {
+				...message,
+				steer: true,
+				...(to && { to: [snapshot(to)], re: [question] }),
+			})
+		},
+	}
+}
+
+// A fresh modal for one immutable proposal. No key or message from the frame can accept it.
+function WidgetAction(props) {
+	let dialog
+	const [ready, setReady] = createSignal(false)
+	const [error, setError] = createSignal('')
+	const label = () => (props.action.body ? 'Send reply' : 'Dismiss question')
+	const confirm = busy(
+		async () => {
+			await props.action.confirm()
+			props.action.finish(true)
+		},
+		{ onError: (reason) => (dialog.open ? setError(reason.message) : props.action.finish(false)) },
+	)
+	const waiting = () => confirm.state() === 'busy'
+	onSettled(() => {
+		dialog.showModal()
+		// Don't accept the second half of a double click on the widget.
+		const timer = setTimeout(() => setReady(true), 500)
+		return () => {
+			clearTimeout(timer)
+			dialog.close()
+		}
+	})
+	return html`<dialog
+		class="widget-action"
+		aria-label=${label}
+		ref=${(el) => (dialog = el)}
+		onKeyDown=${(event) => event.stopPropagation()}
+		onClose=${() => {
+			if (!waiting()) props.action.finish(false)
+		}}
+		autofocus
+	>
+		<strong><bdi>${() => props.action.title}</bdi> · Thread ${() => props.action.thread}</strong>
+		<${Show} when=${() => props.action.asked}>
+			<small
+				>Question ${() => props.action.question} from
+				<bdi>${() => props.action.asked.author}</bdi></small
+			>
+			<div>${() => props.action.asked.body}</div>
+			<${For} each=${() => props.action.asked.images}
+				>${(image) => html`<img src=${image.url} alt="Question attachment" />`}<//
+			>
+		<//>
+		<${Show} when=${() => props.action.body}>
+			<small>Your reply</small>
+			<div>${() => props.action.body}</div>
+		<//>
+		<${Show} when=${error}><p class="notice" role="alert">${error}</p><//>
+		<footer>
+			<button class="ghost" onClick=${() => dialog.close()}>
+				${() => (error() || waiting() ? 'Close' : 'Cancel')}
+			</button>
+			<${Show} when=${() => !error()}
+				><button
+					class="primary"
+					disabled=${() => !ready() || waiting()}
+					onClick=${(event) => {
+						if (event.isTrusted && ready() && dialog.matches(':modal')) void confirm()
+					}}
+				>
+					<${Busy} state=${confirm.state}>${label}<//>
+				</button><//
+			>
+		</footer>
+	</dialog>`
+}
+
 /** One rendered HTML page inline in the thread. */
 export function HtmlRow(props) {
 	const details = createMemo(() => props.step?.result?.details ?? {})
@@ -210,6 +341,34 @@ export function HtmlRow(props) {
 	let dialog
 	let fullFrame
 	const ports = new Map()
+	const [proposal, setProposal] = createSignal(null)
+	const propose = (key, port, data, respond) => {
+		const answer = (ok) => {
+			respond.postMessage(ok)
+			respond.close()
+		}
+		const source = key === 'full' ? fullFrame : frame
+		if (
+			!navigator.userActivation?.isActive ||
+			!source ||
+			document.activeElement !== source ||
+			proposal() ||
+			!activeWidget() ||
+			ports.get(key) !== port
+		)
+			return answer(false)
+		const action = widgetAction(data ?? {})
+		if (!action) return answer(false)
+		const review = {
+			...action,
+			finish(ok) {
+				if (proposal() !== review) return
+				answer(ok)
+				setProposal(null)
+			},
+		}
+		setProposal(review)
+	}
 	const pushState = (port, { value, revision }) =>
 		port.postMessage({ kind: 'state', value, revision })
 	// A feed can switch before its frame does. Never send new data to the previous document.
@@ -317,7 +476,9 @@ export function HtmlRow(props) {
 				const key = fromInline ? 'inline' : 'full'
 				ports.get(key)?.close()
 				ports.set(key, port)
-				connectWidget(port, path(), state.version)
+				connectWidget(port, path(), state.version, (data, respond) =>
+					propose(key, port, data, respond),
+				)
 				pushState(port, state)
 				return
 			}
@@ -516,6 +677,7 @@ export function HtmlRow(props) {
 					><//>
 				<//>
 			</dialog>
+			<${Show} when=${proposal} keyed>${(action) => html`<${WidgetAction} action=${action} />`}<//>
 		</li>
 	`
 }

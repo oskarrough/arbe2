@@ -3867,6 +3867,51 @@ svg.ring {
 	}
 }
 
+.widget-action {
+	&[open] {
+		display: grid;
+		gap: var(--space-2);
+		width: min(30rem, 92vw);
+		max-height: 88dvh;
+		margin: auto;
+		padding: var(--space-4);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-large);
+		background: Canvas;
+		color: var(--ink);
+		overflow-wrap: anywhere;
+	}
+
+	&::backdrop {
+		background: rgb(0 0 0 / 0.55);
+		backdrop-filter: blur(8px);
+	}
+
+	small {
+		margin-top: var(--space-2);
+		color: var(--mute);
+	}
+
+	> div {
+		padding: var(--space-3);
+		border-radius: var(--radius-small);
+		background: var(--tint);
+		white-space: pre-wrap;
+		unicode-bidi: plaintext;
+	}
+
+	img {
+		max-width: 100%;
+	}
+
+	footer {
+		display: flex;
+		justify-content: flex-end;
+		gap: var(--space-2);
+		margin-top: var(--space-2);
+	}
+}
+
 .html-dialog {
 	&[open] {
 		display: grid;
