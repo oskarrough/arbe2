@@ -40,7 +40,7 @@ const TOOL_DESCRIPTION = [
 	'For sound, pass `audio` (one WAV or MP3 path on your runner); the page’s first `<audio controls></audio>` gets that recording as a blob. Use `currentTime` to seek.',
 	'Leave `html`, `body` and the outer wrapper with a transparent background and no outer card, border or banner title so it sits directly on the thread.',
 	'Use the injected `:root` CSS variables rather than fixed colours: `--ink`, `--mute`, `--line`, `--tint`, `--edge`, `--ok`, `--wait`, `--pick`, `--danger`, `--chart-1` to `--chart-6`, `--radius`, `--radius-small`, `--font-text`, `--font-mono`.',
-	'Let normal text and controls inherit the thread’s font size. Leave `font-size` and `font` unset. Use `em` or `rem` for hierarchy, not pixels.',
+	'Leave normal text and controls at their default arbe sizes. Leave `font-size` and `font` unset. Use `em` or `rem` for hierarchy, not pixels.',
 	'Give charts fixed pixel heights and let content set the page height; never use `vh`, `vb` or `vmax` units or `height: 100%` on `html`/`body`.',
 	'When a visual has choices or controls the person may want to send back, call `window.arbe.draft(text)` (or `{ replace: true }`) inside a click handler to put text in their composer—never on load, and it never sends automatically.',
 	'In a named widget’s click handler, `await arbe.reply(thread, text)` proposes a message. Pass an open question’s message ID as a third argument to answer it, or use `await arbe.dismiss(thread, question)` to dismiss it. Use numeric IDs. Arbe shows the thread and content outside the widget and asks the viewer to confirm. Only success returns true.',

@@ -37,6 +37,14 @@ import {
 	wrapHtml,
 } from './document.js'
 
+// The sandbox can't fetch fonts. Send the two public faces as bytes, not URLs.
+let fonts
+const loadFont = async (file) => {
+	const response = await fetch(`/fonts/${file}.woff2`, { redirect: 'error' })
+	if (!response.ok) throw new Error(`Couldn't load ${file}`)
+	return response.arrayBuffer()
+}
+
 const MAX_CACHED_HEIGHTS = 200
 const MAX_CACHED_PAGES = 50
 
@@ -423,16 +431,12 @@ export function HtmlRow(props) {
 	const frameDocument = (fullscreen) => {
 		const found = page()
 		if (!found) return ''
-		// The frame has its own root. Keep line height proportional for headings and captions.
-		const text = getComputedStyle(document.body)
-		const fontSize = Number.parseFloat(text.fontSize)
 		return wrapHtml(found.html, {
 			audio: !!found.audio,
 			widget: token() ? { script: found.script, token: token() } : undefined,
 			appearance: appearanceOf(untrack(theme)),
 			fullscreen,
-			fontSize,
-			lineHeight: Number.parseFloat(text.lineHeight) / fontSize,
+			text: getComputedStyle(document.body),
 		})
 	}
 	const srcdoc = createMemo(() => frameDocument(false))
@@ -593,11 +597,18 @@ export function HtmlRow(props) {
 		return () => window.removeEventListener('message', onMessage)
 	})
 
-	const syncTheme = (target) => {
+	const frameLoaded = async (target) => {
 		target?.contentWindow?.postMessage(
 			{ arbeHtml: 1, type: 'theme', appearance: appearanceOf(theme()) },
 			'*',
 		)
+		fonts ??= Promise.all([loadFont('ABCArealVariable'), loadFont('ABCArealMonoVariable')])
+		try {
+			const [text, mono] = await fonts
+			target.contentWindow?.postMessage({ arbeHtml: 1, type: 'fonts', text, mono }, '*')
+		} catch {
+			fonts = null // Keep the system fallback and try again on the next page.
+		}
 	}
 
 	return html`
@@ -613,7 +624,7 @@ export function HtmlRow(props) {
 						sandbox="allow-scripts"
 						title=${title}
 						srcdoc=${srcdoc}
-						onLoad=${(event) => syncTheme(event.currentTarget)}
+						onLoad=${(event) => frameLoaded(event.currentTarget)}
 					></iframe>
 					<${Show} when=${() => !props.compact}><div class="html-actions">
 						<${Show} when=${canCopy}><${CopyImage} frame=${() => frame} /><//>
@@ -672,7 +683,7 @@ export function HtmlRow(props) {
 							sandbox="allow-scripts"
 							title=${title}
 							srcdoc=${fullSrcdoc}
-							onLoad=${(event) => syncTheme(event.currentTarget)}
+							onLoad=${(event) => frameLoaded(event.currentTarget)}
 						></iframe
 					><//>
 				<//>

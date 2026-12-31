@@ -3793,8 +3793,6 @@ svg.ring {
 
 	.html-frame {
 		position: relative;
-		width: calc(100% + 12px);
-		margin-inline: -6px;
 
 		> iframe {
 			display: block;

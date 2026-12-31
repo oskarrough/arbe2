@@ -75,37 +75,59 @@ export function findViewportHeight(html) {
 const CSP =
 	"default-src 'none'; base-uri 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; media-src blob:; font-src data:; form-action 'none';"
 
-const THEME_VARS =
-	'--bg:Canvas;' +
-	'--ink:CanvasText;' +
-	'--mute:color-mix(in srgb,CanvasText 58%,Canvas);' +
-	'--line:color-mix(in srgb,CanvasText 14%,Canvas);' +
-	'--tint:color-mix(in srgb,CanvasText 5%,Canvas);' +
-	'--edge:color-mix(in srgb,CanvasText 32%,Canvas);' +
-	'--ok:#2f9e62;' +
-	'--wait:#d39a00;' +
-	'--pick:#3b7be0;' +
-	'--danger:light-dark(#c92a2a,#ff8787);' +
-	'--chart-1:light-dark(#3b7be0,#60a5fa);' +
-	'--chart-2:light-dark(#0d9488,#2dd4bf);' +
-	'--chart-3:light-dark(#d97706,#fbbf24);' +
-	'--chart-4:light-dark(#9333ea,#c084fc);' +
-	'--chart-5:light-dark(#e11d48,#fb7185);' +
-	'--chart-6:light-dark(#65a30d,#a3e635);' +
-	'--radius-small:6px;' +
-	'--radius:10px;' +
-	'--font-text:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;' +
-	'--font-mono:"SF Mono","SFMono-Regular",Menlo,Consolas,"Liberation Mono",ui-monospace,monospace;'
+const themeVars = `ink mute line tint edge ok wait pick danger radius radius-small
+	font-text font-mono font-ui font-features text-ui text-ui-line space-1 space-2`.split(/\s+/)
 
-const baseCss = (appearance, fullscreen, fontSize, lineHeight) =>
-	`:root{color-scheme:${appearance};${THEME_VARS}}` +
-	`html{box-sizing:border-box;padding:${fullscreen ? '20px' : '6px'};background:${fullscreen ? 'Canvas' : 'transparent'};color:var(--ink);font-family:var(--font-text);font-size:${fontSize ? `${fontSize}px` : 'medium'};line-height:${lineHeight || 1.5};-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;${fullscreen ? '' : 'scrollbar-width:none;'}}` +
-	(fullscreen ? '' : 'html::-webkit-scrollbar{display:none;}') +
-	'*,*::before,*::after{box-sizing:inherit;}' +
-	`body{margin:0;display:flow-root;background:${fullscreen ? 'Canvas' : 'transparent'};}` +
-	':where(button,input,select,textarea){font:inherit;}' +
-	'code,kbd,pre,samp{font-family:var(--font-mono);}' +
-	':where(:focus-visible){outline:2px solid var(--pick);outline-offset:-2px;}'
+const baseCss = (appearance, fullscreen, text) => `
+@layer arbe {
+	:root {
+		color-scheme: ${appearance};
+		${themeVars.map((name) => `--${name}:${text.getPropertyValue(`--${name}`)};`).join('')}
+		--bg: Canvas;
+		--chart-1: light-dark(#3b7be0,#60a5fa);
+		--chart-2: light-dark(#0d9488,#2dd4bf);
+		--chart-3: light-dark(#d97706,#fbbf24);
+		--chart-4: light-dark(#9333ea,#c084fc);
+		--chart-5: light-dark(#e11d48,#fb7185);
+		--chart-6: light-dark(#65a30d,#a3e635);
+		box-sizing: border-box;
+		${fullscreen ? 'padding:20px;background:Canvas;' : 'scrollbar-width:none;'}
+		color: var(--ink);
+		font: ${text.fontSize}/${Number.parseFloat(text.lineHeight) / Number.parseFloat(text.fontSize)} var(--font-text);
+		font-feature-settings: var(--font-features);
+		-webkit-font-smoothing: antialiased;
+		-webkit-text-size-adjust: 100%;
+	}
+	${fullscreen ? '' : 'html::-webkit-scrollbar{display:none;}'}
+	*, *::before, *::after { box-sizing: inherit; }
+	body { margin: 0; display: flow-root; }
+	code, kbd, pre, samp { font-family: var(--font-mono); }
+	button, input, select, textarea {
+		font: inherit;
+		color: var(--ink);
+		accent-color: var(--ink);
+	}
+	button, input:not(:where([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=image])), select, textarea {
+		font-family: var(--font-ui);
+		font-size: var(--text-ui);
+		line-height: var(--text-ui-line);
+		padding: calc(var(--space-1) + 1px) var(--space-2);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-small);
+		background: Canvas;
+		min-width: 0;
+		max-width: 100%;
+	}
+	button:enabled { cursor: pointer; }
+	button[aria-pressed=true] { border-color: var(--edge); }
+	@media (hover: hover) and (pointer: fine) {
+		button:hover { border-color: var(--edge); }
+	}
+	@media (pointer: coarse) {
+		input, select, textarea { font-size: 16px; }
+	}
+	:focus-visible { outline: 2px solid var(--pick); outline-offset: -2px; }
+}`
 
 // Keep Element.prototype.scrollIntoView inside an inline iframe from scrolling the outer thread.
 const CONTAINED_SCROLL_INTO_VIEW =
@@ -279,6 +301,11 @@ window.arbe=Object.freeze({
 window.addEventListener("message",function(e){
 	var d=e.data;
 	if(!d||d.arbeHtml!==1)return;
+	if(e.source===parent&&d.type==="fonts"){
+		var face={weight:"400 700",style:"oblique 0deg 12deg"};
+		document.fonts.add(new FontFace("ABC Areal",d.text,face));
+		document.fonts.add(new FontFace("ABC Areal Mono",d.mono,face));
+	}
 	if(d.type==="theme"&&(d.appearance==="light"||d.appearance==="dark"||d.appearance==="light dark")){
 		document.documentElement.style.colorScheme=d.appearance;
 	}
@@ -378,11 +405,11 @@ function blankNonMarkup(html) {
  * Only injects inside an existing `<head>` or `<html>` when nothing executable precedes it, and ensures a doctype
  * so the page always renders in standards mode.
  * @param {string} html
- * @param {{ appearance?: 'light' | 'dark' | 'light dark', fullscreen?: boolean, fontSize?: number, lineHeight?: number, audio?: boolean, widget?: {script:string, token:string} }} [options]
+ * @param {{ appearance?: 'light' | 'dark' | 'light dark', fullscreen?: boolean, text: CSSStyleDeclaration, audio?: boolean, widget?: {script:string, token:string} }} options
  */
 export function wrapHtml(
 	html,
-	{ appearance = 'light dark', fullscreen = false, fontSize, lineHeight, audio, widget } = {},
+	{ appearance = 'light dark', fullscreen = false, text, audio, widget },
 ) {
 	const scan = blankNonMarkup(html)
 	const hasCharset = /<meta\s[^<>]*charset/i.test(scan.slice(0, 4096))
@@ -391,7 +418,7 @@ export function wrapHtml(
 		hasCharset ? '' : '<meta charset="utf-8">',
 		hasViewport ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1">',
 		`<meta http-equiv="Content-Security-Policy" content="${CSP}">`,
-		`<style id="arbe-theme">${baseCss(appearance, fullscreen, fontSize, lineHeight)}</style>`,
+		`<style id="arbe-theme">${baseCss(appearance, fullscreen, text)}</style>`,
 		`<script>${preludeScript(fullscreen, audio, widget)}</script>`,
 	].join('')
 	// No widget markup, including scripts or malformed head tags, may run ahead of the policy.
