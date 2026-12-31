@@ -50,6 +50,8 @@ Open Details → Widgets to see every widget made in the thread. To find one in 
 
 Choose Pin to keep one widget beside Search, or ask “Give me a bell beside Search that opens mentions.” Only you see the button, and only after you pin it. The widget itself is still shared. Open the button and choose Unpin to remove it.
 
+Ask “Show my loose ends widget above Inbox” to keep the usual list underneath, or “Replace Inbox with loose ends” to see just the widget. Click the offer in chat to try it. Choose Remove from Inbox or Restore Inbox at the top to undo it. This changes only your view. The widget and its data are still shared, and the original questions still wait for an answer.
+
 ## Your house
 
 There's no hosted version and no arbe account. The computer where you start arbe hosts your house. One SQLite file and one config file per house: `~/.local/share/arbe/arbe.sqlite` and `~/.config/arbe/arbe.json`. A second house keeps both in `~/.local/share/arbe/houses/<name>`.

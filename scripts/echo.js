@@ -115,6 +115,8 @@ function reply(request) {
 				'notes',
 				noted[1] === 'note' ? { add: [`- [ ] ${noted[2]}`] } : { tick: [noted[2]] },
 			)
+		const inboxPlace = /^place (above-inbox|inbox) (.+)$/.exec(trimmed)
+		if (inboxPlace) return call('place', { at: inboxPlace[1], name: inboxPlace[2] })
 		const place = /^place (bell|clock|pin|note) (.+)$/.exec(trimmed)
 		if (place) return call('place', { icon: place[1], name: place[2] })
 		const widget = /^widget (.+?)\n([\s\S]+)$/.exec(trimmed)

@@ -4850,6 +4850,26 @@ svg.ring {
 			max-height: 40dvh;
 		}
 	}
+	> ul > li.inbox-widget {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-1);
+		> button:first-child {
+			display: flex;
+			align-items: center;
+			gap: var(--space-1);
+			white-space: normal;
+			overflow-wrap: anywhere;
+			min-width: 0;
+		}
+		> button:last-child {
+			flex: none;
+		}
+	}
+	> ul > li.inbox-widget + li.html-render .html-frame {
+		max-height: none;
+	}
 	> ul > li.inbox-bot {
 		margin-top: var(--space-1);
 		white-space: normal;

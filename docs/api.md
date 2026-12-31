@@ -60,6 +60,7 @@ An agent gives `html_render` a `name` to make a widget. Rendering again with tha
 - `POST /api/threads/3/html?name=Playlist` with `{"version":1,"ops":[["s",["keep"],true],["d",["later"]]]}` sets one key and deletes another. A stale page version, invalid operation or result over 1 MiB refuses the whole change. A successful write returns the new state `revision`.
 - `place({thread: 3, name: "Playlist", icon: "note"})` offers a button beside Search. Omit `thread` for this thread. Icons: `pin` (default), `bell`, `clock`, `note`. Only the viewer who accepts gets the button. A widget link like `/?thread=3&message=42` opens that message on click.
 - `GET /api/html?pin` returns `{pin}` for the current viewer. `POST` to the same address with `{pin: {thread: 3, name: "Playlist", icon: "note"}}` to set or replace it, `{pin: null}` to remove it. Subscribe to `html-pin` for changes.
+- With Inbox on, `place({name: "loose-ends", at: "above-inbox"})` offers a widget above the usual Inbox. `at: "inbox"` replaces the list instead. The default `at: "sidebar"` uses the icon beside Search. Each person has one Inbox widget independent of the sidebar. `GET /api/html?pin=inbox` and the `html-inbox-pin` feed give `{pin}`. `POST` to that address with `{pin: {thread: 3, name: "loose-ends", at: "above-inbox"}}` or `{pin: null}` to restore the usual Inbox.
 - Subscribe to `html-widgets/3` for the thread’s list of named widgets without source or state, or `html-widget/3?name=Playlist` for the latest version number and shared state.
 
 ## Who you are

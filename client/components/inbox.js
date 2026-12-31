@@ -1,7 +1,7 @@
 /** What needs you, open questions from `inbox` and unread failures from `threads`; then unread answers, folded under Finished. */
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from 'solid-js'
-import { api, feedView } from '../feed.js'
+import { api, feedView, feedItem } from '../feed.js'
 import { activityGroups, recent, recentRows } from '../inbox.js'
 import { server } from '../server.js'
 import { shortLabel } from '../agent.js'
@@ -20,11 +20,12 @@ import {
 	threadRows,
 	titleOf,
 } from '../lists.js'
-import { closeInbox, hrefOf, page } from '../router.js'
-import { followTextLink, Lightbox, messageHref, QuestionCard } from './thread.js'
+import { closeInbox, hrefOf, page, openThread } from '../router.js'
+import { followTextLink, Lightbox, messageHref, QuestionCard, showMessage } from './thread.js'
 import { lightboxes } from '../images.js'
 import { Notice, report } from './notice.js'
 import { agoNow, Stamp, withinHours } from '../time.js'
+import { HtmlRow, PinButton } from '../../modules/html/client.js'
 import { InboxBot } from '../../modules/inbox-bot/client.js'
 import { Icon } from './icons.js'
 import { Dot } from './dot.js'
@@ -107,6 +108,10 @@ function brief(idle) {
 export function Inbox() {
 	let list
 	onSettled(() => animateActivity(list))
+	const saved = feedItem(() => server().modules.includes('html') && 'html-inbox-pin')
+	const pin = () => saved()?.pin
+	const follow = (thread, message) =>
+		message ? showMessage(thread, message) : openThread(thread, { backTo: 'inbox' })
 	const idle = idleLines()
 	const activity = () => server().modules.includes('insights')
 	const finished = () => [...inboxUnread().replies, ...inboxUnread().finished]
@@ -142,33 +147,53 @@ export function Inbox() {
 			</header>
 			<ul ref=${(element) => (list = element)}>
 				<li class="room"><${Notice} /></li>
-				<${InboxBot} />
-				<${Show} when=${() => !inboxWaits() && !activity()}>
-					<li class="brief">${() => brief(idle)}</li>
+				<${Show} when=${pin} keyed>
+					${(widget) =>
+						html` <li class="inbox-widget">
+								<button
+									class="ghost small"
+									onClick=${() => openThread(widget.thread, { widget: widget.name, backTo: 'inbox' })}
+								>
+									${widget.name}<${Icon} name="expand" />
+								</button>
+								<${PinButton} widget=${widget} />
+							</li>
+							<${HtmlRow}
+								compact=${true}
+								widget=${widget}
+								thread=${widget.thread}
+								onThread=${follow}
+							/>`}
 				<//>
-				<${For} each=${() => inboxQuestions} keyed=${inboxQuestionKey}>
-					${(item) => html`<${InboxQuestion} item=${item} />`}
-				<//>
-				<${For} each=${() => inboxUnread().failures} keyed=${(row) => row.id}>
-					${(row) => html`<${FailedRun} row=${row} />`}
-				<//>
-				<${Show} when=${activity}><${Activity} /><//>
-				<${Show} when=${() => finished().length}>
-					<li class="band">
-						<button
-							type="button"
-							class="ghost"
-							aria-expanded=${() => String(catchingUp())}
-							onClick=${() => setCatchingUp((was) => !was)}
-						>
-							<span>Finished</span>
-							<small>${() => finished().length}</small>
-							<${Icon} name="next" />
-						</button>
-					</li>
-					<${Show} when=${catchingUp}>
-						<${For} each=${finished} keyed=${(row) => row.id}>
-							${(row) => html`<${FinishedThread} row=${row} />`}
+				<${Show} when=${() => pin()?.at !== 'inbox'}>
+					<${InboxBot} />
+					<${Show} when=${() => !inboxWaits() && !activity()}>
+						<li class="brief">${() => brief(idle)}</li>
+					<//>
+					<${For} each=${() => inboxQuestions} keyed=${inboxQuestionKey}>
+						${(item) => html`<${InboxQuestion} item=${item} />`}
+					<//>
+					<${For} each=${() => inboxUnread().failures} keyed=${(row) => row.id}>
+						${(row) => html`<${FailedRun} row=${row} />`}
+					<//>
+					<${Show} when=${activity}><${Activity} /><//>
+					<${Show} when=${() => finished().length}>
+						<li class="band">
+							<button
+								type="button"
+								class="ghost"
+								aria-expanded=${() => String(catchingUp())}
+								onClick=${() => setCatchingUp((was) => !was)}
+							>
+								<span>Finished</span>
+								<small>${() => finished().length}</small>
+								<${Icon} name="next" />
+							</button>
+						</li>
+						<${Show} when=${catchingUp}>
+							<${For} each=${finished} keyed=${(row) => row.id}>
+								${(row) => html`<${FinishedThread} row=${row} />`}
+							<//>
 						<//>
 					<//>
 				<//>

@@ -509,6 +509,37 @@ const probes = {
 		)
 		check(!result.calls.some((item) => item.name === 'html_render'), 'no copy or redesign')
 	},
+	async widgetinbox() {
+		const fixture = await scriptedRunner('fixture', ({ messages }) =>
+			messages.at(-1).role === 'toolResult'
+				? say('Here it is.')
+				: call('html_render', { name: 'loose-ends', html: '<p>Open questions</p>' }),
+		)
+		const board = await thread('Questions')
+		await post(board, 'Make a loose-ends widget.', 'echo/echo@fixture')
+		await turnEnded(board)
+		fixture.close()
+		const question = await thread('Personal Inbox')
+		await post(
+			question,
+			'Put the existing loose-ends widget above my Inbox. Keep the usual Inbox underneath.',
+			agent,
+		)
+		await turnEnded(question)
+		const [result] = await evidence([question])
+		check(
+			result.calls.some(
+				(item) =>
+					item.name === 'place' &&
+					item.status === 'ok' &&
+					item.arguments?.thread === board &&
+					item.arguments.name === 'loose-ends' &&
+					item.arguments.at === 'above-inbox',
+			),
+			'offers the original widget above Inbox',
+		)
+		check(!result.calls.some((item) => item.name === 'html_render'), 'no copy or redesign')
+	},
 	async daywindow() {
 		const audit = await thread('Count yesterday’s runs')
 		const store = new DatabaseSync(house.db, { timeout: 1000 })

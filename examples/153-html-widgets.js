@@ -113,6 +113,7 @@ check(
 )
 const other = await createThread('Elsewhere')
 Object.assign(calls, {
+	offerInbox: call('place', { thread, name, at: 'inbox' }),
 	offer: call('place', { thread, name, icon: 'bell' }),
 	find: call('widgets', { query: 'music ROOM' }),
 	byName: call('widgets', { query: 'board' }),
@@ -165,8 +166,35 @@ check(
 	(await pinOf())?.name === name && (await pinOf('sam')) === null,
 	'the pin belongs only to the viewer who accepted',
 )
+const inboxPath = `${pinPath}=inbox`
+const inboxOf = async (person = undefined) =>
+	(await api('GET', inboxPath, undefined, person)).json.pin
+await elsewhere('offerInbox')
+const inboxOffer = (await conversationOf(await view(other), 'echo/echo@laptop')).entries
+	.flatMap((entry) => entry.model ?? [])
+	.findLast((message) => message.role === 'toolResult')
+check(
+	inboxOffer.details?.pin?.at === 'inbox' && (await inboxOf()) === null,
+	'the Inbox stays unchanged until the person accepts',
+)
+const inboxPin = { thread, name, at: 'above-inbox' }
+await api('POST', inboxPath, { pin: inboxPin })
+check(
+	(await inboxOf())?.at === 'above-inbox' &&
+		(await inboxOf('sam')) === null &&
+		(await pinOf())?.icon === 'bell',
+	'a widget above Inbox is personal and independent of the sidebar',
+)
+await api('POST', inboxPath, { pin: { ...inboxPin, at: 'inbox' } })
+check(
+	(await api('POST', inboxPath, { pin: { ...inboxPin, at: 'other' } })).status === 400,
+	'an unknown placement cannot replace Inbox',
+)
 await kill(house)
 await server(env)
+check((await inboxOf())?.at === 'inbox', 'a replacement Inbox survives a restart')
+await api('POST', inboxPath, { pin: null })
+check((await inboxOf()) === null, 'the person can restore the standard Inbox')
 check((await pinOf())?.icon === 'bell', 'the sidebar pin survives a restart')
 await api('POST', pinPath, { pin: null })
 check((await pinOf()) === null, 'unpinning leaves the original widget alone')

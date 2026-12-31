@@ -139,49 +139,86 @@ export function server(core) {
 			return answer(await widget.change(await owner(api, thread), widgetId(name), ops, version))
 		},
 	})
-	// The agent offers a placement. Only the person pressing Pin changes their sidebar.
-	const Pin = defineDocFamily({
-		kind: 'arbe.html-pin',
-		version: 1,
-		scope: 'session',
-		family: true,
-		checkpointWhen: () => true,
-		initial: () => ({ pin: null }),
-	})
+	// The agent offers a placement. Only the person pressing Pin changes their view.
+	function pins(kind, feed) {
+		const Pin = defineDocFamily({
+			kind,
+			version: 1,
+			scope: 'session',
+			family: true,
+			checkpointWhen: () => true,
+			initial: () => ({ pin: null }),
+		})
+		const read = async (viewer) => ({ pin: (await core.snapshot(Pin, viewer))?.pin ?? null })
+		core.feed.define(feed, {
+			perViewer: true,
+			keyOf: () => 'pin',
+			async all(viewer, _param, _query, view) {
+				const seq = core.feed.seq()
+				const row = await read(viewer)
+				if (!view.ready && core.feed.seq() !== seq) view.touch(true)
+				return [row]
+			},
+			match: (change, _param, view) =>
+				change.type === 'document' &&
+				change.record.kind === Pin.definition.kind &&
+				change.record.key === view.viewer,
+		})
+		return {
+			read,
+			async write(viewer, pin) {
+				await core.commit(async (tx) => {
+					const doc = await tx.doc(Pin, viewer, null)
+					doc.pin = pin
+				})
+				return { pin }
+			},
+		}
+	}
+	const sidebar = pins('arbe.html-pin', 'html-pin')
+	const inbox = pins('arbe.html-inbox-pin', 'html-inbox-pin')
 	const icons = ['bell', 'pin', 'clock', 'note']
-	const pinOf = async (viewer) => (await core.snapshot(Pin, viewer))?.pin ?? null
-	core.feed.define('html-pin', {
-		perViewer: true,
-		keyOf: () => 'pin',
-		all: async (viewer) => [{ pin: await pinOf(viewer) }],
-		match: (change, _param, view) =>
-			change.type === 'document' &&
-			change.record.kind === Pin.definition.kind &&
-			change.record.key === view.viewer,
-	})
-	async function placement(thread, name, icon) {
-		if (!Number.isSafeInteger(thread) || thread < 1 || !icons.includes(icon))
-			throw httpError(400, 'Choose a widget and a sidebar icon')
+	const locations = core.modulesOn.includes('inbox')
+		? ['sidebar', 'above-inbox', 'inbox']
+		: ['sidebar']
+	async function placement(thread, name, icon, at) {
+		if (!Number.isSafeInteger(thread) || thread < 1 || !locations.includes(at))
+			throw httpError(400, 'Choose a widget and where to show it')
+		if (at === 'sidebar' && !icons.includes(icon)) throw httpError(400, 'Choose a sidebar icon')
 		const id = widgetId(name)
 		if (!(await widget.list(thread)).some((item) => item.id === id))
 			throw httpError(404, 'Widget not found')
-		return { thread, name, icon }
+		return at === 'sidebar' ? { thread, name, icon } : { thread, name, at }
 	}
 	const place = defineTool({
 		name: 'place',
-		description:
-			'Offer a button beside Search that opens a named widget in a popover. Use name and its original thread from widgets (default this thread). Only the person clicking Pin changes their sidebar. One pin per person. Do not claim it is pinned yet.',
+		description: [
+			'Offer a named widget beside Search (default sidebar popover; icon applies here only).',
+			locations.includes('inbox')
+				? 'Use at: "above-inbox" above the usual Inbox, or "inbox" to replace its contents. Widget data stays shared.'
+				: '',
+			'Use name and its original thread from widgets (default this thread). Only the person clicking the offer changes their view. One sidebar pin and one Inbox widget per person. Do not claim it is pinned yet.',
+		]
+			.filter(Boolean)
+			.join(' '),
 		parameters: obj({
 			name: str(),
 			thread: address.thread,
 			icon: opt(oneOf(icons)),
+			at: opt(oneOf(locations)),
 		}),
 		replay: 'safe',
-		async execute({ name, thread, icon = 'pin' }, api) {
-			const pin = await placement(await owner(api, thread), name, icon)
+		async execute({ name, thread, icon = 'pin', at = 'sidebar' }, api) {
+			const pin = await placement(await owner(api, thread), name, icon, at)
+			const where =
+				at === 'sidebar'
+					? 'beside Search'
+					: at === 'above-inbox'
+						? 'above Inbox'
+						: 'instead of Inbox'
 			return {
 				output: [
-					{ type: 'text', text: `Offered ${name} beside Search. The person can pin it here.` },
+					{ type: 'text', text: `Offered ${name} ${where}. The person can accept it here.` },
 				],
 				details: { pin },
 			}
@@ -296,15 +333,18 @@ export function server(core) {
 
 	async function serve(threadId, params, body, viewer) {
 		if (!threadId && params.has('pin')) {
-			if (body === undefined) return { pin: await pinOf(viewer) }
+			const target = params.get('pin')
+			if (target && target !== 'inbox') throw httpError(400, 'Unknown placement')
+			const slot = target ? inbox : sidebar
+			if (body === undefined) return slot.read(viewer)
 			const choice = body?.pin
-			const pin =
-				choice === null ? null : await placement(choice?.thread, choice?.name, choice?.icon)
-			await core.commit(async (tx) => {
-				const doc = await tx.doc(Pin, viewer, null)
-				doc.pin = pin
-			})
-			return { pin }
+			if (choice === null) return slot.write(viewer, null)
+			if (target && !['inbox', 'above-inbox'].includes(choice?.at))
+				throw httpError(400, 'Choose an Inbox placement')
+			return slot.write(
+				viewer,
+				await placement(choice?.thread, choice?.name, choice?.icon, target ? choice.at : 'sidebar'),
+			)
 		}
 		if (!threadId && params.has('query') && body === undefined)
 			return widget.find(params.get('query'))

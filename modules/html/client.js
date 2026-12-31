@@ -88,21 +88,37 @@ function connectWidget(port, path, version) {
 
 /** The frame can't pin itself. An offer is just a shortcut for the same personal choice. */
 export function PinButton(props) {
-	const saved = feedItem(() => 'html-pin')
 	const choice = () => props.offer ?? props.widget
+	const inbox = () => !!choice().at
+	const saved = feedItem(() => (inbox() ? 'html-inbox-pin' : 'html-pin'))
 	const same = () =>
 		saved()?.pin?.thread === choice().thread && saved()?.pin?.name === choice().name
-	const pinned = () => same() && (!props.offer || saved()?.pin.icon === choice().icon)
+	const pinned = () =>
+		same() &&
+		saved()?.pin.at === choice().at &&
+		(!props.offer || saved()?.pin.icon === choice().icon)
 	const label = () => {
+		if (inbox()) {
+			if (pinned()) return choice().at === 'inbox' ? 'Restore Inbox' : 'Remove from Inbox'
+			if (saved()?.pin && !same())
+				return `Replace ${saved().pin.name} with ${choice().name} ${choice().at === 'inbox' ? 'instead of Inbox' : 'above Inbox'}`
+			return choice().at === 'inbox'
+				? `Replace Inbox with ${choice().name}`
+				: `Show ${choice().name} above Inbox`
+		}
 		if (pinned()) return props.offer ? `Unpin ${choice().name}` : 'Unpin'
 		if (same()) return `Change icon for ${choice().name}`
 		if (saved()?.pin) return `Replace ${saved().pin.name} with ${choice().name}`
 		return props.offer ? `Pin ${choice().name} beside Search` : 'Pin'
 	}
-	const choose = busy(() => api('/api/html?pin', { pin: pinned() ? null : choice() }), {
-		instant: true,
-	})
-	return html`<button class="ghost small pin-choice" disabled=${() => !saved()} title=${() => (pinned() ? 'Remove from sidebar' : 'Pin beside Search')} onClick=${(_event) => choose()}><${Busy} state=${choose.state}><${Show} when=${() => props.offer}><${Icon} name=${() => props.offer.icon}/><//>${label}<//></button>`
+	const choose = busy(
+		() =>
+			api(inbox() ? '/api/html?pin=inbox' : '/api/html?pin', { pin: pinned() ? null : choice() }),
+		{
+			instant: true,
+		},
+	)
+	return html`<button class="ghost small pin-choice" disabled=${() => !saved()} title=${() => (inbox() ? undefined : pinned() ? 'Remove from sidebar' : 'Pin beside Search')} onClick=${(_event) => choose()}><${Busy} state=${choose.state}><${Show} when=${() => props.offer?.icon}><${Icon} name=${() => props.offer.icon}/><//>${label}<//></button>`
 }
 
 export function WidgetPin(props) {
