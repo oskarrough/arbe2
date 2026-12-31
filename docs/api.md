@@ -29,6 +29,10 @@ Lists, entries and steps default to the newest 20 matches. Use `?last=40` for mo
 
 In Code Mode, `tools.threads({thread: 3, query: "hello"})` returns the same thread, including full entry bodies even when the agent sees a preview. Use `tools.threads({message: "3/42"})` for one message and `tools.threads({thread: 3, steps: true, message: 42})` for its steps.
 
+`await tools.threads({unread: "owner", all: true})` lists open threads with answers or failures the house owner hasn’t read, newest first. Any agent or scheduled script with `threads` can ask. Like the Inbox, it skips threads while work is running or a question is open. It doesn’t mark anything read. Omit `all` for the newest 20 threads or use `last` for another limit.
+
+Each row has `id`, `title` and `unread`. `unread.answers` has up to three openings, newest first, with `id`, `author`, `createdAt` when known, `opening` and `failed`. `unread.more` counts the rest. `unread.toPerson` says whether the newest replied to a person. Open questions are separate.
+
 Pictures are numbered from 1. `image(await tools.threads({message: "3/42", picture: 2}))` shows the second picture on that message. Reading the message without `picture` gives you the addresses of its pictures, not their bytes.
 
 A recording in `data.body` uses `![](/api/audio/<hash>.wav)` or the same with `.mp3`. `GET` that address for the original bytes, or send a single `Range: bytes=…` to seek. An HTML page with a recording has the same address in `page.audio`.

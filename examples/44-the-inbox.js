@@ -22,7 +22,10 @@ await server({ MODULES: '+inbox,+bots,+insights,+schedule' })
 await scriptedRunner('laptop', (request) => {
 	const last = request.messages.findLast((m) => m.role !== 'system')
 	if (last.role === 'toolResult')
-		return say(last.isError || last.toolName === 'ask_person' ? text(last) : 'asked')
+		return say(
+			last.isError || ['ask_person', 'threads'].includes(last.toolName) ? text(last) : 'asked',
+		)
+	if (text(last) === 'latest unread') return call('threads', { unread: 'owner', last: 1 })
 	if (/fail please\s*$/.test(text(last)))
 		return fauxAssistantMessage([], { stopReason: 'error', errorMessage: 'boom' })
 	const told = text(last).match(/^tell (\d+)(?: to (\S+))?: (.*)$/m)
@@ -607,6 +610,35 @@ check(
 	!(await rows()).find((row) => row.id === friendThread)?.unread,
 	"a thread you never wrote in isn't yours to read",
 	JSON.stringify((await rows()).find((row) => row.id === friendThread)),
+)
+await api('POST', `/api/threads/${catchUp}/read`, {}, 'ida')
+const digest = await createThread('digest')
+await post(digest, 'latest unread')
+const latest = (await answered(digest)).entries.at(-1).data.body
+check(
+	latest.includes('got: fourth') && !latest.includes('got: hello'),
+	'an agent can ask for the newest thread with an answer the owner hasn’t read',
+	latest,
+)
+await api('POST', '/api/schedule', {
+	thread: digest,
+	instructions: 'check unread',
+	in: '1s',
+	script: `const rows = await tools.threads({ unread: 'owner', all: true })
+		post(JSON.stringify(rows.filter(row => ${JSON.stringify([...ids, catchUp, friendThread])}.includes(row.id))))`,
+})
+const found = await until(async () =>
+	(await view(digest)).entries.find((entry) => entry.data.found),
+)
+const activity = JSON.parse(found?.data.found ?? '[]')
+check(
+	activity.map((row) => row.id).join() === [catchUp, failedHere, answeredHere].join() &&
+		activity[0].unread.more === 1 &&
+		activity[1].unread.answers[0].failed &&
+		activity[2].unread.answers[0].id === answeredRow.unread.answers[0].id &&
+		(await unreadIn(ids)) === want,
+	'a script sees the owner’s unread answers and failures, not open questions or another person’s answers, without marking anything read',
+	JSON.stringify(activity),
 )
 const heardRead = []
 const readSocket = new WebSocket(`${base.replace('http', 'ws')}/ws`)

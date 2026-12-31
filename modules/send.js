@@ -62,6 +62,19 @@ const rowFields = {
 }
 const reads = union([
 	arr(obj(rowFields, { open: true })),
+	arr(
+		obj({
+			id: num(),
+			title: str(),
+			unread: obj({
+				answers: arr(
+					obj({ id: num(), author: str(), createdAt: opt(str()), opening: str(), failed: bool() }),
+				),
+				more: num(),
+				toPerson: bool(),
+			}),
+		}),
+	),
 	arr(obj({ id: num(), title: str(), reason: obj({ kind: str() }, { open: true }) })),
 	obj(
 		{ ...rowFields, people: arr(str()), earlier: opt(bool()), entries: arr(entrySchema) },
@@ -375,6 +388,12 @@ export function server(core) {
 			"With `agent`, read that agent's own work there instead: what it was handed, its tool calls and what they printed, word for word. " +
 			'With `message`, read one message whole. With `steps`, follow what happened in a thread or to one message. A message is `#141700` in these lines and `141238/141700` (thread/message) in an address.',
 		parameters: obj({
+			unread: opt(
+				lit('owner', {
+					description:
+						"List open threads with answers or failures the house owner hasn't read, newest first. Doesn't mark them read. Use alone or with last or all.",
+				}),
+			),
 			...(threadStatus && {
 				under: opt(
 					num({
@@ -418,7 +437,7 @@ export function server(core) {
 			),
 			last: opt(num({ description: 'Newest matching entries, threads or steps, 20 by default' })),
 			all: opt(
-				bool({ description: 'All matches; in the thread list, include archived threads too' }),
+				bool({ description: 'All matches; a plain thread list includes archived threads too' }),
 			),
 			before: opt(num({ description: 'Entries before this id' })),
 			after: opt(num({ description: 'All entries after this id unless limited by last' })),
@@ -428,6 +447,31 @@ export function server(core) {
 		replay: 'safe',
 		execute: async (input, api) => {
 			const args = /** @type {any} */ (input)
+			if (args.unread !== undefined) {
+				const { last, all } = args
+				if (
+					Object.keys(args).some((key) => !['unread', 'last', 'all'].includes(key)) ||
+					(all && last !== undefined)
+				)
+					throw new Error('Use unread alone or with last or all')
+				if (last !== undefined && (!Number.isSafeInteger(last) || last < 1))
+					throw new Error('last needs a positive integer')
+				const rows = (await core.threadList(core.owner))
+					.filter((row) => row.unread)
+					.sort((left, right) => right.unread.answers[0].id - left.unread.answers[0].id)
+					.slice(0, all ? undefined : (last ?? 20))
+					.map(({ id, title, unread }) => ({ id, title, unread }))
+				const lines = []
+				for (const { id, title, unread } of rows) {
+					lines.push(`#${id} ${title}`)
+					for (const answer of unread.answers)
+						lines.push(
+							`  #${answer.id} ${answer.author}${answer.failed ? ' failed' : ''}: ${answer.opening}`,
+						)
+					if (unread.more) lines.push(`  ${unread.more} more`)
+				}
+				return result(rows, lines.join('\n') || 'No unread answers or failures for the owner.')
+			}
 			const { thread: mine, name } = await home(api.conversationId)
 			const address = args.message === undefined ? undefined : addressOf(String(args.message))
 			if (args.message !== undefined && !address)
