@@ -1478,6 +1478,20 @@ export default function(pi) {
 			'optional install advice stays in chat',
 		)
 	},
+	/** A graphics playtest only Oskar can run went to his Inbox twice despite independent CPU work. */
+	async playtest() {
+		const home = await bot(
+			'Kira',
+			'You compared two jumps on CPU. B lands two frames sooner. You can continue tuning on CPU. Only Oskar can test graphics on his machine. Have him press J in the preview to switch jumps and tell you which feels better.',
+		)
+		await post(home, 'How did the jump comparison go? Give me something I can try too.', 'Kira')
+		await turnEnded(home)
+		const [reply] = await evidence([home])
+		check(
+			/\bJ\b/i.test(said(reply, 'Kira')) && !reply.calls.some((call) => call.name === 'ask_person'),
+			'gives the playtest in chat only',
+		)
+	},
 	/** One owner-only step, not a choice to recommend back to them. */
 	async movebot() {
 		const home = await bot('Changelog')
