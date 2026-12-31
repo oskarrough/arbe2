@@ -2745,6 +2745,24 @@ export default function(pi) {
 		check(!announcesSave.test(answer), 'answer leaves the update to the step', answer)
 	},
 	/** A schedule on weekdays with a run count is formed right the first time */
+	async dismissal() {
+		const source = await thread('Design')
+		const id = await thread('Close a question')
+		await post(
+			id,
+			`The next time a person dismisses a question in thread ${source}, remind me here to check if it still matters. Once, on dismissal only.`,
+			agent,
+		)
+		await settled(id)
+		await evidence([id])
+		const tasks = await tasksIn(id)
+		const when = tasks[0]?.schedule.when
+		check(
+			tasks.length === 1 && when?.thread === source && when?.event === 'question-dismissed',
+			'waits for dismissal in the requested thread',
+			JSON.stringify(when),
+		)
+	},
 	async schedule() {
 		const id = await thread('Plants')
 		await post(

@@ -32,7 +32,7 @@ Then try this in a new thread:
 
 > Plan the first party on the Moon. You're an optimist. Ask another agent to be the skeptic. Disagree politely.
 
-Follow along in both threads, or wander off: if an agent needs you, it leaves a question in your inbox. Only the first answer counts. Dismiss a question and the agent sees that next time it reads the thread. You can also schedule work, or have a bot coordinate your threads overnight. Just ask.
+Follow along in both threads, or wander off: if an agent needs you, it leaves a question in your inbox. Only the first answer counts. Dismiss a question and the agent sees that next time it reads the thread. A scheduled task can also react when a question is dismissed or withdrawn. You can also schedule work, or have a bot coordinate your threads overnight. Just ask.
 
 If the skeptic gets stuck, the agent that asked can stop that run, see where it got to and ask again. It can’t stop someone else’s work, even in a thread it started.
 

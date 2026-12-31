@@ -117,6 +117,7 @@ export function server(core) {
 		if (!reason) throw new Error('withdraw says why, in a few words')
 		const { thread, key } = await core.home(api.conversationId)
 		const author = writtenTo(await core.agentOf(api.conversationId, key))
+		const held = await core.heldNow(api.conversationId)
 		return core.once(`ask_person ${api.taskId}`, 'ask_person', async (tx) => {
 			const row = await core.threadIn(tx, thread)
 			const [candidate] = await questions(
@@ -152,6 +153,7 @@ export function server(core) {
 			)
 			await core.trailed(tx, thread, found.id, 'question-withdrawn', {
 				by: author,
+				held,
 				why: reason,
 			})
 			return {

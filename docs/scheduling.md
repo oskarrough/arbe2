@@ -21,6 +21,8 @@ Between times, events in your house and webhooks from outside, there's really no
 - When something happens in your house: someone posts a message, a thread fails, an agent answers, your laptop comes online.
 - When something happens outside: a GitHub push, a failed CI run, a POST from any service. That's the `hooks` module, off by default.
 
+To follow a question, listen for `asked`, `question-answered`, `question-dismissed` or `question-withdrawn`. Each event names the original question in `input.event.entry`, even when it closes without an answer.
+
 Tasks also survive restarts. One due while the server was down runs once on start.
 
 ## Scriptable, too

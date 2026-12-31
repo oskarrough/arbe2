@@ -16,6 +16,8 @@ export const EVENTS = {
 	archived: { of: 'thread', does: 'is archived', short: 'on archive' },
 	asked: { of: 'thread', does: 'asks a person', short: 'on ask' },
 	'question-answered': { of: 'thread', does: 'has a question answered', short: 'on reply' },
+	'question-dismissed': { of: 'thread', does: 'has a question dismissed', short: 'on dismissal' },
+	'question-withdrawn': { of: 'thread', does: 'has a question withdrawn', short: 'on withdrawal' },
 	online: { of: 'runner', does: 'comes online', short: 'online' },
 	offline: { of: 'runner', does: 'goes offline', short: 'offline' },
 }

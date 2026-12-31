@@ -18,7 +18,7 @@ import {
 } from './lib.js'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 
-await server({ MODULES: '+inbox,+bots,+insights' })
+await server({ MODULES: '+inbox,+bots,+insights,+schedule' })
 await scriptedRunner('laptop', (request) => {
 	const last = request.messages.findLast((m) => m.role !== 'system')
 	if (last.role === 'toolResult')
@@ -190,6 +190,21 @@ check(
 // answered. The lead relays both attempts, so no person writes in the thread meanwhile
 await api('POST', '/api/bots', { name: 'wick', to: 'echo/echo@laptop' })
 const elsewhere = await createThread('elsewhere')
+const observer = await createThread('Catch up')
+await post(observer, 'Watch for closed questions')
+await answered(observer)
+for (const [event, thread] of [
+	['question-withdrawn', elsewhere],
+	['question-dismissed', ship],
+]) {
+	const watch = await api('POST', `/api/threads/${observer}/schedule`, {
+		thread: observer,
+		instructions: 'Question closed',
+		when: { event, thread },
+	})
+	check(watch.status === 201, `a task can wait for ${event}`, watch.json)
+	if (watch.status !== 201) done()
+}
 await sendEntry(elsewhere, 'ask: tray menu or window?', 'wick')
 const wicks = await until(async () => (await inbox()).find((item) => item.thread === elsewhere))
 const stepsOf = async (kind) =>
@@ -222,6 +237,7 @@ const unasked = (await view(elsewhere)).entries.find((entry) => entry.data.withd
 check(
 	withdrawn.entry === wicks.question.id &&
 		withdrawn.by === wicks.question.data.author &&
+		withdrawn.held?.length > 0 &&
 		withdrawn.why === "answered in the lead's thread" &&
 		unasked?.data.withdraws === wicks.question.id &&
 		!(await inbox()).some((item) => item.thread === elsewhere) &&
@@ -247,6 +263,20 @@ check(
 	JSON.stringify([dismissed.json, items, row.status, row.dismissed]),
 )
 
+check(
+	await until(async () => {
+		const events = (await view(observer)).entries.map((entry) => entry.data.event).filter(Boolean)
+		return (
+			events.some(
+				(event) => event.kind === 'question-dismissed' && event.entry.id === shipped.question.id,
+			) &&
+			events.some(
+				(event) => event.kind === 'question-withdrawn' && event.entry.id === wicks.question.id,
+			)
+		)
+	}),
+	'tasks get the original question on dismissal and withdrawal',
+)
 const quiet = await view(ship)
 const notice = quiet.entries.at(-1).data
 const next = await settled(ship, await post(ship, 'what changed?'))
