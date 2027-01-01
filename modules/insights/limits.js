@@ -1,4 +1,5 @@
 /** Shows how much of each runner’s subscriptions is left, in Usage and the runners tool. */
+import { covers, reserveHit, subscriptionOf } from '../../client/model-rules.js'
 import { ownerKeyHere, whereHouse } from '../../server/modules.js'
 import { limitsProof, providers, windowOf } from './sources.js'
 const FRESH = 5 * 60_000
@@ -97,6 +98,18 @@ export function limits({ runners, known, feed, presence, houseAddress }) {
 		all,
 		sources: [presence, minute, cache],
 	})
+	async function ensureFresh(runner) {
+		const checking =
+			checks.get(runner) ??
+			snapshot(runner)
+				.catch(() => {})
+				.finally(() => checks.delete(runner))
+		checks.set(runner, checking)
+		const last = cache.get(runner)
+		if (!last?.checked || last.connection !== runners.connectionId(runner))
+			await Promise.race([checking, new Promise((resolve) => setTimeout(resolve, 2000).unref())])
+		return rowsOf(runner)
+	}
 	return {
 		async limitsLine(name, signal) {
 			return (await snapshot(name, signal)).map(summary).join('; ')
@@ -105,44 +118,30 @@ export function limits({ runners, known, feed, presence, houseAddress }) {
 		 * last check and starts one if it's old, sharing any under way; only a runner never checked is waited for, two
 		 * seconds at most */
 		async limitsOut({ runner, model = '' }) {
-			const [provider, id] = [
-				model.slice(0, model.indexOf('/')),
-				model.slice(model.indexOf('/') + 1),
-			]
-			const source = SOURCES[provider]
-			if (!source) return ''
-			const checking =
-				checks.get(runner) ??
-				snapshot(runner)
-					.catch(() => {})
-					.finally(() => checks.delete(runner))
-			checks.set(runner, checking)
-			const last = cache.get(runner)
-			if (!last?.checked || last.connection !== runners.connectionId(runner))
-				await Promise.race([checking, new Promise((resolve) => setTimeout(resolve, 2000).unref())])
-			const rows = rowsOf(runner)
-			const row = rows.find((row) => row.provider === source && row.status === 'current')
+			const sub = subscriptionOf(model)
+			if (!sub) return ''
+			const rows = await ensureFresh(runner)
+			const row = rows.find((row) => row.provider === sub.provider && row.status === 'current')
 			const out = (row?.windows ?? []).filter(
 				({ label, remaining, resetsAt }) =>
-					remaining <= 0 && !(resetsAt && resetsAt <= Date.now()) && covers(label, id),
+					remaining <= 0 && !(resetsAt && resetsAt <= Date.now()) && covers(label, sub.id),
 			)
 			if (!out.length) return ''
 			const resets = out.map((window) => window.resetsAt)
 			const when = resets.includes(null)
 				? 'reset unknown'
 				: `resets ${new Date(Math.max(...resets)).toISOString().slice(0, 16).replace('T', ' ')}Z`
-			return `${source} on ${runner} shows 0% left (${out.map((window) => window.label).join(', ')}; ${when}), so ${model} may refuse until then.`
+			return `${sub.provider} on ${runner} shows 0% left (${out.map((window) => window.label).join(', ')}; ${when}), so ${model} may refuse until then.`
+		},
+		/** Whether `model` on `runner` is past the configured reserve for its subscription. */
+		async reserveStatus({ runner, model = '' }, reserve) {
+			const sub = subscriptionOf(model)
+			const limit = sub && reserve?.[sub.provider]
+			if (!limit) return null
+			const rows = await ensureFresh(runner)
+			const row = rows.find((row) => row.provider === sub.provider)
+			return reserveHit(row, sub.id, limit)
 		},
 		all,
 	}
-}
-/** Which limits each pi provider draws on */
-const SOURCES = { 'claude-code': 'Claude', 'openai-codex': 'Codex', antigravity: 'Antigravity' }
-const FAMILIES = ['opus', 'sonnet', 'haiku', 'gemini', 'claude', 'gpt']
-/** A window named for model families, like "Opus weekly" or "Claude and GPT models 5h", covers only those; one for
- * OAuth apps may not be the one pi draws on, so it covers none */
-function covers(label, id) {
-	if (/oauth/i.test(label)) return false
-	const named = FAMILIES.filter((family) => label.toLowerCase().includes(family))
-	return !named.length || named.some((family) => id.toLowerCase().includes(family))
 }

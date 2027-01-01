@@ -54,3 +54,11 @@ An agent is a model, how hard it thinks, and the runner it works on. We can expr
 Ask “Where can I run Opus?” The agent can use `runners({ model: "opus" })` to find every match on online runners. Each answer is an address it can pass to `send`, like `claude-code/claude-opus-5-5@laptop`.
 
 Use `model: "claude-code/opus"` to search just that provider. Add `name: "laptop"` to search one runner. `runners({})` lists the machines. Use `runners({ name: "laptop", catalog: true })` for the whole model catalog on one machine.
+
+## Model rules and reserve
+
+A house can choose which models are available and who may use them. In Settings → Models, a model rule sets a model or provider to anyone, people only, or nobody. Most specific rule wins (for example, `openrouter/*` set to nobody with `openrouter/deepseek/*` set to anyone). Models set to nobody disappear from the picker. Models set to people only still work when a person asks, while agents and scheduled tasks are refused.
+
+When Share subscription limits is on, you can also set a reserve on a subscription, like "agents stop at 60% used." Once a runner's reading passes that mark, agents and scheduled tasks hold off until the limit resets — `send` returns the reason and reset time so a lead can pick another model, and repeating tasks skip their run. People see a note in the picker and can still use the rest themselves.
+
+Both apply live without restarting the house.

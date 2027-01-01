@@ -247,6 +247,8 @@ export function server(core) {
 			throw new Error('color is a hue from 0 to 360, or null for the one it would have')
 		if (to !== undefined) {
 			const { name: _, ...agent } = await core.resolveTo(to)
+			const blocked = await core.checkModelAccess([agent], { person: true })
+			if (blocked) throw Object.assign(new Error(blocked.reason), { status: 403 })
 			// Kept whole, so it stays the same folder when its runner starts in another
 			if (agent.dir) agent.dir = core.cwdOf((await core.known())[agent.runner], agent)
 			to = agent

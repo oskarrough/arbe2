@@ -73,6 +73,7 @@ import { requiredText, errorLine, scopedKey } from '../lib/util.js'
 import { ownerName } from '../lib/people.js'
 import { eventText, runnerEvent, inScope } from '../lib/events.js'
 import { modelError } from '../lib/model-errors.js'
+import { modelRule, reserveReason, ruleReason } from '../client/model-rules.js'
 import { serveLine } from '../lib/sharing.js'
 import { createShown, serveImage } from './images.js'
 import { openImageStorage } from './image-store.js'
@@ -739,7 +740,8 @@ async function runnerCatalogs(rows, model, abortSignal = undefined) {
 			if (!runner.online) return { ...runner, available: [], cached: false }
 			const live = await availableModels(runner.name, signal).catch(() => null)
 			abortSignal?.throwIfAborted()
-			const refs = live ?? offered(runner)
+			const rules = settings.config.models?.rules
+			const refs = (live ?? offered(runner)).filter((ref) => modelRule(ref, rules) !== 'nobody')
 			const available = model
 				? refs
 						.filter(
@@ -1456,6 +1458,15 @@ async function route(
 				!one.home || (live?.[one.home] && row.agents[one.home] && !row.agents[one.home].removed),
 		)
 	}
+	const rules = settings.config.models?.rules
+	if (rules && to.length) {
+		const byPerson = person(row, { data })
+		to = to.filter((one) => {
+			if (!one.model) return true
+			const access = modelRule(one.model, rules)
+			return access === 'anyone' || (byPerson && access === 'people')
+		})
+	}
 	const behind = {}
 	for (const key of to.map(agentKeyFor))
 		if (row.agents[key]) behind[key] = await waits(tx, threadId, row.agents[key])
@@ -1771,10 +1782,19 @@ async function outcome(threadId, agent, settled, mine) {
 		? { answer: { conversation: agent, entry: settled.answer } }
 		: { error: true, conversation: agent }
 	/** A bot's answer that opens with another bot's @name asks it, as the director allows; one not here visits */
-	const { to, visitors } =
+	const handover =
 		done && key !== AGENT
 			? await handedOver(threadId, { author: name, body })
 			: { to: [], visitors: [] }
+	const to = []
+	const blockedHandovers = []
+	for (const one of handover.to) {
+		const blocked = await checkModelAccess([one], { person: false })
+		if (blocked) blockedHandovers.push(blocked)
+		else to.push(one)
+	}
+	const allowedKeys = new Set(to.map(agentKeyFor))
+	const visitors = handover.visitors.filter((visitor) => allowedKeys.has(visitor))
 	const told = [
 		{
 			thread: threadId,
@@ -1788,6 +1808,15 @@ async function outcome(threadId, agent, settled, mine) {
 			},
 			...(visitors.length ? { visitors } : {}),
 		},
+		...blockedHandovers.map((blocked) => ({
+			thread: threadId,
+			data: {
+				author: writtenTo(blocked.to),
+				body: `Handover to ${blocked.to.name ?? blocked.to.model} refused: ${blocked.reason}`,
+				error: true,
+				conversation: agent,
+			},
+		})),
 	]
 	if (reply && (posts.length || carried.length)) {
 		const replies = await reply(
@@ -1887,6 +1916,26 @@ async function home(conversationId) {
 	return { thread: threadId, key, name }
 }
 
+/** Whether any recipient in `to` is blocked by model rules or a subscription reserve. */
+async function checkModelAccess(to, { person: byPerson = false, reply: isReply = false } = {}) {
+	const rules = settings.config.models?.rules
+	const reserve = settings.config.models?.reserve
+	for (const one of to) {
+		if (!one?.model) continue
+		const access = modelRule(one.model, rules)
+		if (access === 'nobody')
+			return { to: one, kind: 'rule', access, reason: ruleReason(one.model, access) }
+		if (byPerson || isReply) continue
+		if (access === 'people')
+			return { to: one, kind: 'rule', access, reason: ruleReason(one.model, access) }
+		if (reserve && Object.keys(reserve).length && reserveStatus) {
+			const hit = await reserveStatus(one, reserve)
+			if (hit) return { to: one, kind: 'reserve', hit, reason: reserveReason(hit) }
+		}
+	}
+	return null
+}
+
 // ── Commands: send, create, fork, title, tools, compact ───────────────────
 
 const {
@@ -1931,6 +1980,7 @@ const {
 	resolveIn,
 	resolveTo,
 	agentOf,
+	checkModelAccess,
 	send,
 	append,
 	ask,
@@ -2233,6 +2283,7 @@ const core = {
 	/** What the subscriptions behind `to`, the agents asked, show as used up, a line each */
 	limitsOut: async (to) =>
 		(await Promise.all(to.map((one) => limitsOut?.(one) ?? ''))).filter(Boolean).join(' '),
+	checkModelAccess,
 	/** Each bot's home: `{[thread]: name}` */
 	homes: async () => (await homesOf?.()) ?? {},
 	startThread,
@@ -2403,6 +2454,7 @@ const moduleWork = modules.flatMap((module) => module.work ?? [])
 const archiving = modules.flatMap((module) => module.archiving ?? [])
 const limitsLine = hook('limitsLine')
 const limitsOut = hook('limitsOut')
+const reserveStatus = hook('reserveStatus')
 const direct = hook('direct')
 const directing = hook('directing')
 const supersede = hook('supersede')
@@ -2499,6 +2551,10 @@ async function serverInfo(viewer) {
 			owner,
 			sharedInstructions: sharedInstructions(),
 			live: LIVE_SETTINGS,
+			models: {
+				rules: settings.config.models?.rules ?? {},
+				reserve: settings.config.models?.reserve ?? {},
+			},
 			memory: {
 				model: process.env.MEMORY_MODEL || settings.config.memory?.model || '',
 				compactAt: memoryCompactAt?.() ?? null,

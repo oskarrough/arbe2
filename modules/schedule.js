@@ -790,6 +790,41 @@ export async function server(core) {
 				rt.report(error)
 				return null
 			})
+			let targets = asked?.to ?? []
+			if (asked && input.conversation !== undefined) {
+				const row = await core.thread(threadId)
+				const key = Object.keys(row.agents ?? {}).find(
+					(each) => row.agents[each].conversation === input.conversation,
+				)
+				const target =
+					key && !row.agents[key].removed && (await core.agentOf(input.conversation, key))
+				if (target) targets = [target]
+			}
+			const blocked = targets.length
+				? await core.checkModelAccess(targets, { person: false })
+				: null
+			if (blocked) {
+				return rt.commit(async (tx) => {
+					const row = await core.threadIn(tx, threadId)
+					if (row.hidden) return finished()
+					if (then.end) {
+						const { entry } = await core.send(tx, threadId, {
+							author: writtenTo(blocked.to),
+							body: `Scheduled task ${id} (“${firstLine(input.instructions)}”) did not run: ${blocked.reason}`,
+							error: true,
+							scheduledTask: id,
+						})
+						await core.trailed(tx, threadId, entry, 'failed', { task: id, reason: blocked.reason })
+						return finished('completed', { failed: blocked.reason })
+					}
+					await core.trailed(tx, threadId, undefined, 'skipped', { task: id, why: blocked.reason })
+					const runs = [
+						...(checkpoint.runs ?? []),
+						{ at: rt.now(), skipped: blocked.reason },
+					].slice(-RUNS)
+					return onward(tx, next(then, runs), checkpoint.ran ?? 0)
+				}, ctx)
+			}
 			return rt.commit(async (tx) => {
 				const landed = await run(tx, { id, threadId, input, asked, event, found, manual })
 				if (!landed) {

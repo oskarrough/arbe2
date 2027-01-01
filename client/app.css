@@ -2669,6 +2669,47 @@ svg.ring {
 	color: var(--mute);
 }
 
+.model .reserve {
+	color: var(--warn, var(--mute));
+	font-variant-numeric: tabular-nums;
+}
+
+.models-settings {
+	> p.mute {
+		margin: var(--space-1) var(--space-2) var(--space-3);
+		font-size: var(--text-small);
+	}
+
+	.model-rules {
+		.rule-controls {
+			display: flex;
+			align-items: center;
+			gap: var(--space-1);
+		}
+
+		.add-rule {
+			flex-direction: column;
+			align-items: stretch;
+			gap: var(--space-1);
+
+			> form {
+				display: flex;
+				align-items: center;
+				gap: var(--space-2);
+
+				> input {
+					flex: 1;
+					min-width: 0;
+				}
+			}
+
+			> small.error {
+				color: var(--danger, var(--error));
+			}
+		}
+	}
+}
+
 .model {
 	align-items: baseline;
 	width: 100%;

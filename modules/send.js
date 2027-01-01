@@ -279,6 +279,8 @@ export function server(core) {
 					)
 			if (args.to && to.some((one) => row?.agents[one.home]?.removed))
 				throw new Error(`That bot was removed from thread ${thread}. Ask in a separate thread.`)
+			const blocked = await core.checkModelAccess(to, { person: false, reply: Boolean(asked) })
+			if (blocked) throw new Error(blocked.reason)
 			const child = fresh || row.parent === from
 			const placing = await checkoutOf(args.checkout, fresh, to, mine, signal)
 			const content = { body: words, ...(images ? { images } : {}) }

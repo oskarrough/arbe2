@@ -16,11 +16,12 @@ import path from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { isDeepStrictEqual } from 'node:util'
 import { directorTimes } from '../lib/director-times.js'
+import { validateModelRules, validateReserve } from '../client/model-rules.js'
 import { ownerName } from '../lib/people.js'
 import { installed } from './install.js'
 import { configureModule, readConfig } from './modules.js'
 
-export const LIVE_SETTINGS = ['house', 'sharedInstructions', 'memory', 'director']
+export const LIVE_SETTINGS = ['house', 'sharedInstructions', 'memory', 'director', 'models']
 
 /** A house name as kept: spaces tidied, at most 60 characters; empty for the default */
 function houseNamed(given) {
@@ -75,6 +76,7 @@ export function createHouseSettings({
 			insights,
 			memory,
 			director,
+			models,
 			sharedInstructions: shared,
 			owner: name,
 		} = others
@@ -90,7 +92,15 @@ export function createHouseSettings({
 		const live = { ...settings.config }
 		const needsRestart = []
 		// The rest are modules' own settings, which each module checks and completes, the Matrix bot signing in
-		const handled = ['modules', 'insights', 'memory', 'director', 'sharedInstructions', 'owner']
+		const handled = [
+			'modules',
+			'insights',
+			'memory',
+			'director',
+			'models',
+			'sharedInstructions',
+			'owner',
+		]
 		for (const [name, given] of Object.entries(others)) {
 			if (handled.includes(name) || !Object.hasOwn(defaults, name)) continue
 			next[name] = await configureModule(name, given, onDisk[name])
@@ -170,6 +180,18 @@ export function createHouseSettings({
 			const value = field === 'botReplyLimit' ? director[field] : Number(director[field])
 			directorTimes({ [field]: value })
 			put('director', field, value, value === fallback)
+		}
+		if (models !== undefined) {
+			if (!models || typeof models !== 'object' || Array.isArray(models))
+				throw new Error('models must be an object')
+			if (models.rules !== undefined) {
+				const rules = validateModelRules(models.rules)
+				put('models', 'rules', rules, !Object.keys(rules).length)
+			}
+			if (models.reserve !== undefined) {
+				const reserve = validateReserve(models.reserve)
+				put('models', 'reserve', reserve, !Object.keys(reserve).length)
+			}
 		}
 		if (name !== undefined) {
 			needsRestart.push('owner')

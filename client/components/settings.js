@@ -6,6 +6,7 @@ import { followThread, hrefOf, openInsights } from '../router.js'
 import { isOwner, server } from '../server.js'
 import { forgetLinks, houseAddress, loadInvites, otherInvites, People } from './people.js'
 import { ModelPicker } from './model-picker.js'
+import { ModelsSettings } from './models-settings.js'
 import { Sections } from './sections.js'
 import { formatAgent, shownTo } from '../agent.js'
 import { agentTo } from '../to.js'
@@ -585,6 +586,33 @@ export function Settings() {
 				/>`,
 		},
 		{
+			id: 'models',
+			group: 'This house',
+			label: 'Models',
+			also: 'model rules provider reserve limits anyone people nobody',
+			find: () => [
+				{
+					id: 'model-rules',
+					label: 'Model rules',
+					text: 'model provider anyone people only nobody',
+				},
+				{
+					id: 'model-reserve',
+					label: 'Reserve',
+					text: 'subscription reserve agents stop percent used',
+				},
+			],
+			page: () =>
+				html`<${ModelsSettings}
+					rules=${() => setting('models', 'rules')}
+					reserve=${() => setting('models', 'reserve')}
+					editable=${editable}
+					onRules=${(next) => setDraftField('models', 'rules', next)}
+					onReserve=${(next) => setDraftField('models', 'reserve', next)}
+					onOpenInsights=${(_e) => openSection('insights')}
+				/>`,
+		},
+		{
 			id: 'scheduled',
 			group: 'This house',
 			label: 'Scheduled tasks',
@@ -1075,6 +1103,7 @@ const DEFAULTS = {
 	insights: { limits: false },
 	memory: { model: '', compactAt: 100000 },
 	director: {},
+	models: { rules: {}, reserve: {} },
 	matrix: { user: '', password: '', users: '', bot: 'Arbe', homeserver: '' },
 	sentry: { dsn: '' },
 	sharedInstructions: { useDefault: true, own: '' },
@@ -1094,6 +1123,14 @@ const running = (section, field) =>
 	server().settings?.[section]?.[field] ?? DEFAULTS[section][field]
 const setting = (section, field) => draft[section][field] ?? running(section, field)
 
+const sameSetting = (left, right) =>
+	left === right ||
+	(Boolean(left) &&
+		Boolean(right) &&
+		typeof left === 'object' &&
+		typeof right === 'object' &&
+		JSON.stringify(left) === JSON.stringify(right))
+
 const pendingSettings = () => {
 	const settings = {}
 	const modules = Object.entries(draft.modules).filter(
@@ -1103,7 +1140,7 @@ const pendingSettings = () => {
 	let count = modules.length
 	for (const section of EDITABLE_SECTIONS) {
 		const fields = Object.entries(draft[section]).filter(
-			([field, value]) => value !== running(section, field),
+			([field, value]) => !sameSetting(value, running(section, field)),
 		)
 		if (!fields.length) continue
 		settings[section] = Object.fromEntries(fields)

@@ -3,9 +3,12 @@ import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
 import { matches } from '../matches.js'
 import { listKeys } from '../list-keys.js'
-import { api } from '../feed.js'
+import { api, feedView } from '../feed.js'
 import { runners } from '../lists.js'
 import { levelsOf, modelsOf, modelWord, thinkingWord } from '../agent.js'
+import { modelRule, reserveHit, subscriptionOf } from '../model-rules.js'
+import { server } from '../server.js'
+import { resetAt } from '../time.js'
 import { Popover } from './popover.js'
 import { Dot } from './dot.js'
 import { Icon } from './icons.js'
@@ -66,6 +69,13 @@ export function ModelPicker(props) {
 	const [typed, setTyped] = createSignal('')
 	const search = () => typed().trim()
 	const [visible, setVisible] = createSignal(false)
+	const limits = feedView(() =>
+		visible() &&
+		server().settings?.insights?.limits &&
+		Object.keys(server().settings?.models?.reserve ?? {}).length
+			? 'insights-limits'
+			: null,
+	)
 	const online = () => runners.filter((runner) => runner.online)
 	/** Online runners first; an offline one shows only its name, greyed, so you see where a thread waits */
 	const listed = () => [...online(), ...runners.filter((runner) => !runner.online && runner.dir)]
@@ -175,7 +185,8 @@ export function ModelPicker(props) {
 						</li>
 					`}
 				>
-					${(runner) => PickerRunner(runner, props, search, visible, () => askedRunner()?.name, first)}
+					${(runner) =>
+						PickerRunner(runner, props, search, visible, () => askedRunner()?.name, first, limits)}
 				<//>
 				${() => props.after?.(search())}
 			</ul>
@@ -188,14 +199,31 @@ export function ModelPicker(props) {
  * Keep other runners and bots in view until someone searches or expands a runner.
  * A fresh runner with no scoped models starts with its full catalog.
  */
-function PickerRunner(runner, props, search, visible, askedRunner, first) {
+function PickerRunner(runner, props, search, visible, askedRunner, first, limits) {
 	const to = () => props.getTo(runner)
 	const selected = () => props.selectedRunner === runner.name
 	const [showAll, setAll] = createSignal(false)
 	const [unfolded, setUnfolded] = createSignal(false)
+	const rules = () => server().settings?.models?.rules
+	const reserve = () => server().settings?.models?.reserve
 	// Both the shortlist and the full catalog can contain test models. Only an exact search asks for one.
 	const exact = (model, text) => [model, model.split('/')[1]].includes(text.trim().toLowerCase())
-	const included = (model) => !model.startsWith('echo/') || exact(model, search())
+	const included = (model) =>
+		modelRule(model, rules()) !== 'nobody' && (!model.startsWith('echo/') || exact(model, search()))
+	const reserveFor = (model) => {
+		const sub = subscriptionOf(model)
+		const limit = sub && reserve()?.[sub.provider]
+		if (!limit) return null
+		const row = limits().find(
+			(each) => each.runner === runner.name && each.provider === sub.provider,
+		)
+		return reserveHit(row, sub.id, limit)
+	}
+	const reserveTitle = (hit) => {
+		const details = hit.windows.map(({ label, used }) => `${label} ${used}% used`).join(', ')
+		const when = hit.resetsAt ? `resets ${resetAt(hit.resetsAt)}` : 'reset unknown'
+		return `Agents hold off past ${hit.reserve}% used (${details}; ${when}). You can still use it.`
+	}
 	const scoped = createMemo(() => modelsOf(runner, to()).filter(included))
 	const all = () => showAll() || !scoped().length
 	const isAsked = () => askedRunner() === runner.name
@@ -229,21 +257,30 @@ function PickerRunner(runner, props, search, visible, askedRunner, first) {
 		)
 	})
 	const chosen = (model) => selected() && to().model === model
-	const choice = (model) => html`
-		<button
-			type="button"
-			role="option"
-			class="ghost model"
-			disabled=${() => !runner.online}
-			aria-pressed=${() => String(chosen(model))}
-			onClick=${() => props.onChoose({ ...to(), model })}
-		>
-			<span>${() => model.split('/').pop()}</span
-			><small>${() => (model.includes('/') ? model.split('/')[0] : '')}</small
-			><${Show} when=${() => metered(runner.name, model)}><${Metered} /><//
-			><${Show} when=${() => chosen(model)}><${Icon} name="check" /><//>
-		</button>
-	`
+	const choice = (model) => {
+		const hit = () => reserveFor(model)
+		return html`
+			<button
+				type="button"
+				role="option"
+				class="ghost model"
+				disabled=${() => !runner.online}
+				aria-pressed=${() => String(chosen(model))}
+				onClick=${() => props.onChoose({ ...to(), model })}
+			>
+				<span>${() => model.split('/').pop()}</span
+				><small>${() => (model.includes('/') ? model.split('/')[0] : '')}</small
+				><${Show} when=${hit}
+					>${(found) => html`
+						<small class="reserve" title=${() => reserveTitle(found())}>
+							${() => `Reserve · ${Math.max(...found().windows.map((w) => w.used))}%`}
+						</small>
+					`}<//
+				><${Show} when=${() => metered(runner.name, model)}><${Metered} /><//
+				><${Show} when=${() => chosen(model)}><${Icon} name="check" /><//>
+			</button>
+		`
+	}
 	const testModel = (text) => {
 		const model = available().find((name) => name.startsWith('echo/') && exact(name, text))
 		if (model) return { model, choose: () => props.onChoose({ ...to(), model }) }

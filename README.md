@@ -68,6 +68,8 @@ Insights shows runs, questions and usage. Its `insights` tool lets agents query 
 
 Settings → Insights → Share subscription limits lets everyone in the house, including guests and agents, see your limits. It covers runners you start separately with the house's settings and owner key. Other runners [choose which houses to share with](modules/insights/server.js). Read-only runners never share.
 
+In Settings → Models, a model rule sets a model or provider to anyone, people only, or nobody, and with Share subscription limits on you can set a reserve on a subscription so agents and scheduled tasks hold off for people. [docs/models.md](docs/models.md#model-rules-and-reserve)
+
 To work with friends, share your machine on your private Tailscale, then run `arbe invite NAME` for each friend and send them the link.
 
 > [!WARNING]

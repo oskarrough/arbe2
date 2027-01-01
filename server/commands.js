@@ -43,6 +43,7 @@ export function createCommands({
 	resolveIn,
 	resolveTo,
 	agentOf,
+	checkModelAccess,
 	send,
 	append,
 	ask,
@@ -238,6 +239,8 @@ export function createCommands({
 			{ explicit: 'to' in input ? () => resolveEach(input.to, id) : undefined },
 		)
 		mayAsk(to)
+		const blocked = await checkModelAccess(to, { person: true })
+		if (blocked) throw Object.assign(new Error(blocked.reason), { status: 403 })
 		const result = await once(requestId, sendScope(id), async (tx) => {
 			const row = await tx.doc(Thread, id)
 			const re = await answering(tx, id, row, input.re)
@@ -337,6 +340,8 @@ export function createCommands({
 			})
 		const { dir: _, ...was } = await agentOf(agents[key].conversation, key)
 		const to = await resolveTo({ ...was, runner }, undefined, !was.thinking)
+		const blocked = await checkModelAccess([to], { person: true })
+		if (blocked) throw Object.assign(new Error(blocked.reason), { status: 403 })
 		await commit(async (tx) =>
 			reconfigure(tx, (await tx.doc(Thread, threadId)).agents[key], to, threadId),
 		)
@@ -478,7 +483,11 @@ export function createCommands({
 		const named = [...explicit, ...mentioned].filter(
 			(one, at, all) => !one.name || all.findIndex((other) => other.name === one.name) === at,
 		)
-		if (message) mayAsk(named)
+		if (message) {
+			mayAsk(named)
+			const blocked = await checkModelAccess(named, { person: true })
+			if (blocked) throw Object.assign(new Error(blocked.reason), { status: 403 })
+		}
 		const placing = await checkoutOf(first.checkout, named, message)
 		return once(requestId, 'create thread', async (tx) => {
 			const draft =

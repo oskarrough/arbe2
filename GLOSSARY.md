@@ -6,6 +6,8 @@
 - **Guest**: anyone else who gets in, always by an invite; a Tailscale login only lets them reach the house. They sign as `~` and the name on it, and share settings, invites, restarts, tasks, bots, hooks and every runner in the house.
 - **Invite**: a key with a person's name on it, sent as a link. Besides the owner's own machine and key, it's the only way into a house.
 - **Runner**: connects a machine to the server, offering its folders and the model logins pi has there. Everyone in the house uses every runner. The folders are starting points, not limits on what agents can read or run. A [Docker box](docs/team.md) exposes only the host folders you mount. The server holds no logins.
+- **Model rule**: who may use a model or provider in the house: anyone, people only, or nobody. Most specific rule wins.
+- **Reserve**: the part of a subscription that agents and scheduled tasks leave for people, like "agents stop at 60% used." People can still use the rest themselves.
 - **Agent**: a model, how hard it thinks, and the runner it works on, written `sonnet:high@laptop`. Every part is optional; `laptop` alone is that runner's default model. A thread can have one alongside its bots. Change its model or runner whenever you like and it keeps the conversation. It has no name.
 - **Thread**: a list of entries. Each entry has a kind. A message is what a person, agent or bot said.
 - **Author**: who wrote a message, its `author` in the API: a person (`~ida`), the thread's agent (`sonnet@laptop`) or a bot (its name).
