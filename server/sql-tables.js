@@ -5,8 +5,9 @@
  *
  * Pi's records stay the truth. The `arbe_` tables are worked out from them and nothing but this file writes them, so
  * they can be dropped at any time. A start keeps them when they're true as of Pi's last commit, as a clean stop leaves
- * them, and otherwise makes them again from Pi's records as one transaction sees them (about six seconds for 90,000
- * entries, in the background). From then each commit Pi stores is applied whole, in one transaction that also moves
+ * them, catches them up from the records written since when Pi moved ahead (as after a crash or reboot), and otherwise
+ * makes them again from Pi's records as one transaction sees them (about six seconds for 90,000 entries, in the
+ * background). From then each commit Pi stores is applied whole, in one transaction that also moves
  * `arbe_projection.seq`. A commit that fails to apply, or one that doesn't follow the last, marks them `broken` and
  * they're made again. Ids are Pi's own, times ISO text in UTC.
  *
@@ -46,6 +47,7 @@ create table arbe_projection (
 	one            integer primary key check (one = 1),
 	version        text    not null,           -- this schema and the projector's logic, hashed
 	seq            integer not null,           -- Pi's commit this file is true as of
+	last_id        integer not null,           -- Pi's newest record id as of seq, for incremental catch-up
 	state          text    not null,           -- 'current', or 'broken: why' until it's made again
 	built_at       text    not null
 ) strict;
@@ -1022,10 +1024,13 @@ function projector(db) {
 
 /** Pi's commit its records are true as of, read in the transaction `pi` is in */
 const piSeq = (pi) => pi.prepare('select next_seq - 1 as seq from durable_metadata').get().seq
+/** Pi's newest record id as of that commit, read in the same transaction */
+const piLastId = (pi) =>
+	Number(pi.prepare('select next_id from durable_metadata').get().next_id) - 1
 
 /** The current documents of `kinds`, each `{kind, owner, value}`. Ours and Pi's agents' store their whole value on
  * every change, so the newest revision is the value. */
-const documentsOf = (pi, kinds, where = '') =>
+const documentsOf = (pi, kinds, where = '', ...params) =>
 	pi
 		.prepare(
 			`select documents.kind, documents.owner_id as owner, revisions.kind as revision, revisions.content
@@ -1033,7 +1038,7 @@ const documentsOf = (pi, kinds, where = '') =>
 			where documents.kind in (${sqlList(kinds)}) and documents.retired_at is null ${where}
 				and revisions.seq = (select max(seq) from document_revisions where document_id = documents.id)`,
 		)
-		.all()
+		.all(...params)
 		.map(({ kind, owner, revision, content }) => {
 			if (revision !== 'base') throw new Error(`Pi holds a ${kind} document as changes, not whole`)
 			return { kind, owner, value: JSON.parse(content) }
@@ -1045,14 +1050,14 @@ const conversationsOf = (pi) =>
 		.map((row) => JSON.parse(row.record))
 
 /** Pi indexes entries that set a new head separately. Read each conversation's summaries in entry order. */
-const summariesOf = (pi) =>
+const summariesOf = (pi, where = '', ...params) =>
 	pi
 		.prepare(
 			`select id, conversation_id as conversationId, record ->> '$.model[0].timestamp' as at
-			from entries where head is not null and json_extract(record, '$.kind') = '${COMPACTION}'
+			from entries where head is not null and json_extract(record, '$.kind') = '${COMPACTION}' ${where}
 			order by conversation_id desc, id`,
 		)
-		.all()
+		.all(...params)
 		.map(({ id, conversationId, at }) => ({
 			id,
 			conversationId,
@@ -1062,7 +1067,7 @@ const summariesOf = (pi) =>
 
 /**
  * Everything the read model is made from, as Pi's records stand at one commit: `pi` is a connection inside a
- * transaction, so no commit lands between two of its reads. Answers `{seq, records}`.
+ * transaction, so no commit lands between two of its reads. Answers `{seq, lastId, records}`.
  */
 function snapshot(pi) {
 	const all = (sql) => /** @type {any[]} */ (pi.prepare(sql).all())
@@ -1083,6 +1088,7 @@ function snapshot(pi) {
 		).map(({ model, ...entry }) => ({ ...entry, kind, model: JSON.parse(model) }))
 	return {
 		seq: piSeq(pi),
+		lastId: piLastId(pi),
 		records: {
 			conversations: conversationsOf(pi),
 			documents: documentsOf(pi, [THREAD, BOTS, USAGE, PI_USAGE, AGENT]),
@@ -1113,10 +1119,179 @@ function snapshot(pi) {
 	}
 }
 
+const OPEN_TASK_STATUSES = sqlList(['pending', 'running', 'waiting', 'sleeping', 'completing'])
+const OPEN_SUBMISSION_STATUSES = sqlList(['queued', 'placed'])
+
+/**
+ * Only the Pi records created or able to have changed since `(fromSeq, fromId)`, read in one snapshot transaction so
+ * startup after an ungraceful stop catches up in place instead of rescanning the whole database and rebuilding FTS5.
+ */
+function catchUp(pi, fromSeq, fromId) {
+	const all = (sql, ...params) => /** @type {any[]} */ (pi.prepare(sql).all(...params))
+	const stored = pi.prepare('select version from durable_schema').get().version
+	if (stored !== PI_SCHEMA)
+		throw new Error(
+			`Pi's records are in schema ${stored}; the read model reads schema ${PI_SCHEMA}`,
+		)
+	const parsed = (rows) => rows.map((row) => JSON.parse(row.record))
+	const modelEntries = (kind) =>
+		all(
+			`select id, conversation_id as conversationId, record ->> '$.byTaskId' as byTaskId,
+				(select json_group_array(json_object(${KEPT_OF_MODEL[kind]
+					.map((field) => `'${field}', item.value ${field === 'usage' ? '->' : '->>'} '$.${field}'`)
+					.join(', ')}))
+				from json_each(record, '$.model') item) as model
+			from entries where id > ? and commit_seq > ? and json_extract(record, '$.kind') = '${kind}'`,
+			fromId,
+			fromSeq,
+		).map(({ model, ...entry }) => ({ ...entry, kind, model: JSON.parse(model) }))
+	const entries = [
+		...parsed(
+			all(
+				`select record from entries where id > ? and commit_seq > ? and json_extract(record, '$.kind') in (${sqlList(WHOLE_ENTRIES)})`,
+				fromId,
+				fromSeq,
+			),
+		),
+		...modelEntries(ASSISTANT),
+		...summariesOf(pi, 'and id > ? and commit_seq > ?', fromId, fromSeq),
+		...modelEntries(TOOL_RESULT),
+	]
+
+	const documents = documentsOf(
+		pi,
+		[THREAD, BOTS, USAGE, PI_USAGE, AGENT],
+		'and revisions.seq > ?',
+		fromSeq,
+	)
+	const seenUsage = new Set(
+		documents.filter((doc) => doc.kind === PI_USAGE).map((doc) => doc.owner),
+	)
+	const usageOwners = [
+		...new Set(
+			entries
+				.filter((entry) => entry.kind === ASSISTANT || entry.kind === COMPACTION)
+				.map((entry) => entry.conversationId)
+				.filter((id) => !seenUsage.has(id)),
+		),
+	]
+	if (usageOwners.length)
+		documents.push(
+			...documentsOf(pi, [PI_USAGE], `and documents.owner_id in (${usageOwners.join(', ')})`),
+		)
+	for (const { conversation_id } of all(
+		`select conversation_id from arbe_agents
+		where (runner is not null or model is not null or thinking is not null or folder is not null)
+			and not exists (select 1 from documents where scope_kind = 'conversation' and owner_id = arbe_agents.conversation_id and kind = '${AGENT}' and retired_at is null)`,
+	))
+		documents.push({ kind: AGENT, owner: conversation_id, value: undefined })
+	for (const { thread_id } of all(
+		`select distinct thread_id from arbe_spend_buckets
+		where conversation_id is null
+			and not exists (select 1 from documents where scope_kind = 'conversation' and owner_id = arbe_spend_buckets.thread_id and kind = '${USAGE}' and retired_at is null)`,
+	))
+		documents.push({ kind: USAGE, owner: thread_id, value: undefined })
+	for (const { conversation_id } of all(
+		`select distinct conversation_id from arbe_spend_buckets
+		where conversation_id is not null
+			and not exists (select 1 from documents where scope_kind = 'conversation' and owner_id = arbe_spend_buckets.conversation_id and kind = '${PI_USAGE}' and retired_at is null)`,
+	))
+		documents.push({ kind: PI_USAGE, owner: conversation_id, value: undefined })
+	if (
+		all('select 1 from arbe_bots limit 1').length &&
+		!all(
+			`select 1 from documents where scope_kind = 'session' and kind = '${BOTS}' and retired_at is null limit 1`,
+		).length
+	)
+		documents.push({ kind: BOTS, owner: 0, value: undefined })
+
+	const taskMap = new Map()
+	const takeWholeTasks = (where, ...params) => {
+		for (const row of all(
+			`select record from tasks where kind in (${sqlList(WHOLE_TASKS)}) and ${where}`,
+			...params,
+		)) {
+			const task = JSON.parse(row.record)
+			taskMap.set(task.id, task)
+		}
+	}
+	const takeGenerations = (where, ...params) => {
+		for (const { status, outcome, ...task } of all(
+			`select id, conversation_id as conversationId, status, record ->> '$.startedAt' as startedAt,
+				record ->> '$.endedAt' as endedAt, record ->> '$.state.outcome.status' as outcome
+			from tasks where kind = '${GENERATION}' and ${where}`,
+			...params,
+		))
+			taskMap.set(task.id, { ...task, kind: GENERATION, state: turnState(status, outcome) })
+	}
+	takeWholeTasks('id > ?', fromId)
+	takeWholeTasks(`status in (${OPEN_TASK_STATUSES})`)
+	takeGenerations('id > ?', fromId)
+	takeGenerations(`status in (${OPEN_TASK_STATUSES})`)
+	const openTaskIds = new Set([
+		...all(`select id from arbe_turns where status = 'running'`).map((row) => row.id),
+		...all(`select id from arbe_runs where status in ('waiting', 'running')`).map((row) => row.id),
+		...all(
+			`select admit_id as id from arbe_runs where admit_id is not null and submission_id is null`,
+		).map((row) => row.id),
+		...all(`select id from arbe_schedules where status in ('waiting', 'paused')`).map(
+			(row) => row.id,
+		),
+	])
+	for (const task of taskMap.values())
+		if (task.kind === DELIVER && task.input?.admit != null) openTaskIds.add(task.input.admit)
+	const missingTasks = [...openTaskIds].filter((id) => !taskMap.has(id))
+	if (missingTasks.length) {
+		const list = missingTasks.join(', ')
+		takeWholeTasks(`id in (${list})`)
+		takeGenerations(`id in (${list})`)
+	}
+
+	const submissionMap = new Map()
+	const takeSubmissions = (where, ...params) => {
+		for (const row of all(`select record from submissions where ${where}`, ...params)) {
+			const record = JSON.parse(row.record)
+			submissionMap.set(record.id, record)
+		}
+	}
+	takeSubmissions('id > ?', fromId)
+	takeSubmissions(`status in (${OPEN_SUBMISSION_STATUSES})`)
+	const openSubmissionIds = new Set(
+		all(
+			`select distinct submission_id as id from arbe_runs
+			where submission_id is not null and (status in ('waiting', 'running') or (status in ('answered', 'silent') and turn_id is null))`,
+		).map((row) => row.id),
+	)
+	for (const task of taskMap.values()) {
+		const sub = task.kind === ADMIT && task.state?.outcome?.result?.submission
+		if (sub != null) openSubmissionIds.add(sub)
+	}
+	const missingSubmissions = [...openSubmissionIds].filter((id) => !submissionMap.has(id))
+	if (missingSubmissions.length) takeSubmissions(`id in (${missingSubmissions.join(', ')})`)
+
+	return {
+		seq: piSeq(pi),
+		lastId: piLastId(pi),
+		records: {
+			conversations: [],
+			documents,
+			tasks: [...taskMap.values()],
+			entries,
+			submissions: [...submissionMap.values()],
+		},
+	}
+}
+
 /** One of Pi's publications as the projector takes records: only the kinds it reads, and of each only what it keeps */
 function recordsOf(publication) {
 	const records = { conversations: [], documents: [], tasks: [], entries: [], submissions: [] }
+	let lastId = 0
 	for (const change of publication.changes) {
+		const changedId =
+			change.type === 'document' || change.type === 'document.copy'
+				? change.record.id
+				: change.value.id
+		if (changedId > lastId) lastId = changedId
 		if (change.type === 'conversation') records.conversations.push(change.value)
 		else if (change.type === 'submission') records.submissions.push(change.value)
 		else if (change.type === 'entry') {
@@ -1166,16 +1341,16 @@ function recordsOf(publication) {
 			})
 		}
 	}
-	return JSON.parse(JSON.stringify(records))
+	return { records: JSON.parse(JSON.stringify(records)), lastId }
 }
 
 /** Makes the tables in `db` and fills them from `records`, true as of commit `seq`; `tick` is called between rows.
  * Answers the projector that filled them, which knows every conversation from here on */
-function fill(db, { seq, records }, tick = () => {}) {
+function fill(db, { seq, lastId, records }, tick = () => {}) {
 	db.exec(SCHEMA)
 	db.prepare(
-		`insert into arbe_projection (one, version, seq, state, built_at) values (1, ?, ?, 'being made', ?)`,
-	).run(version, seq, new Date().toISOString())
+		`insert into arbe_projection (one, version, seq, last_id, state, built_at) values (1, ?, ?, ?, 'being made', ?)`,
+	).run(version, seq, lastId, new Date().toISOString())
 	const project = projector(db)
 	project.apply(records, tick)
 	for (const index of INDEXES.trim().split(';\n')) {
@@ -1412,6 +1587,7 @@ function keep(file) {
 	const tell = (message) => parentPort.postMessage(message)
 	let project
 	let seq
+	let lastId = 0
 	/** The log starting over, waiting for Pi's commits to pause */
 	let quiet
 
@@ -1468,6 +1644,7 @@ function keep(file) {
 			db.exec('commit')
 			settle(true)
 			seq = at.seq
+			lastId = at.lastId
 			tell({ state: 'current', seq })
 		} catch (error) {
 			if (db.isTransaction) db.exec('rollback')
@@ -1480,14 +1657,16 @@ function keep(file) {
 		}
 	}
 
-	/** Goes on from the tables as they are when they're true as of `at`, Pi's last commit as it opened, as a clean stop
-	 * leaves them; else makes them again */
+	/** Goes on from the tables as they are when they're true as of `at`, catches them up in place when Pi moved ahead
+	 * (as after an ungraceful stop), and otherwise makes them again */
 	function resume(at) {
 		const reader = new DatabaseSync(file, { readOnly: true })
+		let delta
 		try {
 			reader.exec('begin')
 			const ours = projectionOf(reader)
-			if (ours?.version === version && ours.state === 'current' && ours.seq === at) {
+			if (ours?.version === version && ours.state === 'current' && ours.seq <= at) {
+				const target = piSeq(reader)
 				project = projector(db)
 				project.know({
 					conversations: conversationsOf(reader),
@@ -1499,17 +1678,36 @@ function keep(file) {
 							'and owner_id in (select conversation_id from arbe_spend_buckets where conversation_id is not null)',
 						),
 					],
-					entries: summariesOf(reader),
+					entries:
+						ours.seq < target
+							? summariesOf(reader, 'and id <= ?', ours.lastId)
+							: summariesOf(reader),
 				})
 				seq = ours.seq
+				lastId = ours.lastId
+				if (ours.seq < target) delta = catchUp(reader, ours.seq, ours.lastId)
 			}
 		} catch (error) {
+			project = undefined
 			tell({ error: `read: could not go on from the tables (${error.message})` })
 		} finally {
 			// Closed before any making, whose checkpoints wait for every reader
 			reader.close()
 		}
 		if (!project) return make()
+		if (delta) {
+			try {
+				db.exec('begin immediate')
+				project.apply(delta.records)
+				db.prepare('update arbe_projection set seq = ?, last_id = ?').run(delta.seq, delta.lastId)
+				db.exec('commit')
+				seq = delta.seq
+				lastId = delta.lastId
+			} catch (error) {
+				if (db.isTransaction) db.exec('rollback')
+				return fail(`catch-up from commit ${seq} to ${delta.seq} failed (${error.message})`)
+			}
+		}
 		tell({ state: 'current', seq })
 	}
 
@@ -1523,7 +1721,12 @@ function keep(file) {
 		const reader = new DatabaseSync(file, { readOnly: true })
 		try {
 			const last = piSeq(reader)
-			if (last > seq) db.prepare('update arbe_projection set seq = ?').run((seq = last))
+			const id = piLastId(reader)
+			if (last > seq || id > lastId)
+				db.prepare('update arbe_projection set seq = ?, last_id = ?').run(
+					(seq = Math.max(seq, last)),
+					(lastId = Math.max(lastId, id)),
+				)
 		} finally {
 			reader.close()
 		}
@@ -1562,12 +1765,14 @@ function keep(file) {
 		})
 		if (gap) return fail(`commit ${gap.seq} did not follow the one before it`)
 		try {
+			const nextId = Math.max(lastId, ...next.map((publication) => publication.lastId ?? 0))
 			db.exec('begin immediate')
 			for (const publication of next) project.apply(publication.records)
-			db.prepare('update arbe_projection set seq = ?').run(next.at(-1).seq)
+			db.prepare('update arbe_projection set seq = ?, last_id = ?').run(next.at(-1).seq, nextId)
 			db.exec('commit')
 			if (Math.floor(next.at(-1).seq / 50) !== Math.floor(seq / 50)) settle()
 			seq = next.at(-1).seq
+			lastId = nextId
 			tell({ state: 'current', seq })
 		} catch (error) {
 			fail(`commits ${next[0].seq} to ${next.at(-1).seq} did not apply (${error.message})`)
@@ -1635,7 +1840,9 @@ if (!isMainThread && workerData?.sqlTables) keep(workerData.sqlTables.file)
 /** The tables' own row, or none before they're first made */
 function projectionOf(db) {
 	try {
-		return /** @type {any} */ (db.prepare('select version, seq, state from arbe_projection').get())
+		return /** @type {any} */ (
+			db.prepare('select version, seq, last_id as lastId, state from arbe_projection').get()
+		)
 	} catch {
 		return undefined
 	}
@@ -1726,7 +1933,7 @@ export function createSqlTables(file, harness) {
 	}
 
 	function committed(publication) {
-		kept().postMessage({ publication: { seq: publication.seq, records: recordsOf(publication) } })
+		kept().postMessage({ publication: { seq: publication.seq, ...recordsOf(publication) } })
 	}
 
 	// Overlapping checks share one snapshot and one in-memory rebuild.

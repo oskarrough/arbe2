@@ -1,6 +1,6 @@
 /** The house is plain SQL tables in arbe's database, beside Pi's records, kept commit by commit, so sqlite3 answers who
- * said what, which run answered it and what that cost; a message taken back leaves no words there; after a kill they're
- * made again and the check finds them the same as Pi's records; and a clean stop leaves them for the next start */
+ * said what, which run answered it and what that cost; a message taken back leaves no words there; after a kill they
+ * catch up in place and the check finds them the same as Pi's records; and a clean stop leaves them for the next start */
 import { DatabaseSync } from 'node:sqlite'
 import {
 	answered,
@@ -74,9 +74,10 @@ check(
 	JSON.stringify(gone),
 )
 
+const beforeKill = read('select built_at from arbe_projection')[0].built_at
+const again = (await sendEntry(id, 'and three and three?', echo)).json.entry
 await kill(srv, 'SIGKILL')
 srv = await server(modules)
-const again = (await sendEntry(id, 'and three and three?', echo)).json.entry
 await answered(id, 2)
 const both = await until(async () => {
 	const rows = read(`select status from arbe_runs runs where thread_id = ? order by id`, id)
@@ -89,9 +90,16 @@ const compared = await until(async () => {
 check(
 	both.length === 2 &&
 		read('select 1 from arbe_messages messages where id = ?', again).length === 1 &&
+		read(`select rowid from arbe_messages_fts where arbe_messages_fts match 'three'`).length ===
+			1 &&
+		read('select built_at from arbe_projection')[0].built_at === beforeKill &&
 		compared.differences.length === 0,
-	"after a kill the tables are made again from Pi's records, go on from there, and the check finds no difference",
-	JSON.stringify(compared),
+	"after a kill the tables catch up from Pi's records without rebuilding, and the check finds no difference",
+	JSON.stringify({
+		beforeKill,
+		afterKill: read('select built_at from arbe_projection')[0].built_at,
+		compared,
+	}),
 )
 
 const made = read('select built_at from arbe_projection')[0].built_at
