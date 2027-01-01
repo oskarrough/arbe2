@@ -317,8 +317,10 @@ const revision = () =>
 	providerFiles.map((file) => statSync(file, { throwIfNoEntry: false })?.mtimeMs).join(':')
 let loaded = revision()
 /** pi's own models and logins, as pi reads them, with the providers its extensions add, such as claude-code */
-async function loadModels() {
-	const services = await createAgentSessionServices({
+function loadServices(shared) {
+	return createAgentSessionServices({
+		modelRuntime: shared?.modelRuntime,
+		settingsManager: shared?.settingsManager,
 		cwd: dir,
 		resourceLoaderOptions: {
 			// The bridge lists tools from this session; the house still executes the calls.
@@ -327,6 +329,9 @@ async function loadModels() {
 			],
 		},
 	})
+}
+async function loadModels() {
+	const services = await loadServices()
 	const { modelRuntime: models, diagnostics } = services
 	for (const diagnostic of diagnostics)
 		if (diagnostic.type === 'error') console.log(`pi: ${diagnostic.message}`)
@@ -334,22 +339,34 @@ async function loadModels() {
 	await models.refresh({ allowNetwork: false })
 	return { services, models }
 }
-const first = await loadModels()
-let models = first.models
-/**
- * One Pi session in memory, never on disk, started as `pi` starts one and kept for the runner's life: extensions such
- * as the Antigravity bridge serve their models only to a session that has had `session_start`. Agents' turns run on the
- * server; a turn an extension starts here itself only reaches echo. A read-only runner starts none, since
- * Antigravity's own tools would write past the read-only guard.
- */
-if (!args['read-only']) {
+let { models, services } = await loadModels()
+// Each bridge member needs its own extension factory invocation: sharing a resource
+// loader would rebind the same handlers (and parked tool calls) to the newest session.
+let unused = services
+async function openAntigravity(id) {
+	const fresh = unused
+	unused = undefined
 	const { session } = await createAgentSessionFromServices({
-		services: first.services,
-		sessionManager: SessionManager.inMemory(dir),
+		services: fresh ?? (await loadServices(services)),
+		sessionManager: SessionManager.inMemory(dir, { id }),
+		// The house runs turns. An extension starting its own only reaches echo.
 		model: echo.getModel(),
 		thinkingLevel: 'off',
 	})
-	await session.bindExtensions({ onError: (error) => console.log(`pi: ${error.error}`) })
+	async function close() {
+		try {
+			await session.extensionRunner.emit({ type: 'session_shutdown', reason: 'quit' })
+		} finally {
+			session.dispose()
+		}
+	}
+	try {
+		await session.bindExtensions({ onError: (error) => console.log(`pi: ${error.error}`) })
+		return close
+	} catch (error) {
+		await close()
+		throw error
+	}
 }
 let refreshing
 async function refreshModels() {
@@ -359,6 +376,7 @@ async function refreshModels() {
 	refreshing = loadModels()
 		.then((next) => {
 			models = next.models
+			services = unused = next.services
 			loaded = current
 			return true
 		})
@@ -562,6 +580,14 @@ const logins = loginOps({
 	name: () => name,
 })
 
+let connected
+async function shutdown(code) {
+	await connected?.stopAll()
+	process.exit(code)
+}
+process.once('SIGINT', () => shutdown(130))
+process.once('SIGTERM', () => shutdown(143))
+
 async function connect() {
 	why = ''
 	const { model, thinking, error } = defaultModel()
@@ -596,6 +622,7 @@ async function connect() {
 		handshakeTimeout: 10_000,
 	})
 	const runner = serveRunner({
+		openAntigravity,
 		get name() {
 			return name
 		},
@@ -650,6 +677,7 @@ async function connect() {
 			return modules.find((module) => module.name === message.op)?.told?.(message)
 		},
 	})
+	connected = runner
 	const online = (house) => {
 		clearTimeout(givingUp)
 		saveKey()
@@ -677,9 +705,9 @@ async function connect() {
 	socket.on('open', heard)
 	socket.on('ping', heard)
 	socket.onmessage = ({ data }) => runner.receive(data)
-	socket.onclose = ({ code, reason }) => {
+	socket.onclose = async ({ code, reason }) => {
 		clearTimeout(silence)
-		runner.stopAll()
+		await runner.stopAll()
 		for (const module of modules) module.disconnected?.()
 		if (code === 4001) {
 			// A key turned away before it ever got in: the next one, then on the server's machine a new one, once
@@ -722,7 +750,7 @@ let warned = false
 function update() {
 	if (launched) {
 		console.log(`${name}: the server runs a newer runner; updating…`)
-		process.exit(75)
+		return shutdown(75)
 	}
 	if (!warned)
 		console.log(

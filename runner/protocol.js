@@ -668,6 +668,7 @@ export function serveRunner(config) {
 	const handles = new Map()
 	const kept = new Map()
 	const antigravityTurns = new Map()
+	const idle = new Set()
 	const connection = randomUUID()
 	let nextHandle = 0
 	let stopped = false
@@ -722,6 +723,7 @@ export function serveRunner(config) {
 		const messages = [...(context.since ? kept.get(options.sessionId) : []), ...context.messages]
 		if (options.sessionId) keepSession(kept, options.sessionId, messages)
 		let { model } = await resolve(ref)
+		signal.throwIfAborted()
 		const ordered = model.provider === 'antigravity' ? antigravityMessages(messages) : messages
 		context = {
 			messages: ordered.filter((message) => !saidNothing(message)).map(withoutEmptyText),
@@ -757,33 +759,71 @@ export function serveRunner(config) {
 		// Without a session id pi-claude-code starts a fresh Claude Code process instead of the warm one.
 		if (model.provider === 'claude-code' && said && quiet(said))
 			options = { ...options, sessionId: undefined }
-		if (model.provider === 'antigravity' && options.sessionId) {
-			const key = options.sessionId
-			if (options.cacheRetention === 'none') {
-				// The bridge starts each summary fresh but resets the session's steering cursor.
-				// One throwaway key keeps it off live turns without retaining a cursor per summary.
-				options = { ...options, sessionId: 'arbe:summary' }
-			} else {
-				// Pi Durable puts the summary first but doesn't fire the bridge's session_compact.
-				// Finish a tool turn where it started, then open a fresh conversation on the new history.
+		if (model.provider !== 'antigravity') {
+			await forward(options)
+			return
+		}
+		if (readOnly) throw new Error('Antigravity needs a writable runner')
+		const transient = options.cacheRetention === 'none' || !options.sessionId
+		const key = transient ? randomUUID() : options.sessionId
+		// Use Pi Durable’s provider UUID as the Pi session id, even after idle eviction.
+		const turn = antigravityTurns.get(key) ?? { opening: config.openAntigravity?.(key), active: 0 }
+		antigravityTurns.set(key, turn)
+		clearTimeout(turn.timer)
+		idle.delete(key)
+		turn.active++
+		let result
+		try {
+			await turn.opening
+			signal.throwIfAborted()
+			// Finish a tool turn where it started, then open a fresh conversation on compacted history.
+			if (!turn.sessionId || said?.stopReason !== 'toolUse') {
 				const head = messages.find((message) => message.role !== 'system')
-				const continuation = said?.stopReason === 'toolUse' ? antigravityTurns.get(key) : undefined
-				const sessionId =
-					continuation ?? (compactionSummary(head) ? `${key}:${head.timestamp}` : key)
-				keepSession(antigravityTurns, key, sessionId)
-				options = { ...options, sessionId }
+				turn.sessionId = compactionSummary(head) ? `${key}:${head.timestamp}` : key
+			}
+			result = await forward({ ...options, sessionId: turn.sessionId })
+		} finally {
+			turn.active--
+			if (!turn.active && !stopped) {
+				if (transient || !result || signal.aborted) await retire(key)
+				else if (result === 'toolUse') {
+					// A cancelled thread might never return a tool result. The bridge parks for at most four hours plus escalation.
+					turn.timer = setTimeout(() => retire(key), 5 * 60 * 60_000).unref()
+				} else {
+					turn.timer = setTimeout(() => retire(key), 60_000).unref()
+					idle.add(key)
+					if (idle.size > 2) await retire(idle.keys().next().value)
+				}
 			}
 		}
-		let sentAt = 0
-		for await (const event of config.models.streamSimple(model, context, { ...options, signal })) {
-			const due =
-				['start', 'done', 'error'].includes(event.type) ||
-				event.type.endsWith('_end') ||
-				Date.now() - sentAt > 100
-			const { partial, ...slim } = event
-			if (due && partial) sentAt = Date.now()
-			reply({ id, event: due ? event : slim })
+
+		async function forward(options) {
+			let reason
+			let sentAt = 0
+			for await (const event of config.models.streamSimple(model, context, {
+				...options,
+				signal,
+			})) {
+				if (event.type === 'done') reason = event.message.stopReason
+				const due =
+					['start', 'done', 'error'].includes(event.type) ||
+					event.type.endsWith('_end') ||
+					Date.now() - sentAt > 100
+				const { partial, ...slim } = event
+				if (due && partial) sentAt = Date.now()
+				reply({ id, event: due ? event : slim })
+			}
+			return reason
 		}
+	}
+
+	async function retire(key) {
+		const turn = antigravityTurns.get(key)
+		antigravityTurns.delete(key)
+		idle.delete(key)
+		clearTimeout(turn.timer)
+		const close = await turn.opening?.catch(() => undefined)
+		await close?.()
 	}
 
 	async function env({ id, cwd, method, args }, context) {
@@ -874,7 +914,10 @@ export function serveRunner(config) {
 			running.clear()
 			const readers = [...handles.values()]
 			handles.clear()
-			await Promise.all(readers.map((reader) => reader.close(BACKGROUND_CONTEXT)))
+			await Promise.all([
+				...readers.map((reader) => reader.close(BACKGROUND_CONTEXT)),
+				...Array.from(antigravityTurns.keys(), retire),
+			])
 		},
 	}
 }
