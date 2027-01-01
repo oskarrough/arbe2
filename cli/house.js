@@ -11,7 +11,9 @@ import {
 	houseDir,
 	houseName,
 	housesDir,
+	lockHolder,
 	ownerKeyHere,
+	processAlive,
 	whereHouse,
 	withHouseFolder,
 } from '../server/modules.js'
@@ -48,17 +50,22 @@ const defaultDir = () => {
 		if (was !== undefined) process.env.ARBE_HOUSE = was
 	}
 }
-const alive = (pid) => {
+/** Whether the house answers at its saved loopback port for its own store. */
+async function answering(one) {
+	const { port } = whereHouse(one.store)
+	const key = ownerKeyHere(one.store)
+	if (!port || !key) return null
 	try {
-		return Boolean(pid) && process.kill(pid, 0)
-	} catch (error) {
-		return error.code === 'EPERM'
+		const response = await fetch(`http://127.0.0.1:${port}/api/server`, {
+			headers: { authorization: `Bearer ${key}` },
+			signal: AbortSignal.timeout(1500),
+		})
+		if (!response.ok) return null
+		const info = await response.json()
+		return path.resolve(String(info.file ?? '')) === path.resolve(one.store) ? info : null
+	} catch {
+		return null
 	}
-}
-/** The pid serving its store, from the lock the server keeps beside it, or 0 */
-const serving = (store) => {
-	const pid = Number(existsSync(`${store}.lock`) && readFileSync(`${store}.lock`, 'utf8'))
-	return alive(pid) ? pid : 0
 }
 const free = (port) =>
 	new Promise((resolve) => {
@@ -75,12 +82,14 @@ const everyHouse = () => [
 ]
 
 /** The same local address for a new house and a listed one, without the owner key. */
-function houseRow(one) {
+async function houseRow(one) {
 	const { port } = whereHouse(one.store)
+	const live = await answering(one)
+	const shownPort = live?.port ?? port
 	return {
 		name: one.name,
-		up: Boolean(serving(one.store)),
-		link: port ? `http://127.0.0.1:${port}` : '',
+		up: Boolean(live),
+		link: shownPort ? `http://127.0.0.1:${shownPort}` : '',
 		dir: one.dir,
 	}
 }
@@ -89,7 +98,8 @@ const houses = {
 	async remove() {
 		if (!name || process.argv.length !== 5) throw new Error('arbe house remove <name>')
 		if (name === 'default') throw new Error("You can't remove this machine's first house")
-		const { dir, store } = house(name)
+		const one = house(name)
+		const { dir, store } = one
 		const folder = lstatSync(dir, { throwIfNoEntry: false })
 		if (!folder?.isDirectory()) throw new Error(`there's no house called ${name} here`)
 		const valid = (port) => Number.isInteger(port) && port > 0 && port <= 65535
@@ -97,9 +107,11 @@ const houses = {
 			const { port, servePort } = whereHouse(store)
 			if (!valid(port) || !valid(servePort) || port === servePort)
 				throw new Error(`${name} doesn't have a valid ports.json; nothing removed`)
-			if (serving(store))
+			if (lockHolder(store))
 				throw new Error(`${name} is running; stop it with arbe server stop --house ${name}`)
 		}
+		if (await answering(one))
+			throw new Error(`${name} is running; stop it with arbe server stop --house ${name}`)
 		checkRemoval()
 		console.log(`Removing ${name} permanently deletes ${tilde(dir)}, including its threads, settings, owner key, runner keys and log. This can't be undone.
 Type ${name} to remove it:`)
@@ -124,14 +136,17 @@ Type ${name} to remove it:`)
 	async ls() {
 		const json = process.argv.includes('--json')
 		const quiet = process.argv.includes('-q') || process.argv.includes('--quiet')
-		for (const one of everyHouse()) {
-			const row = houseRow(one)
+		const list = everyHouse()
+		if (quiet) {
+			for (const one of list) console.log(one.name)
+			return
+		}
+		const rows = await Promise.all(list.map(houseRow))
+		for (const row of rows) {
 			console.log(
 				json
 					? JSON.stringify(row)
-					: quiet
-						? one.name
-						: `${one.name.padEnd(16)} ${(row.up ? 'up' : 'down').padEnd(5)} ${row.link.padEnd(23)} ${tilde(one.dir)}`,
+					: `${row.name.padEnd(16)} ${(row.up ? 'up' : 'down').padEnd(5)} ${row.link.padEnd(23)} ${tilde(row.dir)}`,
 			)
 		}
 	},
@@ -140,7 +155,8 @@ Type ${name} to remove it:`)
 /** `arbe server start`: the house ARBE_HOUSE means, started in the background; what it says as it starts, from its log */
 async function startInBackground() {
 	const one = currentHouse()
-	const pid = serving(one.store)
+	if (await answering(one)) throw new Error(`${one.label} is up already`)
+	const pid = lockHolder(one.store)
 	if (pid) throw new Error(`${one.label} is up already, process ${pid}`)
 	const flags = process.argv.slice(4).filter((arg) => arg !== '--json')
 	const bin = path.join(import.meta.dirname, '..', 'bin.js')
@@ -172,13 +188,13 @@ async function startInBackground() {
 			)
 			for (const line of said.slice(0, start))
 				if (line.startsWith('no module named ')) console.warn(line)
-			if (process.argv.includes('--json')) return console.log(JSON.stringify(houseRow(one)))
+			if (process.argv.includes('--json')) return console.log(JSON.stringify(await houseRow(one)))
 			const key = ownerKeyHere()
 			if (start >= 0 && key) said[start] += `#key=${key}`
 			console.log(said.slice(Math.max(start, 0), end).join('\n'))
 			return
 		}
-		if (!alive(child.pid)) {
+		if (!processAlive(child.pid)) {
 			const failure = said.find((line) => /^Module .+ failed to load:/.test(line))
 			if (failure) throw new Error(failure)
 			const where = whereHouse(one.store)
@@ -201,11 +217,20 @@ async function stop() {
 			`arbe server stop takes only --house NAME${/^#?\d+$/.test(name) ? `; to stop a thread: arbe thread stop ${name.replace('#', '')}` : ''}`,
 		)
 	const one = currentHouse()
-	const pid = serving(one.store)
-	if (!pid) return console.log(`${one.label} isn't running`)
-	process.kill(pid, 'SIGTERM')
+	const live = await answering(one)
+	if (!live) return console.log(`${one.label} isn't running`)
+	const response = await fetch(`http://127.0.0.1:${live.port}/api/stop`, {
+		method: 'POST',
+		headers: { authorization: `Bearer ${ownerKeyHere(one.store)}` },
+		signal: AbortSignal.timeout(5000),
+	})
+	if (!response.ok) {
+		const body = await response.json().catch(() => ({}))
+		throw new Error(body.error || `couldn't stop ${one.label} (${response.status})`)
+	}
+	const { pid } = await response.json()
 	const began = Date.now()
-	while (alive(pid)) {
+	while (processAlive(pid)) {
 		if (Date.now() - began > 30_000)
 			throw new Error(`${one.label} is still stopping, process ${pid}`)
 		await sleep(100)

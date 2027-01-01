@@ -50,6 +50,8 @@ import {
 	houseStore,
 	housePorts,
 	firstPort,
+	lockHolder,
+	processAlive,
 	withHouseFolder,
 	dockerBridge,
 	dataDir,
@@ -136,26 +138,19 @@ loadEnvFile()
 /** One store, whatever the port */
 const file = houseStore()
 const lock = `${file}.lock`
-const alive = (pid) => {
-	try {
-		return process.kill(pid, 0)
-	} catch (error) {
-		return error.code === 'EPERM'
-	}
-}
 // A replacement process must wait for the old one to release both the store and the listening ports.
 const restartingFrom = Number(process.env.ARBE_RESTART_FROM)
 delete process.env.ARBE_RESTART_FROM
 if (Number.isSafeInteger(restartingFrom) && restartingFrom > 0) {
 	const deadline = Date.now() + 5000
-	while (alive(restartingFrom)) {
+	while (processAlive(restartingFrom)) {
 		if (Date.now() >= deadline) throw new Error('The previous house process did not exit')
 		await sleep(25)
 	}
 }
 const holder = withHouseFolder(houseDir(), () => {
-	const pid = Number(existsSync(lock) && readFileSync(lock, 'utf8'))
-	if (pid && pid !== process.pid && alive(pid)) return pid
+	const pid = lockHolder(file)
+	if (pid && pid !== process.pid) return pid
 	writeFileSync(lock, String(process.pid))
 	return 0
 })
@@ -2556,6 +2551,11 @@ const httpRoutes = /** @type {[string, Function][]} */ ([
 			return backup(requiredText((await readJson(req)).folder, 'folder'))
 		},
 		'POST /api/restart': () => restartSoon('updating'),
+		'POST /api/stop': (req) => {
+			ownerOnly(req, 'Only the owner stops the house')
+			if (!stopping) setTimeout(() => process.emit('SIGTERM', 'SIGTERM'), 50)
+			return { stopping: true, pid: process.pid }
+		},
 		'POST /api/checkout/check': () => update.checkCheckout(),
 		'POST /api/update': (req) => update.updateServer(req),
 		'GET /api/runners': async (_req, _id, { searchParams }) => {

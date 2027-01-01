@@ -8,6 +8,7 @@ import {
 	renameSync,
 	rmdirSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
@@ -228,9 +229,32 @@ export function loadEnvFile() {
 export const localServer = (server) =>
 	/^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(:\d+)?(\/|$)/.test(server)
 
-/** The owner key beside this machine's store, or '' where there is none or it can't be read */
-export function ownerKeyHere() {
-	const store = houseStore()
+/** Whether `pid` is a live process on this machine. */
+export const processAlive = (pid) => {
+	try {
+		return Boolean(pid) && process.kill(pid, 0)
+	} catch (error) {
+		return error.code === 'EPERM'
+	}
+}
+
+/** The live pid holding `store`'s lock from this boot, or 0; locks written before boot are stale. */
+export function lockHolder(store) {
+	const lock = `${store}.lock`
+	let mtimeMs
+	let pid
+	try {
+		mtimeMs = statSync(lock).mtimeMs
+		pid = Number(readFileSync(lock, 'utf8'))
+	} catch {
+		return 0
+	}
+	if (mtimeMs < Date.now() - os.uptime() * 1000 - 2_000) return 0
+	return processAlive(pid) ? pid : 0
+}
+
+/** The owner key beside `store` (or this machine's store), or '' where there is none or it can't be read */
+export function ownerKeyHere(store = houseStore()) {
 	try {
 		return readFileSync(path.join(path.dirname(store), 'owner.key'), 'utf8').trim()
 	} catch {

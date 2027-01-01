@@ -12,6 +12,7 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	utimesSync,
 	writeFileSync,
 } from 'node:fs'
 import os from 'node:os'
@@ -262,6 +263,7 @@ check(
 )
 
 const before = await arbe('house', 'ls')
+delete env.ARBE_AGENT_OF
 await arbe('server', 'stop', '--house', 'north')
 const after = await arbe('house', 'ls')
 const row = (list, name) => list.split('\n').find((line) => line.startsWith(`${name} `)) ?? ''
@@ -272,31 +274,59 @@ check(
 	'ls says which are up, and stopping one leaves the other running',
 	`${before}\n${after}`,
 )
-// An older house can have no saved module switches. Starting it again must not opt it in.
-writeFileSync(path.join(tmp, 'arbe', 'houses', 'north', 'arbe.json'), '{}')
-const again = await arbe(
-	'server',
-	'start',
-	'--no-runner',
-	'--house',
-	'north',
-	'--address',
-	'https://north.tail1.ts.net',
-)
-started.add(where('north').pid)
-check(where('north').port === Number(env.PORT), 'a restart keeps the same port')
-const restartedModules = (await asOwner('north', '/api/server')).modules
-check(!restartedModules.includes('search'), 'an existing house keeps Search off')
-check(
-	(await arbe('thread', 'ls', '--house', 'north')).includes('about the north'),
-	'a house started again has its threads, on the port it kept',
-)
-check(
-	again.startsWith(`north  https://north.tail1.ts.net/#key=${key('north').trim()}\n`) &&
-		(await asOwner('north', '/api/link', {})).link.startsWith('https://north.tail1.ts.net/#key='),
-	'an address given to start is the one its links use from then on',
-	again,
-)
+// A stale lock from before boot whose pid now belongs to another process must not look up, get that process killed, or block start.
+const bystander = command(process.execPath, ['-e', 'setInterval(() => {}, 1e6)'])
+const northLock = path.join(tmp, 'arbe', 'houses', 'north', 'arbe.sqlite.lock')
+const beforeBoot = new Date(Date.now() - os.uptime() * 1000 - 60_000)
+try {
+	writeFileSync(northLock, String(bystander.pid))
+	utimesSync(northLock, beforeBoot, beforeBoot)
+	const stale = await arbe('house', 'ls')
+	check(
+		/ down /.test(row(stale, 'north')),
+		'a stale lock with a reused pid still shows the house as down',
+		stale,
+	)
+	const stopped = await arbe('server', 'stop', '--house', 'north')
+	let bystanderAlive = true
+	try {
+		process.kill(bystander.pid, 0)
+	} catch {
+		bystanderAlive = false
+	}
+	check(
+		stopped.includes("isn't running") && bystanderAlive,
+		'server stop never signals an unrelated process from a stale lock',
+		`${stopped} (alive=${bystanderAlive})`,
+	)
+	// An older house can have no saved module switches. Starting it again must not opt it in.
+	writeFileSync(path.join(tmp, 'arbe', 'houses', 'north', 'arbe.json'), '{}')
+	const again = await arbe(
+		'server',
+		'start',
+		'--no-runner',
+		'--house',
+		'north',
+		'--address',
+		'https://north.tail1.ts.net',
+	)
+	started.add(where('north').pid)
+	check(where('north').port === Number(env.PORT), 'a restart keeps the same port')
+	const restartedModules = (await asOwner('north', '/api/server')).modules
+	check(!restartedModules.includes('search'), 'an existing house keeps Search off')
+	check(
+		(await arbe('thread', 'ls', '--house', 'north')).includes('about the north'),
+		'a house started again has its threads, on the port it kept',
+	)
+	check(
+		again.startsWith(`north  https://north.tail1.ts.net/#key=${key('north').trim()}\n`) &&
+			(await asOwner('north', '/api/link', {})).link.startsWith('https://north.tail1.ts.net/#key='),
+		'an address given to start is the one its links use from then on',
+		again,
+	)
+} finally {
+	await kill(bystander)
+}
 await arbe('server', 'stop', '--house', 'north')
 
 const running = await remove('south', 'south').catch((error) => error)
