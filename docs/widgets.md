@@ -1,24 +1,31 @@
 # Widgets
 
-A widget is a small page an agent makes for you in a thread: a packing list, a scoreboard, a form. It remembers what you do in it, and everyone in your house shares the same one.
+A widget is a small piece of HTML an agent makes for you in a thread, and it remembers what you do in it.
 
-To get one, ask:
+To get one, ask any agent:
 
-> Make a packing list widget for Lisbon. We'll both tick things off.
+> Make a packing list widget for Lisbon
 
-It appears right in the conversation. Tick "passport" on your phone and it's ticked on the laptop too, and for anyone else looking.
+It appears right in the chat. Tick "passport" on your phone and it's ticked on the laptop too, and for anyone else looking.
 
-Agents can also show a page without giving it a name, like a one-off chart. That's not a widget, and it won't remember anything. If you want it to last, say "widget" or give it a name.
+## Sharing widgets
 
-## Agents use it too
+Widgets are shared with everyone in your house, including its agents.
 
-You click, agents use tools, and you both change the same data. So you can leave the clicking to them:
+An agent can make a widget, find one anywhere in the house, read what's in it, change the data and redesign it. It can't delete a widget yet.
 
-> Add sunscreen to the packing list, and tell me what's still missing.
+Clicking doesn't wake an agent. It sees your ticks the next time it looks.
 
-An agent can make a widget, find one anywhere in the house, read what's in it, change the data and redesign the page. It can't delete a widget yet.
+## What a click can do
 
-Clicking doesn't send a message or wake an agent. The agent sees your ticks the next time it looks. If you want something to happen on a click, ask for a button that writes a draft for you to send, replies to a thread or dismisses a question. arbe shows you a reply or dismissal first, and nothing goes out until you confirm.
+Besides saving data, a click in a widget can:
+
+- write a draft in your composer
+- reply to a thread, or answer an agent's open question there
+- dismiss a question
+- open a thread, a message or a website
+
+A widget can't send anything without you. You wouldn't want that. A draft waits for you to send it. For a reply or a dismissal, arbe shows you exactly what will happen, and nothing goes out until you confirm.
 
 ## Change the design, keep the data
 
@@ -43,8 +50,8 @@ Pins are personal. You get one beside Search and one in the Inbox, and nobody el
 
 ## What it can't do
 
-A widget is one self-contained page. It can't load anything from the internet or reach into your house, so for live data, have an agent fetch it and update the widget. A [scheduled task](scheduling.md) can do that every morning.
+A widget is one self-contained page. It can't yet load anything from the internet or reach into your house, so for live data, have an agent fetch it and update the widget. A [scheduled task](scheduling.md) can do that for you.
 
-It's shared, so don't keep secrets in it. When two people change the same item at once, the last change wins.
+When two people change the same item at once, the last change wins.
 
 To write one yourself or use widgets from a script, see [the API](api.md#html-widgets).
