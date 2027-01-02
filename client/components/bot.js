@@ -967,7 +967,7 @@ export function Prompt(props) {
 							href="#"
 							onClick=${(event) => {
 								event.preventDefault()
-								openSettings('shared-instructions')
+								openSettings('instructions')
 							}}
 							>Settings</a
 						>.

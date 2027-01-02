@@ -194,6 +194,35 @@ export function Settings() {
 				<span>${unit}</span>
 			</label>`,
 		)
+	/** One set of shared instructions: Arbe’s default, on or off, and the house’s own */
+	const sharedRows = (section, find, ownFind, noun) => html`
+		${settingRow(
+			find,
+			'Use Arbe’s default',
+			'',
+			html`<${Switch}
+					on=${() => setting(section, 'useDefault')}
+					title=${`Use Arbe’s default ${noun}`}
+					disabled=${() => !editable()}
+					onToggle=${(on) => setDraftField(section, 'useDefault', on)}
+				/>
+				<details>
+					<summary>Read it</summary>
+					<pre>${() => server().settings?.[section]?.default ?? ''}</pre>
+				</details>`,
+		)}
+		${settingRow(
+			ownFind,
+			'Add your own',
+			'',
+			html`<textarea
+				aria-label=${`Your house’s ${noun}`}
+				disabled=${() => !editable()}
+				value=${() => setting(section, 'own')}
+				onInput=${(event) => setDraftField(section, 'own', event.currentTarget.value)}
+			></textarea>`,
+		)}
+	`
 	const directorRow = (field, label, about, unit, least) =>
 		numberRow({
 			find: `director-${field}`,
@@ -678,93 +707,41 @@ export function Settings() {
 				/>`,
 		},
 		{
-			id: 'shared-instructions',
+			id: 'instructions',
 			group: 'This house',
-			label: 'Agent instructions',
-			also: 'prompt agents shared instructions',
+			label: 'Instructions',
+			also: 'prompt agents bots shared instructions',
 			find: () => [
 				{
 					id: 'shared-instructions',
 					label: 'Agent instructions',
 					text: 'shared instructions every agent bot reads voice prompt',
 				},
+				...(server().modules.includes('bots')
+					? [
+							{
+								id: 'shared-bot-instructions',
+								label: 'Bot instructions',
+								text: 'shared bot instructions every bot reads lead spine prompt',
+							},
+						]
+					: []),
 			],
-			page: rowsPage(
-				() => html`
-					${settingRow(
-						'shared-instructions',
-						'Use Arbe’s default',
-						'',
-						html`<${Switch}
-								on=${() => setting('sharedInstructions', 'useDefault')}
-								title="Use Arbe’s default instructions"
-								disabled=${() => !editable()}
-								onToggle=${(on) => setDraftField('sharedInstructions', 'useDefault', on)}
-							/>
-							<details>
-								<summary>Read it</summary>
-								<pre>${() => server().settings?.sharedInstructions?.default ?? ''}</pre>
-							</details>`,
-					)}
-					${settingRow(
-						'house-instructions',
-						'Add your own',
-						'',
-						html`<textarea
-							aria-label="Your house’s instructions"
-							disabled=${() => !editable()}
-							value=${() => setting('sharedInstructions', 'own')}
-							onInput=${(event) =>
-								setDraftField('sharedInstructions', 'own', event.currentTarget.value)}
-						></textarea>`,
-					)}
-				`,
-			),
-		},
-		{
-			id: 'shared-bot-instructions',
-			group: 'This house',
-			label: 'Bot instructions',
-			module: 'bots',
-			also: 'prompt bots shared instructions',
-			find: () => [
-				{
-					id: 'shared-bot-instructions',
-					label: 'Bot instructions',
-					text: 'shared bot instructions every bot reads lead spine prompt',
-				},
-			],
-			page: rowsPage(
-				() => html`
-					${settingRow(
-						'shared-bot-instructions',
-						'Use Arbe’s default',
-						'',
-						html`<${Switch}
-								on=${() => setting('sharedBotInstructions', 'useDefault')}
-								title="Use Arbe’s default bot instructions"
-								disabled=${() => !editable()}
-								onToggle=${(on) => setDraftField('sharedBotInstructions', 'useDefault', on)}
-							/>
-							<details>
-								<summary>Read it</summary>
-								<pre>${() => server().settings?.sharedBotInstructions?.default ?? ''}</pre>
-							</details>`,
-					)}
-					${settingRow(
-						'house-bot-instructions',
-						'Add your own',
-						'',
-						html`<textarea
-							aria-label="Your house’s bot instructions"
-							disabled=${() => !editable()}
-							value=${() => setting('sharedBotInstructions', 'own')}
-							onInput=${(event) =>
-								setDraftField('sharedBotInstructions', 'own', event.currentTarget.value)}
-						></textarea>`,
-					)}
-				`,
-			),
+			page: () => {
+				const bots = () => server().modules.includes('bots')
+				return html`
+					<${Show} when=${bots}><h3>Agent instructions</h3><//>
+					<ul class="rows">
+						${sharedRows('sharedInstructions', 'shared-instructions', 'house-instructions', 'instructions')}
+					</ul>
+					<${Show} when=${bots}>
+						<h3>Bot instructions</h3>
+						<ul class="rows">
+							${sharedRows('sharedBotInstructions', 'shared-bot-instructions', 'house-bot-instructions', 'bot instructions')}
+						</ul>
+					<//>
+				`
+			},
 		},
 		{
 			id: 'memory',
