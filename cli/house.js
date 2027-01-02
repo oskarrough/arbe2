@@ -99,7 +99,7 @@ const everyHouse = () => [
 /** The same local address for a new house and a listed one, without the owner key. */
 async function houseRow(one) {
 	const { port } = whereHouse(one.store)
-	const live = await answering(one)
+	const live = lockHolder(one.store) ? await answering(one) : null
 	const shownPort = live?.port ?? port
 	return {
 		name: one.name,
