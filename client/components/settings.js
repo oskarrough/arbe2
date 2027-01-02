@@ -686,14 +686,14 @@ export function Settings() {
 				{
 					id: 'shared-instructions',
 					label: 'Agent instructions',
-					text: 'shared instructions every agent bot reads voice prompt spine',
+					text: 'shared instructions every agent bot reads voice prompt',
 				},
 			],
 			page: rowsPage(
 				() => html`
 					${settingRow(
 						'shared-instructions',
-						'Arbe’s default',
+						'Use Arbe’s default',
 						'',
 						html`<${Switch}
 								on=${() => setting('sharedInstructions', 'useDefault')}
@@ -701,15 +701,14 @@ export function Settings() {
 								disabled=${() => !editable()}
 								onToggle=${(on) => setDraftField('sharedInstructions', 'useDefault', on)}
 							/>
-							<textarea
-								aria-label="Arbe’s default instructions"
-								readonly
-								value=${() => server().settings?.sharedInstructions?.default ?? ''}
-							></textarea>`,
+							<details>
+								<summary>Read it</summary>
+								<pre>${() => server().settings?.sharedInstructions?.default ?? ''}</pre>
+							</details>`,
 					)}
 					${settingRow(
 						'house-instructions',
-						'Your house’s instructions',
+						'Add your own',
 						'',
 						html`<textarea
 							aria-label="Your house’s instructions"
@@ -719,36 +718,51 @@ export function Settings() {
 								setDraftField('sharedInstructions', 'own', event.currentTarget.value)}
 						></textarea>`,
 					)}
-					<${Show} when=${() => moduleOn('bots')}>
-						${settingRow(
-							'shared-bot-instructions',
-							'Arbe’s default for bots',
-							'',
-							html`<${Switch}
-									on=${() => setting('sharedBotInstructions', 'useDefault')}
-									title="Use Arbe’s default bot instructions"
-									disabled=${() => !editable()}
-									onToggle=${(on) => setDraftField('sharedBotInstructions', 'useDefault', on)}
-								/>
-								<textarea
-									aria-label="Arbe’s default bot instructions"
-									readonly
-									value=${() => server().settings?.sharedBotInstructions?.default ?? ''}
-								></textarea>`,
-						)}
-						${settingRow(
-							'house-bot-instructions',
-							'Your house’s bot instructions',
-							'',
-							html`<textarea
-								aria-label="Your house’s bot instructions"
+				`,
+			),
+		},
+		{
+			id: 'shared-bot-instructions',
+			group: 'This house',
+			label: 'Bot instructions',
+			module: 'bots',
+			also: 'prompt bots shared instructions',
+			find: () => [
+				{
+					id: 'shared-bot-instructions',
+					label: 'Bot instructions',
+					text: 'shared bot instructions every bot reads lead spine prompt',
+				},
+			],
+			page: rowsPage(
+				() => html`
+					${settingRow(
+						'shared-bot-instructions',
+						'Use Arbe’s default',
+						'',
+						html`<${Switch}
+								on=${() => setting('sharedBotInstructions', 'useDefault')}
+								title="Use Arbe’s default bot instructions"
 								disabled=${() => !editable()}
-								value=${() => setting('sharedBotInstructions', 'own')}
-								onInput=${(event) =>
-									setDraftField('sharedBotInstructions', 'own', event.currentTarget.value)}
-							></textarea>`,
-						)}
-					<//>
+								onToggle=${(on) => setDraftField('sharedBotInstructions', 'useDefault', on)}
+							/>
+							<details>
+								<summary>Read it</summary>
+								<pre>${() => server().settings?.sharedBotInstructions?.default ?? ''}</pre>
+							</details>`,
+					)}
+					${settingRow(
+						'house-bot-instructions',
+						'Add your own',
+						'',
+						html`<textarea
+							aria-label="Your house’s bot instructions"
+							disabled=${() => !editable()}
+							value=${() => setting('sharedBotInstructions', 'own')}
+							onInput=${(event) =>
+								setDraftField('sharedBotInstructions', 'own', event.currentTarget.value)}
+						></textarea>`,
+					)}
 				`,
 			),
 		},

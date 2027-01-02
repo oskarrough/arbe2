@@ -3363,16 +3363,29 @@ svg.ring {
 			}
 
 			/* What follows the label and its button takes the whole width under them. */
-			&:has(> :is(form, textarea, .command)) {
+			&:has(> :is(form, textarea, details, .command)) {
 				flex-wrap: wrap;
 
-				> :is(form, textarea, p, .command) {
+				> :is(form, textarea, details, p, .command) {
 					flex-basis: 100%;
 					margin: 0;
 				}
 
-				> textarea[readonly] {
+				> details {
 					color: var(--mute);
+					font-size: var(--text-small);
+
+					> summary {
+						cursor: pointer;
+					}
+
+					> pre {
+						margin: 0.5em 0 0;
+						font: inherit;
+						white-space: pre-wrap;
+						word-break: normal;
+						overflow-wrap: anywhere;
+					}
 				}
 
 				> p {
