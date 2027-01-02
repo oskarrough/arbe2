@@ -686,7 +686,7 @@ export function Settings() {
 				{
 					id: 'shared-instructions',
 					label: 'Agent instructions',
-					text: 'shared instructions every agent bot reads voice prompt',
+					text: 'shared instructions every agent bot reads voice prompt spine',
 				},
 			],
 			page: rowsPage(
@@ -719,6 +719,36 @@ export function Settings() {
 								setDraftField('sharedInstructions', 'own', event.currentTarget.value)}
 						></textarea>`,
 					)}
+					<${Show} when=${() => moduleOn('bots')}>
+						${settingRow(
+							'shared-bot-instructions',
+							'Arbe’s default for bots',
+							'',
+							html`<${Switch}
+									on=${() => setting('sharedBotInstructions', 'useDefault')}
+									title="Use Arbe’s default bot instructions"
+									disabled=${() => !editable()}
+									onToggle=${(on) => setDraftField('sharedBotInstructions', 'useDefault', on)}
+								/>
+								<textarea
+									aria-label="Arbe’s default bot instructions"
+									readonly
+									value=${() => server().settings?.sharedBotInstructions?.default ?? ''}
+								></textarea>`,
+						)}
+						${settingRow(
+							'house-bot-instructions',
+							'Your house’s bot instructions',
+							'',
+							html`<textarea
+								aria-label="Your house’s bot instructions"
+								disabled=${() => !editable()}
+								value=${() => setting('sharedBotInstructions', 'own')}
+								onInput=${(event) =>
+									setDraftField('sharedBotInstructions', 'own', event.currentTarget.value)}
+							></textarea>`,
+						)}
+					<//>
 				`,
 			),
 		},
@@ -1112,6 +1142,7 @@ const DEFAULTS = {
 	matrix: { user: '', password: '', users: '', bot: 'Arbe', homeserver: '' },
 	sentry: { dsn: '' },
 	sharedInstructions: { useDefault: true, own: '' },
+	sharedBotInstructions: { useDefault: true, own: '' },
 }
 const EDITABLE_SECTIONS = Object.keys(DEFAULTS)
 /** Module switches, then each section's fields, none changed yet */

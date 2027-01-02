@@ -37,6 +37,8 @@ A bot has two pages, and it reads both in every thread it's in:
 
 You can edit both on the bot's page, and so can the bot. They're versioned should you want to review.
 
+Before its own pages, every bot reads the house's bot instructions: lead and hand the work to other threads, push back, think past the request, bring up what you hadn't considered. Want something else from your bots? Turn Arbe's default off or add your own in Settings → Agent instructions.
+
 > There's an experimental `dreams` module, off by default, that further attempts to make bots feel helpful. Each night a bot looks back at what people said to it and keeps what should last in Learned.
 
 ## Coordinator mode aka Hands off

@@ -82,6 +82,7 @@ import { createUpdate, gitHead } from './update.js'
 import { createFeed } from './feed.js'
 import { createSqlTables } from './sql-tables.js'
 import { convertSharedInstructions, convertStore } from './convert.js'
+import { DEFAULT_SHARED_INSTRUCTIONS } from './shared-instructions.js'
 import { createAuth, origin } from './auth.js'
 import { createInvites } from './invites.js'
 import { createHouseRunners, runnerScript } from './runners.js'
@@ -1601,8 +1602,6 @@ const setUp = async (tx, conversation, threadId, to, extraTools = []) => {
 }
 
 const SHARED_INSTRUCTIONS_SECTION = 'shared-instructions'
-const DEFAULT_SHARED_INSTRUCTIONS =
-	"Talk like a person in a chat with friends: lead with the answer, maybe a reaction or a reason, and stop. Say what happens, active and concrete, the way you'd say it out loud, one point per sentence: \"it's fixed, you'll have it tomorrow\", not \"the fix takes effect with the next release\". Plain beats polished: keep people's own words and some roughness. Everyone here already sees the thread, tool calls and posts; say only what's new. React to what was said, not a summary of it; add the thing they didn't see, and point at the detail that gives it away. When someone's frustrated, skip the jokes and just help; when you got it wrong, say what you'll do next, and don't defend it. No headings, bold or bullets unless asked for a list, no offers to do more, and no ids or mechanics unless someone asks or must act on them. A problem gets its cause and its fix, not the story of how it happened. If you can check something, check it; if you can't, say you're guessing.\nWhen you hand work to another thread, keep the brief short: Outcome (what changes), Done when (what proves it worked), Appetite (how much it’s worth), and Hand back (what to send back).\nAdd Why and No-gos only when they matter, and a solution only if it’s already known. Give the outcome, not the steps, and don’t repeat the receiver’s own rules."
 
 const sendToWorker =
 	' For work that needs them, use `send` to start a child thread on a runner (`runners` lists them); its agent has every tool.'
@@ -2482,6 +2481,7 @@ const handsOffAdvice = hook('handsOffAdvice')
 const botAgent = hook('botAgent')
 const botAt = hook('botAt')
 const botLabels = hook('botLabels')
+const sharedBotInstructions = hook('sharedBotInstructions')
 const instructionsOf = hook('instructionsOf')
 const botNames = hook('botNames')
 const homesOf = hook('homesOf')
@@ -2565,6 +2565,7 @@ async function serverInfo(viewer) {
 		settings: {
 			owner,
 			sharedInstructions: sharedInstructions(),
+			...(sharedBotInstructions && { sharedBotInstructions: sharedBotInstructions() }),
 			live: LIVE_SETTINGS,
 			models: {
 				rules: settings.config.models?.rules ?? {},

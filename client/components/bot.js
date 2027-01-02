@@ -828,6 +828,7 @@ const SECTION_LABELS = {
 	instructions: 'Arbe, about the thread',
 	codemode: 'Arbe, about scripts',
 	'shared-instructions': 'Agent instructions',
+	'shared-bot-instructions': 'Bot instructions',
 	bot: 'Its own instructions and who it is',
 	'bot-learned': 'What it learned',
 	'bot-threads': 'Its other threads and bots',

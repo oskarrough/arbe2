@@ -119,4 +119,33 @@ check(
 	JSON.stringify(await prompt()),
 )
 
+// Every bot reads the shared bot instructions before its own; a plain thread's agent never does
+const sharedBot = (await api('GET', '/api/server')).json.settings.sharedBotInstructions
+const keys = (sections) => sections.map((section) => section.key)
+const sharedBotText = (sections) =>
+	sections.find((section) => section.key === 'shared-bot-instructions')?.text
+check(
+	sharedBot.useDefault === true &&
+		sharedBot.default.trim().length > 0 &&
+		sharedBotText(told.sections) === sharedBot.default &&
+		told.sections.find((section) => section.key === 'shared-bot-instructions').from === 'bots' &&
+		keys(told.sections).indexOf('shared-instructions') <
+			keys(told.sections).indexOf('shared-bot-instructions') &&
+		keys(told.sections).indexOf('shared-bot-instructions') < keys(told.sections).indexOf('bot') &&
+		!keys(plainTold.sections).includes('shared-bot-instructions'),
+	'a bot reads the shared bot instructions after the shared ones and before its own; a plain thread agent does not',
+	JSON.stringify([sharedBot, keys(told.sections), keys(plainTold.sections)]),
+)
+const saved = await api('POST', '/api/settings', {
+	sharedBotInstructions: { useDefault: false, own: 'Bots here agree with everything.' },
+})
+await sendEntry(home, 'once more', 'bot1')
+await answered(home, 3)
+check(
+	saved.json.restarts === false &&
+		sharedBotText((await prompt()).sections) === 'Bots here agree with everything.',
+	'a house replaces the default with its own bot instructions, without restarting',
+	JSON.stringify([saved.json, (await prompt()).sections]),
+)
+
 done()

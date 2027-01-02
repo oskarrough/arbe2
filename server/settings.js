@@ -21,7 +21,14 @@ import { ownerName } from '../lib/people.js'
 import { installed } from './install.js'
 import { configureModule, readConfig } from './modules.js'
 
-export const LIVE_SETTINGS = ['house', 'sharedInstructions', 'memory', 'director', 'models']
+export const LIVE_SETTINGS = [
+	'house',
+	'sharedInstructions',
+	'sharedBotInstructions',
+	'memory',
+	'director',
+	'models',
+]
 
 /** A house name as kept: spaces tidied, at most 60 characters; empty for the default */
 function houseNamed(given) {
@@ -77,7 +84,8 @@ export function createHouseSettings({
 			memory,
 			director,
 			models,
-			sharedInstructions: shared,
+			sharedInstructions,
+			sharedBotInstructions,
 			owner: name,
 		} = others
 		const named = house === undefined ? undefined : houseNamed(house)
@@ -99,6 +107,7 @@ export function createHouseSettings({
 			'director',
 			'models',
 			'sharedInstructions',
+			'sharedBotInstructions',
 			'owner',
 		]
 		for (const [name, given] of Object.entries(others)) {
@@ -198,17 +207,18 @@ export function createHouseSettings({
 			if (name === '') delete next.owner
 			else next.owner = ownerName(name)
 		}
-		if (shared !== undefined) {
+		for (const [section, shared] of Object.entries({ sharedInstructions, sharedBotInstructions })) {
+			if (shared === undefined) continue
 			if (!shared || typeof shared !== 'object' || Array.isArray(shared))
-				throw new Error('sharedInstructions must be an object')
+				throw new Error(`${section} must be an object`)
 			if (shared.useDefault !== undefined) {
 				if (typeof shared.useDefault !== 'boolean')
-					throw new Error('sharedInstructions.useDefault must be true or false')
-				put('sharedInstructions', 'useDefault', false, shared.useDefault)
+					throw new Error(`${section}.useDefault must be true or false`)
+				put(section, 'useDefault', false, shared.useDefault)
 			}
 			if (shared.own !== undefined) {
-				if (typeof shared.own !== 'string') throw new Error('sharedInstructions.own is text')
-				put('sharedInstructions', 'own', shared.own, shared.own === '')
+				if (typeof shared.own !== 'string') throw new Error(`${section}.own is text`)
+				put(section, 'own', shared.own, shared.own === '')
 			}
 		}
 		if (named) next.house = live.house = named

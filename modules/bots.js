@@ -5,6 +5,7 @@ import { defineDoc, defineExtension, defineTool } from '@earendil-works/pi-durab
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
 import { AGENT, exactTo, writtenTo } from '../client/to.js'
 import { LINE, LOADED_LINES, linesChanged, loadOrder } from '../client/version-lines.js'
+import { DEFAULT_SHARED_BOT_INSTRUCTIONS } from '../server/shared-instructions.js'
 
 export const on = true
 
@@ -119,6 +120,11 @@ function checkLearned(text, byAgent) {
 }
 
 export function server(core) {
+	const sharedBotInstructions = () => ({
+		default: DEFAULT_SHARED_BOT_INSTRUCTIONS,
+		useDefault: core.config?.sharedBotInstructions?.useDefault ?? true,
+		own: core.config?.sharedBotInstructions?.own ?? '',
+	})
 	const madeHue = (index) => Math.round(50 + index * 137.508) % 360
 	// Inside a commit, a snapshot would wait for that commit and never return.
 	const stored = async (tx) => (tx ? await tx.doc(Bots) : await core.snapshot(Bots)) ?? {}
@@ -634,6 +640,16 @@ export function server(core) {
 		const bot = all[at.key]
 		if (bot) return { at, all, bot }
 	}
+	/** What every bot reads, after the shared instructions and before its own */
+	const sharedBotSection = {
+		key: 'shared-bot-instructions',
+		tag: false,
+		render: async (input) => {
+			if (!(await botOf(input))) return undefined
+			const shared = sharedBotInstructions()
+			return [shared.useDefault ? shared.default : '', shared.own].filter(Boolean).join('\n\n')
+		},
+	}
 	const botInstructions = {
 		key: 'bot',
 		render: async (input) => {
@@ -716,6 +732,7 @@ export function server(core) {
 		botAgent,
 		botAt,
 		instructionsOf,
+		sharedBotInstructions,
 		botNames,
 		homesOf,
 		botLabels,
@@ -735,7 +752,7 @@ export function server(core) {
 		extension: defineExtension({
 			name: 'arbe.bots',
 			tools: [bot],
-			sections: [botInstructions, botLearned, botThreads],
+			sections: [sharedBotSection, botInstructions, botLearned, botThreads],
 			wraps: [{ kind: 'section', section: 'project', wrap: withoutProject }],
 		}),
 		/** Its sections change most, so they come last in the prompt */
