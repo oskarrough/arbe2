@@ -890,7 +890,7 @@ const sectionLabel = (section) =>
 export function Prompt(props) {
 	const tokens = (text) => Math.ceil((text?.length ?? 0) / 4)
 	const about = (count) => `≈${number.format(count)}`
-	const agents = () => threadOf(props.thread)?.agents ?? []
+	const agents = createMemo(() => threadOf(props.thread)?.agents ?? [])
 	const [selected, setSelected] = createSignal(null)
 	const agentHere = () =>
 		agents().find((agent) => agent.conversation === selected()) ??

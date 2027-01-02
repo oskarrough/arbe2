@@ -361,10 +361,19 @@ export function DetailsPage(props) {
 			<//>
 			<${Show} when=${bot} keyed>${(found) => html`<${ForgetBot} bot=${() => found} />`}<//>
 		</div>`
-	// Keep Settings mounted while work in other threads changes the list of sections.
+	// Keep these pages mounted while work in other threads changes the list of sections.
 	const settingsSection = createMemo(() => {
 		id()
 		return { id: 'settings', label: 'Settings', page: settings }
+	})
+	const promptSection = createMemo(() => {
+		id()
+		return {
+			id: 'prompt',
+			parent: 'settings',
+			label: bot() ? 'What the bot gets' : 'What the agent gets',
+			page: () => html`<${Prompt} bot=${bot} thread=${id} />`,
+		}
 	})
 	const insightsSection = createMemo(() => {
 		id()
@@ -432,12 +441,7 @@ export function DetailsPage(props) {
 					</ul>`,
 			},
 			settingsSection(),
-			{
-				id: 'prompt',
-				parent: 'settings',
-				label: bot() ? 'What the bot gets' : 'What the agent gets',
-				page: () => html`<${Prompt} bot=${bot} thread=${id} />`,
-			},
+			promptSection(),
 			server().modules.includes('insights') && insightsSection(),
 		].filter(Boolean)
 	return html`
