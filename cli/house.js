@@ -1,10 +1,12 @@
 /** `arbe house`: the houses on this machine, each its own server, store, settings and keys in a folder of its own */
 import { spawn } from 'node:child_process'
 import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import http from 'node:http'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
+import { text } from 'node:stream/consumers'
 import { setTimeout as sleep } from 'node:timers/promises'
 import {
 	dataDir,
@@ -56,12 +58,25 @@ async function answering(one) {
 	const key = ownerKeyHere(one.store)
 	if (!port || !key) return null
 	try {
-		const response = await fetch(`http://127.0.0.1:${port}/api/server`, {
-			headers: { authorization: `Bearer ${key}` },
-			signal: AbortSignal.timeout(1500),
+		// Unlike fetch, aborting a ClientRequest also closes a still-connecting socket.
+		const response = await new Promise((resolve, reject) => {
+			http
+				.get(
+					`http://127.0.0.1:${port}/api/server`,
+					{
+						agent: false,
+						headers: { authorization: `Bearer ${key}` },
+						signal: AbortSignal.timeout(1500),
+					},
+					resolve,
+				)
+				.on('error', reject)
 		})
-		if (!response.ok) return null
-		const info = await response.json()
+		if (response.statusCode !== 200) {
+			response.destroy()
+			return null
+		}
+		const info = JSON.parse(await text(response))
 		return path.resolve(String(info.file ?? '')) === path.resolve(one.store) ? info : null
 	} catch {
 		return null
