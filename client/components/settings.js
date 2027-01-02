@@ -21,7 +21,7 @@ import { RunnerPage, Runners } from './runner.js'
 import { Flow, providerLogo, Providers } from './login.js'
 import { NewTaskButton, ScheduledTasks, setTaskForm, TaskForm, taskForm } from './schedule.js'
 import { Appearance, appearanceFinds } from './appearance.js'
-import { keyFinds, Keybindings } from '../keys.js'
+import { keyFinds, keyHint, Keybindings, onKey } from '../keys.js'
 import { house, houseControls, joinHouse } from '../desktop.js'
 import { EditInPlace } from './edit-in-place.js'
 import { copyText } from '../copy-text.js'
@@ -77,6 +77,11 @@ export function Settings() {
 		setOpen(id)
 	}
 	const [settingsOpen, setSettingsOpen] = createSignal(false)
+	onSettled(() =>
+		onKey('settings', () => {
+			if (!panel.matches(':popover-open')) openSettings()
+		}),
+	)
 	const [openedOnce, setOpenedOnce] = createSignal(false)
 	createEffect(
 		() => settingsOpen() && server().checkout,
@@ -1018,7 +1023,7 @@ export function Settings() {
 					class="ghost round settings-gear"
 					type="button"
 					aria-label="Settings"
-					title="Settings"
+					title=${() => `Settings ${keyHint('settings')}`}
 				>
 					<${Icon} name="settings" />
 				</button>`}

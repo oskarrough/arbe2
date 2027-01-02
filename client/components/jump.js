@@ -205,7 +205,7 @@ export function Jump() {
 					note: keyHint('side'),
 					run: () => toggleShown(current()),
 				},
-			{ label: 'Settings', run: inList(openSettings) },
+			{ label: 'Settings', note: keyHint('settings'), run: inList(openSettings) },
 			...shownSettingsSections()
 				.filter((section) => !section.inner)
 				.map(({ id, label, also }) => ({

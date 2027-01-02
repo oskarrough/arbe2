@@ -15,6 +15,7 @@ const KEYED = [
 	{ name: 'list', label: 'Show or hide the sidebar', keys: ['['] },
 	{ name: 'side', label: 'Show or hide the side panel', keys: [']'] },
 	{ name: 'jump', label: 'Search', keys: ['Mod+k', 'Mod+o'] },
+	{ name: 'settings', label: 'Settings', keys: ['Mod+,'] },
 ]
 const shown = () => KEYED.filter((one) => !one.module || server().modules.includes(one.module))
 
