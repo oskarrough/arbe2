@@ -6,7 +6,7 @@ To get one, ask any agent:
 
 > Make a packing list widget for Lisbon
 
-It appears right in the chat. Tick "passport" on your phone and it's ticked on the laptop too, and for anyone else looking.
+It appears right in the chat. Check off "passport" on your phone and it's checked off on your laptop too, and for anyone else looking.
 
 ## Sharing widgets
 
@@ -14,7 +14,7 @@ Widgets are shared with everyone in your house, including its agents.
 
 An agent can make a widget, find one anywhere in the house, read what's in it, change the data and redesign it. It can't delete a widget yet.
 
-Clicking doesn't wake an agent. It sees your ticks the next time it looks.
+Agents aren't told when you change something in a widget. If you want one to act on it, ask.
 
 ## What a click can do
 
@@ -29,9 +29,9 @@ A widget can't send anything without you. You wouldn't want that. A draft waits 
 
 ## Change the design, keep the data
 
-> Group it by bag, and make the ticks bigger.
+> Group it by bag, and make the checkboxes bigger.
 
-The new design takes the old one's place, and your ticks are still there. That's because arbe saves the two separately: every design is kept as its own version, and the data belongs to the widget. Don't like the new one? Ask for the previous design back.
+The new design takes the old one's place, and everything you checked off is still checked off. That's because arbe saves the two separately: every design is kept as its own version, and the data belongs to the widget. Don't like the new one? Ask for the previous design back.
 
 It's all in your house's database, not in files on a runner. Widgets keep working when the runner that made them is offline.
 
