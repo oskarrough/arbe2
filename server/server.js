@@ -1046,10 +1046,25 @@ const { resolveTo, resolveEach, resolveIn, agentOf, whoIs, askable, agentsHere }
 
 // ── Live work and statuses ────────────────────────────────────────────────
 
-/** Until the agent's runner is online; moving it while it waits stops the wait and asks it again (`moveAgent`) */
+// Admissions for one agent run in order. Watch before reading so a move during the snapshot isn't lost.
+const runnerWaits = new Map()
 async function reachable(agent, signal) {
-	const { model } = await harness.snapshot(AgentDoc, agent, context)
-	await runners.online(model?.provider?.replace(/^runner:/, ''), signal)
+	while (true) {
+		const changed = new AbortController()
+		runnerWaits.set(agent, changed)
+		try {
+			const { model } = await harness.snapshot(AgentDoc, agent, context)
+			await runners.online(
+				model?.provider?.replace(/^runner:/, ''),
+				AbortSignal.any([signal, changed.signal]),
+			)
+			if (!changed.signal.aborted) return
+		} catch (error) {
+			if (!changed.signal.aborted || signal.aborted) throw error
+		} finally {
+			runnerWaits.delete(agent)
+		}
+	}
 }
 
 /** One status for an agent, a thread, a runner or a bot: `working`, `offline` while its runner is, or `idle` */
@@ -3059,8 +3074,10 @@ harness.observeCommits({
 				invalidateFacts(change.value.conversationId)
 			if (change.type === 'document') {
 				if (change.record.kind === Thread.definition.kind) invalidateFacts(change.conversationId)
-				if (change.record.kind === AgentDoc.definition.kind)
+				if (change.record.kind === AgentDoc.definition.kind) {
+					runnerWaits.get(change.conversationId)?.abort()
 					invalidateFacts(agentThreads.get(change.conversationId))
+				}
 			}
 			if (
 				change.type === 'document' &&

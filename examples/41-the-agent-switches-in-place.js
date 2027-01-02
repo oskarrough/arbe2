@@ -256,4 +256,17 @@ check(
 	'an agent waiting for an offline runner before its turn starts moves with one request, and that turn starts where it moved',
 	JSON.stringify([queued.status, brief(after)]),
 )
+await sendEntry(stranded, 'first queued', { runner: 'lap', model: 'echo/echo' })
+await settled(stranded, { or: 'offline' })
+await sendEntry(stranded, 'second queued')
+await sendEntry(stranded, 'continue here', { runner: 'desk', model: 'echo/echo' })
+const resumed = await answered(stranded, 4)
+check(
+	resumed &&
+		answers(resumed)
+			.slice(1)
+			.every((entry) => entry.data.author === 'echo@desk'),
+	'sending to an online runner brings every queued turn along',
+	resumed && brief(resumed),
+)
 done()

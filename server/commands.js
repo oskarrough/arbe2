@@ -342,12 +342,17 @@ export function createCommands({
 		const to = await resolveTo({ ...was, runner }, undefined, !was.thinking)
 		const blocked = await checkModelAccess([to], { person: true })
 		if (blocked) throw Object.assign(new Error(blocked.reason), { status: 403 })
+		const { admission } = agents[key]
+		// Queued admissions follow the runner themselves. Only a turn already submitted needs restarting.
+		const restart =
+			was.runner !== runner &&
+			!runners.isOnline(was.runner) &&
+			admission &&
+			(await harness.getTask(admission.admit, context))?.state.status === 'terminal'
 		await commit(async (tx) =>
 			reconfigure(tx, (await tx.doc(Thread, threadId)).agents[key], to, threadId),
 		)
-		const { admission } = agents[key]
-		if (was.runner !== runner && !runners.isOnline(was.runner) && admission)
-			await askAgain(threadId, key, was.runner, to, admission)
+		if (restart) await askAgain(threadId, key, was.runner, to, admission)
 		return { conversation: input.conversation, to }
 	}
 
