@@ -19,7 +19,7 @@ Another cool thing about this is that you can ask your agent to help change or b
 - `auto-title`: threads name themselves
 - `context`: agents get their folder's AGENTS.md and skills, like in pi
 - `insights`: [explore runs, Inbox questions and usage](observability.md) and let agents query every thread with read-only SQL
-- `mermaid` and `html`: diagrams, interactive pages and [HTML widgets](api.md#html-widgets) that remember your choices, right in the thread
+- `mermaid` and `html`: diagrams, interactive pages and [widgets](widgets.md) that remember your choices, right in the thread
 - `thread-status` and `terminal-status`: see what's working, waiting or done
 
 Off until you turn them on:

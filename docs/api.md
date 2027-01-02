@@ -39,6 +39,8 @@ A recording in `data.body` uses `![](/api/audio/<hash>.wav)` or the same with `.
 
 ## HTML widgets
 
+[Widgets](widgets.md) explains what they are and how to use them. This is the contract underneath.
+
 An agent gives `html_render` a `name` to make a widget. Rendering again with that name in the same thread replaces the page in its original spot. Unnamed pages stay separate. The agent can read any version and render it again. The data belongs to the widget, not the version.
 
 ```html

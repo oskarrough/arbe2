@@ -115,6 +115,7 @@ const docsNav = [
 		[
 			'threads',
 			'bots',
+			'widgets',
 			'scheduling',
 			'inbox',
 			'friends',

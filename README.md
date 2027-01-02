@@ -44,7 +44,7 @@ You can ask follow-up questions about pictures, including ones an agent opened w
 
 An agent can put a WAV or MP3 in its answer with `![](path)` on its runner. Tap play or jump to any point in the recording. The house keeps the original file (up to 64 MiB) even if the runner goes offline. For buttons that jump to particular moments, `html_render` takes an `audio` path and loads the recording into the page’s first `<audio>` element.
 
-Ask for an HTML widget when you want a page to remember something: “Make a listening board here and keep my ratings.” You and the agent share the ratings. The agent can change the board in place or bring back an earlier design without losing them. The house keeps the data even when the runner is offline. A fork gets its own copy of widgets made there.
+Ask for an [HTML widget](docs/widgets.md) when you want a page to remember something: “Make a listening board here and keep my ratings.” You and the agent share the ratings. The agent can change the board in place or bring back an earlier design without losing them. The house keeps the data even when the runner is offline. A fork gets its own copy of widgets made there.
 
 You can reply to a thread or dismiss a question from a widget. Outside the widget, arbe shows you the thread and exactly what you’re sending or dismissing. Nothing goes out until you confirm.
 
