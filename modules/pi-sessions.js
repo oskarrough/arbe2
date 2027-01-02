@@ -3,8 +3,8 @@
  * `pi --resume` there lists it and carries on, and starts a thread from a pi session there (Import a pi session,
  * `arbe import`).
  */
-import { existsSync } from 'node:fs'
-import { appendFile, mkdir, open, readdir, readFile } from 'node:fs/promises'
+import { createReadStream, existsSync } from 'node:fs'
+import { appendFile, mkdir, open, readdir } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import {
@@ -328,18 +328,32 @@ const opened = new Map()
 /** How many stay open; the one written longest ago is dropped first, and read from its file again when it's next written */
 const OPEN_AT_MOST = 50
 
+/** Feed pi complete JSONL lines and report whether the next append starts on a new line. */
+async function scanSession(file, visit) {
+	const { parseSessionEntries } = await loadPi()
+	let pending = ''
+	for await (const chunk of createReadStream(file, { encoding: 'utf8' })) {
+		const end = chunk.lastIndexOf('\n') + 1
+		if (!end) {
+			pending += chunk
+			continue
+		}
+		for (const entry of parseSessionEntries(pending + chunk.slice(0, end))) visit(entry)
+		pending = chunk.slice(end)
+	}
+	if (pending) for (const entry of parseSessionEntries(pending)) visit(entry)
+	return !pending
+}
+
 /** Where arbe's entries in a session file end: its last one, the model and thinking it last set, and its title */
 async function load(dir, session) {
-	const { parseSessionEntries } = await loadPi()
 	const found =
 		existsSync(dir) && (await readdir(dir)).find((file) => file.endsWith(`_${session}.jsonl`))
 	const state = { file: found && path.join(dir, found), leaf: null, last: 0, kept: [], tail: true }
 	if (!found) return state
-	const text = await readFile(state.file, 'utf8')
-	state.tail = text.endsWith('\n')
-	for (const entry of parseSessionEntries(text)) {
+	state.tail = await scanSession(state.file, (entry) => {
 		// What pi added is a branch of its own; arbe carries on from its last entry
-		if (entry.type === 'session' || !isOurs(entry.id)) continue
+		if (entry.type === 'session' || !isOurs(entry.id)) return
 		state.leaf = entry.id
 		if (entry.type === 'session_info') state.title = entry.name
 		if (entry.type === 'model_change') state.model = `${entry.provider}/${entry.modelId}`
@@ -349,7 +363,7 @@ async function load(dir, session) {
 			state.kept.push(from)
 			state.last = Math.max(state.last, from)
 		}
-	}
+	})
 	return state
 }
 
@@ -518,13 +532,13 @@ async function lastWords(file) {
 }
 
 export async function readPiSession({ cwd, file }) {
-	const { convertToLlm, migrateSessionEntries, parseSessionEntries, SessionManager } =
-		await loadPi()
+	const { convertToLlm, migrateSessionEntries, SessionManager } = await loadPi()
 	const dir = await sessionDir(cwd)
 	const full = path.resolve(file)
 	if (path.dirname(full) !== dir || !full.endsWith('.jsonl'))
 		throw new Error(`${file} isn't one of ${cwd}'s pi sessions`)
-	const entries = parseSessionEntries(await readFile(full, 'utf8'))
+	const entries = []
+	await scanSession(full, (entry) => entries.push(entry))
 	migrateSessionEntries(entries)
 	const session = SessionManager.inMemory(cwd, undefined, entries)
 	if (path.resolve(session.getHeader()?.cwd ?? '') !== path.resolve(cwd))
