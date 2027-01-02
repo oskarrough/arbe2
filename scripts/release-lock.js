@@ -14,16 +14,20 @@ const [tree] = JSON.parse(
 	),
 )
 const versions = new Map()
+const parents = []
 function collect(dependencies) {
 	for (const [name, dependency] of Object.entries(dependencies)) {
 		if (!versions.has(name)) versions.set(name, new Set())
 		versions.get(name).add(dependency.version)
-		if (dependency.dependencies) collect(dependency.dependencies)
+		if (dependency.dependencies) {
+			parents.push([name, dependency])
+			collect(dependency.dependencies)
+		}
 	}
 }
 collect(tree.dependencies)
 
-// Seed npm with the tested versions. Let npm place packages with multiple versions,
+// Seed npm with the tested versions. Pin each version to the parent that uses it,
 // then have it reconcile the lock against the real manifest, without the temporary pins.
 const pinned = structuredClone(manifest)
 for (const name of Object.keys(pinned.dependencies))
@@ -31,6 +35,17 @@ for (const name of Object.keys(pinned.dependencies))
 for (const [name, choices] of versions) {
 	if (choices.size === 1 && !pinned.dependencies[name] && !pinned.devDependencies[name])
 		pinned.overrides[name] ??= [...choices][0]
+}
+// A nested npm override keeps the parent's own pin under ".".
+for (const [parent, dependency] of parents) {
+	const key = versions.get(parent).size === 1 ? parent : `${parent}@${dependency.version}`
+	for (const [name, child] of Object.entries(dependency.dependencies)) {
+		if (versions.get(name).size === 1) continue
+		const existing = pinned.overrides[key]
+		if (typeof existing === 'string') pinned.overrides[key] = { '.': existing }
+		pinned.overrides[key] ??= {}
+		pinned.overrides[key][name] = child.version
+	}
 }
 const registry = 'https://registry.npmjs.org/'
 for (const pkg of [pinned, manifest]) {
